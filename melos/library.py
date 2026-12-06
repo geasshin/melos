@@ -24,6 +24,11 @@ Contract (see docs/contrat.md § Bibliothèque):
         an empty query or a query without a letter or digit.
     list_albums(app, sort='title'|'artist'|'year'|'added') -> {"items": [Album]}
     list_artists(app, sort='name'|'tracks'|'added') -> {"items": [Artist]}
+
+    The library is the liked tracks: list_tracks, search_local, list_albums, list_artists and
+    local_search only render `liked = 1` rows. An album or an artist appears only when it holds at
+    least one liked track, and its counters count those only. album_detail and artist_detail keep
+    showing every track present, liked or not: each one carries its own `liked` flag.
     album_detail(app, album_id) -> {"album": Album, "tracks": [Track]}       # disc, track_no, title order
     artist_detail(app, artist_id) -> {"artist": Artist, "top_tracks": [Track] (≤10, plays then likes then recent),
                                       "albums": [Album] (year desc), "singles": [Track] (no album),
@@ -355,10 +360,13 @@ def _fts_expression(query: str | None) -> str | None:
 
 
 def _fts_ids(conn, expression: str, limit: int | None = None, offset: int = 0) -> list[int]:
-    """Track ids matching the expression, best match first, then title, then id."""
+    """Track ids matching the expression, best match first, then title, then id.
+
+    Seuls les titres aimés sortent : la bibliothèque, ce sont les likes, une écoute de passage
+    n'y apparaît pas même quand son fichier est là."""
     sql = ("SELECT tracks_fts.rowid AS id FROM tracks_fts "
            "JOIN tracks t ON t.id = tracks_fts.rowid "
-           f"WHERE tracks_fts MATCH ? ORDER BY {FTS_RANK}, melos_key(t.title), t.id")
+           f"WHERE tracks_fts MATCH ? AND t.liked = 1 ORDER BY {FTS_RANK}, melos_key(t.title), t.id")
     params: list[Any] = [expression]
     offset = max(0, int(offset or 0))
     if limit is not None or offset:
@@ -368,7 +376,8 @@ def _fts_ids(conn, expression: str, limit: int | None = None, offset: int = 0) -
 
 
 def _fts_total(conn, expression: str) -> int:
-    return int(conn.execute("SELECT COUNT(*) FROM tracks_fts WHERE tracks_fts MATCH ?",
+    return int(conn.execute("SELECT COUNT(*) FROM tracks_fts JOIN tracks t ON t.id = tracks_fts.rowid "
+                            "WHERE tracks_fts MATCH ? AND t.liked = 1",
                             (expression,)).fetchone()[0])
 
 
@@ -384,7 +393,8 @@ def list_tracks(app, sort: str = "title", order: str | None = None, q: str | Non
                 limit: int | None = None, offset: int = 0) -> dict:
     sort = sort if sort in ("title", "artist", "album", "added", "plays") else "title"
     direction = _direction(order, sort)
-    where = ""
+    # La bibliothèque, ce sont les titres aimés : une écoute de passage n'y figure pas.
+    where = "t.liked = 1"
     params: list[Any] = []
     if q is not None and str(q).strip():
         text = str(q).strip()
@@ -402,7 +412,7 @@ def list_tracks(app, sort: str = "title", order: str | None = None, q: str | Non
         if not key:
             return {"items": [], "total": 0}
         like = f"%{key}%"
-        where = "(melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ?)"
+        where = "t.liked = 1 AND (melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ?)"
         params = [like, like, like]
     orders = {
         "title": f"melos_key(t.title) {direction}, ar.name_key {direction}, t.id {direction}",
@@ -436,7 +446,8 @@ def list_albums(app, sort: str = "title") -> dict:
     }
     order = orders.get(sort, orders["title"])
     with app.db() as conn:
-        rows = conn.execute(models.ALBUM_SELECT + f" GROUP BY al.id ORDER BY {order}").fetchall()
+        # Un album n'apparaît que s'il a au moins un titre aimé, et ses compteurs ne comptent que ceux-là.
+        rows = conn.execute(models.ALBUM_SELECT + f" WHERE t.liked = 1 GROUP BY al.id ORDER BY {order}").fetchall()
         return {"items": [models.album_json(r) for r in rows]}
 
 
@@ -448,7 +459,7 @@ def list_artists(app, sort: str = "name") -> dict:
     }
     order = orders.get(sort, orders["name"])
     with app.db() as conn:
-        rows = conn.execute(models.ARTIST_SELECT + f" GROUP BY ar.id ORDER BY {order}").fetchall()
+        rows = conn.execute(models.ARTIST_SELECT + f" WHERE t.liked = 1 GROUP BY ar.id ORDER BY {order}").fetchall()
         return {"items": [models.artist_json(r) for r in rows]}
 
 
@@ -564,17 +575,17 @@ def local_search(app, q: str | None) -> dict:
         # Params follow the SQL text order: where clause first, then ORDER BY (LIMIT/OFFSET are appended).
         tracks = models.query_tracks(
             conn,
-            "(melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ?)",
+            "t.liked = 1 AND (melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ?)",
             [like, like, like, prefix, prefix],
             "CASE WHEN melos_key(t.title) LIKE ? THEN 0 WHEN ar.name_key LIKE ? THEN 1 ELSE 2 END ASC, "
             "melos_key(t.title) ASC, t.id ASC",
             limit=20, music_dir=app.music_dir())
         album_rows = conn.execute(
-            models.ALBUM_SELECT + " WHERE (al.title_key LIKE ? OR ar.name_key LIKE ?) GROUP BY al.id "
+            models.ALBUM_SELECT + " WHERE t.liked = 1 AND (al.title_key LIKE ? OR ar.name_key LIKE ?) GROUP BY al.id "
             "ORDER BY CASE WHEN al.title_key LIKE ? THEN 0 ELSE 1 END ASC, al.title_key ASC LIMIT 8",
             [like, like, prefix]).fetchall()
         artist_rows = conn.execute(
-            models.ARTIST_SELECT + " WHERE ar.name_key LIKE ? GROUP BY ar.id "
+            models.ARTIST_SELECT + " WHERE t.liked = 1 AND ar.name_key LIKE ? GROUP BY ar.id "
             "ORDER BY CASE WHEN ar.name_key LIKE ? THEN 0 ELSE 1 END ASC, ar.name_key ASC LIMIT 8",
             [like, prefix]).fetchall()
         playlist_rows = conn.execute(

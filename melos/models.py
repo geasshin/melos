@@ -208,6 +208,9 @@ FROM albums al
 JOIN artists ar ON ar.id = al.artist_id
 JOIN tracks t ON t.album_id = al.id
 """
+# Callers that list the library add "WHERE t.liked = 1": an album exists for the reader only when
+# one of its tracks is liked, and its counters then count the likes alone. album_detail keeps the
+# full album.
 
 
 def album_json(r: sqlite3.Row | dict) -> dict[str, Any]:
@@ -236,6 +239,8 @@ SELECT ar.id, ar.name, ar.image_url, ar.deezer_id,
 FROM artists ar
 JOIN tracks t ON t.artist_id = ar.id
 """
+# Same liked = 1 rule as ALBUM_SELECT for the artist lists. artist_detail keeps every track present
+# instead: its fiche also opens for an artist that has no track yet.
 
 
 def artist_json(r: sqlite3.Row | dict) -> dict[str, Any]:

@@ -266,6 +266,51 @@ def test_album_and_artist_views(app, client, audio_dir, tmp_path):
     assert status == 404 and body["error"]["code"] == "artist_not_found"
 
 
+def test_the_library_shows_only_liked_tracks(app, client, tmp_path):
+    """Un titre non aimé reste dans son album et sur sa fiche, mais sort des listes et de la recherche."""
+    liked_path = tmp_path / "aime.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", liked_path)
+    add_track(app, liked_path, "Aimé", "Nuit", "Disque")                 # importé : aimé
+    passing_path = tmp_path / "passage.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", passing_path)
+    add_track(app, passing_path, "Passage", "Nuit", "Disque", source="search")
+    forgotten_path = tmp_path / "oublie.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", forgotten_path)
+    add_track(app, forgotten_path, "Oublié", "Autre", "Sépare", source="search")
+
+    status, body = client.get("/api/tracks")
+    assert status == 200 and body["total"] == 1
+    assert [t["title"] for t in body["items"]] == ["Aimé"]
+
+    status, body = client.get("/api/tracks?q=passage")
+    assert status == 200 and body == {"items": [], "total": 0}
+
+    status, body = client.get("/api/albums")
+    assert status == 200 and [a["title"] for a in body["items"]] == ["Disque"]
+    assert body["items"][0]["track_count"] == 1
+    album_id = body["items"][0]["id"]
+
+    status, body = client.get("/api/artists")
+    assert status == 200 and [a["name"] for a in body["items"]] == ["Nuit"]
+    assert body["items"][0]["track_count"] == 1 and body["items"][0]["album_count"] == 1
+    artist_id = body["items"][0]["id"]
+
+    status, body = client.get("/api/search/local?q=passage")
+    assert status == 200 and body == {"tracks": [], "albums": [], "artists": [], "playlists": []}
+    status, body = client.get("/api/search/local?q=separe")
+    assert status == 200 and body["albums"] == [] and body["artists"] == []
+
+    # Les deux titres sont là, chacun avec son like : rien ne disparaît de l'album ni de la fiche.
+    status, body = client.get(f"/api/albums/{album_id}")
+    assert status == 200
+    assert [t["title"] for t in body["tracks"]] == ["Aimé", "Passage"]
+    assert [t["liked"] for t in body["tracks"]] == [True, False]
+
+    status, body = client.get(f"/api/artists/{artist_id}")
+    assert status == 200 and body["track_count"] == 2
+    assert {t["title"] for t in body["top_tracks"]} == {"Aimé", "Passage"}
+
+
 def test_track_detail_route(app, client, audio_dir):
     library.import_folder(app, str(audio_dir))
     track_id = _rows(app, "SELECT id FROM tracks WHERE title = 'Aube'")[0]["id"]
