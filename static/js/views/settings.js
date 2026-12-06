@@ -1,0 +1,169 @@
+// Réglages : dossier musique, espace utilisé, yt-dlp, radar, Spotify, adresses pour l’iPhone.
+import { html, useState, useEffect } from '../h.js';
+import { Icon } from '../icons.js';
+import { api } from '../api.js';
+import { toast, toastError, openSheet, closeSheet } from '../store.js';
+import { useApi, Loader, ErrorNotice } from '../ui.js';
+import { openImport } from './library.js';
+import { fmtBytes, plural, relDays } from '../fmt.js';
+
+function QR({ text }) {
+  const [svg, setSvg] = useState('');
+  useEffect(() => {
+    let alive = true;
+    import('../vendor/qrcode.mjs').then(({ default: qrcode }) => {
+      const q = qrcode(0, 'M'); q.addData(text); q.make();
+      if (alive) setSvg(q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [text]);
+  return html`<div class="qr" aria-label=${`Code QR de ${text}`} role="img" dangerouslySetInnerHTML=${{ __html: svg }}></div>`;
+}
+
+function Group({ title, children }) {
+  return html`<section class="section" style=${{ padding: 0 }}><h2 class="sec-title" style=${{ padding: '0 var(--gutter)', marginBottom: '12px' }}>${title}</h2>
+    <div class="list">${children}</div></section>`;
+}
+
+function MusicDirSheet({ current, onSaved }) {
+  const [path, setPath] = useState(current || '');
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e && e.preventDefault();
+    setBusy(true);
+    try { const s = await api.patch('/api/settings', { music_dir: path }); toast('Dossier musique enregistré'); onSaved(s); closeSheet(); }
+    catch (err) { toastError(err); }
+    setBusy(false);
+  };
+  const native = window.melosNative && window.melosNative.pickFolder;
+  return html`<h2>Dossier musique</h2>
+    <form class="body" onSubmit=${save}>
+      <p>Les titres téléchargés arrivent ici, rangés par artiste et album. Les morceaux déjà présents restent où ils sont.</p>
+      ${native && html`<button type="button" class="btn btn-secondary" onClick=${async () => { const p = await window.melosNative.pickFolder(); if (p) setPath(p); }}><${Icon} name="folder" />Choisir sur le Mac…</button>`}
+      <input class="input" value=${path} onInput=${(e) => setPath(e.target.value)} aria-label="Chemin du dossier musique" autocapitalize="none" autocorrect="off" spellcheck=${false} />
+      <div class="actions-row" style=${{ padding: 0 }}>
+        <button type="button" class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
+        <button type="submit" class="btn btn-primary" disabled=${!path || busy}>Enregistrer</button>
+      </div>
+    </form>`;
+}
+
+function Disk({ disk }) {
+  if (!disk) return null;
+  const total = disk.total_bytes || 1;
+  const used = total - (disk.free_bytes || 0);
+  const lib = disk.library_bytes || 0;
+  return html`<div class="li col">
+    <div class="t">${fmtBytes(lib)} de musique · ${plural(disk.track_count || 0, 'titre', 'titres')}</div>
+    <div class="meter" style=${{ margin: '10px 0 6px' }} aria-hidden="true">
+      <i style=${{ width: `${Math.max(0.5, (lib / total) * 100)}%`, background: 'var(--soleil)' }}></i>
+      <i style=${{ width: `${Math.max(0, ((used - lib) / total) * 100)}%`, background: 'var(--line-2)' }}></i>
+    </div>
+    <div class="s">${fmtBytes(disk.free_bytes)} libres sur ${fmtBytes(total)}${disk.managed_bytes ? ` · ${fmtBytes(disk.managed_bytes)} téléchargés par Melos` : ''}</div>
+  </div>`;
+}
+
+function YtDlp({ y, reload }) {
+  const [busy, setBusy] = useState(false);
+  const job = y.job;
+  const running = job && job.status === 'running';
+  useEffect(() => {
+    if (!running) return undefined;
+    const t = setInterval(reload, 1500);
+    return () => clearInterval(t);
+  }, [running]);
+  const update = async () => { setBusy(true); try { await api.post('/api/settings/ytdlp/update'); reload(); } catch (err) { toastError(err); } setBusy(false); };
+  const restart = async () => {
+    try { await api.post('/api/settings/restart'); toast('Melos redémarre…'); setTimeout(() => location.reload(), 4000); }
+    catch (err) { toastError(err); }
+  };
+  return html`<div class="li">
+    <div><div class="t">yt-dlp ${y.version || ''}</div>
+      <div class="s">${running ? 'Mise à jour en cours…'
+        : job && job.message ? job.message
+        : y.last_update_at ? `Dernière vérification ${relDays(y.last_update_at)}. Une vérification automatique a lieu chaque semaine.`
+        : 'L’outil qui télécharge l’audio. YouTube change souvent : une mise à jour règle la plupart des échecs.'}</div></div>
+    ${y.restart_required ? html`<button class="btn btn-sm btn-primary" onClick=${restart}><${Icon} name="refresh" />Relancer Melos</button>`
+      : html`<button class="btn btn-sm btn-secondary" disabled=${busy || running} onClick=${update}>${running ? 'En cours…' : 'Mettre à jour'}</button>`}
+  </div>`;
+}
+
+function SpotifyCreds({ s, onSaved }) {
+  const [id, setId] = useState((s && s.client_id) || '');
+  const [secret, setSecret] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try { const res = await api.patch('/api/settings', { spotify_client_id: id, spotify_client_secret: secret }); setSecret(''); toast('Identifiants Spotify enregistrés'); onSaved(res); }
+    catch (err) { toastError(err); }
+    setBusy(false);
+  };
+  return html`<form class="li col" onSubmit=${save}>
+    <div class="t">Identifiants de l’API Spotify (facultatif)</div>
+    <div class="s">Sans eux, le lien d’une playlist publique donne ses 100 premiers titres, et un export CSV donne tout. Avec eux, le lien donne la playlist entière, ISRC compris.
+      ${s && s.configured ? ' Identifiants enregistrés.' : ''}</div>
+    <div style=${{ display: 'grid', gap: '8px', marginTop: '10px' }}>
+      <input class="input" placeholder="Client ID" value=${id} onInput=${(e) => setId(e.target.value)} autocapitalize="none" autocorrect="off" spellcheck=${false} aria-label="Client ID Spotify" />
+      <input class="input" type="password" placeholder=${s && s.configured ? 'Secret enregistré (laisser vide pour le garder)' : 'Client secret'} value=${secret}
+        onInput=${(e) => setSecret(e.target.value)} autocomplete="off" aria-label="Client secret Spotify" />
+      <div><button class="btn btn-sm btn-secondary" type="submit" disabled=${busy}>Enregistrer</button></div>
+    </div>
+  </form>`;
+}
+
+export function SettingsView() {
+  const { data, error, loading, reload } = useApi('/api/settings', { watchLibrary: false });
+  const [days, setDays] = useState(null);
+  if (loading && !data) return html`<${Loader} />`;
+  if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
+  const s = data;
+  const lan = (s.addresses || []).filter((a) => !/127\.0\.0\.1/.test(a.url));
+  const phoneUrl = (lan.find((a) => /Tailscale/i.test(a.label)) || lan[0] || {}).url;
+  const saveDays = async () => {
+    const n = parseInt(days, 10);
+    if (!n) return;
+    try { await api.patch('/api/settings', { radar_days: n }); toast('Durée du radar enregistrée'); setDays(null); reload(); } catch (err) { toastError(err); }
+  };
+  return html`
+    <header class="topbar">
+      <button class="icon-btn back hide-desktop" aria-label="Retour" onClick=${() => history.back()}><${Icon} name="chevron-left" /></button>
+      <h1 class="page-title" style=${{ flex: 1 }}>Réglages</h1>
+    </header>
+    <${Group} title="Musique">
+      <div class="li"><div style=${{ minWidth: 0 }}><div class="t">Dossier musique</div><div class="s path">${s.music_dir}</div></div>
+        <button class="btn btn-sm btn-secondary" onClick=${() => openSheet('custom', { label: 'Dossier musique', render: () => html`<${MusicDirSheet} current=${s.music_dir} onSaved=${reload} />` })}>Changer</button></div>
+      <${Disk} disk=${s.disk} />
+      <div class="li"><div><div class="t">Importer un dossier</div><div class="s">Ajoute la musique déjà présente sur le Mac, sans la déplacer.</div></div>
+        <button class="btn btn-sm btn-secondary" onClick=${openImport}>Importer</button></div>
+    </${Group}>
+    <${Group} title="Téléchargement">
+      <${YtDlp} y=${s.ytdlp || {}} reload=${reload} />
+      <div class="li"><div><div class="t">Conversion audio</div><div class="s">${s.tools && s.tools.ffmpeg ? 'ffmpeg trouvé : la remise au format iPhone est instantanée.' : s.tools && s.tools.avconvert ? 'avconvert de macOS remet les fichiers au format iPhone, sans réencodage.' : 'Aucun outil de conversion trouvé.'}</div></div><span></span></div>
+    </${Group}>
+    <${Group} title="Radar">
+      <div class="li"><div><div class="t">Garder un titre sans like</div><div class="s">Au-delà, un titre du radar que tu n’as pas liké est supprimé, fichier compris.</div></div>
+        <div style=${{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+          <input class="input num" style=${{ width: '74px', height: '36px', textAlign: 'right' }} type="number" min="7" max="365" inputmode="numeric"
+            value=${days !== null ? days : s.radar_days} onInput=${(e) => setDays(e.target.value)} aria-label="Nombre de jours" />
+          <span class="muted">jours</span>
+          ${days !== null && html`<button class="btn btn-sm btn-primary" onClick=${saveDays}>OK</button>`}
+        </div></div>
+    </${Group}>
+    <${Group} title="Spotify"><${SpotifyCreds} s=${s.spotify} onSaved=${reload} /></${Group}>
+    <${Group} title="Sur l’iPhone">
+      <div class="li col">
+        <div class="t">Ouvre cette adresse dans Safari, puis Partager › Sur l’écran d’accueil</div>
+        <div style=${{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap', marginTop: '10px' }}>
+          ${phoneUrl && html`<${QR} text=${phoneUrl} />`}
+          <div style=${{ display: 'grid', gap: '6px', minWidth: 0 }}>
+            ${(s.addresses || []).map((a) => html`<div><div class="s">${a.label}</div><div class="path" style=${{ color: 'var(--ink)', fontSize: '15px' }}>${a.url}</div></div>`)}
+            <p class="hint" style=${{ maxWidth: '44ch' }}>Hors de chez toi, installe Tailscale sur le Mac et l’iPhone : l’adresse Tailscale apparaîtra ici.</p>
+          </div>
+        </div>
+      </div>
+    </${Group}>
+    <${Group} title="À propos">
+      <div class="li"><div><div class="t">Melos ${s.version}</div><div class="s path">${s.data_dir}</div></div><span></span></div>
+    </${Group}>
+  `;
+}

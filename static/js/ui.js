@@ -1,0 +1,174 @@
+// Composants partagés. Les vues composent ces briques ; elles n’inventent pas de nouveaux gabarits.
+import { html, useState, useEffect, useRef, useCallback } from './h.js';
+import { Icon } from './icons.js';
+import { api, ApiError } from './api.js';
+import { ui, useStore } from './store.js';
+import { playerStore } from './player.js';
+import * as player from './player.js';
+import { bandFor, fmtTime } from './fmt.js';
+import { link } from './router.js';
+import { trackMenu } from './actions.js';
+
+// ------------------------------------------------------------------ données
+// useApi('/api/albums/3') → { data, error, loading, reload }. Recharge quand la bibliothèque change.
+export function useApi(path, { deps = [], watchLibrary = true } = {}) {
+  const libraryVersion = useStore(ui, (s) => (watchLibrary ? s.libraryVersion : 0));
+  const [state, setState] = useState({ data: null, error: null, loading: !!path });
+  const [nonce, setNonce] = useState(0);
+  useEffect(() => {
+    if (!path) { setState({ data: null, error: null, loading: false }); return undefined; }
+    const ctrl = new AbortController();
+    setState((s) => ({ ...s, loading: true, error: null }));
+    api.get(path, { signal: ctrl.signal })
+      .then((data) => setState({ data, error: null, loading: false }))
+      .catch((error) => { if (error.name !== 'AbortError') setState((s) => ({ data: s.data, error, loading: false })); });
+    return () => ctrl.abort();
+  }, [path, libraryVersion, nonce, ...deps]);
+  const reload = useCallback(() => setNonce((n) => n + 1), []);
+  return { ...state, reload };
+}
+
+// ------------------------------------------------------------------ briques visuelles
+export function Band({ seed, hue, class: cls = '' }) {
+  const b = bandFor(hue !== undefined && hue !== null ? hue : seed);
+  return html`<div class=${'band ' + cls} aria-hidden="true"><i style=${{ background: b.lead }}></i><i style=${{ background: b.second }}></i><i style=${{ background: b.third }}></i></div>`;
+}
+export function BandChip({ seed, hue }) {
+  const b = bandFor(hue !== undefined && hue !== null ? hue : seed);
+  return html`<span class="band-chip" aria-hidden="true"><i style=${{ background: b.lead }}></i><i style=${{ background: b.second }}></i><i style=${{ background: b.third }}></i></span>`;
+}
+
+export function Cover({ src, title = '', seed, round = false, class: cls = '', eager = false }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  if (src && !failed) {
+    return html`<div class=${`cover ${round ? 'round' : ''} ${cls}`}><img src=${src} alt="" loading=${eager ? 'eager' : 'lazy'} decoding="async" onError=${() => setFailed(true)} /></div>`;
+  }
+  const b = bandFor(seed || title);
+  const letter = (title || '?').trim().charAt(0) || '?';
+  return html`<div class=${`cover ph-box ${round ? 'round' : ''} ${cls}`} style=${{ background: b.lead }}>
+    <div class="ph"><div class="band"><i style=${{ background: '#0f1012' }}></i><i style=${{ background: b.second }}></i><i style=${{ background: b.third }}></i></div>
+    <b style=${{ color: b.light ? '#f1f0ec' : '#111214' }}>${letter}</b></div></div>`;
+}
+
+export function Section({ title, more, href, children, id }) {
+  return html`<section class="section" id=${id}>
+    <div class="section-head"><h2 class="sec-title">${title}</h2>${more && html`<a class="more" href=${href}>${more}</a>`}</div>
+    ${children}
+  </section>`;
+}
+
+export function Loader({ text = 'Chargement…' }) {
+  return html`<div class="loader" role="status"><div class="band-run"><i></i><i></i><i></i></div><span>${text}</span></div>`;
+}
+
+export function ErrorNotice({ error, retry }) {
+  if (!error) return null;
+  const offline = error instanceof ApiError && error.code === 'offline';
+  return html`<div class="notice error" role="alert"><${Icon} name="warning" />
+    <div>${error.message || 'Une erreur est survenue.'}${offline ? '' : ''}</div>
+    ${retry && html`<button class="btn btn-sm btn-ghost" onClick=${retry}>Réessayer</button>`}</div>`;
+}
+
+export function Empty({ title, text, children }) {
+  return html`<div class="empty"><${Band} seed=${title} /><h2>${title}</h2>${text && html`<p>${text}</p>`}
+    ${children && html`<div class="actions">${children}</div>`}</div>`;
+}
+
+export function Ring({ value = 0, indeterminate = false, size = 28 }) {
+  const r = 11; const c = 2 * Math.PI * r;
+  const off = c * (1 - Math.max(0, Math.min(1, value)));
+  return html`<svg class=${'ring' + (indeterminate ? ' indeterminate' : '')} viewBox="0 0 28 28" width=${size} height=${size} role="progressbar"
+    aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(value * 100)}>
+    <circle class="bg" cx="14" cy="14" r=${r} />
+    <circle class="fg" cx="14" cy="14" r=${r} stroke-dasharray=${c} stroke-dashoffset=${indeterminate ? c * 0.7 : off} />
+  </svg>`;
+}
+
+export function PlayButton({ onClick, playing = false, label, class: cls = '' }) {
+  return html`<button class=${'play-btn ' + cls} onClick=${onClick} aria-label=${label || (playing ? 'Pause' : 'Lecture')}>
+    <${Icon} name=${playing ? 'pause' : 'play'} /></button>`;
+}
+
+// ------------------------------------------------------------------ morceaux
+function Eq({ paused }) { return html`<span class=${'eq' + (paused ? ' paused' : '')} aria-hidden="true"><i></i><i></i><i></i></span>`; }
+
+export function TrackRow({ track, list, index, context, numbered = false, showCover = true, showAlbum = true, menu = {}, onPlay, trailing }) {
+  const now = useStore(playerStore, (s) => ({ id: (s.queue[s.index] || {}).id, playing: s.playing }));
+  const isCurrent = now.id === track.id;
+  const play = () => {
+    if (onPlay) { onPlay(track, index); return; }
+    if (isCurrent) { player.toggle(); return; }
+    player.playList(list || [track], list ? index : 0, context || null);
+  };
+  const lead = numbered
+    ? html`<span class="idx">${isCurrent ? html`<${Eq} paused=${!now.playing} />` : (track.track_no || index + 1)}</span>`
+    : html`<${Cover} src=${track.cover} title=${track.album || track.title} seed=${track.album || track.artist} />`;
+  return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${isCurrent ? 'playing' : ''}`} role="button" tabindex="0"
+      onClick=${play} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }} onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context, ...menu }); }}>
+    ${lead}
+    <div class="txt">
+      <div class="t">${track.title}</div>
+      <div class="s">
+        ${track.liked && html`<span class="heart" title="Liké"><${Icon} name="heart-fill" /></span>`}
+        <span class="ellipsis">${track.artist_credit || track.artist}${!showAlbum || !track.album ? '' : html`<span class="hide-desktop"> · ${track.album}</span>`}</span>
+      </div>
+    </div>
+    ${showAlbum && html`<div class="album hide-mobile">${track.album_id ? html`<a href=${link('/album/' + track.album_id)} onClick=${(e) => e.stopPropagation()}>${track.album}</a>` : ''}</div>`}
+    <div class="end">
+      ${trailing}
+      <span class="dur">${fmtTime(track.duration)}</span>
+      <button class="icon-btn more" aria-label=${`Options pour ${track.title}`} onClick=${(e) => { e.stopPropagation(); trackMenu(track, { context, ...menu }); }}>
+        <${Icon} name="more" /></button>
+    </div>
+  </div>`;
+}
+
+export function TrackList({ tracks, context, numbered = false, showCover = true, showAlbum = true, menu = {} }) {
+  if (!tracks || !tracks.length) return null;
+  return html`<div class="tracks">${tracks.map((t, i) => html`<${TrackRow} key=${t.id + ':' + i} track=${t} list=${tracks} index=${i}
+    context=${context} numbered=${numbered} showCover=${showCover} showAlbum=${showAlbum} menu=${menu} />`)}</div>`;
+}
+
+// ------------------------------------------------------------------ tuiles
+export function Tile({ href, cover, title, subtitle, round = false, seed, extra, onPlay, artist = false }) {
+  return html`<a class=${'tile' + (artist ? ' artist' : '')} href=${href}>
+    <${Cover} src=${cover} title=${title} seed=${seed || title} round=${round} />
+    ${onPlay && html`<button class="play-btn hover-play hide-mobile" aria-label=${`Lire ${title}`} onClick=${(e) => { e.preventDefault(); e.stopPropagation(); onPlay(); }}><${Icon} name="play" /></button>`}
+    <div><div class="t">${title}</div>${subtitle && html`<div class="s">${subtitle}</div>`}${extra}</div>
+  </a>`;
+}
+
+export function MixCard({ mix }) {
+  const b = bandFor(mix.hue);
+  const n = mix.kind === 'daily' || mix.kind === 'affinity' || /quotidien/i.test(mix.name) ? String(mix.slot).padStart(2, '0') : null;
+  const label = n ? 'Mix' : mix.name;
+  return html`<a class="mixcard" href=${link('/mix/' + mix.id)} style=${{ '--lead': b.lead }}>
+    <div class=${'jcard' + (b.light ? ' light' : '')}>
+      ${n ? html`<div class="n">${n}</div><div class="k">${label}</div>` : html`<div class="k" style=${{ fontSize: '19px', lineHeight: 1, opacity: 1 }}>${mix.name}</div>`}
+      <div class="band"><i style=${{ background: '#0f1012' }}></i><i style=${{ background: b.second }}></i><i style=${{ background: b.third }}></i></div>
+      <div class="covers">${(mix.covers || []).slice(0, 3).map((c) => html`<${Cover} src=${c} />`)}</div>
+    </div>
+    <div><div class="t">${mix.name}</div><div class="s">${mix.subtitle || ''}</div></div>
+  </a>`;
+}
+
+// ------------------------------------------------------------------ défilement infini simple
+export function useInfinite(onMore, enabled) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!enabled || !ref.current) return undefined;
+    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) onMore(); }, { rootMargin: '600px' });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [enabled, onMore]);
+  return ref;
+}
+
+export function TopBar({ title, back = false, children }) {
+  return html`<header class="topbar">
+    ${back ? html`<button class="icon-btn back hide-desktop" aria-label="Retour" onClick=${() => history.back()}><${Icon} name="chevron-left" /></button>` : ''}
+    ${title ? html`<h1 class="page-title" style=${{ flex: 1, minWidth: 0 }}>${title}</h1>` : html`<div style=${{ flex: 1 }}></div>`}
+    ${children}
+  </header>`;
+}

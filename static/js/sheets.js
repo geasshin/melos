@@ -1,0 +1,160 @@
+// Feuilles : menus d’actions et petites fenêtres. Feuille du bas sur iPhone, fenêtre centrée sur Mac.
+import { html, useState, useEffect, useRef } from './h.js';
+import { Icon } from './icons.js';
+import { ui, useStore, closeSheet, openSheet } from './store.js';
+import { Cover } from './ui.js';
+import * as player from './player.js';
+import * as actions from './actions.js';
+import { navigate } from './router.js';
+
+function Shell({ children, label }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const prev = document.activeElement;
+    const onKey = (e) => { if (e.key === 'Escape') closeSheet(); };
+    window.addEventListener('keydown', onKey);
+    const first = ref.current && ref.current.querySelector('input, button');
+    if (first && window.matchMedia('(pointer: fine)').matches) first.focus();
+    return () => { window.removeEventListener('keydown', onKey); if (prev && prev.focus) prev.focus(); };
+  }, []);
+  return html`<div class="scrim" onClick=${closeSheet}></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label=${label} ref=${ref}><div class="grab"></div>${children}</div>`;
+}
+
+function Head({ track }) {
+  return html`<div class="sheet-head"><${Cover} src=${track.cover} title=${track.album || track.title} seed=${track.album || track.artist} />
+    <div style=${{ minWidth: 0 }}><div class="t ellipsis">${track.title}</div><div class="s ellipsis">${track.artist_credit || track.artist}${track.album ? ' · ' + track.album : ''}</div></div></div>`;
+}
+
+function Item({ icon, label, onClick, danger = false, href }) {
+  const run = (e) => { if (!href) e.preventDefault(); closeSheet(); if (onClick) onClick(); };
+  return href
+    ? html`<a href=${href} onClick=${run}><${Icon} name=${icon} /><span>${label}</span></a>`
+    : html`<button class=${danger ? 'danger' : ''} onClick=${run}><${Icon} name=${icon} /><span>${label}</span></button>`;
+}
+
+function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
+  return html`<${Shell} label=${`Options pour ${track.title}`}>
+    <${Head} track=${track} />
+    <div class="menu">
+      ${queueIndex === undefined && html`<${Item} icon="play-next" label="Lire ensuite" onClick=${() => player.addNext(track)} />`}
+      ${queueIndex === undefined && html`<${Item} icon="queue" label="Ajouter à la file d’attente" onClick=${() => player.addToQueue(track)} />`}
+      ${queueIndex !== undefined && html`<${Item} icon="close" label="Retirer de la file d’attente" onClick=${() => player.removeAt(queueIndex)} />`}
+      <${Item} icon="list-plus" label="Ajouter à une playlist…" onClick=${() => setTimeout(() => openSheet('add-to-playlist', { tracks: [track] }), 0)} />
+      <${Item} icon=${track.liked ? 'heart-fill' : 'heart'} label=${track.liked ? 'Retirer des titres likés' : 'Liker'} onClick=${() => actions.setLike(track, !track.liked)} />
+      ${playlistId && playlistEditable && html`<${Item} icon="close" label="Retirer de cette playlist" onClick=${() => actions.removeFromPlaylist(playlistId, track)} />`}
+      <div class="sep"></div>
+      ${track.album_id && html`<${Item} icon="disc" label="Aller à l’album" onClick=${() => navigate('/album/' + track.album_id)} />`}
+      ${track.artist_id && html`<${Item} icon="user" label="Aller à l’artiste" onClick=${() => navigate('/artiste/' + track.artist_id)} />`}
+      <div class="sep"></div>
+      <${Item} icon="trash" label="Supprimer de la bibliothèque…" danger onClick=${() => setTimeout(() => openSheet('delete-track', { track }), 0)} />
+    </div>
+  </${Shell}>`;
+}
+
+function AddToPlaylist({ tracks }) {
+  const playlists = useStore(ui, (s) => s.playlists);
+  useEffect(() => { actions.refreshPlaylists(); }, []);
+  const editable = playlists.filter((p) => p.kind === 'user');
+  return html`<${Shell} label="Ajouter à une playlist">
+    <h2>Ajouter à une playlist</h2>
+    <div class="menu">
+      <${Item} icon="plus" label="Nouvelle playlist…" onClick=${() => setTimeout(() => openSheet('new-playlist', { tracks }), 0)} />
+      ${editable.length > 0 && html`<div class="sep"></div>`}
+      ${editable.map((p) => html`<button onClick=${() => { closeSheet(); actions.addToPlaylist(p.id, tracks, p.name); }}>
+        <${Cover} src=${p.covers && p.covers[0]} title=${p.name} class="" />
+        <span class="ellipsis">${p.name}</span><span class="muted" style=${{ fontSize: '13px' }}>${p.track_count}</span></button>`)}
+    </div>
+  </${Shell}>`;
+}
+
+function NameForm({ title, initial = '', submitLabel, onSubmit }) {
+  const [name, setName] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    const ok = await onSubmit(name.trim());
+    setBusy(false);
+    if (ok !== false) closeSheet();
+  };
+  return html`<${Shell} label=${title}>
+    <h2>${title}</h2>
+    <form class="body" onSubmit=${submit}>
+      <input class="input" value=${name} onInput=${(e) => setName(e.target.value)} placeholder="Nom de la playlist" maxlength="120" enterkeyhint="done" autocomplete="off" />
+      <div class="actions-row" style=${{ padding: 0 }}>
+        <button type="button" class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
+        <button type="submit" class="btn btn-primary" disabled=${!name.trim() || busy}>${submitLabel}</button>
+      </div>
+    </form>
+  </${Shell}>`;
+}
+
+function Unliked({ track, canDelete }) {
+  return html`<${Shell} label="Retiré des titres likés">
+    <${Head} track=${track} />
+    <div class="body">
+      <p>${canDelete
+        ? 'Retiré des titres likés. Le morceau reste dans ta bibliothèque. Veux-tu aussi supprimer son fichier du Mac ?'
+        : 'Retiré des titres likés. Ce fichier a été importé depuis un autre dossier : Melos ne le supprime jamais, il peut seulement le retirer de la bibliothèque.'}</p>
+    </div>
+    <div class="actions-row">
+      <button class="btn btn-secondary" onClick=${closeSheet}>Garder le morceau</button>
+      <button class="btn btn-danger" onClick=${() => { closeSheet(); actions.deleteTrack(track, canDelete); }}>
+        ${canDelete ? 'Supprimer le fichier' : 'Retirer de la bibliothèque'}</button>
+    </div>
+  </${Shell}>`;
+}
+
+function DeleteTrack({ track }) {
+  const canDelete = !!track.deletable;
+  return html`<${Shell} label="Supprimer le morceau">
+    <${Head} track=${track} />
+    <div class="body"><p>${canDelete
+      ? 'Le morceau quitte la bibliothèque, ses playlists et la file d’attente, et son fichier est effacé du Mac.'
+      : 'Le morceau quitte la bibliothèque. Son fichier a été importé depuis un autre dossier : il reste sur le disque.'}</p></div>
+    <div class="actions-row">
+      <button class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
+      <button class="btn btn-danger" onClick=${() => { closeSheet(); actions.deleteTrack(track, canDelete); }}>${canDelete ? 'Supprimer' : 'Retirer'}</button>
+    </div>
+  </${Shell}>`;
+}
+
+function Confirm({ title, text, confirmLabel = 'Confirmer', danger = true, onConfirm }) {
+  return html`<${Shell} label=${title}>
+    <h2>${title}</h2>
+    <div class="body"><p>${text}</p></div>
+    <div class="actions-row">
+      <button class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
+      <button class=${'btn ' + (danger ? 'btn-danger' : 'btn-primary')} onClick=${() => { closeSheet(); onConfirm(); }}>${confirmLabel}</button>
+    </div>
+  </${Shell}>`;
+}
+
+function Menu({ title, items }) {
+  return html`<${Shell} label=${title}>
+    ${title && html`<h2>${title}</h2>`}
+    <div class="menu">${items.map((it) => (it === '-' ? html`<div class="sep"></div>` : html`<${Item} ...${it} />`))}</div>
+  </${Shell}>`;
+}
+
+export function SheetHost() {
+  const sheet = useStore(ui, (s) => s.sheet);
+  if (!sheet) return null;
+  const p = sheet.props || {};
+  switch (sheet.kind) {
+    case 'track': return html`<${TrackMenu} ...${p} />`;
+    case 'add-to-playlist': return html`<${AddToPlaylist} ...${p} />`;
+    case 'new-playlist': return html`<${NameForm} title="Nouvelle playlist" submitLabel="Créer"
+      onSubmit=${async (name) => { const pl = await actions.createPlaylist(name, p.tracks || []); if (pl && p.open !== false && !(p.tracks && p.tracks.length)) navigate('/playlist/' + pl.id); return !!pl; }} />`;
+    case 'rename-playlist': return html`<${NameForm} title="Renommer la playlist" initial=${p.name} submitLabel="Renommer"
+      onSubmit=${async (name) => !!(await actions.renamePlaylist(p.id, name))} />`;
+    case 'unliked': return html`<${Unliked} ...${p} />`;
+    case 'delete-track': return html`<${DeleteTrack} ...${p} />`;
+    case 'confirm': return html`<${Confirm} ...${p} />`;
+    case 'menu': return html`<${Menu} ...${p} />`;
+    case 'custom': return html`<${Shell} label=${p.label || ''}>${p.render()}</${Shell}>`;
+    default: return null;
+  }
+}

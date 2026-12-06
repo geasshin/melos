@@ -1,0 +1,2 @@
+Sofia Sans Extra Condensed — Copyright 2019 The Sofia Sans Project Authors (https://github.com/lettersoup/Sofia-Sans).
+Licence : SIL Open Font License 1.1 (https://openfontlicense.org). Fichiers woff2 issus de Google Fonts, sous-ensembles latin et latin-ext.

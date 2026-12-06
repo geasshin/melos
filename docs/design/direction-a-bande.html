@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Melos · direction A · Bande</title>
+<style>
+@font-face { font-family: "Melos Cond"; src: url(fonts/sofia-sans-xcond-latin.woff2) format("woff2"); font-weight: 600 900; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Melos Cond"; src: url(fonts/sofia-sans-xcond-latin-ext.woff2) format("woff2"); font-weight: 600 900; unicode-range: U+0100-024F, U+1E00-1EFF; }
+:root {
+  --ground: #0f1012; --surface: #17181b; --raised: #1f2024; --line: #2a2b30;
+  --ink: #f1f0ec; --ink-2: #a3a4ab; --ink-3: #6e6f76;
+  --vermillon: #ff5b3a; --soleil: #ffc83d; --cobalt: #3e63ff; --menthe: #2fd69a; --fuchsia: #ff4dae; --glacier: #7fd3ff;
+  --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --cond: "Melos Cond", "Arial Narrow", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #08090a; color: var(--ink); font: 14px/1.45 var(--ui); -webkit-font-smoothing: antialiased; }
+.page { width: 1440px; min-height: 980px; display: grid; grid-template-columns: 430px 1fr; gap: 44px; padding: 48px; }
+.brief h1 { font: 800 88px/0.86 var(--cond); text-transform: uppercase; letter-spacing: -0.01em; }
+.brief .sub { margin-top: 10px; font: 600 15px/1.4 var(--ui); color: var(--ink-2); }
+.band { display: grid; gap: 3px; }
+.band i { display: block; height: 5px; border-radius: 1px; }
+.brief .band { width: 220px; margin: 22px 0 26px; }
+.brief p.thesis { font-size: 17px; line-height: 1.5; max-width: 46ch; }
+.brief h2 { margin: 30px 0 10px; font: 800 22px/1 var(--cond); text-transform: uppercase; letter-spacing: .02em; color: var(--ink); }
+.brief ol { padding-left: 20px; display: grid; gap: 7px; color: #d9d8d3; max-width: 52ch; }
+.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.sw { border-radius: 8px; overflow: hidden; background: var(--surface); }
+.sw b { display: block; height: 46px; }
+.sw span { display: block; padding: 7px 9px 8px; font-size: 12px; color: var(--ink-2); }
+.sw span strong { color: var(--ink); font-weight: 600; display: block; font-size: 13px; }
+.type { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: baseline; color: var(--ink-2); font-size: 13px; }
+.type .c { font: 800 30px/1 var(--cond); text-transform: uppercase; color: var(--ink); }
+.type .u { font: 600 17px/1.2 var(--ui); color: var(--ink); }
+.risk { margin-top: 8px; color: var(--ink-2); max-width: 52ch; }
+.phones { display: flex; gap: 40px; align-items: flex-start; padding-top: 8px; }
+.phone { width: 390px; height: 844px; border-radius: 54px; background: var(--ground); position: relative; overflow: hidden;
+  box-shadow: 0 0 0 10px #1b1c1f, 0 0 0 11px #2c2d31, 0 40px 80px rgba(0,0,0,.55); }
+.cap { margin-top: 26px; text-align: center; color: var(--ink-3); font-size: 12px; }
+.status { height: 54px; padding: 18px 30px 0 36px; display: flex; justify-content: space-between; font: 600 16px/1 var(--ui); }
+.status svg { height: 13px; }
+.scroll { position: absolute; inset: 54px 0 0 0; overflow: hidden; }
+.head { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px 14px; }
+.wordmark { display: flex; align-items: center; gap: 10px; font: 900 28px/1 var(--cond); letter-spacing: .02em; text-transform: uppercase; }
+.mark { width: 30px; height: 30px; border-radius: 8px; background: #1f2024; position: relative; overflow: hidden; }
+.mark i { position: absolute; left: -10px; width: 60px; height: 5px; transform: rotate(-35deg); transform-origin: left center; }
+.mark i:nth-child(1) { top: 26px; background: var(--vermillon); } .mark i:nth-child(2) { top: 34px; background: var(--soleil); } .mark i:nth-child(3) { top: 42px; background: var(--cobalt); }
+.iconbtn { width: 36px; height: 36px; border-radius: 18px; display: grid; place-items: center; background: var(--surface); color: var(--ink); position: relative; }
+.iconbtn svg { width: 18px; height: 18px; }
+.badge { position: absolute; top: -2px; right: -2px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--soleil); color: #1a1408; font: 700 10px/16px var(--ui); text-align: center; padding: 0 4px; }
+.sec { padding: 0 16px; margin-bottom: 22px; }
+.sec h3 { font: 800 21px/1 var(--cond); text-transform: uppercase; letter-spacing: .025em; margin-bottom: 11px; display: flex; justify-content: space-between; align-items: baseline; }
+.sec h3 small { font: 600 13px var(--ui); text-transform: none; letter-spacing: 0; color: var(--ink-2); }
+.mixes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.mix .card { aspect-ratio: 1 / 1.18; border-radius: 10px; position: relative; overflow: hidden; padding: 9px 10px; color: #111; }
+.mix .num { font: 900 62px/.8 var(--cond); letter-spacing: -0.01em; }
+.mix .tag { font: 800 12px/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; margin-top: 4px; opacity: .78; }
+.mix .card .band { position: absolute; left: 0; right: 0; bottom: 12px; gap: 3px; }
+.mix .card .band i { height: 9px; border-radius: 0; }
+.mix .card .band i:nth-child(2) { height: 6px; } .mix .card .band i:nth-child(3) { height: 3px; }
+.mix .name { margin-top: 7px; font: 600 13px/1.25 var(--ui); }
+.mix .who { font-size: 12px; line-height: 1.3; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.row { display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center; height: 58px; }
+.cv { width: 48px; height: 48px; border-radius: 6px; overflow: hidden; } .cv svg { width: 100%; height: 100%; display: block; }
+.row .t { font: 600 15px/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .a { font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .d { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.row.on .t { color: var(--soleil); }
+.rail { display: flex; gap: 12px; }
+.rail .it { width: 132px; flex: none; }
+.rail .cv { width: 132px; height: 132px; border-radius: 8px; }
+.rail .t { margin-top: 7px; font: 600 13px/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail .a { font-size: 12px; color: var(--ink-2); }
+.new { display: inline-block; margin-top: 3px; font: 800 11px/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--menthe); }
+.mini { position: absolute; left: 8px; right: 8px; bottom: 90px; height: 60px; border-radius: 12px; background: #232428; display: grid; grid-template-columns: 44px 1fr auto auto; gap: 11px; align-items: center; padding: 0 8px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.mini .cv { width: 44px; height: 44px; border-radius: 6px; }
+.mini .t { font: 600 14px/1.2 var(--ui); } .mini .a { font-size: 12.5px; color: var(--ink-2); }
+.mini .track { position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: #3a3b40; }
+.mini .track::after { content: ""; position: absolute; inset: 0; width: 43%; background: var(--vermillon); }
+.tabs { position: absolute; left: 0; right: 0; bottom: 0; height: 84px; background: linear-gradient(to top, var(--ground) 70%, rgba(15,16,18,0)); display: grid; grid-template-columns: repeat(3, 1fr); padding-top: 12px; }
+.tab { display: grid; justify-items: center; gap: 4px; font: 600 10.5px/1 var(--ui); color: var(--ink-3); }
+.tab svg { width: 24px; height: 24px; } .tab.on { color: var(--ink); }
+.ctl { width: 40px; height: 40px; display: grid; place-items: center; } .ctl svg { width: 24px; height: 24px; }
+/* player */
+.pl { position: absolute; inset: 54px 0 0; padding: 4px 24px 0; }
+.pl-top { display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; height: 44px; }
+.pl-top .ctx { text-align: center; } .pl-top .ctx small { display: block; font-size: 11px; color: var(--ink-2); }
+.pl-top .ctx b { font: 800 16px/1 var(--cond); letter-spacing: .06em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 8px; }
+.chip { display: inline-grid; gap: 2px; width: 18px; } .chip i { height: 3px; display: block; }
+.art { margin-top: 20px; width: 342px; height: 342px; border-radius: 10px; overflow: hidden; box-shadow: 0 24px 50px rgba(0,0,0,.5); }
+.art svg { width: 100%; height: 100%; display: block; }
+.meta { margin-top: 26px; display: grid; grid-template-columns: 1fr auto; align-items: center; }
+.meta .t { font: 700 23px/1.15 var(--ui); } .meta .a { font-size: 16px; color: var(--ink-2); margin-top: 3px; }
+.heart { color: var(--fuchsia); } .heart svg { width: 28px; height: 28px; }
+.prog { margin-top: 22px; position: relative; }
+.prog .bar { height: 4px; border-radius: 2px; background: #2e2f34; position: relative; }
+.prog .bar::after { content: ""; position: absolute; inset: 0; width: 43%; border-radius: 2px; background: var(--vermillon); }
+.prog .thumb { position: absolute; left: 43%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: var(--ink); }
+.times { display: flex; justify-content: space-between; margin-top: 9px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.controls { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; }
+.controls .big { width: 70px; height: 70px; border-radius: 35px; background: var(--ink); color: #111; display: grid; place-items: center; }
+.controls .big svg { width: 30px; height: 30px; }
+.controls .on { color: var(--soleil); position: relative; } .controls .on::after { content: ""; position: absolute; bottom: 2px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 2px; background: var(--soleil); }
+.next { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+.next h4 { font: 800 15px/1 var(--cond); letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 4px; }
+.next .row { height: 52px; grid-template-columns: 40px 1fr auto; } .next .cv { width: 40px; height: 40px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <section class="brief">
+    <h1>A · Bande</h1>
+    <p class="sub">Direction retenue · construite dans toute l’app</p>
+    <div class="band"><i style="background:var(--vermillon)"></i><i style="background:var(--soleil)"></i><i style="background:var(--cobalt)"></i></div>
+    <p class="thesis">La jaquette de cassette, ramenée à son système : un fond graphite froid, et des bandes de trois encres qui donnent à chaque mix, playlist et lecture sa signature de couleur. La couleur ne décore pas : elle dit d’où vient ce qui joue.</p>
+    <h2>Principes</h2>
+    <ol>
+      <li>Le fond reste froid et neutre, comme Sylloge ; la couleur est portée par les bandes et les aplats des mix.</li>
+      <li>Chaque collection a sa bande de trois encres, stable d’un jour à l’autre pour un même artiste.</li>
+      <li>La bande d’une collection la suit partout : tuile, en-tête, puce « Depuis » du lecteur ; la progression reprend son encre principale.</li>
+      <li>Capitales condensées pour les pages, les sections et les numéros ; police système pour tout ce qu’on lit en liste.</li>
+      <li>Densité de liste serrée, un appui pour jouer, aucune ombre décorative.</li>
+    </ol>
+    <h2>Palette</h2>
+    <div class="swatches">
+      <div class="sw"><b style="background:var(--ground)"></b><span><strong>Graphite</strong>#0F1012 · fond</span></div>
+      <div class="sw"><b style="background:var(--raised)"></b><span><strong>Coque</strong>#1F2024 · surfaces</span></div>
+      <div class="sw"><b style="background:var(--ink)"></b><span><strong>Craie</strong>#F1F0EC · texte</span></div>
+      <div class="sw"><b style="background:var(--vermillon)"></b><span><strong>Vermillon</strong>#FF5B3A</span></div>
+      <div class="sw"><b style="background:var(--soleil)"></b><span><strong>Soleil</strong>#FFC83D · état actif</span></div>
+      <div class="sw"><b style="background:var(--cobalt)"></b><span><strong>Cobalt</strong>#3E63FF</span></div>
+      <div class="sw"><b style="background:var(--menthe)"></b><span><strong>Menthe</strong>#2FD69A · nouveau</span></div>
+      <div class="sw"><b style="background:var(--fuchsia)"></b><span><strong>Fuchsia</strong>#FF4DAE · like</span></div>
+      <div class="sw"><b style="background:var(--glacier)"></b><span><strong>Glacier</strong>#7FD3FF</span></div>
+    </div>
+    <h2>Typographie</h2>
+    <div class="type">
+      <span class="c">Mix quotidien</span><span>Sofia Sans Extra Condensed 800, capitales</span>
+      <span class="u">Signal faible</span><span>Police système (SF Pro), 600</span>
+    </div>
+    <h2>Risque</h2>
+    <p class="risk">Trois encres vives sur toutes les collections peuvent saturer un écran chargé : la règle est une seule bande par objet, jamais de bandes en motif de fond.</p>
+  </section>
+  <div class="phones">
+    <div>
+      <div class="phone">
+        <div class="status"><span>21:47</span><svg viewBox="0 0 70 13" fill="#f1f0ec"><rect x="0" y="8" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="8" rx="1"/><rect x="10" y="2" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="13" rx="1"/><path d="M30 4a10 10 0 0 1 14 0l-2 2a7 7 0 0 0-10 0zM33.5 7.5a5 5 0 0 1 7 0L37 11z"/><rect x="48" y="1" width="20" height="11" rx="3" fill="none" stroke="#f1f0ec"/><rect x="50" y="3" width="14" height="7" rx="1.5"/></svg></div>
+        <div class="scroll">
+          <div class="head">
+            <div class="wordmark"><div class="mark"><i></i><i></i><i></i></div>Melos</div>
+            <div class="iconbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span class="badge">2</span></div>
+          </div>
+          <div class="sec">
+            <h3>Mix du jour <small>samedi 6 déc.</small></h3>
+            <div class="mixes">
+              <div class="mix"><div class="card" style="background:var(--vermillon)"><div class="num">01</div><div class="tag">Mix</div><div class="band"><i style="background:#0f1012"></i><i style="background:var(--soleil)"></i><i style="background:var(--cobalt)"></i></div></div><div class="name">Mix quotidien 1</div><div class="who">Néons Sauvages, Lune Basse et plus</div></div>
+              <div class="mix"><div class="card" style="background:var(--cobalt);color:#f1f0ec"><div class="num">02</div><div class="tag">Mix</div><div class="band"><i style="background:#0f1012"></i><i style="background:var(--menthe)"></i><i style="background:var(--glacier)"></i></div></div><div class="name">Mix quotidien 2</div><div class="who">Hélène Marais, Ocelot Club et plus</div></div>
+              <div class="mix"><div class="card" style="background:var(--soleil)"><div class="num">03</div><div class="tag">Mix</div><div class="band"><i style="background:#0f1012"></i><i style="background:var(--fuchsia)"></i><i style="background:var(--vermillon)"></i></div></div><div class="name">Mix quotidien 3</div><div class="who">Kōji Arata, Tamsin Vale et plus</div></div>
+            </div>
+          </div>
+          <div class="sec">
+            <h3>Reprendre</h3>
+            <div class="row on"><div class="cv" data-cover="zone"></div><div><div class="t">Signal faible</div><div class="a">Néons Sauvages · Zone franche</div></div><div class="d">3:58</div></div>
+            <div class="row"><div class="cv" data-cover="apres"></div><div><div class="t">Après minuit</div><div class="a">Lune Basse</div></div><div class="d">4:12</div></div>
+            <div class="row"><div class="cv" data-cover="haute"></div><div><div class="t">Haute fréquence</div><div class="a">Ocelot Club</div></div><div class="d">3:27</div></div>
+          </div>
+          <div class="sec">
+            <h3>Radar <small>3 sorties</small></h3>
+            <div class="rail">
+              <div class="it"><div class="cv" data-cover="courant"></div><div class="t">Courant alternatif</div><div class="a">Ocelot Club</div><span class="new">Album · 9 titres</span></div>
+              <div class="it"><div class="cv" data-cover="paci"></div><div class="t">Pacifique</div><div class="a">Kōji Arata</div><span class="new">Single</span></div>
+              <div class="it"><div class="cv" data-cover="atlas"></div><div class="t">Atlas</div><div class="a">Brume Électrique</div><span class="new">EP · 5 titres</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="mini">
+          <div class="cv" data-cover="zone"></div>
+          <div><div class="t">Signal faible</div><div class="a">Néons Sauvages</div></div>
+          <div class="ctl heart"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></div>
+          <div class="ctl"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></div>
+          <div class="track"></div>
+        </div>
+        <div class="tabs">
+          <div class="tab on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-6h-5v6H4z"/></svg>Accueil</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4" stroke-linecap="round"/></svg>Recherche</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 4v16M10 4v16M15 5l4 15"/></svg>Bibliothèque</div>
+        </div>
+      </div>
+      <p class="cap">Accueil · iPhone 390 × 844 · données fictives</p>
+    </div>
+    <div>
+      <div class="phone">
+        <div class="status"><span>21:47</span><svg viewBox="0 0 70 13" fill="#f1f0ec"><rect x="0" y="8" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="8" rx="1"/><rect x="10" y="2" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="13" rx="1"/><path d="M30 4a10 10 0 0 1 14 0l-2 2a7 7 0 0 0-10 0zM33.5 7.5a5 5 0 0 1 7 0L37 11z"/><rect x="48" y="1" width="20" height="11" rx="3" fill="none" stroke="#f1f0ec"/><rect x="50" y="3" width="14" height="7" rx="1.5"/></svg></div>
+        <div class="pl">
+          <div class="pl-top">
+            <div class="ctl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></div>
+            <div class="ctx"><small>Depuis</small><b><span class="chip"><i style="background:var(--vermillon)"></i><i style="background:var(--soleil)"></i><i style="background:var(--cobalt)"></i></span>Mix quotidien 1</b></div>
+            <div class="ctl"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></div>
+          </div>
+          <div class="art" data-cover="zone"></div>
+          <div class="meta"><div><div class="t">Signal faible</div><div class="a">Néons Sauvages</div></div><div class="heart"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></div></div>
+          <div class="prog"><div class="bar"></div><div class="thumb"></div></div>
+          <div class="times"><span>1:42</span><span>−2:16</span></div>
+          <div class="controls">
+            <div class="ctl on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h4v4M4 20 20 4M20 16v4h-4M14 14l6 6M4 4l5 5"/></svg></div>
+            <div class="ctl"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></div>
+            <div class="big"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></div>
+            <div class="ctl"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5l11 7L4 19z"/></svg></div>
+            <div class="ctl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/></svg></div>
+          </div>
+          <div class="next">
+            <h4>À suivre</h4>
+            <div class="row"><div class="cv" data-cover="carto"></div><div><div class="t">Cartographie</div><div class="a">Lune Basse</div></div><div class="d">3:33</div></div>
+            <div class="row"><div class="cv" data-cover="pluie"></div><div><div class="t">Sous la pluie fine</div><div class="a">Hélène Marais</div></div><div class="d">4:20</div></div>
+          </div>
+        </div>
+      </div>
+      <p class="cap">Lecture en cours · la progression prend l’encre du mix en cours</p>
+    </div>
+  </div>
+</div>
+<script src="demo.js"></script>
+</body>
+</html>
