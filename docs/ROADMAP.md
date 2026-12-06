@@ -202,7 +202,7 @@ doublons entre plateformes sont fusionnés, et le tri est fait par ce que ça ch
 | Dossiers de playlists | rangement imbriqué des playlists, avec fil d’Ariane | S | [Dossiers Spotify](https://support.spotify.com/us/article/playlist-folders) |
 | Albums favoris | un cœur sur la page album et une section Albums dans la bibliothèque | S | [Bibliothèque Deezer](https://support.deezer.com/hc/en-gb/articles/115004269049-Library-on-Deezer) |
 | Historique d’écoute | **déjà là** : la table `plays` existe, il manque la vue et le bouton « en faire une playlist » | S | [Historique Deezer](https://support.deezer.com/hc/en-gb/articles/115004523129-Access-Your-Deezer-Listening-History) |
-| Récapitulatif mensuel et annuel | le Wrapped, en version Melos. **Spécification écrite dans `docs/WRAPPED.md`** : règles de calcul, mesures, huit cartes, partage en image, tests | M | [Spotify Wrapped](https://support.spotify.com/fr/article/spotify-wrapped) et [récap Deezer](https://www.deezer.com/explore/en-us/features/my-deezer-year-and-music-recap) |
+| Récapitulatif mensuel et annuel | **première version livrée** (`melos/stats.py`, `static/js/views/recap.js`, `docs/WRAPPED.md`) : sept cartes, partage PNG, 12 tests. Reste la version mensuelle à exposer et les cartes à valider une par une | M | [Spotify Wrapped](https://support.spotify.com/fr/article/spotify-wrapped) et [récap Deezer](https://www.deezer.com/explore/en-us/features/my-deezer-year-and-music-recap) |
 | Session privée | une écoute qui ne compte ni dans les statistiques ni dans les mix, expirée seule au bout de six heures | S | [Session privée](https://support.spotify.com/us/article/private-listening) |
 
 ### 3.4 Contenu et appareil
@@ -361,8 +361,8 @@ La 1.0 n’est pas une liste de fonctionnalités, c’est le moment où l’appl
    désormais en continu : ce lot n’est pas un luxe.
 4. **Lot C, écoute** : radio, file persistante et éditable, enchaînement sans blanc, minuteur. Des
    gestes du quotidien, à faible risque.
-5. **Lot D, souvenirs** : récapitulatif annuel et mensuel, historique, « en boucle ». La table
-   `plays` existe déjà, c’est le meilleur rapport valeur/risque.
+5. **Lot D, souvenirs** : le récapitulatif annuel est fait ; restent la vue mensuelle, l’historique
+   et « en boucle », qui s’appuient sur les mêmes calculs.
 6. **Lot E, découverte et mix personnels** : découvertes de la semaine, daylist, mélange intelligent. À faire une fois
    que les statistiques existent, puisqu’ils s’appuient dessus.
 7. **Lot F, contenu** : paroles synchronisées et recherche par paroles via LRCLIB, crédits par

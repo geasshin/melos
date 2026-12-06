@@ -1,5 +1,11 @@
 # Récapitulatif Melos
 
+> **État au 6 décembre 2026** : première version construite et mesurée. `melos/stats.py` calcule le
+> bilan, `GET /api/stats` le sert, `POST /api/stats/playlist` crée la playlist souvenir, la vue
+> `static/js/views/recap.js` affiche sept cartes et le partage produit un vrai PNG de 1080 × 1350.
+> 12 tests à chiffres écrits à la main, dont une mutation vérifiée sur la règle de découverte.
+> Captures : `docs/captures/recap-iphone-haut.png`, `recap-iphone-graphes.png`, `recap-partage.png`.
+
 Le bilan d’écoute, mensuel et annuel. L’ambition est celle d’un Wrapped : des chiffres justes, une
 mise en scène soignée, et des mesures qui disent vraiment quelque chose sur les goûts. Pas un écran
 de totaux.
@@ -34,8 +40,10 @@ confiance dans tout le reste.
 - **Obsession** = titre écouté au moins cinq fois dans une même journée locale.
 - **Série** = jours consécutifs avec au moins une écoute retenue. La série en cours se termine à
   hier, pas aujourd’hui, sinon elle paraît cassée chaque matin.
-- **Zap** = écoute non retenue sur un titre lancé, comptée comme un abandon. Le taux de zap se
-  calcule sur les lancements, pas sur les écoutes retenues.
+- **Zap** : abandonné, et c'est une correction de cette spécification. Le client n'envoie une ligne
+  que lorsque le seuil est atteint : un titre zappé n'écrit rien, donc le taux d'abandon ne se
+  calcule pas. L'ajouter supposerait un second événement côté client, pour un chiffre de peu
+  d'intérêt. Retiré du bilan.
 - **Fuseau** : tout est calculé en heure locale du serveur, comme la journée des mix quotidiens.
 - **Période annuelle** : du 1er janvier au 31 décembre. Une année incomplète est annoncée comme
   telle, avec le nombre de jours couverts, pour ne pas comparer six semaines à douze mois.

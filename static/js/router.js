@@ -14,6 +14,7 @@ const ROUTES = [
   ['/radar', 'radar'],
   ['/telechargements', 'downloads'],
   ['/reglages', 'settings'],
+  ['/bilan', 'recap'],
   ['/import-spotify', 'spotify'],
   ['/file', 'queue'],
 ];

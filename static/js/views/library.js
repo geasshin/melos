@@ -83,6 +83,7 @@ function Playlists() {
     <div style=${{ display: 'flex', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' }}>
       <button class="btn btn-sm btn-primary" onClick=${() => openSheet('new-playlist', {})}><${Icon} name="plus" />Nouvelle playlist</button>
       <a class="btn btn-sm btn-secondary" href=${link('/import-spotify')}><${Icon} name="spotify" />Importer de Spotify</a>
+      <a class="btn btn-sm btn-secondary" href=${link('/bilan')}><${Icon} name="wave" />Ton année</a>
     </div>
     <div class="grid">${data.items.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} cover=${p.covers && p.covers[0]} title=${p.name}
       subtitle=${(p.kind === 'radar' ? 'Radar · ' : '') + plural(p.track_count, 'titre', 'titres')} />`)}</div></div>`;

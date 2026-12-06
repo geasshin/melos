@@ -1,0 +1,181 @@
+"""Bilan d'écoute : chiffres écrits à la main, puis vérifiés.
+
+Le jeu d'écoutes est construit pour que chaque total se calcule de tête :
+
+- 6 titres, 3 artistes, 2 albums ;
+- artiste A : « Aube » (t1) et « Brume » (t2) ; artiste B : « Cime » (t3) ; artiste C : « Delta » (t4) ;
+- une écoute antérieure (2025) sur un cinquième titre, qui ne doit pas compter dans 2026.
+
+Écoutes de 2026 :
+    1er mars  t1 x2 à 120 s (terminées), t2 x1 à 90 s
+    2 mars    t1 x5 à 60 s                       → obsession (5 le même jour)
+    4 mars    t3 x1 à 200 s (terminée)
+    5 mars    t4 x1 à 30 s
+
+Totaux attendus : 960 s = 16 min ; 11 écoutes ; 5 jours ; série en cours 2 (4 et 5 mars),
+plus longue série 3 (4, 5 et 6 mars) ; artiste A en tête avec 8 écoutes, 4 artistes joués ; « Aube » en tête des titres
+avec 7 écoutes ; 4 titres découverts seulement, parce que t5 existait déjà en 2025 ; 1 obsession.
+"""
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from conftest import add_track
+from melos import stats
+
+TODAY = date(2026, 3, 6)
+
+
+@pytest.fixture()
+def library(app, tmp_path):
+    track = {}
+    for name, title, artist, album in (
+            ("t1", "Aube", "Alpha", "Premier"),
+            ("t2", "Brume", "Alpha", "Premier"),
+            ("t3", "Cime", "Beta", None),
+            ("t4", "Delta", "Gamma", None),
+            ("t5", "Ancien", "Delta", None)):
+        # un chemin distinct par titre : la colonne path est unique, sinon les six titres
+        # se confondent en une seule ligne
+        extra = {"cover": "abc123.jpg"} if name == "t1" else {}
+        track[name] = add_track(app, tmp_path / f"{name}.m4a", title, artist, album, **extra)
+
+    rows = [
+        (track["t1"], "2026-03-01T09:00:00", 120, 1),
+        (track["t1"], "2026-03-01T09:05:00", 120, 1),
+        (track["t2"], "2026-03-01T18:00:00", 90, 1),
+        *[(track["t1"], f"2026-03-02T{h:02d}:00:00", 60, 0) for h in (8, 9, 10, 11, 12)],
+        (track["t3"], "2026-03-04T12:00:00", 200, 1),
+        (track["t4"], "2026-03-05T07:00:00", 30, 1),
+        (track["t5"], "2025-12-31T22:00:00", 100, 1),
+        # le même titre revient en 2026 : ce n'est pas une découverte, il existait déjà
+        (track["t5"], "2026-03-06T21:00:00", 100, 1),
+    ]
+    with app.db() as conn:
+        conn.executemany(
+            "INSERT INTO plays (track_id, played_at, seconds, completed) VALUES (?, ?, ?, ?)", rows)
+    return track
+
+
+def test_totals(library, app):
+    data = stats.summary(app, 2026, today=TODAY)
+    totals = data["totals"]
+    assert totals["plays"] == 11
+    assert totals["minutes"] == 16.0
+    assert totals["days"] == 5
+    assert totals["artists"] == 4
+    assert totals["tracks"] == 5
+    assert totals["albums"] == 1
+    assert totals["streak"] == 2          # 4 et 5 mars, en remontant depuis hier
+    assert totals["longest_streak"] == 3  # 4, 5 et 6 mars
+
+
+def test_rankings(library, app):
+    data = stats.summary(app, 2026, today=TODAY)
+    assert data["top"]["artists"][0]["name"] == "Alpha"
+    assert data["top"]["artists"][0]["plays"] == 8
+    assert data["top"]["tracks"][0]["title"] == "Aube"
+    assert data["top"]["tracks"][0]["plays"] == 7
+    # une pochette est servie par /media/covers, jamais par son nom de fichier nu
+    assert data["top"]["tracks"][0]["cover"] == "/media/covers/abc123.jpg"
+    assert data["top"]["albums"][0]["title"] == "Premier"
+    assert [a["name"] for a in data["top"]["artists"]] == ["Alpha", "Beta", "Delta", "Gamma"]
+
+
+def test_shapes(library, app):
+    data = stats.summary(app, 2026, today=TODAY)
+    shapes = data["shapes"]
+    assert shapes["months"][2] == 16.0          # mars
+    assert shapes["months"][0] == 0.0
+    assert shapes["hours"][9] == 5.0            # 2 x 120 s + 1 x 60 s = 5 min
+    assert shapes["monthly_artists"][2]["name"] == "Alpha"
+    assert shapes["monthly_artists"][0] is None
+    assert shapes["weekday_share"] + shapes["weekend_share"] == pytest.approx(1.0)
+    par_jour = {"2026-03-01": 3, "2026-03-02": 5, "2026-03-04": 1, "2026-03-05": 1, "2026-03-06": 1}
+    weekend = sum(n for d, n in par_jour.items() if date.fromisoformat(d).weekday() >= 5)
+    assert shapes["weekend_share"] == pytest.approx(weekend / 11, abs=1e-3)
+
+
+def test_discoveries(library, app):
+    data = stats.summary(app, 2026, today=TODAY)
+    discoveries = data["discoveries"]
+    assert discoveries["tracks"] == 4
+    assert discoveries["artists"] == 3
+    assert discoveries["revelation"]["name"] == "Alpha"
+
+
+def test_obsessions(library, app):
+    data = stats.summary(app, 2026, today=TODAY)
+    assert len(data["obsessions"]) == 1
+    assert data["obsessions"][0]["title"] == "Aube"
+    assert data["obsessions"][0]["plays"] == 5
+    assert data["obsessions"][0]["day"] == "2026-03-02"
+
+
+def test_period_is_announced(app, library):
+    data = stats.summary(app, 2026, today=TODAY)
+    assert data["period"]["partial"] is True
+    assert data["period"]["days_covered"] == 65      # 6 mars
+    other = stats.summary(app, 2025, today=TODAY)
+    assert other["period"]["partial"] is False
+    assert other["totals"]["plays"] == 1             # l'écoute de 2025
+
+
+def test_empty_library_is_valid(app):
+    data = stats.summary(app, 2026, today=TODAY)
+    assert data["totals"]["plays"] == 0
+    assert data["totals"]["minutes"] == 0
+    assert data["top"]["artists"] == []
+    assert data["discoveries"]["revelation"] is None
+    assert data["obsessions"] == []
+    assert len(data["shapes"]["months"]) == 12
+
+
+def test_month_summary(app, library):
+    data = stats.month_summary(app, "2026-03", today=TODAY)
+    assert data["period"]["kind"] == "month"
+    assert data["totals"]["plays"] == 11
+    with pytest.raises(ValueError):
+        stats.month_summary(app, "2026-13")
+
+
+def test_regles_de_serie():
+    """La série en cours s'arrête à hier, et une écoute du jour ne la prolonge pas."""
+    jours = ["2026-03-01", "2026-03-02", "2026-03-04", "2026-03-05"]
+    assert stats._streaks(jours, date(2026, 3, 6)) == (2, 2)
+    assert stats._streaks(jours, date(2026, 3, 7)) == (0, 2)          # hier absent
+    # une écoute du jour ne prolonge pas la série en cours, mais compte dans la plus longue
+    assert stats._streaks(jours + ["2026-03-06"], date(2026, 3, 6)) == (2, 3)
+    assert stats._streaks([], date(2026, 3, 6)) == (0, 0)
+
+
+def test_route_year_month_and_errors(client, library):
+    status, body = client.get("/api/stats?period=year&year=2026")
+    assert status == 200
+    assert body["period"]["year"] == 2026
+    assert body["totals"]["plays"] == 11
+    status, body = client.get("/api/stats?period=month&month=2026-03")
+    assert status == 200 and body["period"]["kind"] == "month"
+    status, body = client.get("/api/stats?period=month&month=2026-13")
+    assert status == 422 and body["error"]["code"] == "month_invalid"
+    status, body = client.get("/api/stats?year=abc")
+    assert status == 422 and body["error"]["code"] == "year_invalid"
+
+
+def test_playlist_from_year_is_frozen(client, library):
+    status, body = client.post("/api/stats/playlist", {"year": 2026})
+    assert status == 200 and body["created"] is True and body["tracks"] == 5
+    first = body["playlist_id"]
+    status, body = client.post("/api/stats/playlist", {"year": 2026})
+    assert status == 200 and body["created"] is False and body["playlist_id"] == first
+    status, detail = client.get(f"/api/playlists/{first}")
+    assert status == 200
+    assert detail["playlist"]["name"] == "2026"
+    assert [t["title"] for t in detail["tracks"]][0] == "Aube"
+
+
+def test_playlist_refused_without_plays(client):
+    status, body = client.post("/api/stats/playlist", {"year": 1999})
+    assert status == 422 and body["error"]["code"] == "year_empty"

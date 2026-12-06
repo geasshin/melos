@@ -23,10 +23,11 @@ import { RadarView } from './views/radar.js';
 import { DownloadsView } from './views/downloads.js';
 import { SettingsView } from './views/settings.js';
 import { SpotifyView } from './views/spotify.js';
+import { RecapView } from './views/recap.js';
 import { QueueView } from './views/queue.js';
 
 const VIEWS = {
-  home: HomeView, search: SearchView, library: LibraryView, album: AlbumView, artist: ArtistView,
+  home: HomeView, search: SearchView, library: LibraryView, album: AlbumView, artist: ArtistView, recap: RecapView,
   playlist: PlaylistView, mix: MixView, liked: LikedView, radar: RadarView, downloads: DownloadsView,
   settings: SettingsView, spotify: SpotifyView, queue: QueueView,
 };

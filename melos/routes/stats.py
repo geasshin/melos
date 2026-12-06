@@ -1,0 +1,57 @@
+"""OWNER: bilan d'écoute.
+
+GET  /api/stats?period=year&year=2026     → stats.summary
+GET  /api/stats?period=month&month=2026-11 → stats.month_summary
+POST /api/stats/playlist {year}           → crée la playlist « 2026 » des cent titres les plus écoutés
+
+La playlist est figée une fois créée : un souvenir ne se réécrit pas. Un second appel rend la
+playlist existante au lieu d'en créer une deuxième.
+"""
+from __future__ import annotations
+
+from datetime import date
+
+from .. import playlists, stats
+from ..http import HttpError, route
+from ..scheduler import local_day
+
+
+def _year(value) -> int:
+    try:
+        year = int(value)
+    except (TypeError, ValueError) as exc:
+        raise HttpError(422, "Année invalide.", "year_invalid") from exc
+    if not 1970 <= year <= 2100:
+        raise HttpError(422, "Année invalide.", "year_invalid")
+    return year
+
+
+@route("GET", "/api/stats")
+def get(req):
+    period = (req.q("period") or "year").strip()
+    if period == "month":
+        month = req.q("month") or local_day()[:7]
+        try:
+            return stats.month_summary(req.app, month)
+        except ValueError as exc:
+            raise HttpError(422, str(exc), "month_invalid") from exc
+    return stats.summary(req.app, _year(req.q("year") or date.today().year))
+
+
+@route("POST", "/api/stats/playlist")
+def make_playlist(req):
+    data = req.json()
+    year = _year(data.get("year") or date.today().year)
+    name = str(year)
+    with req.app.db() as conn:
+        existing = conn.execute(
+            "SELECT id FROM playlists WHERE kind = 'user' AND name = ? ORDER BY id LIMIT 1",
+            (name,)).fetchone()
+        if existing:
+            return {"playlist_id": existing[0], "created": False}
+        ids = stats.top_track_ids(req.app, year)
+        if not ids:
+            raise HttpError(422, "Aucune écoute pour cette année.", "year_empty")
+        description = f"Les {len(ids)} titres les plus écoutés en {year}."
+        playlist_id = playlists.create(conn, name, ids, description)
+    return {"playlist_id": playlist_id, "created": True, "tracks": len(ids)}
