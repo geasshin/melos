@@ -10,6 +10,8 @@ Une release GitHub se crée en poussant un tag. Cette page dit comment, ce que f
 ./scripts/release.sh minor          # 0.1.0 → 0.2.0
 ```
 
+**Quel numéro choisir.** Par défaut, `patch` : 0.3.0 → 0.3.1 → 0.3.2. C’est la règle tant que le travail consiste à corriger et à polir, même quand un lot apporte plusieurs écrans. `minor` ne sert qu’à un vrai palier décidé par Aurélien, et la 1.0 se décide aussi avec lui. Sans cette règle, on atteint la 1.0 en une semaine.
+
 Le script vérifie que tu es sur `main`, que l’arbre Git est propre et aligné avec `origin/main`, écrit la version dans `melos/__init__.py`, lance les tests, commit, pose le tag annoté `v0.2.0`, puis pousse le commit et le tag. Deux minutes plus tard, la release est en ligne.
 
 Il refuse de publier si un test échoue. C’est volontaire : une release est une promesse d’installation.
