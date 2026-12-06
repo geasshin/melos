@@ -4,8 +4,10 @@ POST   /api/downloads                 {video_id, title, artist, album, duration,
                                       or {query} → {"download": Download}; already in library → status 'done'
 POST   /api/downloads/batch           {source: 'spotify'|'album', items: [{title, artist, album, duration, isrc}],
                                        playlist_name?: str, playlist_id?: int}
-                                      → {"playlist_id", "queued", "already_in_library", "download_ids"}
-                                      Tracks already in the library are added to the playlist right away.
+                                      → {"playlist_id", "queued", "already_in_library", "already_queued",
+                                         "download_ids"}
+                                      Tracks already in the library are added to the playlist right away;
+                                      tracks already waiting in the queue are not queued twice.
 GET    /api/downloads?scope=active|recent   → {"items": [Download], "active": int, "choice": int, "errors": int}
 GET    /api/downloads/<id>            → {"download": Download}
 POST   /api/downloads/<id>/choose     {video_id} → resolves a 'choice' job → queued
@@ -13,7 +15,8 @@ POST   /api/downloads/<id>/retry      → error|cancelled → queued
 DELETE /api/downloads/<id>            → cancels a queued/choice job, or forgets a finished one
 POST   /api/downloads/clear           → forgets done/error/cancelled rows
 POST   /api/albums/download           {deezer_album_id, playlist_name?} → batch of the Deezer album tracks
-                                      in tracklist order (source 'album')
+                                      in tracklist order (source 'album'), same answer as the batch:
+                                      only the absent titles are queued
 """
 from __future__ import annotations
 
@@ -22,6 +25,7 @@ import json
 from .. import dlqueue, playlists
 from ..deezer import sort_tracks
 from ..http import HttpError, route
+from ..models import name_key
 
 MAX_BATCH = 2000
 ACTIVE_STATUSES = tuple(dlqueue.ACTIVE)
@@ -71,13 +75,37 @@ def _playlist(conn, playlist_name, playlist_id) -> int | None:
     return None
 
 
+def _pending_keys(conn) -> tuple[set[str], set[tuple[str, str]]]:
+    """ISRCs and (title, artist) keys of the jobs still waiting or running, choices included.
+
+    A second tap on « Télécharger l’album » must not queue the same titles again, and must not
+    announce them as new downloads either."""
+    statuses = (*ACTIVE_STATUSES, "choice")
+    marks = ", ".join("?" for _ in statuses)
+    isrcs: set[str] = set()
+    pairs: set[tuple[str, str]] = set()
+    for row in conn.execute(f"SELECT isrc, title, artist FROM downloads WHERE status IN ({marks})",
+                            statuses).fetchall():
+        if row["isrc"]:
+            isrcs.add(str(row["isrc"]).strip().upper())
+        tkey, akey = name_key(row["title"]), name_key(row["artist"])
+        if tkey and akey:
+            pairs.add((tkey, akey))
+    return isrcs, pairs
+
+
 def _queue_batch(app, source: str, items: list, playlist_name=None, playlist_id=None) -> dict:
-    """Create the jobs of a batch, adding the tracks already in the library to the playlist now."""
+    """Create the jobs of a batch, adding the tracks already in the library to the playlist now.
+
+    Only the absent titles are queued: a title already in the library counts in
+    `already_in_library`, a title already waiting in the queue counts in `already_queued`."""
     queued = 0
     already = 0
+    pending = 0
     download_ids: list[int] = []
     with app.db() as conn:
         pid = _playlist(conn, playlist_name, playlist_id)
+        pending_isrcs, pending_pairs = _pending_keys(conn)
         for item in items:
             if not isinstance(item, dict):
                 continue
@@ -94,6 +122,9 @@ def _queue_batch(app, source: str, items: list, playlist_name=None, playlist_id=
                 if pid:
                     playlists.add_tracks(conn, pid, [found])
                 continue
+            if (isrc and isrc.upper() in pending_isrcs) or (name_key(title), name_key(artist)) in pending_pairs:
+                pending += 1
+                continue
             download_ids.append(dlqueue.create_download(
                 conn, source=source, title=title, artist=artist, album=album, duration=duration,
                 ref_duration=duration, isrc=isrc, thumbnail=_clean(item.get("thumbnail")),
@@ -101,7 +132,8 @@ def _queue_batch(app, source: str, items: list, playlist_name=None, playlist_id=
                 year=item.get("year")))
             queued += 1
     app.wake_downloader()
-    return {"playlist_id": pid, "queued": queued, "already_in_library": already, "download_ids": download_ids}
+    return {"playlist_id": pid, "queued": queued, "already_in_library": already, "already_queued": pending,
+            "download_ids": download_ids}
 
 
 # ---------------------------------------------------------------- routes

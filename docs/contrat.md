@@ -97,6 +97,19 @@ GET  /api/library/verify?limit=100   → {checked, errors, mismatches: [{track_i
                                         duration, yt_id, video: {title, author, duration}}]}
 ```
 
+```
+GET  /api/deezer/albums/<deezer_id>   → {album: Album Deezer + {in_library, library_album_id},
+                                         tracks: [Track Deezer + in_library], missing}
+POST /api/albums/download             {deezer_album_id} → {playlist_id, queued, already_in_library,
+                                         already_queued, download_ids}
+POST /api/downloads/batch             même réponse
+```
+
+Un téléchargement d’album ou de lot ne met en file que les titres absents : un titre déjà dans la
+bibliothèque compte dans `already_in_library`, un titre qui attend déjà dans la file (ou un choix)
+compte dans `already_queued`. Un titre seul d’un album Deezer part en lot d’un élément
+(`source: "album"`, avec `track_no`, `disc_no`, `year`, `thumbnail`). Route client : `#/disque/<deezer_id>`.
+
 Un candidat dont la vidéo ne ressemble pas au morceau demandé (titre, artiste ou durée) ne part plus
 tout seul au téléchargement : la recherche le marque `unsure` et impose le choix manuel.
 
