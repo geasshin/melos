@@ -642,7 +642,7 @@ def open_artist(app, deezer_id: int | str | None = None, name: str | None = None
         try:
             deezer_id = int(deezer_id)
         except (TypeError, ValueError):
-            raise HttpError(422, "Identifiant Deezer invalide.", "deezer_id_invalid")
+            raise HttpError(422, "Identifiant d’artiste invalide.", "deezer_id_invalid")
     image = models.image_raw_url(picture)
 
     with app.db() as conn:

@@ -367,7 +367,7 @@ def test_open_artist_validates_its_body(app, client):
 
     status, body = client.post("/api/artists/open", {"deezer_id": "x", "name": "Daft Punk"})
     assert status == 422 and body["error"]["code"] == "deezer_id_invalid"
-    assert body["error"]["message"] == "Identifiant Deezer invalide."
+    assert body["error"]["message"] == "Identifiant d’artiste invalide."
 
 
 def test_a_liked_track_lifts_an_opened_artist_into_the_library(app, client):

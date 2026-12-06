@@ -61,7 +61,7 @@ export function RadarView() {
         </div>
       </div>
     </div>
-    ${!fl.length && html`<${Empty} title="Aucun artiste suivi" text="Ouvre la page d’un artiste de ta bibliothèque et appuie sur « Suivre ». Melos regarde chaque nuit s’il a sorti quelque chose, d’après Deezer.">
+    ${!fl.length && html`<${Empty} title="Aucun artiste suivi" text="Ouvre la page d’un artiste de ta bibliothèque et appuie sur « Suivre ». Melos regarde chaque nuit s’il a sorti quelque chose.">
       <a class="btn btn-secondary" href=${link('/bibliotheque/artistes')}>Voir les artistes</a></${Empty}>`}
     ${tracks.length > 0 && html`<div class="tracks">${tracks.map((t, i) => html`<${TrackRow} key=${t.id} track=${t} list=${tracks} index=${i} context=${context} trailing=${html`<${Days} track=${t} />`} />`)}</div>`}
     ${fl.length > 0 && !tracks.length && html`<p class="muted" style=${{ padding: '0 var(--gutter) 24px' }}>Rien de neuf pour l’instant.</p>`}

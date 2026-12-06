@@ -41,13 +41,13 @@ function AlbumRow({ row, present, index, context, current, playing, onDownload }
     </div>`;
   }
   const run = async () => { setBusy(true); await onDownload(row); setBusy(false); };
-  // Constaté introuvable sur YouTube Music : la ligne se grise et ne propose plus rien.
+  // Constaté introuvable : la ligne se grise et ne propose plus rien.
   if (row.available === false) {
     return html`<div class="trow no-cover missing unavailable" key=${'u' + row.position + row.title}>
       <span class="idx">${row.position}</span>
       <div class="txt">
         <div class="t">${row.title}</div>
-        <div class="s"><span class="ellipsis">Introuvable sur YouTube Music</span></div>
+        <div class="s"><span class="ellipsis">Indisponible</span></div>
       </div>
       <div class="end">
         <span class="heart-slot"></span>

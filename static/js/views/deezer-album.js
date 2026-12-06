@@ -129,10 +129,10 @@ export function DeezerAlbumView({ params, query }) {
   const [allBusy, setAllBusy] = useState(false);
   const artistId = query && query.get('artiste');
 
-  if (state.loading && !state.data) return html`<${Loader} text="Lecture de l’album sur Deezer…" />`;
+  if (state.loading && !state.data) return html`<${Loader} text="Lecture de la tracklist…" />`;
   if (state.error && !state.data) {
     if (state.error.status === 404) {
-      return html`<${Empty} title="Album introuvable" text="Deezer ne connaît pas cet album, ou ne le propose plus.">
+      return html`<${Empty} title="Album introuvable" text="Cet album n’est pas au catalogue, ou n’y est plus.">
         <button class="btn btn-secondary" onClick=${() => back(artistId ? '/artiste/' + artistId : '/bibliotheque')}><${Icon} name="chevron-left" />Retour</button></${Empty}>`;
     }
     return html`<${ErrorNotice} error=${state.error} retry=${state.reload} />`;
@@ -189,6 +189,5 @@ export function DeezerAlbumView({ params, query }) {
     </div>
     <div class="tracks">${rows.map((r, i) => html`<${Row} key=${(r.dz.id || r.dz.title) + ':' + i} row=${r} index=${i} numbered=${numbered}
       context=${context} onPlay=${playOwned} busy=${!!busy[r.dz.id || r.dz.title]} onDownload=${downloadOne} />`)}</div>
-    <p class="hint dz-source">Tracklist d’après Deezer${numbered ? '' : ', rangée par titre faute de numéros de piste'}. Chaque titre est cherché sur YouTube Music et téléchargé par le Mac.</p>
   `;
 }

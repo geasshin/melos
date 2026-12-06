@@ -36,7 +36,7 @@ def create(req):
         try:
             deezer_id = int(deezer_id)
         except (TypeError, ValueError):
-            raise HttpError(422, "Identifiant Deezer invalide.", "deezer_id_invalid")
+            raise HttpError(422, "Identifiant d’artiste invalide.", "deezer_id_invalid")
     return {"follow": follows.follow(req.app, artist_id=artist_id, name=name, deezer_id=deezer_id)}
 
 

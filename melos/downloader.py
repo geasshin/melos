@@ -66,7 +66,7 @@ USER_ERRORS = {
     "refused": "YouTube a refusé le téléchargement. Mettre à jour yt-dlp dans les réglages règle souvent le problème.",
     "network": "Connexion perdue pendant le téléchargement.",
     "no_aac": "Aucune piste AAC disponible pour ce titre.",
-    "not_found": "Introuvable sur YouTube Music.",
+    "not_found": "Introuvable.",
 }
 
 
@@ -284,10 +284,9 @@ def _unavailable_message(reference_duration) -> str:
     except (TypeError, ValueError):
         seconds = 0
     if seconds <= 0:
-        return ("Version introuvable : YouTube Music n’en propose aucune version vérifiable. "
-                "Rien n’a été gardé.")
-    return (f"Version introuvable : l’original dure {seconds // 60} min {seconds % 60:02d}, et YouTube "
-            f"Music n’en propose aucune version vérifiable. Rien n’a été gardé.")
+        return "Version introuvable : aucune version vérifiable n’est disponible. Rien n’a été gardé."
+    return (f"Version introuvable : l’original dure {seconds // 60} min {seconds % 60:02d}, et aucune "
+            f"version vérifiable n’est disponible. Rien n’a été gardé.")
 
 
 # ---------------------------------------------------------------- job steps
@@ -302,7 +301,7 @@ def _resolve(app, job: dict) -> dict | None:
                                       job.get("ref_duration"), job.get("isrc"))
     except Exception as exc:
         log.info("resolve_track failed for download %s: %s", download_id, exc)
-        raise ProcessError("La recherche YouTube Music n’a pas répondu. Réessaie plus tard.") from exc
+        raise ProcessError("La recherche n’a pas répondu. Réessaie plus tard.") from exc
 
     result = result or {}
     candidates = result.get("candidates") or []

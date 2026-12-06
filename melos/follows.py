@@ -194,14 +194,14 @@ def follow(app, artist_id: int | None = None, name: str | None = None, deezer_id
             if info:
                 target = {"id": int(deezer_id), "name": info.get("name"), "picture": info.get("picture")}
         if target is None or not target.get("name"):
-            raise HttpError(404, "Artiste introuvable sur Deezer.", "deezer_artist_not_found")
+            raise HttpError(404, "Artiste introuvable au catalogue.", "deezer_artist_not_found")
     else:
         query = (local or {}).get("name") or name
         if not str(query or "").strip():
             raise HttpError(422, "Indique un artiste à suivre.", "artist_required")
         target = resolve_deezer_artist(app, artist_id=artist_id, name=query)
         if target is None:
-            raise HttpError(404, "Artiste introuvable sur Deezer.", "deezer_artist_not_found")
+            raise HttpError(404, "Artiste introuvable au catalogue.", "deezer_artist_not_found")
 
     deezer_key = int(target["id"])
 

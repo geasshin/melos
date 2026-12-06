@@ -34,7 +34,7 @@ from .models import name_key
 
 log = logging.getLogger("melos.ytmusic")
 
-UNAVAILABLE = "Le catalogue YouTube Music ne répond pas. Réessaie dans un instant."
+UNAVAILABLE = "Le catalogue ne répond pas. Réessaie dans un instant."
 DISABLED = "Recherche désactivée (mode hors ligne)."
 VIDEO_TYPE_PREFIX = "MUSIC_VIDEO_TYPE_"
 

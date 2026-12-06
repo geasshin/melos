@@ -315,7 +315,7 @@ def album_download(req):
         raise HttpError(422, "Identifiant d’album invalide.", "album_id_invalid")
     album = req.app.deezer.album(album_id)
     if not album:
-        raise HttpError(502, "Deezer ne répond pas. Réessaie plus tard.", "deezer_unavailable")
+        raise HttpError(502, "Le catalogue ne répond pas. Réessaie plus tard.", "deezer_unavailable")
     tracks = album.get("tracks") or []
     if not isinstance(tracks, list) or not tracks:
         raise HttpError(422, "Cet album ne contient aucun morceau.", "album_empty")

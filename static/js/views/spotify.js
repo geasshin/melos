@@ -93,7 +93,7 @@ export function SpotifyView({ query }) {
     ${busy && !data && html`<${Loader} text="Lecture de la playlist…" />`}
     ${data ? html`<${Preview} data=${data} onReset=${() => { setData(null); setUrl(''); }} />` : html`
       <div class="section" style=${{ display: 'grid', gap: '16px', maxWidth: '640px' }}>
-        <p class="muted" style=${{ lineHeight: 1.5 }}>Chaque titre passe par la même recherche YouTube Music que le reste, puis arrive dans une playlist du même nom.</p>
+        <p class="muted" style=${{ lineHeight: 1.5 }}>Chaque titre est retrouvé par Melos, puis rangé dans une playlist du même nom.</p>
         <form style=${{ display: 'grid', gap: '10px' }} onSubmit=${(e) => { e.preventDefault(); if (url.trim()) read(url.trim()); }}>
           <label class="field"><span class="label">Lien de la playlist</span>
             <input class="input" value=${url} onInput=${(e) => setUrl(e.target.value)} placeholder="https://open.spotify.com/playlist/…" inputmode="url"

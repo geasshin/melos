@@ -10,7 +10,7 @@ def deezer_album(req: Request) -> dict:
     # Appel réseau hors de toute connexion SQLite.
     data = app.deezer.album(req.params["deezer_id"])
     if not data:
-        raise HttpError(404, "Deezer ne connaît pas cet album.", "album_not_found")
+        raise HttpError(404, "Cet album n’est pas au catalogue.", "album_not_found")
     # Un titre est « présent » selon la même règle que le téléchargement d'album
     # (dlqueue.find_existing_track : ISRC, puis titre et artiste normalisés). Le téléchargement
     # n'enregistre pas l'identifiant Deezer des titres : chercher par lui ne trouvait jamais rien.

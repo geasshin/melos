@@ -67,14 +67,14 @@ function DeezerTop({ artistId, artistName }) {
   };
   return html`<section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>
     <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">Populaires</h2>
-      <span class="muted" style=${{ fontSize: '12px' }}>d’après Deezer</span></div>
+      </div>
     <div class="tracks">${items.map((t, i) => html`<div class=${'dz-row' + (gone(t) ? ' unavailable' : '')} key=${t.title + i}>
       <span class="idx">${i + 1}</span>
       ${gone(t)
         ? html`<span class="dz-play" aria-hidden="true"><${Icon} name="close" /></span>`
         : html`<button class="dz-play" aria-label=${`Écouter ${t.title}`} disabled=${busy === t.title} onClick=${() => play(t)}>
             ${busy === t.title ? html`<${Ring} size=${18} indeterminate />` : html`<${Icon} name="play" />`}</button>`}
-      <div class="txt"><div class="t">${t.title}</div><div class="s">${gone(t) ? 'Introuvable sur YouTube Music' : (t.album || artistName)}</div></div>
+      <div class="txt"><div class="t">${t.title}</div><div class="s">${gone(t) ? 'Indisponible' : (t.album || artistName)}</div></div>
       <span class="dur">${t.duration ? Math.floor(t.duration / 60) + ':' + String(Math.round(t.duration % 60)).padStart(2, '0') : ''}</span>
       ${gone(t) ? html`<span class="heart-slot"></span>` : html`<button class=${'icon-btn' + (liked.has(t.title) ? ' liked' : '')} aria-pressed=${liked.has(t.title) ? 'true' : 'false'}
         aria-label=${liked.has(t.title) ? `${t.title} est dans ta bibliothèque` : `Aimer ${t.title} et le garder`}
@@ -85,12 +85,12 @@ function DeezerTop({ artistId, artistName }) {
 
 function Discography({ artistId, artistName }) {
   const { data, error, loading, reload } = useApi(`/api/artists/${artistId}/discography`, { watchLibrary: true });
-  if (loading && !data) return html`<${Section} title="Discographie"><${Loader} text="Lecture de la discographie sur Deezer…" /></${Section}>`;
+  if (loading && !data) return html`<${Section} title="Discographie"><${Loader} text="Lecture de la discographie…" /></${Section}>`;
   if (error && !data) return html`<${Section} title="Discographie"><${ErrorNotice} error=${error} retry=${reload} /></${Section}>`;
   if (!data || !data.items || !data.items.length) {
-    return html`<${Section} title="Discographie"><p class="muted" style=${{ fontSize: '13px' }}>Deezer ne connaît pas « ${artistName} » sous ce nom : la discographie complète n’est pas disponible.</p></${Section}>`;
+    return html`<${Section} title="Discographie"><p class="muted" style=${{ fontSize: '13px' }}>La discographie de « ${artistName} » n’est pas disponible.</p></${Section}>`;
   }
-  return html`<${Section} title="Discographie" more="d’après Deezer">
+  return html`<${Section} title="Discographie">
     <div class="disco">${data.items.map((a) => html`<${DiscoTile} key=${a.id} item=${a} artistId=${artistId} />`)}</div>
   </${Section}>`;
 }

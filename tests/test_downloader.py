@@ -308,7 +308,7 @@ def test_resolution_finds_nothing(app, monkeypatch, no_cover):
     job = make_job(app, video_id=None)
     downloader.process(app, job)
     row = job_row(app, job)
-    assert row["status"] == "error" and row["error"] == "Introuvable sur YouTube Music."
+    assert row["status"] == "error" and row["error"] == "Introuvable."
     assert row["attempts"] == 1
 
 
@@ -759,8 +759,8 @@ def test_no_provable_version_refuses_instead_of_storing_a_wrong_one(app, monkeyp
     row = job_row(app, job)
     assert row["status"] == "error"
     assert row["video_id"] is None and row["track_id"] is None
-    assert row["error"] == ("Version introuvable : l’original dure 3 min 08, et YouTube Music n’en "
-                            "propose aucune version vérifiable. Rien n’a été gardé.")
+    assert row["error"] == ("Version introuvable : l’original dure 3 min 08, et aucune version "
+                            "vérifiable n’est disponible. Rien n’a été gardé.")
     with app.db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM tracks").fetchone()[0] == 0
 

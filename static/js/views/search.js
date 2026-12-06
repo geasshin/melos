@@ -80,7 +80,6 @@ function BestCard({ c, state, liked, onPick, onLike, reference }) {
           ${busy ? html`<${Ring} value=${state.progress || 0} indeterminate=${!state.progress} size=${18} />Préparation…` : html`<${Icon} name="play" />Écouter`}</button>
         <${Heart} c=${c} liked=${liked} onLike=${onLike} />
       </div>
-      ${(c.reasons && c.reasons.length > 0) && html`<p class="why" style=${{ marginTop: '10px' }}>Choisi pour : ${c.reasons.slice(0, 3).join(', ')}${reference && reference.duration ? ` (référence Deezer ${fmtTime(reference.duration)})` : ''}.</p>`}
     </div>
   </div>`;
 }
@@ -198,7 +197,7 @@ export function SearchView({ query }) {
       ${(loc.artists || []).map((a) => html`<${Tile} key=${'ar' + a.id} artist href=${link('/artiste/' + a.id)} cover=${a.image} round title=${a.name} subtitle="Artiste" />`)}</div></section>`}
 
     ${q.trim().length >= 2 && !isSpotifyLink(q) && html`<section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>
-      <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">YouTube Music</h2>
+      <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">Catalogue</h2>
         ${cat.loading && html`<span class="more">recherche…</span>`}</div>
       ${cat.error && html`<${ErrorNotice} error=${cat.error} />`}
       ${!data && cat.loading && html`<${Loader} text="Le Mac interroge le catalogue…" />`}
