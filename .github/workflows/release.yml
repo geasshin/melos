@@ -2,6 +2,8 @@ name: Release
 
 # Une release se publie en poussant un tag : ./scripts/release.sh 0.2.0
 # Le tag doit correspondre à __version__ dans melos/__init__.py, sinon le job échoue.
+# Lancé à la main (Actions › Release › Run workflow), le même job construit et teste
+# l’application sans rien publier : utile pour vérifier un changement de build.
 on:
   push:
     tags: ["v*"]
@@ -10,19 +12,26 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
-    runs-on: macos-14
+    # macos-15 : arm64. Les étiquettes macos-14 et macos-14-arm64 ne sont pas ouvertes
+    # à ce compte (« configuration not supported »).
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
-      - name: Version cohérente avec le tag
+      - name: Version
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' melos/__init__.py)"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+          echo "Version du code : $VERSION"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Le tag $GITHUB_REF_NAME ne correspond pas à __version__ = $VERSION"
             exit 1
           fi
@@ -45,7 +54,15 @@ jobs:
       - name: Sommes de contrôle
         run: cd dist && shasum -a 256 -c SHA256SUMS
 
+      - name: Contenu de l’archive
+        run: |
+          set -euo pipefail
+          vtool -show-build dist/Melos.app/Contents/MacOS/Melos | grep -E "platform|minos"
+          codesign --verify --deep --strict dist/Melos.app
+          test -x "dist/Melos.app/Contents/Resources/python/bin/python3"
+
       - name: Publication de la release
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
