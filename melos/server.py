@@ -75,6 +75,7 @@ class MelosApp:
         self._music_dir_cache: Path | None = None
         self._lock = threading.RLock()
         self.restart_requested = False
+        self.http_server = None
 
     # -------------------------------------------------------------- data
     def db(self):
@@ -111,6 +112,13 @@ class MelosApp:
     def wake_downloader(self) -> None:
         if self.downloader is not None:
             self.downloader.wake()
+
+    def request_restart(self) -> None:
+        """Stop serving, then serve() re-executes the same command (new yt-dlp, new settings)."""
+        self.restart_requested = True
+        server = getattr(self, "http_server", None)
+        if server is not None:
+            threading.Timer(0.3, server.shutdown).start()
 
     def stop(self) -> None:
         for svc in (self.downloader, self.scheduler):
@@ -273,6 +281,7 @@ def serve(config: Config) -> int:
     except OSError as exc:
         log.error("Port %s indisponible : %s", config.port, exc)
         return 2
+    app.http_server = server
     app.start_background()
     stop = threading.Event()
 
