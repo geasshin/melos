@@ -11,6 +11,7 @@ import os
 import signal
 import sys
 import threading
+import re
 import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -108,6 +109,10 @@ class MelosApp:
         self.downloader.start()
         self.scheduler = Scheduler(self)
         self.scheduler.start()
+        self.version_stop = threading.Event()
+        self.version_watch = threading.Thread(target=_watch_bundle_version, args=(self.version_stop,),
+                                              name="melos-version", daemon=True)
+        self.version_watch.start()
 
     def wake_downloader(self) -> None:
         if self.downloader is not None:
@@ -121,12 +126,34 @@ class MelosApp:
             threading.Timer(0.3, server.shutdown).start()
 
     def stop(self) -> None:
+        if getattr(self, "version_stop", None) is not None:
+            self.version_stop.set()
         for svc in (self.downloader, self.scheduler):
             if svc is not None:
                 try:
                     svc.stop()
                 except Exception:
                     pass
+
+
+def _watch_bundle_version(stop: threading.Event) -> None:
+    """Relance le serveur quand le bundle sur disque ne porte plus la version chargée en mémoire.
+
+    Une mise à jour remplace Melos.app pendant que le serveur tourne (l’ancien code reste en
+    mémoire). Sans cette surveillance, il faudrait redémarrer le Mac pour voir la nouvelle version.
+    """
+    source = Path(__file__).resolve().parent / "__init__.py"
+    while not stop.wait(20):
+        try:
+            text = source.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        match = re.search(r'__version__\s*=\s*"([^"]+)"', text)
+        if not match or match.group(1) == __version__:
+            continue
+        log.info("bundle version %s differs from loaded %s; restarting", match.group(1), __version__)
+        time.sleep(1.0)
+        os.execv(sys.executable, [sys.executable, "-m", "melos", *sys.argv[1:]])
 
 
 def _host_only(value: str | None) -> str:

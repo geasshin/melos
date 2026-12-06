@@ -35,6 +35,7 @@ melos/                 serveur (Python 3.13, bibliothèque standard + yt-dlp, yt
   dlqueue.py           file de téléchargements (données) ; downloader.py exécute (un fil, un job à la fois)
   search.py, scoring.py, ytmusic.py, deezer.py   recherche YouTube Music, score déterministe, Deezer
   updates.py           mise à jour depuis les releases GitHub (contrôle, zip, somme, remplacement)
+  service.py           serveur permanent (LaunchAgent launchd) : tourne sans l’application
   library.py           import de dossier, requêtes de bibliothèque, likes
   playlists.py, mixes.py, follows.py, spotify.py, settings.py, scheduler.py
   routes/              une route par fonction, enregistrée par décorateur
@@ -60,6 +61,12 @@ Données : `~/Library/Application Support/Melos` (base, pochettes, caches, journ
 - Le lecteur est un seul `<audio>` (index.html), avec l’API Media Session ; jamais Web Audio (il ne joue pas écran verrouillé sur iPhone).
 - Une mise à jour ne s’installe jamais sans clic : le contrôle est automatique, le remplacement du bundle ne l’est pas. Le remplacement vérifie la somme SHA-256 publiée par la release, décompresse avec `ditto` (jamais `zipfile`, qui détruit les liens symboliques du Python embarqué) et restaure l’ancien bundle en cas d’échec.
 - Hors de l’application macOS (`MELOS_BUNDLE` absent), `/api/update/install` refuse : la mise à jour se fait par `git pull`.
+
+## Serveur permanent
+
+`melos/service.py` écrit un LaunchAgent `fr.aurelientrouble.melos.server` dans `~/Library/LaunchAgents` (KeepAlive, RunAtLoad, ThrottleInterval 10, journaux dans `~/Library/Logs/Melos/service.log`) et le charge avec `launchctl bootstrap`. L’app macOS sonde le port au lancement et s’y connecte, donc elle ne possède plus forcément le processus. Le serveur surveille aussi la version de son propre bundle (`melos/__init__.py` sur disque) et se relance par `execv` quand une mise à jour a remplacé les fichiers : sans ça, une mise à jour en place laisserait l’ancien code en mémoire jusqu’au prochain redémarrage.
+
+Conséquence à garder en tête : un serveur permanent rend inutile un « bouton de réveil » dans la PWA, qui ne peut rien recevoir quand le serveur est arrêté. La bonne réponse à « relancer depuis le téléphone » est un serveur qui ne s’arrête pas.
 
 ## Publier
 

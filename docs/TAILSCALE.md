@@ -73,6 +73,7 @@ Ce qui ne change pas : la musique ne se joue pas sans le Mac. Le HTTPS supprime 
 
 - Sur secteur, Réglages Système › Batterie › **Empêcher la mise en veille automatique lorsque l’écran est éteint**.
 - Capot fermé, un MacBook dort quoi qu’il arrive : Melos s’arrête de répondre.
+- Le serveur permanent (Réglages › Application) laisse Melos en marche même application fermée : c’est lui qui évite d’avoir à relancer quoi que ce soit à distance.
 
 ## 8. Si ça ne marche pas
 

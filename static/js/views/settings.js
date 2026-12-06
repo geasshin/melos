@@ -116,6 +116,24 @@ function SpotifyCreds({ s, onSaved }) {
   </form>`;
 }
 
+function Service() {
+  const [st, setSt] = useState(null);
+  const load = async () => { try { setSt(await api.get('/api/service')); } catch (err) { setSt(null); } };
+  useEffect(() => { load(); }, []);
+  if (!st || !st.available) return null;
+  const toggle = async () => {
+    try {
+      const r = st.enabled ? await api.post('/api/service/uninstall') : await api.post('/api/service/install');
+      setSt(r);
+      toast(r.enabled ? 'Le serveur tournera même application fermée' : 'Serveur permanent désactivé');
+    } catch (err) { toastError(err); }
+  };
+  const pending = st.enabled && !st.running;
+  return html`<div class="li"><div><div class="t">Serveur permanent</div>
+    <div class="s">Melos reste en marche même application fermée, et redémarre seul après un plantage ou un redémarrage du Mac. ${pending ? 'Il prendra la main dès que l’application se ferme.' : ''}</div></div>
+    <button class="switch" role="switch" aria-checked=${st.enabled ? 'true' : 'false'} aria-label="Serveur permanent" onClick=${toggle}></button></div>`;
+}
+
 function LoginItem() {
   const native = window.melosNative && window.melosNative.loginItem;
   const [on, setOn] = useState(null);
@@ -250,6 +268,7 @@ export function SettingsView() {
     <${Group} title="Application">
       <${Update} version=${s.version} />
       <${LoginItem} />
+      <${Service} />
       <div class="li"><div><div class="t">Fermer la fenêtre garde Melos actif</div><div class="s">Le Mac continue de servir l’iPhone. Seul ⌘Q arrête le serveur, après une confirmation.</div></div><span></span></div>
       <div class="li"><div><div class="t">Données</div><div class="s"><${Path} value=${s.data_dir} /></div></div><span></span></div>
     </${Group}>

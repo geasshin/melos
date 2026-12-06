@@ -25,7 +25,9 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 
 | 14 | Sécurité : barrière réseau, Wi-Fi local fermé par défaut, interrupteur explicite | Le serveur refuse tout client hors boucle locale et tailnet (403 `network_denied`) ; l’interrupteur Réglages › Sécurité ouvre ou ferme le Wi-Fi local, et l’adresse Wi-Fi n’apparaît dans les réglages que lorsqu’il est ouvert (`tests/test_access.py`, 9 tests) |
 
-Autres preuves transverses : **228 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+| 15 | Serveur permanent : Melos tourne sans l’application et se relance seul | LaunchAgent launchd (`melos/service.py`) : `bootstrap`, `SIGKILL` puis relance mesurée en 25 s avec un throttling de 30 s, désinstallation propre, port libéré ; surveillance de version du bundle (`tests/test_service.py`, 9 tests) |
+
+Autres preuves transverses : **237 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
