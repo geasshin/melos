@@ -1,10 +1,11 @@
 // Page d’un artiste : titres populaires, albums de la bibliothèque, suivi, discographie complète (Deezer).
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
-import { bumpLibrary } from '../store.js';
+import { bumpLibrary, toastError } from '../store.js';
 import { useApi, Cover, TrackList, Tile, Section, Loader, ErrorNotice, PlayButton, Ring } from '../ui.js';
 import * as player from '../player.js';
 import * as actions from '../actions.js';
+import { api } from '../api.js';
 import { link } from '../router.js';
 import { plural, fmtDay } from '../fmt.js';
 import { KIND, downloadAlbum, useAlbumJobs, useDeezerAlbum } from './deezer-album.js';
@@ -39,6 +40,41 @@ function DiscoTile({ item: a, artistId }) {
     </a>
     ${action}
   </div>`;
+}
+
+// Les titres populaires d'un artiste qu'on ne possède pas encore : Deezer les donne, un appui en
+// écoute un (téléchargement de passage, effacé plus tard s'il n'est pas aimé), le cœur le garde.
+function DeezerTop({ artistId, artistName }) {
+  const { data } = useApi(`/api/artists/${artistId}/top`);
+  const [busy, setBusy] = useState(null);
+  const [liked, setLiked] = useState(() => new Set());
+  const items = (data && data.items) || [];
+  if (!items.length) return null;
+  const play = async (t) => {
+    setBusy(t.title);
+    try { await player.downloadAndPlay({ ...t, artist: t.artist || artistName, like: false }); }
+    catch (err) { toastError(err); }
+    finally { setBusy(null); }
+  };
+  const like = async (t) => {
+    if (t.in_library) { await api.post(`/api/tracks/${t.in_library}/like`, { liked: true }); bumpLibrary(); }
+    else { setBusy(t.title); try { await player.downloadAndPlay({ ...t, artist: t.artist || artistName, like: true }); } catch (err) { toastError(err); } finally { setBusy(null); } }
+    setLiked((prev) => new Set(prev).add(t.title));
+  };
+  return html`<section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>
+    <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">Populaires</h2>
+      <span class="muted" style=${{ fontSize: '12px' }}>d’après Deezer</span></div>
+    <div class="tracks">${items.map((t, i) => html`<div class="trow dz-row" key=${t.title + i}>
+      <span class="num">${i + 1}</span>
+      <button class="dz-play" aria-label=${`Écouter ${t.title}`} disabled=${busy === t.title} onClick=${() => play(t)}>
+        ${busy === t.title ? html`<${Ring} size=${18} indeterminate />` : html`<${Icon} name="play" />`}</button>
+      <div class="grow"><div class="t">${t.title}</div><div class="s">${t.album || artistName}</div></div>
+      <span class="num">${t.duration ? Math.floor(t.duration / 60) + ':' + String(Math.round(t.duration % 60)).padStart(2, '0') : ''}</span>
+      <button class=${'icon-btn' + (liked.has(t.title) ? ' liked' : '')} aria-pressed=${liked.has(t.title) ? 'true' : 'false'}
+        aria-label=${liked.has(t.title) ? `${t.title} est dans ta bibliothèque` : `Aimer ${t.title} et le garder`}
+        onClick=${() => like(t)}><${Icon} name=${liked.has(t.title) ? 'heart-fill' : 'heart'} /></button>
+    </div>`)}</div>
+  </section>`;
 }
 
 function Discography({ artistId, artistName }) {
@@ -90,6 +126,7 @@ export function ArtistView({ params }) {
       <${TrackList} tracks=${showAll ? top : top.slice(0, 5)} context=${context} />
       ${top.length > 5 && html`<div style=${{ padding: '8px var(--gutter) 0' }}><button class="btn btn-sm btn-ghost" onClick=${() => setShowAll(!showAll)}>${showAll ? 'Moins' : 'Voir plus'}</button></div>`}
     </section>`}
+    ${top.length === 0 && html`<${DeezerTop} artistId=${artist.id} artistName=${artist.name} />`}
     ${albums.length > 0 && html`<${Section} title="Albums">
       <div class="grid">${albums.map((a) => html`<${Tile} key=${a.id} href=${link('/album/' + a.id)} cover=${a.cover} title=${a.title}
         subtitle=${(a.year ? a.year + ' · ' : '') + plural(a.track_count, 'titre', 'titres')} />`)}</div></${Section}>`}

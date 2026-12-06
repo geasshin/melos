@@ -223,6 +223,17 @@ def test_catalog_lists_the_artist_the_query_names(app, client, tmp_path):
                                 "library_artist_id": _local_artist_id(app, "daft punk")}]
 
 
+def test_catalog_lists_a_single_shelf_entry_per_artist_name(app, client, tmp_path):
+    """Deezer porte parfois deux fiches pour un même nom : une seule pastille dans la recherche."""
+    app.ytm = FakeYT([raw_song()])
+    app.deezer = FakeArtistDeezer([_artist(27, "PNL"), _artist(28, "Pnl"), _artist(29, "PNL")])
+
+    status, body = client.get("/api/search/catalog?q=PNL")
+
+    assert status == 200
+    assert [a["name"] for a in body["artists"]] == ["PNL"]
+
+
 def test_catalog_artists_match_on_the_deezer_id(app, client, tmp_path):
     add_track(app, tmp_path / "one.m4a", "One More Time", "Les Robots")
     local_id = _local_artist_id(app, "les robots")

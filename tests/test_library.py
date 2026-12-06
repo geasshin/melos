@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 
 from conftest import FIXTURES, add_track
+
+from melos import db as _db_module, models
 from melos import library
 from melos.http import HttpError
 from melos.tags import write_m4a_tags
@@ -652,3 +654,34 @@ def test_fs_list_root_has_no_parent(tmp_path):
     listing = library.fs_list("/")
     assert listing["parent"] is None
     assert listing["path"] == "/"
+
+
+def test_a_library_imported_before_the_like_rule_stays_in_the_library(app):
+    """Une base d'avant « la bibliothèque, ce sont les likes » garde ses imports en liked = 0 :
+    les aimer au démarrage évite de vider la bibliothèque de quelqu'un. Un titre retiré de la
+    bibliothèque, lui, garde la date de son dernier like et reste dehors."""
+    db = _db_module
+
+    with app.db() as conn:
+        artist = models.upsert_artist(conn, "Nuit")
+        kept = models.save_track(conn, {"title": "Importé", "artist_id": artist,
+                                        "path": "/tmp/importe.m4a", "source": "import"})[0]
+        removed = models.save_track(conn, {"title": "Retiré", "artist_id": artist,
+                                           "path": "/tmp/retire.m4a", "source": "import"})[0]
+        # L'état d'une base d'avant la règle : aimé nul part, et un titre retiré garde sa date.
+        conn.execute("UPDATE tracks SET liked = 0, liked_at = NULL WHERE id = ?", (kept,))
+        conn.execute("UPDATE tracks SET liked = 0, liked_at = '2026-01-01T00:00:00Z' WHERE id = ?", (removed,))
+    db.init(app.config.db_path)
+    with app.db() as conn:
+        rows = {r["id"]: dict(r) for r in conn.execute("SELECT id, liked, liked_at FROM tracks")}
+    assert rows[kept]["liked"] == 1 and rows[kept]["liked_at"]
+    assert rows[removed]["liked"] == 0 and rows[removed]["liked_at"] == "2026-01-01T00:00:00Z"
+
+
+def test_an_imported_file_enters_the_library_liked_and_dated(app):
+    with app.db() as conn:
+        artist = models.upsert_artist(conn, "Nuit")
+        track_id = models.save_track(conn, {"title": "Importé", "artist_id": artist,
+                                            "path": "/tmp/importe.m4a", "source": "import"})[0]
+        row = dict(conn.execute("SELECT liked, liked_at FROM tracks WHERE id = ?", (track_id,)).fetchone())
+    assert row["liked"] == 1 and row["liked_at"]

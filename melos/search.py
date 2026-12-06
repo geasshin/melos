@@ -138,6 +138,9 @@ def _matching_artists(app, query: str) -> list[dict]:
         found_key = name_key(row["name"])
         if not found_key or not (found_key in wanted or wanted in found_key):
             continue
+        # Deezer porte parfois deux fiches pour un même nom (« PNL » et « Pnl ») : une seule pastille.
+        if any(name_key(a["name"]) == found_key for a in artists):
+            continue
         artists.append({
             "deezer_id": int(row["id"]),
             "name": str(row["name"]),

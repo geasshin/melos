@@ -109,6 +109,10 @@ def save_track(conn: sqlite3.Connection, fields: dict[str, Any]) -> tuple[int, b
     if data["source"] == "import":
         data.setdefault("liked", 1)
     data["added_at"] = fields.get("added_at") or now_iso()
+    # Un import arrive aimé : il porte aussi la date de ce like, qui sert à ordonner les titres
+    # aimés et à distinguer « jamais aimé » de « retiré de la bibliothèque ».
+    if data.get("liked") and not fields.get("liked_at"):
+        data["liked_at"] = now_iso()
     cols = list(data)
     cur = conn.execute(
         f"INSERT INTO tracks ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",

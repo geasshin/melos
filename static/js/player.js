@@ -268,11 +268,18 @@ function clearPending() { pendingToken++; if (st().pending) set({ pending: null 
 export async function downloadAndPlay(candidate, { onUpdate } = {}) {
   prime();
   const token = ++pendingToken;
-  set({ pending: { key: candidate.video_id, title: candidate.title, artist: candidate.artist, progress: 0, status: 'queued' } });
-  const body = {
+  // Un titre venu de Deezer n'a pas d'identifiant vidéo : le serveur le retrouve par sa requête.
+  const key = candidate.video_id || `q:${candidate.title}|${candidate.artist}`;
+  set({ pending: { key, title: candidate.title, artist: candidate.artist, progress: 0, status: 'queued' } });
+  const body = candidate.video_id ? {
     video_id: candidate.video_id, title: candidate.title, artist: candidate.artist, album: candidate.album,
     duration: candidate.duration, thumbnail: candidate.thumbnail_raw || null,
+  } : {
+    query: `${candidate.title} ${candidate.artist}`, title: candidate.title, artist: candidate.artist,
+    album: candidate.album, duration: candidate.duration,
   };
+  // `like: true` : le titre rejoint la bibliothèque. Absent, le serveur décide selon la source.
+  if (typeof candidate.like === 'boolean') body.like = candidate.like;
   try {
     let { download } = await api.post('/api/downloads', body);
     onUpdate && onUpdate(download);

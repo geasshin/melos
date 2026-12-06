@@ -355,6 +355,12 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
         if col not in cols:
             # `liked` NULL (une ligne d'avant la colonne) laisse la source décider, voir dlqueue.
             conn.execute(f"ALTER TABLE downloads ADD COLUMN {col} INTEGER")
+    # La bibliothèque se lit par les likes : un fichier importé y entre aimé. Les bases écrites
+    # avant cette règle gardent leurs imports en liked = 0 et les verraient disparaître.
+    # `liked_at` distingue un fichier jamais aimé d'un titre retiré de la bibliothèque, qui garde
+    # la date de son dernier like : on ne ressuscite que les premiers.
+    conn.execute("UPDATE tracks SET liked = 1, liked_at = COALESCE(liked_at, added_at) "
+                 "WHERE source = 'import' AND COALESCE(liked, 0) = 0 AND liked_at IS NULL")
     if version < 5:
         # Supprimer un titre ne doit pas effacer son écoute : le bilan annuel et l'historique
         # s'appuient dessus. La trace garde le titre et l'artiste au moment de l'écoute.
