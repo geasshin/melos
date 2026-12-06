@@ -16,6 +16,12 @@ Contract (see docs/contrat.md § Bibliothèque):
 
     list_tracks(app, sort='title'|'artist'|'album'|'added'|'plays', order='asc'|'desc', q=None,
                 limit=None, offset=0) -> {"items": [Track], "total": int}
+        A q of two characters or more goes through search_local (relevance order, sort ignored);
+        a one-character q keeps the LIKE filter so a single letter stays usable.
+    search_local(app, query, limit=50, offset=0) -> [Track]
+        Full-text search over title, artist and album (tracks_fts, FTS5, accent- and
+        case-insensitive), best match first then title order. Empty list for an empty library,
+        an empty query or a query without a letter or digit.
     list_albums(app, sort='title'|'artist'|'year'|'added') -> {"items": [Album]}
     list_artists(app, sort='name'|'tracks'|'added') -> {"items": [Artist]}
     album_detail(app, album_id) -> {"album": Album, "tracks": [Track]}       # disc, track_no, title order
@@ -308,8 +314,62 @@ def start_import(app, path: str) -> dict:
 
 # ---------------------------------------------------------------- queries
 
+# Below this length a query stays on the LIKE path: one letter matches most of the
+# library, and ranking it through FTS5 brings nothing.
+FTS_MIN_LENGTH = 2
+# title outranks artist, artist outranks album (bm25 column weights).
+FTS_RANK = "bm25(tracks_fts, 8.0, 3.0, 2.0)"
+
+
 def _register_keys(conn) -> None:
     conn.create_function("melos_key", 1, models.name_key, deterministic=True)
+
+
+def search_local(app, query: str | None, limit: int | None = 50, offset: int = 0) -> list[dict]:
+    """Full-text search over titles, artists and albums, best match first.
+
+    The index lives in SQLite (tracks_fts, FTS5, unicode61 remove_diacritics 2), so
+    "angele" finds "Angèle" and "bruxelles" finds "Bruxelles" without scanning the
+    library in memory. Results are complete Track dicts, ranked by relevance then
+    title. An empty library or a query with no letter or digit returns [].
+    """
+    expression = _fts_expression(query)
+    if expression is None:
+        return []
+    with app.db() as conn:
+        _register_keys(conn)
+        ids = _fts_ids(conn, expression, limit=limit, offset=offset)
+        return models.get_tracks(conn, ids, app.music_dir())
+
+
+def _fts_expression(query: str | None) -> str | None:
+    """FTS5 MATCH expression for a user query: every word as a quoted prefix.
+
+    Quoting keeps the caller's punctuation, and words like OR or NEAR, out of the
+    FTS5 query syntax. None means there is nothing to search for.
+    """
+    tokens = models.name_key(query).split()
+    if not tokens:
+        return None
+    return " AND ".join(f'"{token}"*' for token in tokens)
+
+
+def _fts_ids(conn, expression: str, limit: int | None = None, offset: int = 0) -> list[int]:
+    """Track ids matching the expression, best match first, then title, then id."""
+    sql = ("SELECT tracks_fts.rowid AS id FROM tracks_fts "
+           "JOIN tracks t ON t.id = tracks_fts.rowid "
+           f"WHERE tracks_fts MATCH ? ORDER BY {FTS_RANK}, melos_key(t.title), t.id")
+    params: list[Any] = [expression]
+    offset = max(0, int(offset or 0))
+    if limit is not None or offset:
+        sql += " LIMIT ? OFFSET ?"
+        params += [-1 if limit is None else max(0, int(limit)), offset]
+    return [int(r[0]) for r in conn.execute(sql, params).fetchall()]
+
+
+def _fts_total(conn, expression: str) -> int:
+    return int(conn.execute("SELECT COUNT(*) FROM tracks_fts WHERE tracks_fts MATCH ?",
+                            (expression,)).fetchone()[0])
 
 
 def _direction(order: str | None, sort: str) -> str:
@@ -327,7 +387,18 @@ def list_tracks(app, sort: str = "title", order: str | None = None, q: str | Non
     where = ""
     params: list[Any] = []
     if q is not None and str(q).strip():
-        key = models.name_key(str(q))
+        text = str(q).strip()
+        if len(text) >= FTS_MIN_LENGTH:
+            expression = _fts_expression(text)
+            if expression is None:
+                return {"items": [], "total": 0}
+            items = search_local(app, text, limit=limit, offset=offset)
+            if limit is None and not offset:
+                return {"items": items, "total": len(items)}
+            with app.db() as conn:
+                total = _fts_total(conn, expression)
+            return {"items": items, "total": total}
+        key = models.name_key(text)
         if not key:
             return {"items": [], "total": 0}
         like = f"%{key}%"

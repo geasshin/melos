@@ -1,6 +1,6 @@
 """OWNER: lot « bibliothèque ».
 
-GET    /api/tracks?sort=&order=&q=&limit=&offset=   → library.list_tracks
+GET    /api/tracks?sort=&order=&q=&limit=&offset=   → library.list_tracks (q ≥ 2: full-text search, relevance order)
 GET    /api/tracks/<id>                             → {"track": Track}
 DELETE /api/tracks/<id>?delete_file=0|1             → library.remove_track
 POST   /api/tracks/<id>/like   {liked: bool}        → library.set_like
