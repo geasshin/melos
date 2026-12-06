@@ -3,8 +3,10 @@
 Rules (see docs/00-cadrage.md and the melos-app skill, references/audio-pipeline.md):
 - Score clamped to 0..100. Weights: base 15; title token coverage up to +30; an artist name
   of the candidate present in the query +20 (partial overlap +7); album present +4;
-  ATV +8 / OMV +4 / UGC -4; duration gap vs reference ≤2 s +12, ≤5 s +6, ≤12 s +2, ≥25 s -18;
-  each bad-version word -30; different artist with no token overlap -8.
+  ATV +8 / OMV +4 / UGC -4; duration gap vs reference ≤2 s +12, ≤5 s +6, ≤12 s +2,
+  otherwise -6 at most, and no penalty beyond 30 s because the sources then contradict
+  each other (Deezer 247 s against YouTube Music 291 s for « Au DD »); each bad-version
+  word -30; different artist with no token overlap -8.
 - Album version rule: +6 when the candidate album is the Deezer reference album (name_key),
   and -6 for a shortened version (radio edit, edit, single version, version courte) unless
   the query itself asks for that word.
@@ -39,6 +41,11 @@ from .models import name_key
 
 CHOICE_THRESHOLD = 55
 BASE = 15
+# Two public sources disagree by tens of seconds on real recordings. Past this gap the
+# reference is not a reference any more, and the penalty is capped short of burying a
+# correct candidate (it used to be -18 at 25 s, which lost « Au DD »).
+DURATION_DIVERGENCE = 30.0
+DURATION_PENALTY = 6
 
 # Words that never count as title tokens (they carry no identity, only grammar).
 STOPWORDS = frozenset({
@@ -248,7 +255,7 @@ def score_candidate(c: dict, query: str, title: str | None = None, artist: str |
         score -= 4
         reasons.append("envoi d’utilisateur (UGC)")
 
-    # Duration against the reference.
+    # Duration against the reference: a hint, never a verdict.
     duration = cand.get("duration")
     if ref_duration and duration:
         gap = abs(float(duration) - float(ref_duration))
@@ -261,9 +268,11 @@ def score_candidate(c: dict, query: str, title: str | None = None, artist: str |
         elif gap <= 12:
             score += 2
             reasons.append(f"durée à {gap:.0f} s de la référence")
-        elif gap >= 25:
-            score -= 18
-            reasons.append(f"durée trop éloignée ({gap:.0f} s d’écart)")
+        elif gap > DURATION_DIVERGENCE:
+            reasons.append(f"durée de référence écartée ({gap:.0f} s d’écart)")
+        else:
+            score -= DURATION_PENALTY
+            reasons.append(f"durée éloignée ({gap:.0f} s d’écart)")
     elif ref_duration and not duration:
         reasons.append("durée inconnue")
 
