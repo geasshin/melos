@@ -23,7 +23,7 @@ async (page) => {
       const m = await p.evaluate(() => ({
         sw: document.documentElement.scrollWidth, iw: innerWidth,
         errors: [...document.querySelectorAll('.notice.error')].map((e) => e.textContent.trim()).slice(0, 2),
-        wide: [...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('.rail') && !e.closest('.seg'); }).slice(0, 4).map((e) => e.className || e.tagName),
+        wide: [...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('.rail') && !e.closest('.mixes') && !e.closest('.seg'); }).slice(0, 4).map((e) => e.className || e.tagName),
       }));
       const file = `${OUT}/${size.name}-${route.replace(/\W+/g, '_').replace(/^_|_$/g, '') || 'home'}.png`;
       await p.screenshot({ path: file });

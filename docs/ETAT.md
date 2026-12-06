@@ -1,0 +1,52 @@
+# État de Melos
+
+Dernière mise à jour : 6 décembre 2026, version 1.0.0. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
+
+## Ce qui marche
+
+Chaque ligne a été exercée sur cette machine, pas seulement écrite.
+
+| # | Point du brief | Preuve |
+|---|---|---|
+| 1 | Bibliothèque : import d’un dossier, métadonnées, pochettes, tris | Import de 32 titres fictifs en 7 s (8 artistes, 8 albums, pochettes intégrées, 1 format ignoré) ; réimport = tout « inchangé » ; `tests/test_library.py` (16 tests) |
+| 2 | Recherche YouTube Music, bon résultat, m4a/AAC, lecture immédiate | Recherche réelle « Kevin MacLeod Monkeys Spinning Monkeys » : 9 résultats, meilleur = piste officielle ; **appui → lecture en 2,6 s**, fichier AAC non fragmenté ; « Live and Let Die » non pénalisé, Radio Edit derrière l’album (`tests/test_scoring.py`, 33 tests) |
+| 3 | Lecteur : audio HTML, Media Session, file, suivant, précédent, aléatoire, répétition, volume, progression | Parcours WebKit : lecture, suivant, précédent, aléatoire, répétition, enchaînement automatique en fin de titre ; reprise au rechargement (même titre, même position) ; volume sur Mac (iOS l’ignore, le curseur disparaît) |
+| 4 | Playlists : création, renommage, ajout, retrait, réordonnancement | Parcours : création, deux ajouts, montée d’un titre, renommage, retrait ; playlist Radar verrouillée (409) |
+| 5 | Mix quotidiens ≥ 3, affinité et récence, renouvelés | 4 mix générés le 6 décembre (3 quotidiens + Nouveautés), quatre encres distinctes ; déterministe le même jour, différent le lendemain (`tests/test_mixes.py`) |
+| 6 | Artistes et albums : pages, discographie, album entier | Page artiste réelle (Kevin MacLeod) : 4 titres en bibliothèque, 100 albums Deezer, suivi ; album de QA : 4 titres, lecture en cours, en-tête complet |
+| 7 | Suivi d’artiste, nouveautés Deezer, playlist radar, suppression à 30 jours sans like | Suivi réel (Deezer id 982875, dernière sortie 2026-05-15) ; vérification radar réelle : 1 artiste contrôlé, 0 nouveauté ; rétention mesurée sur 3 titres vieillis : 4 jours restants, 27 jours, « Gardé » pour un liké (`tests/test_follows.py`) |
+| 8 | Likes : le like garde, son retrait propose la suppression | Like puis retrait : la feuille propose « Garder le morceau » ou « Supprimer le fichier », et refuse la suppression d’un fichier importé hors du dossier musique |
+| 9 | PWA : manifeste, icône, installable, plein écran, reprise | Manifeste et icônes servis ; service worker actif sur localhost, coque ouverte hors ligne avec le bandeau « Le Mac ne répond pas » ; reprise de lecture vérifiée |
+| 10 | Réglages : dossier musique, espace, mise à jour yt-dlp | Écran complet : dossier (changement validé, chemin non inscriptible refusé), jauge d’espace avec légende, yt-dlp 2026.12.06 avec mise à jour (vérifiée contre PyPI au premier lancement) et relance (coupure mesurée de 200 ms) |
+| 11 | Import Spotify : lien, choix, même recherche, CSV sans identifiants | CSV Exportify de 3 titres libres → 3 téléchargements terminés en 14 s dans une playlist au même nom ; lien public réel (playlist de test Spotify) → 5 titres lus, propriétaire et pochette |
+| 12 | Application macOS : icône, Dock, DMG, même serveur, pas de second backend | `dist/Melos.app` 65 Mo, DMG 44 Mo, SHA256 vérifiés ; lancement réel : prête en 500 ms, `*:8658 LISTEN`, interface chargée dans la fenêtre (journal des requêtes de la WKWebView), quittée proprement sans processus restant ; Python 3.13 embarqué, vérifié seul hors de l’app |
+
+Autres preuves transverses : **201 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+
+## Ce qui ne marche pas, ou n’a pas été vérifié
+
+- **iPhone réel** : rien n’a été testé sur un appareil. Le moteur de rendu (WebKit) et la PWA sont vérifiés sur cette machine ; l’installation sur l’écran d’accueil, le verrouillage d’écran et les commandes de l’écran verrouillé restent à confirmer sur le téléphone.
+- **Tailscale** : non installé sur le Mac. L’accès hors du domicile n’est pas vérifié ; l’adresse Tailscale apparaîtra seule dans les réglages une fois installé.
+- **API Spotify** : sans identifiants, seul le chemin page publique et CSV a été exercé. Le chemin API (liste complète, ISRC) est écrit et testé avec un faux serveur, jamais contre le vrai Spotify. Les applications Spotify récentes se voient parfois refuser des endpoints : à vérifier le jour où des identifiants sont enregistrés.
+- **Page publique Spotify** : plafonnée à 100 titres, sans album ni ISRC. Au-delà, il faut un CSV ou des identifiants.
+- **Discographie Deezer** : première page seulement (jusqu’à 100 albums par artiste).
+- **Hors ligne sur iPhone** : un service worker exige localhost ou HTTPS. En HTTP sur le Wi-Fi ou Tailscale, la PWA s’installe et joue, mais ne s’ouvre pas hors ligne. `tailscale serve` (HTTPS) l’activerait.
+- **Dépendance à YouTube** : un changement côté YouTube peut casser les téléchargements jusqu’à la mise à jour de yt-dlp (bouton dans les réglages, vérification automatique chaque semaine).
+- **Signature** : ad hoc, sans notarisation. macOS demande une confirmation au premier lancement (clic droit › Ouvrir). App arm64 seulement, macOS 13 ou plus.
+- **Doublons d’import** : un même fichier atteint par deux chemins différents (lien symbolique) peut entrer deux fois.
+- **État des jobs** : la progression d’un import et du radar vit en mémoire ; elle est perdue au redémarrage du serveur (la bibliothèque, elle, est en base).
+
+## Ce qu’il te reste à faire à la main
+
+1. **Installer l’application** : ouvrir `dist/Melos-1.0.0.dmg`, glisser Melos dans Applications. Premier lancement : clic droit sur Melos › Ouvrir (app non notarisée). Le DMG et le zip sont dans `dist/`, avec `SHA256SUMS`.
+2. **Installer sur l’iPhone** : même Wi-Fi que le Mac, ouvrir dans Melos › Réglages › « Sur l’iPhone » l’adresse affichée (ou flasher le code QR), puis Partager › Sur l’écran d’accueil.
+3. **Hors du domicile** : installer Tailscale sur le Mac et sur l’iPhone avec le même compte ; l’adresse Tailscale apparaît ensuite dans les réglages.
+4. **Arbitrer la direction artistique** : l’app tourne sur la direction A « Bande » ; les deux autres sont en maquettes dans `docs/design/` (B « Label », C « Ligne »). Choisir ne demande pas de tout refaire, voir la fin de `DESIGN.md`.
+5. **Facultatif, pour les playlists Spotify de plus de 100 titres** : créer une application Spotify gratuite et coller son Client ID et son secret dans les réglages (ou passer par un export CSV).
+
+## Réglages et maintenance
+
+- Réglages › dossier musique : changeable à tout moment ; les morceaux existants ne bougent pas.
+- Réglages › yt-dlp : « Mettre à jour » puis « Relancer Melos » quand un téléchargement échoue par refus de YouTube.
+- Sauvegarde : copier `~/Library/Application Support/Melos` et `~/Music/Melos`.
+- Journal : `~/Library/Logs/Melos/server.log` (application macOS) et `~/Library/Application Support/Melos/logs/melos.log` (serveur).
