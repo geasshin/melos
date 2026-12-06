@@ -630,6 +630,14 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .rec-visuel i.v3 { clip-path: polygon(0 100%, 100% 67%, 100% 100%, 0 100%); }
 .rec-visuel b { position: relative; font: 700 24px/1 var(--cond); }
 .rec-top-inline { display: flex; align-items: center; gap: var(--s-6); }
+.rec-line { display: flex; align-items: baseline; gap: var(--s-4); }
+.rec-line b { font: 700 var(--t-xl)/1 var(--cond); color: var(--active); }
+.rec-line span { color: var(--ink-2); font: 500 var(--t-md)/1.3 var(--ui); }
+.rec-chips { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+.rec-chip { display: inline-flex; align-items: center; gap: var(--s-3); padding: 6px 10px; border-radius: var(--r-pill);
+  background: var(--raised); border: 1px solid var(--line); color: var(--ink); font: 500 var(--t-sm)/1 var(--ui); }
+.rec-chip b { color: var(--ink-3); font: 700 var(--t-xs)/1 var(--ui); text-transform: uppercase; }
+.rec-chip.off { color: var(--ink-3); }
 .rec-bars { display: flex; align-items: flex-end; gap: 2px; height: 96px; }
 .rec-axis { display: flex; justify-content: space-between; color: var(--ink-3); font: 500 10px/1 var(--ui); letter-spacing: .02em; }
 .rec-bar { flex: 1; background: var(--line-2); border-radius: 2px; height: max(2px, var(--h)); transition: height var(--d-base) var(--ease); }

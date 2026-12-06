@@ -173,7 +173,7 @@ export function RecapView() {
           <div class="muted small">${premierTitre.artist} · ${plural(premierTitre.plays, 'écoute', 'écoutes')}</div></div>
       </a>`}
 
-      ${discoveries.revelation && html`<div class="rec-card">
+      ${discoveries.revelation && (!premierArtiste || discoveries.revelation.name !== premierArtiste.name) && html`<div class="rec-card">
         <div class="rec-label">Ta révélation</div>
         <div class="rec-top-inline">
           <${Visuel} src=${discoveries.revelation.cover} title=${discoveries.revelation.name} seed=${discoveries.revelation.name} />
@@ -183,10 +183,25 @@ export function RecapView() {
       </div>`}
 
       <div class="rec-card">
+        <div class="rec-label">Tes habitudes</div>
+        <div class="rec-line"><b>${Math.round((discoveries.tracks / Math.max(1, totals.tracks)) * 100)} %</b>
+          <span>de tes titres étaient des découvertes</span></div>
+        <div class="rec-line"><b>${plural(totals.streak, 'jour', 'jours')}</b>
+          <span>d’affilée en ce moment · record ${plural(totals.longest_streak, 'jour', 'jours')}</span></div>
+      </div>
+
+      <div class="rec-card">
         <div class="rec-label">Tes mois</div>
         <${Barres} values=${shapes.months} highlight=${moisMax} labels=${MOIS} />
         <div class="rec-axis">${MOIS_COURT.map((m, i) => html`<span key=${i}>${m}</span>`)}</div>
         <div class="muted small">Le plus écouté : ${MOIS[moisMax]}</div>
+      </div>
+
+      <div class="rec-card">
+        <div class="rec-label">Un artiste par mois</div>
+        <div class="rec-chips">${shapes.monthly_artists.map((a, i) => html`
+          <span class=${'rec-chip' + (a ? '' : ' off')} key=${i}><b>${MOIS_COURT[i]}</b>${a ? a.name : '—'}</span>`)}
+        </div>
       </div>
 
       <div class="rec-card">

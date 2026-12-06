@@ -1,10 +1,15 @@
 # Récapitulatif Melos
 
-> **État au 6 décembre 2026** : première version construite et mesurée. `melos/stats.py` calcule le
+> **État au 6 décembre 2026** : première version construite, arbitrée et mesurée. Éléments retenus par
+> Aurélien : minutes, artiste et titre de l’année, révélation quand elle ne répète pas l’artiste de
+> l’année, habitudes (part de découvertes et série), mois, un artiste par mois, heures, obsessions,
+> playlist souvenir. **Albums de l’année écartés.** Le partage en image reste un prototype : la
+> version finale sera dessinée sur un modèle plus fort, pas ici. `melos/stats.py` calcule le
 > bilan, `GET /api/stats` le sert, `POST /api/stats/playlist` crée la playlist souvenir, la vue
-> `static/js/views/recap.js` affiche sept cartes et le partage produit un vrai PNG de 1080 × 1350.
+> `static/js/views/recap.js` affiche huit cartes et le partage produit un vrai PNG de 1080 × 1350.
 > 12 tests à chiffres écrits à la main, dont une mutation vérifiée sur la règle de découverte.
-> Captures : `docs/captures/recap-iphone-haut.png`, `recap-iphone-graphes.png`, `recap-partage.png`.
+> Captures : `docs/captures/recap-iphone-haut.png`, `recap-iphone-graphes.png`, `recap-iphone-bas.png`,
+> `recap-partage.png`.
 
 Le bilan d’écoute, mensuel et annuel. L’ambition est celle d’un Wrapped : des chiffres justes, une
 mise en scène soignée, et des mesures qui disent vraiment quelque chose sur les goûts. Pas un écran

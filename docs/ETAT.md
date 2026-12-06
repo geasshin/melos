@@ -29,7 +29,7 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 
 | 16 | Accès aux options d’un titre sur les deux plateformes | `⋯` visible à 45 % sur Mac, pleine opacité sur iPhone, menu présent sur le mini-lecteur et la barre du Mac, appui long de 450 ms mesuré, tap suivant intact ; captures et mesures WebKit du 6 décembre |
 
-| 17 | Récapitulatif de l’année | `melos/stats.py` + `GET /api/stats` + vue `#/bilan` : sept cartes, playlist « 2026 » figée, partage en PNG 1080 × 1350 (1,3 Mo mesuré), 12 tests à chiffres écrits à la main, mutation vérifiée sur la règle de découverte, aucune erreur JavaScript |
+| 17 | Récapitulatif de l’année | `melos/stats.py` + `GET /api/stats` + vue `#/bilan` : huit cartes (dont habitudes, artiste par mois), playlist « 2026 » figée, partage en PNG 1080 × 1350 en prototype, 12 tests à chiffres écrits à la main, mutation vérifiée sur la règle de découverte, aucune erreur JavaScript |
 
 Autres preuves transverses : **249 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
