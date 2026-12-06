@@ -20,7 +20,6 @@ export function describeRules(rules, artistNames) {
     const names = artistNames ? r.artists.map((id) => artistNames[id]).filter(Boolean) : [];
     out.push(names.length && names.length === r.artists.length && names.length <= 3 ? names.join(', ') : plural(r.artists.length, 'artiste', 'artistes'));
   }
-  if (r.liked) out.push('Likés seulement');
   if (r.decade) out.push(`Années ${r.decade}`);
   if (r.year_min && r.year_max) out.push(`De ${r.year_min} à ${r.year_max}`);
   else if (r.year_min) out.push(`Depuis ${r.year_min}`);
@@ -36,6 +35,11 @@ function RuleTags({ rules, artistNames }) {
 }
 
 // ------------------------------------------------------------------ liste
+export function SmartTiles({ items }) {
+  return items.map((p) => html`<${Tile} key=${'r' + p.id} href=${link('/regles/' + p.id)} title=${p.name} seed=${p.name}
+    subtitle=${'À règles · ' + plural(p.track_count, 'titre', 'titres')} />`);
+}
+
 function SmartGrid({ items }) {
   return html`<div class="grid">${items.map((p) => html`<${Tile} key=${p.id} href=${link('/regles/' + p.id)} title=${p.name} seed=${p.name}
     subtitle=${plural(p.track_count, 'titre', 'titres') + ' · ' + describeRules(p.rules)[0]} />`)}</div>`;
@@ -155,7 +159,6 @@ function toRules(f) {
   if (int(f.decade) !== null) rules.decade = int(f.decade);
   if (int(f.year_min) !== null) rules.year_min = int(f.year_min);
   if (int(f.year_max) !== null) rules.year_max = int(f.year_max);
-  if (f.liked) rules.liked = true;
   if (int(f.min_plays) !== null && int(f.min_plays) > 0) rules.min_plays = int(f.min_plays);
   if (int(f.not_played_days) !== null && int(f.not_played_days) > 0) rules.not_played_days = int(f.not_played_days);
   if (int(f.max_duration) !== null && int(f.max_duration) > 0) rules.max_duration = int(f.max_duration) * 60;
@@ -221,11 +224,6 @@ function SmartForm({ initial, playlistId }) {
 
     <div class="rule-group">
       <h2 class="sec-title">Écoute</h2>
-      <div class="rule-switch">
-        <div><div class="t">Likés seulement</div><div class="s">Garde uniquement les titres marqués d’un cœur.</div></div>
-        <button type="button" class="switch" role="switch" aria-checked=${f.liked ? 'true' : 'false'} aria-label="Likés seulement"
-          onClick=${() => set('liked')(!f.liked)}></button>
-      </div>
       <div class="rule-grid">
         <${NumField} label="Écoutes, au moins" value=${f.min_plays} onInput=${set('min_plays')} placeholder="Sans limite" />
         <${NumField} label="Pas écoutés depuis (jours)" value=${f.not_played_days} onInput=${set('not_played_days')} placeholder="Sans limite" />
@@ -242,12 +240,12 @@ function SmartForm({ initial, playlistId }) {
   </form>`;
 }
 
-export function SmartEditView({ params }) {
+export function SmartEditView({ params, query }) {
   const id = params.id;
   const { data, error, loading, reload } = useApi(id ? `/api/smart-playlists/${id}` : null, { watchLibrary: false });
   const title = id ? 'Modifier les règles' : 'Nouvelle playlist à règles';
   const head = html`<${TopBar} title=${title} back />`;
-  if (!id) return html`${head}<${SmartForm} initial=${EMPTY} />`;
+  if (!id) return html`${head}<${SmartForm} initial=${{ ...EMPTY, name: (query && query.get('nom')) || '' }} />`;
   if (loading && !data) return html`${head}<${Loader} />`;
   if (error && !data) return html`${head}<${ErrorNotice} error=${error} retry=${reload} />`;
   return html`${head}<${SmartForm} key=${data.playlist.id} playlistId=${data.playlist.id} initial=${fromRules(data.playlist.name, data.playlist.rules)} />`;

@@ -87,10 +87,13 @@ export function PlaylistView({ params }) {
           ${playlist.editable && html`<button class="icon-btn" aria-label="Réordonner" onClick=${() => setEditing(true)} disabled=${tracks.length < 2}><${Icon} name="sort" /></button>`}
           <button class="icon-btn" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
         </div>
+        ${playlist.editable && !radar && tracks.length > 0 && html`<a class="btn btn-sm btn-secondary add-tracks" href=${link('/bibliotheque?ajouter=' + playlist.id)}>
+          <${Icon} name="plus" />Ajouter des titres</a>`}
       </div>
     </div>
     ${!tracks.length && html`<${Empty} title=${radar ? 'Rien de neuf pour l’instant' : 'Playlist vide'}
-      text=${radar ? 'Suis des artistes depuis leur page : leurs nouvelles sorties arriveront ici.' : 'Ajoute des titres depuis le menu ⋯ d’un morceau, ou cherche-en de nouveaux.'}>
+      text=${radar ? 'Suis des artistes depuis leur page : leurs nouvelles sorties arriveront ici.' : 'Pioche dans ta bibliothèque, ou cherche de nouveaux titres.'}>
+      ${!radar && html`<a class="btn btn-primary" href=${link('/bibliotheque?ajouter=' + playlist.id)}><${Icon} name="plus" />Ajouter des titres</a>`}
       <a class="btn btn-secondary" href=${link('/recherche')}><${Icon} name="search" />Chercher</a></${Empty}>`}
     ${editing ? html`<${Reorder} playlist=${playlist} tracks=${tracks} done=${(changed) => { setEditing(false); if (changed) reload(); }} />`
       : html`<${TrackList} tracks=${tracks} context=${context} menu=${{ playlistId: playlist.id, playlistEditable: playlist.editable }} />`}

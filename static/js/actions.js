@@ -22,7 +22,7 @@ export async function setLike(track, liked) {
     const res = await api.post(`/api/tracks/${track.id}/like`, { liked });
     player.patchTrack(track.id, { liked });
     bumpLibrary();
-    if (liked) toast('Ajouté aux titres likés');
+    if (liked) toast('Ajouté à ta bibliothèque');
     else openSheet('unliked', { track: res.track || { ...track, liked: false }, canDelete: res.can_delete_file });
     return res;
   } catch (err) { toastError(err); return null; }
@@ -39,12 +39,13 @@ export async function deleteTrack(track, deleteFile) {
   } catch (err) { toastError(err); return null; }
 }
 
-export async function addToPlaylist(playlistId, tracks, name) {
+export async function addToPlaylist(playlistId, tracks, name, { quiet = false } = {}) {
   const ids = [].concat(tracks).map((t) => (typeof t === 'object' ? t.id : t));
   try {
     const res = await api.post(`/api/playlists/${playlistId}/tracks`, { track_ids: ids });
     refreshPlaylists();
-    bumpLibrary();
+    if (!quiet) bumpLibrary();
+    if (quiet) return res;
     if (res.added === 0) toast('Déjà dans la playlist');
     else toast(name ? `Ajouté à « ${name} »` : 'Ajouté à la playlist');
     return res;

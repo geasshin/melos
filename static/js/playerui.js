@@ -94,7 +94,7 @@ function Volume() {
 function LikeBtn({ track, size }) {
   if (!track) return null;
   return html`<button class=${'icon-btn' + (track.liked ? ' liked' : '')} style=${size ? { width: size, height: size } : null}
-    aria-label=${track.liked ? 'Retirer des titres likés' : 'Liker'} aria-pressed=${track.liked ? 'true' : 'false'}
+    aria-label=${track.liked ? 'Retirer de la bibliothèque' : 'Liker'} aria-pressed=${track.liked ? 'true' : 'false'}
     onClick=${(e) => { e.stopPropagation(); actions.setLike(track, !track.liked); }}>
     <${Icon} name=${track.liked ? 'heart-fill' : 'heart'} /></button>`;
 }

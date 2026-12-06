@@ -3,11 +3,12 @@ import { html, useState, useEffect, useCallback } from '../h.js';
 import { Icon } from '../icons.js';
 import { api, qs } from '../api.js';
 import { ui, useStore, openSheet, closeSheet, toast, toastError, bumpLibrary } from '../store.js';
-import { useApi, Cover, TrackList, Tile, Loader, ErrorNotice, Empty, useInfinite } from '../ui.js';
+import { useApi, Cover, TrackList, TrackRow, Tile, Loader, ErrorNotice, Empty, useInfinite } from '../ui.js';
+import * as actions from '../actions.js';
 import * as player from '../player.js';
 import { link, navigate } from '../router.js';
 import { plural } from '../fmt.js';
-import { SmartShelf } from './smart.js';
+import { SmartTiles } from './smart.js';
 
 const TABS = [['titres', 'Titres'], ['albums', 'Albums'], ['artistes', 'Artistes'], ['playlists', 'Playlists']];
 const SORTS = {
@@ -17,14 +18,22 @@ const SORTS = {
 };
 const PAGE = 150;
 
-function SortSeg({ tab, sort, setSort }) {
+// Le tri n’occupe plus une seconde rangée : un bouton compact à droite des onglets ouvre la liste.
+function SortButton({ tab, sort, setSort }) {
   const opts = SORTS[tab];
   if (!opts) return null;
-  return html`<div class="seg" role="tablist" aria-label="Trier par">${opts.map(([k, label]) => html`<button role="tab" aria-selected=${sort === k ? 'true' : 'false'}
-    onClick=${() => setSort(k)}>${label}</button>`)}</div>`;
+  const current = (opts.find(([k]) => k === sort) || opts[0])[1];
+  const open = () => openSheet('custom', { label: 'Trier', render: () => html`<h2>Trier par</h2>
+    <div class="menu">${opts.map(([k, label]) => html`<button aria-pressed=${sort === k ? 'true' : 'false'}
+      onClick=${() => { setSort(k); closeSheet(); }}>
+      ${sort === k ? html`<${Icon} name="check" />` : html`<span></span>`}<span>${label}</span></button>`)}</div>` });
+  return html`<button class="sort-btn" onClick=${open} aria-label=${'Trier : ' + current} title=${'Trier : ' + current}>
+    <${Icon} name="sort" /><span class="hide-mobile">${current}</span></button>`;
 }
 
-function Tracks({ sort }) {
+function Tracks({ sort, addTo = null }) {
+  // En mode ajout, les titres déjà présents dans la playlist arrivent cochés.
+  const [added, setAdded] = useState(() => new Set((addTo && addTo.present) || []));
   const version = useStore(ui, (s) => s.libraryVersion);
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(null);
@@ -48,6 +57,32 @@ function Tracks({ sort }) {
   if (total === null) return html`<${Loader} />`;
   if (!total) return null;
   const context = { type: 'library', name: 'Bibliothèque' };
+  if (addTo) {
+    // La coche suffit comme confirmation : pas de notification qui recouvrirait l’en-tête.
+    // Retoucher une coche retire le titre, pour corriger un appui de trop.
+    const toggle = async (t) => {
+      if (added.has(t.id)) {
+        try {
+          await api.del(`/api/playlists/${addTo.id}/tracks/${t.id}`);
+          setAdded((prev) => { const next = new Set(prev); next.delete(t.id); return next; });
+        } catch (err) { toastError(err); }
+        return;
+      }
+      const res = await actions.addToPlaylist(addTo.id, [t], addTo.name, { quiet: true });
+      if (res) setAdded((prev) => new Set(prev).add(t.id));
+    };
+    return html`<div>
+      <div class="section add-banner">
+        <p class="muted">Vers <strong>${addTo.name}</strong>${added.size ? html` · <span class="count">${plural(added.size, 'titre', 'titres')}</span>` : ''}</p>
+        <a class="btn btn-sm btn-primary" href=${link('/playlist/' + addTo.id)}>Terminé</a>
+      </div>
+      <div class="tracks">${items.map((t, i) => html`<${TrackRow} key=${t.id} track=${t} list=${items} index=${i} context=${context}
+        trailing=${html`<button class=${'icon-btn add-one' + (added.has(t.id) ? ' done' : '')} aria-pressed=${added.has(t.id) ? 'true' : 'false'}
+          aria-label=${added.has(t.id) ? `Retirer ${t.title} de ${addTo.name}` : `Ajouter ${t.title} à ${addTo.name}`}
+          onClick=${(e) => { e.stopPropagation(); toggle(t); }}><${Icon} name=${added.has(t.id) ? 'check' : 'plus'} /></button>`} />`)}</div>
+      <div ref=${sentinel} style=${{ height: '1px' }}></div>
+    </div>`;
+  }
   return html`<div>
     <div style=${{ display: 'flex', gap: '8px', padding: '0 var(--gutter) 12px', alignItems: 'center' }}>
       <button class="btn btn-sm btn-primary" onClick=${() => player.playList(items, 0, context)}><${Icon} name="play" />Tout lire</button>
@@ -78,8 +113,10 @@ function Artists({ sort }) {
 
 function Playlists() {
   const { data, error, loading, reload } = useApi('/api/playlists');
+  const smart = useApi('/api/smart-playlists');
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
+  const rules = (smart.data && smart.data.items) || [];
   return html`<div class="section">
     <div style=${{ display: 'flex', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' }}>
       <button class="btn btn-sm btn-primary" onClick=${() => openSheet('new-playlist', {})}><${Icon} name="plus" />Nouvelle playlist</button>
@@ -87,7 +124,8 @@ function Playlists() {
       <a class="btn btn-sm btn-secondary" href=${link('/bilan')}><${Icon} name="wave" />Ton année</a>
     </div>
     <div class="grid">${data.items.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} cover=${p.covers && p.covers[0]} title=${p.name}
-      subtitle=${(p.kind === 'radar' ? 'Radar · ' : '') + plural(p.track_count, 'titre', 'titres')} />`)}</div></div>`;
+      subtitle=${(p.kind === 'radar' ? 'Radar · ' : '') + plural(p.track_count, 'titre', 'titres')} />`)}
+      <${SmartTiles} items=${rules} /></div></div>`;
 }
 
 // ------------------------------------------------------------------ import d’un dossier
@@ -173,6 +211,14 @@ export function LibraryView({ params, query }) {
   useEffect(() => { if (query && query.get('import') === '1') openImport(); }, []);
   useEffect(() => { setSort(tab === 'artistes' ? 'name' : (tab === 'albums' ? 'title' : (query && query.get('sort')) || 'title')); }, [tab]);
   const total = counts.data ? counts.data.track_count : null;
+  const addId = query && query.get('ajouter');
+  const target = useApi(addId ? '/api/playlists/' + addId : null);
+  if (addId) {
+    const pl = target.data && target.data.playlist;
+    return html`
+      <header class="topbar"><h1 class="page-title" style=${{ flex: 1, minWidth: 0 }}>Ajouter des titres</h1></header>
+      ${pl ? html`<${Tracks} sort=${sort} addTo=${{ id: pl.id, name: pl.name, present: (target.data.tracks || []).map((t) => t.id) }} />` : html`<${Loader} />`}`;
+  }
   return html`
     <header class="topbar">
       <h1 class="page-title" style=${{ flex: 1 }}>Bibliothèque</h1>
@@ -184,19 +230,17 @@ export function LibraryView({ params, query }) {
         <button class="btn btn-secondary" onClick=${openImport}><${Icon} name="folder" />Importer un dossier</button>
         <a class="btn btn-secondary" href=${link('/import-spotify')}><${Icon} name="spotify" />Importer de Spotify</a></${Empty}>`
     : html`
-      <div class="section" style=${{ marginBottom: '14px' }}>
-        <div class="quick hide-desktop" style=${{ marginBottom: '14px' }}>
-          <a class="qitem" href=${link('/likes')}><div class="cover" style=${{ background: 'var(--fuchsia)', display: 'grid', placeItems: 'center', color: 'var(--ink-inv)' }}><${Icon} name="heart-fill" /></div><span class="t">Titres likés</span></a>
-          <a class="qitem" href=${link('/radar')}><div class="cover" style=${{ background: 'var(--menthe)', display: 'grid', placeItems: 'center', color: 'var(--ink-inv)' }}><${Icon} name="radar" /></div><span class="t">Radar</span></a>
+      <div class="section" style=${{ marginBottom: '16px' }}>
+        <div class="lib-bar">
+          <div class="seg seg-fill" role="tablist" aria-label="Sections de la bibliothèque">
+            ${TABS.map(([k, label]) => html`<button role="tab" aria-selected=${tab === k ? 'true' : 'false'} onClick=${() => navigate('/bibliotheque' + (k === 'titres' ? '' : '/' + k), { replace: true })}>${label}</button>`)}
+          </div>
+          <${SortButton} tab=${tab} sort=${sort} setSort=${setSort} />
         </div>
-        <div class="seg" role="tablist" aria-label="Sections de la bibliothèque" style=${{ marginBottom: '10px' }}>
-          ${TABS.map(([k, label]) => html`<button role="tab" aria-selected=${tab === k ? 'true' : 'false'} onClick=${() => navigate('/bibliotheque' + (k === 'titres' ? '' : '/' + k), { replace: true })}>${label}</button>`)}
-        </div>
-        <div><${SortSeg} tab=${tab} sort=${sort} setSort=${setSort} /></div>
       </div>
       ${tab === 'titres' && html`<${Tracks} sort=${sort} />`}
       ${tab === 'albums' && html`<${Albums} sort=${sort} />`}
       ${tab === 'artistes' && html`<${Artists} sort=${sort} />`}
-      ${tab === 'playlists' && html`<${Playlists} /><${SmartShelf} />`}`}
+      ${tab === 'playlists' && html`<${Playlists} />`}`}
   `;
 }

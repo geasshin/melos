@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { api, qs } from '../api.js';
-import { toast, toastError } from '../store.js';
+import { toast, toastError, bumpLibrary } from '../store.js';
 import { Cover, TrackList, Tile, Ring, Loader, ErrorNotice } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
@@ -29,27 +29,45 @@ function useDebounced(value, ms) {
   return v;
 }
 
-function CatalogRow({ c, state, onPick, onQueueOnly }) {
-  const nowId = useStore(playerStore, (s) => (s.queue[s.index] || {}).id);
+// Toucher un titre l’écoute : le Mac le télécharge pour le jouer, sans l’ajouter à la bibliothèque
+// (écoute de passage, effacée au bout du délai si elle n’est pas aimée). Le cœur, lui, le garde.
+function Heart({ c, liked, onLike }) {
+  return html`<button class=${'icon-btn' + (liked ? ' liked' : '')} aria-pressed=${liked ? 'true' : 'false'}
+    aria-label=${liked ? `${c.title} est dans ta bibliothèque` : `Aimer ${c.title} et le garder`}
+    onClick=${(e) => { e.stopPropagation(); if (!liked) onLike(c); }}><${Icon} name=${liked ? 'heart-fill' : 'heart'} /></button>`;
+}
+
+function CatalogRow({ c, state, liked, onPick, onLike }) {
+  const now = useStore(playerStore, (s) => ({ id: (s.queue[s.index] || {}).id, playing: s.playing }));
   const busy = state && !['done', 'error', 'cancelled'].includes(state.status);
-  const playing = c.in_library && nowId === c.in_library;
-  return html`<div class=${'crow' + (busy ? ' busy' : '')} role="button" tabindex="0" onClick=${() => onPick(c)} onKeyDown=${(e) => { if (e.key === 'Enter') onPick(c); }}>
-    <${Cover} src=${c.thumbnail} title=${c.album || c.title} seed=${c.album || c.artist} />
+  const playing = c.in_library && now.id === c.in_library;
+  return html`<div class=${'crow' + (busy ? ' busy' : '') + (playing ? ' current' : '')} role="button" tabindex="0"
+      aria-label=${`Écouter ${c.title}`} onClick=${() => onPick(c)} onKeyDown=${(e) => { if (e.key === 'Enter') onPick(c); }}>
+    <div class="crow-art">
+      <${Cover} src=${c.thumbnail} title=${c.album || c.title} seed=${c.album || c.artist} />
+      ${busy ? html`<span class="crow-play"><${Ring} value=${state.progress || 0} indeterminate=${!state.progress} size=${22} /></span>`
+        : html`<span class="crow-play" aria-hidden="true"><${Icon} name=${playing && now.playing ? 'pause' : 'play'} /></span>`}
+    </div>
     <div style=${{ minWidth: 0 }}>
-      <div class="t" style=${playing ? { color: 'var(--active)' } : null}>${c.title}</div>
+      <div class="t">${c.title}</div>
       <div class="s">${(c.artists && c.artists.join(', ')) || c.artist}${c.album ? ' · ' + c.album : ''}</div>
       <${Tags} c=${c} />
     </div>
     <div class="state">
       <span class="num">${fmtTime(c.duration)}</span>
-      ${busy ? html`<${Ring} value=${state.progress || 0} indeterminate=${!state.progress} />`
-        : c.in_library ? html`<span class="icon-btn" aria-hidden="true" style=${{ color: 'var(--menthe)' }}><${Icon} name="check-circle" /></span>`
-        : html`<button class="icon-btn" aria-label=${`Télécharger ${c.title} sans le lire`} onClick=${(e) => { e.stopPropagation(); onQueueOnly(c); }}><${Icon} name="download" /></button>`}
+      <${Heart} c=${c} liked=${liked} onLike=${onLike} />
     </div>
   </div>`;
 }
 
-function BestCard({ c, state, onPick, reference }) {
+function ArtistRail({ artists, onOpen }) {
+  if (!artists || !artists.length) return null;
+  return html`<div class="artist-rail">${artists.map((a) => html`<button class="artist-pill" key=${a.deezer_id || a.name} onClick=${() => onOpen(a)}>
+    <${Cover} src=${a.picture} title=${a.name} seed=${a.name} round />
+    <span class="n ellipsis">${a.name}</span><span class="k">Artiste</span></button>`)}</div>`;
+}
+
+function BestCard({ c, state, liked, onPick, onLike, reference }) {
   const busy = state && !['done', 'error', 'cancelled'].includes(state.status);
   return html`<div class="best">
     <${Cover} src=${c.thumbnail} title=${c.album || c.title} seed=${c.album || c.artist} eager />
@@ -59,7 +77,8 @@ function BestCard({ c, state, onPick, reference }) {
       <${Tags} c=${c} />
       <div class="act">
         <button class="btn btn-primary" onClick=${() => onPick(c)} disabled=${busy}>
-          ${busy ? html`<${Ring} value=${state.progress || 0} indeterminate=${!state.progress} size=${18} />Téléchargement…` : html`<${Icon} name="play" />${c.in_library ? 'Écouter' : 'Télécharger et écouter'}`}</button>
+          ${busy ? html`<${Ring} value=${state.progress || 0} indeterminate=${!state.progress} size=${18} />Préparation…` : html`<${Icon} name="play" />Écouter`}</button>
+        <${Heart} c=${c} liked=${liked} onLike=${onLike} />
       </div>
       ${(c.reasons && c.reasons.length > 0) && html`<p class="why" style=${{ marginTop: '10px' }}>Choisi pour : ${c.reasons.slice(0, 3).join(', ')}${reference && reference.duration ? ` (référence Deezer ${fmtTime(reference.duration)})` : ''}.</p>`}
     </div>
@@ -121,12 +140,30 @@ export function SearchView({ query }) {
     } catch { setStates((s) => ({ ...s, [c.video_id]: { status: 'error' } })); }
   };
 
-  const queueOnly = async (c) => {
+  const [likedIds, setLikedIds] = useState(() => new Set());
+  const like = async (c) => {
+    setLikedIds((prev) => new Set(prev).add(c.video_id));
     try {
-      const { download } = await api.post('/api/downloads', { video_id: c.video_id, title: c.title, artist: c.artist, album: c.album, duration: c.duration, thumbnail: c.thumbnail_raw || null });
-      setStates((s) => ({ ...s, [c.video_id]: { status: download.status, progress: download.progress } }));
-      window.dispatchEvent(new Event('melos:downloads'));
-      toast(`« ${c.title} » part en téléchargement`);
+      if (c.in_library) {
+        await api.post(`/api/tracks/${c.in_library}/like`, { liked: true });
+        bumpLibrary();
+      } else {
+        const { download } = await api.post('/api/downloads', { video_id: c.video_id, title: c.title, artist: c.artist, album: c.album,
+          duration: c.duration, thumbnail: c.thumbnail_raw || null, like: true });
+        setStates((s) => ({ ...s, [c.video_id]: { status: download.status, progress: download.progress } }));
+        window.dispatchEvent(new Event('melos:downloads'));
+      }
+      toast(`« ${c.title} » rejoint ta bibliothèque`);
+    } catch (err) {
+      setLikedIds((prev) => { const next = new Set(prev); next.delete(c.video_id); return next; });
+      toastError(err);
+    }
+  };
+
+  const openArtist = async (a) => {
+    try {
+      const id = a.library_artist_id || (await api.post('/api/artists/open', { deezer_id: a.deezer_id, name: a.name, picture: a.picture })).artist_id;
+      navigate('/artiste/' + id);
     } catch (err) { toastError(err); }
   };
 
@@ -147,7 +184,7 @@ export function SearchView({ query }) {
     </div>
 
     ${!q.trim() && html`<div class="section"><p class="muted" style=${{ lineHeight: 1.5, maxWidth: '56ch' }}>
-      Ta bibliothèque s’affiche dès la première lettre. Le catalogue YouTube Music suit : un appui télécharge le morceau en AAC sur le Mac et le joue aussitôt.
+      Ta bibliothèque s’affiche dès la première lettre, le catalogue suit. Touche un titre pour l’écouter ; le cœur le garde dans ta bibliothèque, sinon il s’efface après quelques semaines.
       Un lien de playlist Spotify collé ici ouvre l’import.</p></div>`}
 
     ${isSpotifyLink(q) && html`<div class="notice ok"><${Icon} name="spotify" /><div>Lien Spotify reconnu.</div>
@@ -165,9 +202,10 @@ export function SearchView({ query }) {
         ${cat.loading && html`<span class="more">recherche…</span>`}</div>
       ${cat.error && html`<${ErrorNotice} error=${cat.error} />`}
       ${!data && cat.loading && html`<${Loader} text="Le Mac interroge le catalogue…" />`}
-      ${data && data.needs_choice && html`<div class="notice warn"><${Icon} name="info" /><div>Plusieurs versions se ressemblent. Choisis la bonne : un appui la télécharge et la joue.</div><span></span></div>`}
-      ${best && html`<div style=${{ padding: '0 var(--gutter) 12px' }}><${BestCard} c=${best} state=${states[best.video_id]} onPick=${pick} reference=${data.reference} /></div>`}
-      ${others.map((c) => html`<${CatalogRow} key=${c.video_id} c=${c} state=${states[c.video_id]} onPick=${pick} onQueueOnly=${queueOnly} />`)}
+      ${data && data.needs_choice && html`<div class="notice warn"><${Icon} name="info" /><div>Plusieurs versions se ressemblent. Choisis la bonne : un appui la joue.</div><span></span></div>`}
+      ${data && html`<${ArtistRail} artists=${data.artists} onOpen=${openArtist} />`}
+      ${best && html`<div style=${{ padding: '0 var(--gutter) 12px' }}><${BestCard} c=${best} state=${states[best.video_id]} liked=${likedIds.has(best.video_id)} onPick=${pick} onLike=${like} reference=${data.reference} /></div>`}
+      ${others.map((c) => html`<${CatalogRow} key=${c.video_id} c=${c} state=${states[c.video_id]} liked=${likedIds.has(c.video_id)} onPick=${pick} onLike=${like} />`)}
       ${data && !data.candidates.length && html`<p class="muted" style=${{ padding: '0 var(--gutter)' }}>Aucun résultat dans le catalogue pour « ${remote} ».</p>`}
     </section>`}
   `;

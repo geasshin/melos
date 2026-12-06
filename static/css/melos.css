@@ -720,3 +720,53 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .pick-round.on .cover { box-shadow: 0 0 0 2px var(--ink); }
 .pick-round span { font: 600 11px/1.25 var(--ui); text-align: center; max-width: 80px; }
 .mix-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* ------------------------------------------------------------------ bibliothèque : une seule rangée */
+.lib-bar { display: flex; align-items: center; gap: var(--s-4); }
+.seg.seg-fill { flex: 1; min-width: 0; }
+.seg.seg-fill button { flex: 1; padding: 0 var(--s-5); }
+.sort-btn { display: inline-flex; align-items: center; gap: var(--s-3); height: 38px; padding: 0 var(--s-5); flex: none;
+  border-radius: var(--r-pill); background: var(--surface); color: var(--ink-2); font: 600 13px/1 var(--ui);
+  transition: background-color var(--d-fast), color var(--d-fast); }
+.sort-btn svg { width: 18px; height: 18px; }
+.sort-btn:active { transform: scale(.95); }
+@media (hover: hover) and (pointer: fine) { .sort-btn:hover { color: var(--ink); background: var(--raised); } }
+@media (min-width: 900px) { .seg.seg-fill { flex: 0 1 auto; } .lib-bar { justify-content: space-between; } }
+
+/* ------------------------------------------------------------------ nouvelle playlist : le genre */
+.kinds { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-4); }
+.kind { display: grid; gap: var(--s-2); align-content: start; text-align: left; padding: var(--s-6); border-radius: var(--r-md);
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow var(--d-fast), background-color var(--d-fast); }
+.kind .t { font: 700 var(--t-base)/1.2 var(--ui); color: var(--ink); }
+.kind .s { font: 400 var(--t-sm)/1.35 var(--ui); color: var(--ink-2); }
+.kind[aria-checked="true"] { background: var(--raised); box-shadow: inset 0 0 0 2px var(--ink); }
+
+/* ------------------------------------------------------------------ ajout de titres à une playlist */
+.hero .add-tracks { justify-self: start; }
+.add-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); margin-bottom: var(--s-6); }
+.add-banner p { font-size: var(--t-md); line-height: 1.4; }
+.add-banner strong { color: var(--ink); }
+.icon-btn.add-one { color: var(--ink); background: var(--raised-2); box-shadow: inset 0 0 0 1px var(--line-2); width: 34px; height: 34px; }
+.icon-btn.add-one svg { width: 18px; height: 18px; }
+.icon-btn.add-one.done { color: var(--ink-inv); background: var(--menthe); box-shadow: none; }
+.add-banner .count { color: var(--menthe); font-weight: 600; }
+
+/* ------------------------------------------------------------------ recherche : écouter, aimer, artistes */
+.crow-art { position: relative; width: 48px; height: 48px; border-radius: var(--r-xs); overflow: hidden; }
+.crow-art .cover { width: 48px; }
+.crow-play { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink);
+  background: color-mix(in srgb, var(--bg) 45%, transparent); opacity: 0; transition: opacity var(--d-fast) var(--ease); }
+.crow-play svg { width: 20px; height: 20px; }
+.crow.busy .crow-play, .crow.current .crow-play { opacity: 1; }
+.crow.current .t { color: var(--active); }
+@media (hover: hover) and (pointer: fine) { .crow:hover .crow-play { opacity: 1; } .crow:hover { background: var(--surface); } }
+@media (hover: none) { .crow-play { opacity: .9; background: color-mix(in srgb, var(--bg) 30%, transparent); } }
+.best .act { display: flex; align-items: center; gap: var(--s-4); }
+.artist-rail { display: flex; gap: var(--s-6); overflow-x: auto; padding: 0 var(--gutter) var(--s-8); scrollbar-width: none; }
+.artist-rail::-webkit-scrollbar { display: none; }
+.artist-pill { display: grid; justify-items: center; gap: var(--s-2); width: 104px; flex: none; text-align: center; color: var(--ink); }
+.artist-pill .cover { width: 92px; box-shadow: 0 10px 28px rgba(0, 0, 0, .35); transition: transform var(--d-base) var(--ease); }
+.artist-pill .n { max-width: 100%; margin-top: var(--s-3); font: 600 var(--t-md)/1.2 var(--ui); }
+.artist-pill .k { font: 500 var(--t-xs)/1 var(--ui); color: var(--ink-3); }
+.artist-pill:active .cover { transform: scale(.96); }
+@media (hover: hover) and (pointer: fine) { .artist-pill:hover .cover { transform: scale(1.03); } }

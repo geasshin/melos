@@ -1,7 +1,7 @@
 // Coque de l’app : navigation (barre latérale sur Mac, onglets sur iPhone), vues, lecteur, feuilles, toasts.
 import { html, render } from './h.js';
 import { Icon } from './icons.js';
-import { HistoryArrows, NavBar } from './ui.js';
+import { HistoryArrows, NavBar, useApi } from './ui.js';
 import { api } from './api.js';
 import { ui, useStore, bumpLibrary, openSheet } from './store.js';
 import { startRouter, link, forward as forwardHistory } from './router.js';
@@ -66,6 +66,8 @@ function NavItem({ path, icon, label, current, count }) {
 
 function Sidebar({ route }) {
   const playlists = useStore(ui, (s) => s.playlists);
+  const smart = useApi('/api/smart-playlists', { watchLibrary: true });
+  const rules = (smart.data && smart.data.items) || [];
   const dl = useStore(ui, (s) => s.downloads);
   const ctx = useStore(playerStore, (s) => s.context);
   const is = (...names) => names.includes(route.name);
@@ -79,8 +81,6 @@ function Sidebar({ route }) {
       <${NavItem} path="/recherche" icon="search" label="Recherche" current=${is('search')} />
       <${NavItem} path="/bibliotheque" icon="library" label="Bibliothèque" current=${is('library', 'album', 'artist')} />
       <${NavItem} path="/radar" icon="radar" label="Radar" current=${is('radar')} />
-      <${NavItem} path="/historique" icon="refresh" label="Historique" current=${is('history')} />
-      <${NavItem} path="/regles" icon="list-plus" label="Playlists à règles" current=${is('smartList', 'smart', 'smartEdit')} />
     </nav>
     <div class="lists">
       <h3>Playlists <button class="icon-btn" style=${{ width: '28px', height: '28px' }} aria-label="Nouvelle playlist ou mix"
@@ -91,7 +91,10 @@ function Sidebar({ route }) {
       ${playlists.filter((p) => p.kind === 'user').map((p) => html`<a class=${'pl-item' + (ctx && ctx.type === 'playlist' && ctx.id === p.id ? ' playing' : '')} href=${link('/playlist/' + p.id)}
           aria-current=${route.name === 'playlist' && String(route.params.id) === String(p.id) ? 'page' : undefined}>
         <${Cover} src=${p.covers && p.covers[0]} title=${p.name} /><span class="ellipsis">${p.name}</span></a>`)}
-      ${!playlists.some((p) => p.kind === 'user') && html`<p class="muted" style=${{ fontSize: '13px', padding: '0 10px', lineHeight: 1.45 }}>Aucune playlist. Crée-en une, ou importe une playlist Spotify.</p>`}
+      ${rules.map((p) => html`<a class="pl-item" href=${link('/regles/' + p.id)} key=${'r' + p.id}
+          aria-current=${route.name === 'smart' && String(route.params.id) === String(p.id) ? 'page' : undefined}>
+        <${Cover} title=${p.name} seed=${p.name} /><span class="ellipsis">${p.name}</span></a>`)}
+      ${!playlists.some((p) => p.kind === 'user') && !rules.length && html`<p class="muted" style=${{ fontSize: '13px', padding: '0 10px', lineHeight: 1.45 }}>Aucune playlist. Crée-en une, ou importe une playlist Spotify.</p>`}
     </div>
     <div class="foot">
       <${NavItem} path="/telechargements" icon="download" label="Téléchargements" current=${is('downloads')} count=${(dl.active || 0) + (dl.choice || 0)} />

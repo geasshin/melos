@@ -45,7 +45,7 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
       <${Item} icon="list-plus" label="Ajouter à une playlist…" onClick=${() => setTimeout(() => openSheet('add-to-playlist', { tracks: [track] }), 0)} />
       ${track.id && html`<${Item} icon="edit" label="Corriger les informations" onClick=${() => setTimeout(() => openSheet('edit-track', { track }), 0)} />`}
       ${track.id && html`<${Item} icon="note" label="Paroles" onClick=${() => setTimeout(() => openSheet('lyrics', { track }), 0)} />`}
-      <${Item} icon=${track.liked ? 'heart-fill' : 'heart'} label=${track.liked ? 'Retirer des titres likés' : 'Liker'} onClick=${() => actions.setLike(track, !track.liked)} />
+      <${Item} icon=${track.liked ? 'heart-fill' : 'heart'} label=${track.liked ? 'Retirer de la bibliothèque' : 'Liker'} onClick=${() => actions.setLike(track, !track.liked)} />
       ${playlistId && playlistEditable && html`<${Item} icon="close" label="Retirer de cette playlist" onClick=${() => actions.removeFromPlaylist(playlistId, track)} />`}
       <div class="sep"></div>
       ${track.album_id && html`<${Item} icon="disc" label="Aller à l’album" onClick=${() => navigate('/album/' + track.album_id)} />`}
@@ -207,6 +207,49 @@ function AddToPlaylist({ tracks }) {
   </${Shell}>`;
 }
 
+// Créer une playlist : un nom, puis le genre. Une playlist se remplit à la main ; une playlist à
+// règles se remplit seule et ouvre la page de ses règles. Depuis « Ajouter à une playlist… », seule
+// la première a un sens : le choix n’apparaît pas.
+function NewPlaylist({ tracks = [], open = true }) {
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState('manual');
+  const [busy, setBusy] = useState(false);
+  const withTracks = tracks.length > 0;
+  const submit = async (e) => {
+    e.preventDefault();
+    const clean = name.trim();
+    if (!clean || busy) return;
+    if (kind === 'rules' && !withTracks) {
+      closeSheet();
+      navigate('/regles/nouvelle?nom=' + encodeURIComponent(clean));
+      return;
+    }
+    setBusy(true);
+    const pl = await actions.createPlaylist(clean, tracks);
+    setBusy(false);
+    if (!pl) return;
+    closeSheet();
+    if (open && !withTracks) navigate('/playlist/' + pl.id);
+  };
+  const Kind = ({ value, title, text }) => html`<button type="button" class="kind" role="radio" aria-checked=${kind === value ? 'true' : 'false'}
+    onClick=${() => setKind(value)}><span class="t">${title}</span><span class="s">${text}</span></button>`;
+  return html`<${Shell} label="Nouvelle playlist">
+    <h2>Nouvelle playlist</h2>
+    <form class="body" onSubmit=${submit}>
+      <input class="input" value=${name} onInput=${(e) => setName(e.target.value)} placeholder="Nom de la playlist" maxlength="120"
+        enterkeyhint="done" autocomplete="off" aria-label="Nom de la playlist" />
+      ${!withTracks && html`<div class="kinds" role="radiogroup" aria-label="Genre de playlist">
+        <${Kind} value="manual" title="Playlist" text="Tu choisis les titres un par un." />
+        <${Kind} value="rules" title="Playlist à règles" text="Elle se remplit seule : artistes, années, écoutes." />
+      </div>`}
+      <div class="actions-row" style=${{ padding: 0 }}>
+        <button type="button" class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
+        <button type="submit" class="btn btn-primary" disabled=${!name.trim() || busy}>${kind === 'rules' && !withTracks ? 'Choisir les règles' : 'Créer'}</button>
+      </div>
+    </form>
+  </${Shell}>`;
+}
+
 function NameForm({ title, initial = '', submitLabel, onSubmit }) {
   const [name, setName] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -231,17 +274,16 @@ function NameForm({ title, initial = '', submitLabel, onSubmit }) {
 }
 
 function Unliked({ track, canDelete }) {
-  return html`<${Shell} label="Retiré des titres likés">
+  return html`<${Shell} label="Retiré de ta bibliothèque">
     <${Head} track=${track} />
     <div class="body">
       <p>${canDelete
-        ? 'Retiré des titres likés. Le morceau reste dans ta bibliothèque. Veux-tu aussi supprimer son fichier du Mac ?'
-        : 'Retiré des titres likés. Ce fichier a été importé depuis un autre dossier : Melos ne le supprime jamais, il peut seulement le retirer de la bibliothèque.'}</p>
+        ? 'Retiré de ta bibliothèque. Le fichier reste sur le Mac quelques semaines, au cas où tu changerais d’avis, puis s’efface tout seul.'
+        : 'Retiré de ta bibliothèque. Ce fichier vient d’un dossier importé : Melos ne le supprime jamais.'}</p>
     </div>
     <div class="actions-row">
-      <button class="btn btn-secondary" onClick=${closeSheet}>Garder le morceau</button>
-      <button class="btn btn-danger" onClick=${() => { closeSheet(); actions.deleteTrack(track, canDelete); }}>
-        ${canDelete ? 'Supprimer le fichier' : 'Retirer de la bibliothèque'}</button>
+      <button class="btn btn-secondary" onClick=${closeSheet}>${canDelete ? 'Laisser faire' : 'Compris'}</button>
+      ${canDelete && html`<button class="btn btn-danger" onClick=${() => { closeSheet(); actions.deleteTrack(track, true); }}>Supprimer maintenant</button>`}
     </div>
   </${Shell}>`;
 }
@@ -289,8 +331,7 @@ export function SheetHost() {
     case 'edit-track': return html`<${EditTrack} ...${p} />`;
     case 'sleep': return html`<${Sleep} ...${p} />`;
     case 'add-to-playlist': return html`<${AddToPlaylist} ...${p} />`;
-    case 'new-playlist': return html`<${NameForm} title="Nouvelle playlist" submitLabel="Créer"
-      onSubmit=${async (name) => { const pl = await actions.createPlaylist(name, p.tracks || []); if (pl && p.open !== false && !(p.tracks && p.tracks.length)) navigate('/playlist/' + pl.id); return !!pl; }} />`;
+    case 'new-playlist': return html`<${NewPlaylist} ...${p} />`;
     case 'rename-playlist': return html`<${NameForm} title="Renommer la playlist" initial=${p.name} submitLabel="Renommer"
       onSubmit=${async (name) => !!(await actions.renamePlaylist(p.id, name))} />`;
     case 'unliked': return html`<${Unliked} ...${p} />`;
