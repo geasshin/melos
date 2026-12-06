@@ -7,7 +7,8 @@ POST   /api/tracks/<id>/like   {liked: bool}        → library.set_like
 GET    /api/albums?sort=                            → library.list_albums
 GET    /api/albums/<id>                             → library.album_detail
 GET    /api/artists?sort=                           → library.list_artists
-GET    /api/artists/<id>                            → library.artist_detail
+GET    /api/artists/<id>                            → library.artist_detail (200 même sans morceau)
+POST   /api/artists/open  {deezer_id, name, picture} → {"artist_id"} (library.open_artist)
 GET    /api/liked                                   → library.liked_tracks
 POST   /api/library/import    {path}                → {"job": state}
 GET    /api/library/import                          → {"job": state | None}
@@ -102,6 +103,13 @@ def list_artists(req):
 @route("GET", "/api/artists/<int:artist_id>")
 def artist_detail(req):
     return library.artist_detail(req.app, req.params["artist_id"])
+
+
+@route("POST", "/api/artists/open")
+def open_artist(req):
+    data = req.json()
+    return library.open_artist(req.app, deezer_id=data.get("deezer_id"), name=data.get("name"),
+                               picture=data.get("picture"))
 
 
 @route("GET", "/api/liked")

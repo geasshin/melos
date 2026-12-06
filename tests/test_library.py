@@ -311,6 +311,72 @@ def test_the_library_shows_only_liked_tracks(app, client, tmp_path):
     assert {t["title"] for t in body["top_tracks"]} == {"Aimé", "Passage"}
 
 
+def test_open_an_artist_without_any_track(app, client):
+    picture = "https://cdn-images.deezer.com/27.jpg"
+    status, body = client.post("/api/artists/open", {"deezer_id": 27, "name": "Daft Punk", "picture": picture})
+    assert status == 200 and isinstance(body["artist_id"], int)
+    artist_id = body["artist_id"]
+
+    status, body = client.get(f"/api/artists/{artist_id}")
+    assert status == 200
+    assert body["artist"]["name"] == "Daft Punk" and body["artist"]["deezer_id"] == 27
+    assert body["artist"]["image"].startswith("/api/image?u=")
+    assert body["track_count"] == 0 and body["top_tracks"] == []
+    assert body["albums"] == [] and body["singles"] == [] and body["follow"] is None
+
+    # La liste de la bibliothèque ne montre pas un artiste sans titre aimé.
+    status, body = client.get("/api/artists")
+    assert status == 200 and body["items"] == []
+
+    # Rouvrir le même artiste, même avec un autre nom, rend la même ligne.
+    status, body = client.post("/api/artists/open", {"deezer_id": 27, "name": "Daft Punk FR"})
+    assert body["artist_id"] == artist_id
+    with app.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM artists").fetchone()[0] == 1
+
+
+def test_open_completes_an_artist_already_in_the_library(app, client, tmp_path):
+    add_track(app, tmp_path / "one.m4a", "One More Time", "Daft Punk", "Discovery")
+    with app.db() as conn:
+        local_id = int(conn.execute("SELECT id FROM artists WHERE name_key = 'daft punk'").fetchone()[0])
+
+    status, body = client.post("/api/artists/open", {"deezer_id": 27, "name": "daft punk",
+                                                     "picture": "https://cdn/27.jpg"})
+    assert status == 200 and body["artist_id"] == local_id
+    with app.db() as conn:
+        row = conn.execute("SELECT deezer_id, image_url FROM artists WHERE id = ?", (local_id,)).fetchone()
+    assert row["deezer_id"] == 27 and row["image_url"] == "https://cdn/27.jpg"
+
+    # Ce qui est déjà là n'est pas remplacé.
+    status, body = client.post("/api/artists/open", {"deezer_id": 99, "name": "Daft Punk",
+                                                     "picture": "https://cdn/99.jpg"})
+    assert body["artist_id"] == local_id
+    with app.db() as conn:
+        row = conn.execute("SELECT deezer_id, image_url FROM artists WHERE id = ?", (local_id,)).fetchone()
+    assert row["deezer_id"] == 27 and row["image_url"] == "https://cdn/27.jpg"
+
+
+def test_open_artist_validates_its_body(app, client):
+    status, body = client.post("/api/artists/open", {"deezer_id": 27})
+    assert status == 422 and body["error"]["code"] == "artist_required"
+    assert body["error"]["message"] == "Indique le nom de l’artiste."
+
+    status, body = client.post("/api/artists/open", {"deezer_id": "x", "name": "Daft Punk"})
+    assert status == 422 and body["error"]["code"] == "deezer_id_invalid"
+    assert body["error"]["message"] == "Identifiant Deezer invalide."
+
+
+def test_a_liked_track_lifts_an_opened_artist_into_the_library(app, client):
+    status, body = client.post("/api/artists/open", {"deezer_id": 27, "name": "Daft Punk"})
+    artist_id = body["artist_id"]
+    add_track(app, app.music_dir() / "one.m4a", "One More Time", "Daft Punk", "Discovery",
+              deezer_id=1001)
+
+    status, body = client.get("/api/artists")
+    assert status == 200 and [a["id"] for a in body["items"]] == [artist_id]
+    assert body["items"][0]["track_count"] == 1
+
+
 def test_track_detail_route(app, client, audio_dir):
     library.import_folder(app, str(audio_dir))
     track_id = _rows(app, "SELECT id FROM tracks WHERE title = 'Aube'")[0]["id"]

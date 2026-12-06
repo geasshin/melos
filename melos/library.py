@@ -33,6 +33,11 @@ Contract (see docs/contrat.md § Bibliothèque):
     artist_detail(app, artist_id) -> {"artist": Artist, "top_tracks": [Track] (≤10, plays then likes then recent),
                                       "albums": [Album] (year desc), "singles": [Track] (no album),
                                       "track_count", "follow": Follow-like dict | None}
+        Answers 200 for an artist with no track at all (track_count 0, top_tracks []): a fiche opened
+        from the catalogue exists before its first download.
+    open_artist(app, deezer_id=None, name=None, picture=None) -> {"artist_id": int}
+        The local artist with that deezer_id, else the one with that normalized name (completing
+        deezer_id and image_url when they were missing), else a new row. No track is created.
     liked_tracks(app) -> {"items": [Track]}                                   # liked_at desc
     set_like(app, track_id, liked: bool) -> {"track": Track, "can_delete_file": bool}
         like: liked=1, liked_at=now. unlike: liked=0, liked_at KEPT (last positive signal, used by
@@ -48,6 +53,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import sqlite3
 import threading
 from pathlib import Path
 from typing import Any, Callable
@@ -477,11 +483,57 @@ def album_detail(app, album_id: int) -> dict:
         return {"album": models.album_json(row), "tracks": tracks}
 
 
+def open_artist(app, deezer_id: int | str | None = None, name: str | None = None,
+                picture: str | None = None) -> dict:
+    """Ouvre la fiche d'un artiste venu du catalogue : la ligne locale existante, sinon une nouvelle.
+
+    Retrouvé par son deezer_id puis par son nom normalisé, l'artiste complète au passage le
+    deezer_id et l'image qui lui manquaient. L'artiste créé n'a aucun morceau : la fiche répond
+    quand même, et la bibliothèque ne le montre pas tant qu'un titre n'est pas aimé.
+    """
+    clean_name = str(name or "").strip()
+    key = models.name_key(clean_name)
+    if not key:
+        raise HttpError(422, "Indique le nom de l’artiste.", "artist_required")
+    if deezer_id is not None:
+        try:
+            deezer_id = int(deezer_id)
+        except (TypeError, ValueError):
+            raise HttpError(422, "Identifiant Deezer invalide.", "deezer_id_invalid")
+    image = str(picture or "").strip() or None
+
+    with app.db() as conn:
+        row = None
+        if deezer_id is not None:
+            row = conn.execute("SELECT id FROM artists WHERE deezer_id = ? ORDER BY id LIMIT 1",
+                               (deezer_id,)).fetchone()
+        if row is None:
+            row = conn.execute("SELECT id FROM artists WHERE name_key = ?", (key,)).fetchone()
+        if row is not None:
+            artist_id = int(row["id"])
+            conn.execute(
+                "UPDATE artists SET deezer_id = COALESCE(deezer_id, ?), image_url = COALESCE(image_url, ?) "
+                "WHERE id = ?", (deezer_id, image, artist_id))
+            return {"artist_id": artist_id}
+        try:
+            cursor = conn.execute(
+                "INSERT INTO artists (name, name_key, deezer_id, image_url, created_at) VALUES (?, ?, ?, ?, ?)",
+                (clean_name, key, deezer_id, image, now_iso()))
+        except sqlite3.IntegrityError:  # le nom a été créé entre la lecture et l'écriture
+            row = conn.execute("SELECT id FROM artists WHERE name_key = ?", (key,)).fetchone()
+            if row is None:
+                raise
+            return {"artist_id": int(row["id"])}
+        return {"artist_id": int(cursor.lastrowid)}
+
+
 def artist_detail(app, artist_id: int) -> dict:
     artist_id = int(artist_id)
     with app.db() as conn:
         _register_keys(conn)
-        row = conn.execute(models.ARTIST_SELECT + " WHERE ar.id = ? GROUP BY ar.id",
+        # Jointure externe : la fiche d'un artiste ouvert depuis le catalogue existe avant son
+        # premier morceau (track_count 0, top_tracks vide), et garde sinon tous les titres présents.
+        row = conn.execute(models.ARTIST_SELECT_WITHOUT_TRACKS + " WHERE ar.id = ? GROUP BY ar.id",
                            (artist_id,)).fetchone()
         if row is None:
             raise HttpError(404, "Artiste introuvable.", "artist_not_found")

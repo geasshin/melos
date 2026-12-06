@@ -239,8 +239,10 @@ SELECT ar.id, ar.name, ar.image_url, ar.deezer_id,
 FROM artists ar
 JOIN tracks t ON t.artist_id = ar.id
 """
-# Same liked = 1 rule as ALBUM_SELECT for the artist lists. artist_detail keeps every track present
-# instead: its fiche also opens for an artist that has no track yet.
+# Same liked = 1 rule as ALBUM_SELECT for the artist lists. artist_detail uses the loose join below:
+# its fiche must also open for an artist that has no track yet.
+ARTIST_SELECT_WITHOUT_TRACKS = ARTIST_SELECT.replace(
+    "JOIN tracks t ON t.artist_id = ar.id", "LEFT JOIN tracks t ON t.artist_id = ar.id")
 
 
 def artist_json(r: sqlite3.Row | dict) -> dict[str, Any]:
