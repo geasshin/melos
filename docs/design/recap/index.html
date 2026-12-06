@@ -715,7 +715,7 @@ S.push({
 // 14 Tes heures : anneau de 24 barres, minuit en haut
 let ring = ''; { const cx = 150, cy = 150, r0 = 78, L = 62, mx = Math.max(...hours); hours.forEach((v, h) => { const a = (h / 24) * 2 * Math.PI - Math.PI / 2 + Math.PI / 24; const len = 6 + (v / mx) * L; const x1 = cx + Math.cos(a) * r0, y1 = cy + Math.sin(a) * r0, x2 = cx + Math.cos(a) * (r0 + len), y2 = cy + Math.sin(a) * (r0 + len); ring += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${h >= 18 ? 'var(--ink)' : 'var(--line-2)'}" stroke-width="11" stroke-linecap="butt"/>`; }); [[0, '0 h'], [6, '6 h'], [12, '12 h'], [18, '18 h']].forEach(([h, t]) => { const a = (h / 24) * 2 * Math.PI - Math.PI / 2; const rr = 62; ring += `<text x="${(cx + Math.cos(a) * rr).toFixed(1)}" y="${(cy + Math.sin(a) * rr + 4).toFixed(1)}" text-anchor="middle" fill="var(--ink-3)" font-family="-apple-system, sans-serif" font-size="11" font-weight="600">${t}</text>`; }); }
 S.push({
-  title: 'Tes heures', html: phone(14, `
+  title: 'Ton heure', html: phone(14, `
     <div class="kick">Ton heure</div>
     <div style="height:10px"></div>
     <div class="mask"><div class="mega num m-up">${peakHour}&nbsp;h</div></div>
