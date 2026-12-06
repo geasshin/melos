@@ -247,6 +247,13 @@ class MelosServer(ThreadingHTTPServer):
     allow_reuse_address = True
     request_queue_size = 64
 
+    def handle_error(self, request, client_address) -> None:
+        """Clients drop keep-alive and range connections all the time (Safari seeking, iPhone sleeping)."""
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, TimeoutError)):
+            return
+        log.error("connection error from %s: %s", client_address[0], exc, exc_info=True)
+
 
 def make_server(app: MelosApp, host: str, port: int) -> MelosServer:
     from . import routes  # noqa: F401  (registers every route on the global router)

@@ -27,6 +27,7 @@ import logging
 
 from . import dlqueue, scoring
 from .http import HttpError
+from .covers import bigger_thumbnail
 from .models import image_proxy_url
 from .ytmusic import CatalogUnavailable
 
@@ -63,7 +64,8 @@ def _attach_client_fields(app, candidates: list[dict]) -> None:
         for cand in candidates:
             raw = cand.get("thumbnail")
             cand["thumbnail_raw"] = raw
-            cand["thumbnail"] = image_proxy_url(raw)
+            # The list shows 48-96 px covers: ask the proxy for 226 px, keep the big one to store.
+            cand["thumbnail"] = image_proxy_url(bigger_thumbnail(raw, 226) if raw else raw)
             cand["in_library"] = dlqueue.find_existing_track(
                 conn, video_id=cand.get("video_id"), title=cand.get("title"), artist=cand.get("artist"))
             active = dlqueue.active_download_for_video(conn, cand.get("video_id") or "")

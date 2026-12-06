@@ -348,7 +348,7 @@ def _plan(snap: dict, related: dict[int, set[int]]) -> list[dict]:
 
 # ---------------------------------------------------------------- serialisation
 
-def _row_hue(conn: sqlite3.Connection, row: sqlite3.Row | dict) -> int:
+def _base_hue(conn: sqlite3.Connection, row: sqlite3.Row | dict) -> int:
     if row["kind"] == "recent":
         return RECENT_HUE
     if row["kind"] == "rediscover":
@@ -358,6 +358,26 @@ def _row_hue(conn: sqlite3.Connection, row: sqlite3.Row | dict) -> int:
         if found:
             return _artist_hue(found[0])
     return _artist_hue(f"slot:{row['slot']}")
+
+
+def _day_hues(conn: sqlite3.Connection, day: str) -> dict[int, int]:
+    """One ink per mix of the day: the client draws six inks (one per 60° sector); two mixes side by side
+    never share one. A mix keeps its artist's hue unless an earlier slot already took that sector."""
+    used: set[int] = set()
+    out: dict[int, int] = {}
+    for r in conn.execute("SELECT * FROM mixes WHERE day = ? ORDER BY slot", (day,)).fetchall():
+        hue = _base_hue(conn, r)
+        for _ in range(6):
+            if hue // 60 not in used:
+                break
+            hue = (hue + 60) % 360
+        used.add(hue // 60)
+        out[r["id"]] = hue
+    return out
+
+
+def _row_hue(conn: sqlite3.Connection, row: sqlite3.Row | dict) -> int:
+    return _day_hues(conn, row["day"]).get(row["id"], _base_hue(conn, row))
 
 
 def _summary_from_tracks(conn: sqlite3.Connection, row: sqlite3.Row | dict, tracks: list[dict]) -> dict:

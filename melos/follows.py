@@ -321,6 +321,10 @@ def check_all(app) -> dict:
                         ref_duration=track.get("duration"),
                         isrc=track.get("isrc"),
                         playlist_id=radar_playlist,
+                        track_no=track.get("track_position"),
+                        disc_no=track.get("disk_number"),
+                        year=(album.get("release_date") or "")[:4] or None,
+                        thumbnail=album.get("cover"),
                     )
             known.add(album_id)
             budget -= 1

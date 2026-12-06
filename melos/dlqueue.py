@@ -54,19 +54,27 @@ def create_download(conn: sqlite3.Connection, *, source: str, title: str | None 
                     album: str | None = None, duration: float | None = None, ref_duration: float | None = None,
                     isrc: str | None = None, video_id: str | None = None, thumbnail: str | None = None,
                     query: str | None = None, playlist_id: int | None = None,
-                    status: str = "queued", track_id: int | None = None) -> int:
+                    status: str = "queued", track_id: int | None = None,
+                    track_no: int | None = None, disc_no: int | None = None, year: int | None = None) -> int:
     if source not in SOURCES:
         raise ValueError(f"unknown download source: {source}")
     ts = now_iso()
     cur = conn.execute(
         """INSERT INTO downloads (status, source, query, video_id, title, artist, album, duration, ref_duration,
-               isrc, thumbnail, playlist_id, progress, track_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               isrc, track_no, disc_no, year, thumbnail, playlist_id, progress, track_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (status, source, query, video_id, title, artist, album, duration, ref_duration,
-         (isrc or None) and isrc.strip().upper(), thumbnail, playlist_id,
-         1.0 if status == "done" else 0.0, track_id, ts, ts),
+         (isrc or None) and isrc.strip().upper(), _int_or_none(track_no), _int_or_none(disc_no), _int_or_none(year),
+         thumbnail, playlist_id, 1.0 if status == "done" else 0.0, track_id, ts, ts),
     )
     return int(cur.lastrowid)
+
+
+def _int_or_none(value: Any) -> int | None:
+    try:
+        return int(value) if value not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
 
 
 def update_download(conn: sqlite3.Connection, download_id: int, **fields: Any) -> None:

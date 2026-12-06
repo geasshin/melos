@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS artists (
@@ -109,6 +109,9 @@ CREATE TABLE IF NOT EXISTS downloads (
     duration      REAL,
     ref_duration  REAL,
     isrc          TEXT,
+    track_no      INTEGER,
+    disc_no       INTEGER,
+    year          INTEGER,
     thumbnail     TEXT,
     playlist_id   INTEGER REFERENCES playlists(id) ON DELETE SET NULL,
     candidates    TEXT,
@@ -202,12 +205,21 @@ def init(path: Path | str) -> None:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
         version = conn.execute("PRAGMA user_version").fetchone()[0]
+        _migrate(conn, version)
         if version < SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         _ensure_radar_playlist(conn)
         conn.commit()
     finally:
         conn.close()
+
+
+def _migrate(conn: sqlite3.Connection, version: int) -> None:
+    """Additive migrations for databases created by an earlier schema."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(downloads)").fetchall()}
+    for col in ("track_no", "disc_no", "year"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE downloads ADD COLUMN {col} INTEGER")
 
 
 def _ensure_radar_playlist(conn: sqlite3.Connection) -> None:

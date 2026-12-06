@@ -25,6 +25,7 @@ ALLOWED_IMAGE_HOSTS = (
     "yt3.googleusercontent.com",
     "yt3.ggpht.com",
     "i.ytimg.com",
+    "img.youtube.com",
     "i1.ytimg.com",
     "i9.ytimg.com",
     "e-cdns-images.dzcdn.net",

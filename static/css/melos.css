@@ -175,6 +175,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .searchbox .input { height: 48px; padding-left: 44px; padding-right: 44px; border-radius: var(--r-pill); background: var(--raised); border-color: transparent; font-weight: 500; }
 .searchbox .input:focus { border-color: var(--line-2); }
 .searchbox .clear { position: absolute; right: 4px; top: 4px; }
+.searchbox input::-webkit-search-cancel-button, .searchbox input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
 .seg { display: inline-flex; gap: var(--s-2); padding: 3px; border-radius: var(--r-pill); background: var(--surface); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }
 .seg button { height: 32px; padding: 0 var(--s-7); border-radius: var(--r-pill); font: 600 13px/1 var(--ui); color: var(--ink-2); white-space: nowrap; transition: background var(--d-fast), color var(--d-fast); }
@@ -292,7 +293,10 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .tile .cover { transition: transform var(--d-fast) var(--ease); }
 
 /* Mix du jour : la jaquette */
-.mixes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-5); }
+.mixes { display: grid; grid-auto-flow: column; grid-auto-columns: 41%; gap: var(--s-6); overflow-x: auto; scroll-snap-type: x mandatory;
+  scroll-padding: 0 var(--gutter); margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter) var(--s-2); scrollbar-width: none; overscroll-behavior-x: contain; }
+.mixes::-webkit-scrollbar { display: none; }
+.mixes > * { scroll-snap-align: start; }
 .mixcard { display: grid; gap: var(--s-4); min-width: 0; }
 .mixcard .jcard { aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 9px 10px; color: var(--ink-inv); background: var(--lead); transition: transform var(--d-fast) var(--ease); }
 .mixcard .jcard.light { color: var(--ink); }
@@ -551,7 +555,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: var(--s-9) var(--s-8); }
   .disco { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--s-9) var(--s-8); }
   .rail { grid-auto-columns: 176px; gap: var(--s-8); }
-  .mixes { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: var(--s-8); }
+  .mixes { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: var(--s-8); overflow: visible; margin: 0; padding: 0; }
   .mixcard .n { font-size: 84px; }
   .quick { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s-5); }
   .qitem { height: 64px; grid-template-columns: 64px minmax(0, 1fr); } .qitem .cover { width: 64px; } .qitem .t { font-size: 14px; }

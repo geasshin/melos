@@ -224,7 +224,10 @@ def test_recent_mix_needs_five_additions(app, tmp_path):
     items = mixes.generate(app, "2026-12-06", force=True)
     recent = [m for m in items if m["kind"] == "recent"]
     assert len(recent) == 1
-    assert recent[0]["name"] == "Nouveautés" and recent[0]["hue"] == 35
+    assert recent[0]["name"] == "Nouveautés"
+    # Fixed hue 35 unless a daily mix already uses that ink: every mix of the day gets its own ink.
+    sectors = [m["hue"] // 60 for m in items]
+    assert len(sectors) == len(set(sectors))
     assert recent[0]["track_count"] == 5
     assert _ids(app, recent[0]) == list(reversed(new_ids))
 

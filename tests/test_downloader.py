@@ -240,12 +240,21 @@ def test_resolution_uses_the_best_candidate(app, monkeypatch, no_cover, fake_dow
 
     monkeypatch.setattr("melos.search.resolve_track", fake_resolve)
     job = make_job(app, video_id=None, title="Monkeys", artist="Kevin", album=None, isrc="FRX001",
-                   ref_duration=3.0)
+                   ref_duration=3.0, thumbnail=None)
     downloader.process(app, job)
     assert seen == {"title": "Monkeys", "artist": "Kevin", "album": None, "duration": 3.0, "isrc": "FRX001"}
     row = job_row(app, job)
     assert row["video_id"] == VIDEO and row["status"] == "done"
     assert row["thumbnail"] == "https://i.ytimg.com/vi/big.jpg"
+
+
+def test_resolution_keeps_the_cover_the_job_already_has(app, monkeypatch, no_cover, fake_download):
+    # Album and radar jobs carry the Deezer album art: every track of the album gets the same cover.
+    monkeypatch.setattr("melos.search.resolve_track", lambda *a: {
+        "best": {"video_id": VIDEO, "thumbnail_raw": "https://i.ytimg.com/vi/other.jpg"}, "needs_choice": False, "candidates": []})
+    job = make_job(app, video_id=None, source="album", thumbnail="https://cdn-images.dzcdn.net/images/cover/x/1000x1000.jpg")
+    downloader.process(app, job)
+    assert job_row(app, job)["thumbnail"] == "https://cdn-images.dzcdn.net/images/cover/x/1000x1000.jpg"
 
 
 # ---------------------------------------------------------------- errors

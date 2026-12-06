@@ -1,0 +1,36 @@
+// Capture QA de Melos : chaque route, à la taille iPhone puis bureau, en résolution x2.
+// playwright-cli -s=<session> run-code --filename=scripts/qa_capture.js
+// run-code n’a ni process ni require : BASE, OUT, ROUTES et SIZES se règlent ici.
+async (page) => {
+  const BASE = 'http://127.0.0.1:8766';
+  const OUT = '/Users/aurelientrouble/.hermes/profiles/promethee/cache/scratch/melos-qa/shots';
+  const ROUTES = '/,/recherche,/bibliotheque,/bibliotheque/albums,/album/1,/artiste/1,/playlist/1,/likes,/radar,/telechargements,/reglages,/import-spotify,/file'.split(',');
+  const SIZES = 'm:390x844,d:1440x900'.split(',').map((s) => {
+    const [name, dim] = s.split(':'); const [w, h] = dim.split('x').map(Number); return { name, w, h };
+  });
+  const browser = page.context().browser();
+  const report = [];
+  for (const size of SIZES) {
+    const mobile = size.w < 900;
+    const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: 2, hasTouch: mobile, isMobile: mobile });
+    const p = await ctx.newPage();
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(String(e)));
+    p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    for (const route of ROUTES) {
+      await p.goto(`${BASE}/?dev#${route}`);
+      await p.waitForTimeout(1300);
+      const m = await p.evaluate(() => ({
+        sw: document.documentElement.scrollWidth, iw: innerWidth,
+        errors: [...document.querySelectorAll('.notice.error')].map((e) => e.textContent.trim()).slice(0, 2),
+        wide: [...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('.rail') && !e.closest('.seg'); }).slice(0, 4).map((e) => e.className || e.tagName),
+      }));
+      const file = `${OUT}/${size.name}-${route.replace(/\W+/g, '_').replace(/^_|_$/g, '') || 'home'}.png`;
+      await p.screenshot({ path: file });
+      report.push({ size: size.name, route, overflow: m.sw > m.iw, sw: m.sw, iw: m.iw, notice: m.errors, wide: m.wide });
+    }
+    report.push({ size: size.name, jsErrors: errors.slice(0, 6) });
+    await ctx.close();
+  }
+  return JSON.stringify(report);
+}

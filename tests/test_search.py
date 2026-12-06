@@ -5,6 +5,7 @@ import pytest
 
 from conftest import add_track
 from melos import dlqueue, search
+from melos.covers import bigger_thumbnail
 from melos.models import image_proxy_url
 from melos.ytmusic import CatalogUnavailable
 
@@ -87,7 +88,7 @@ def test_catalog_response_shape(app, client):
     assert isinstance(best["reasons"], list) and best["reasons"]
     assert best["flags"] == []
     assert best["thumbnail_raw"] == THUMB_RAW
-    assert best["thumbnail"] == image_proxy_url(THUMB_RAW)
+    assert best["thumbnail"] == image_proxy_url(bigger_thumbnail(THUMB_RAW, 226))  # small proxy for the list
     assert best["in_library"] is None and best["download"] is None
     assert body["needs_choice"] is False
 

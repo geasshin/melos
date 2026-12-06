@@ -299,7 +299,8 @@ def _resolve(app, job: dict) -> dict | None:
 
     fields = {
         "video_id": str(best["video_id"]).strip(),
-        "thumbnail": best.get("thumbnail_raw") or best.get("thumbnail"),
+        # Keep a cover the job already carries (Deezer album art is the same for every track of an album).
+        "thumbnail": job.get("thumbnail") or best.get("thumbnail_raw") or best.get("thumbnail"),
     }
     for key in ("title", "artist", "album"):
         if not job.get(key) and best.get(key):
@@ -383,14 +384,16 @@ def _fetch_and_store(app, job: dict, video_id: str, thumbnail: str | None) -> in
         title = (job.get("title") or "").strip() or "Sans titre"
         artist = (job.get("artist") or "").strip() or models.UNKNOWN_ARTIST
         album = (job.get("album") or "").strip() or None
+        track_no = job.get("track_no") or None
+        year = job.get("year") or None
         try:
             tags.write_m4a_tags(path, title=title, artist=artist, album=album, isrc=job.get("isrc"),
-                                cover=cover_bytes)
+                                track_no=track_no, year=year, cover=cover_bytes)
         except Exception as exc:  # the file is kept even when its tags fail
             log.warning("tags failed for download %s: %s", job["id"], exc)
 
         duration = _read_duration(path, job.get("duration"))
-        target = final_path(music_dir, artist, album, title)
+        target = final_path(music_dir, artist, album, title, track_no if album else None)
         target.parent.mkdir(parents=True, exist_ok=True)
         os.replace(path, target)
         path = target
@@ -398,12 +401,15 @@ def _fetch_and_store(app, job: dict, video_id: str, thumbnail: str | None) -> in
         size = target.stat().st_size
         with app.db() as conn:
             artist_id = models.upsert_artist(conn, artist)
-            album_id = models.upsert_album(conn, album, artist_id, None, cover_name) if album else None
+            album_id = models.upsert_album(conn, album, artist_id, year, cover_name) if album else None
             track_id, _created = models.save_track(conn, {
                 "title": title,
                 "artist_id": artist_id,
                 "artist_credit": artist,
                 "album_id": album_id,
+                "track_no": track_no,
+                "disc_no": job.get("disc_no") or None,
+                "year": year,
                 "duration": duration,
                 "path": str(target),
                 "size": size,

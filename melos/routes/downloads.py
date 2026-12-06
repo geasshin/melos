@@ -95,7 +95,8 @@ def _queue_batch(app, source: str, items: list, playlist_name=None, playlist_id=
             download_ids.append(dlqueue.create_download(
                 conn, source=source, title=title, artist=artist, album=album, duration=duration,
                 ref_duration=duration, isrc=isrc, thumbnail=_clean(item.get("thumbnail")),
-                playlist_id=pid))
+                playlist_id=pid, track_no=item.get("track_no"), disc_no=item.get("disc_no"),
+                year=item.get("year")))
             queued += 1
     app.wake_downloader()
     return {"playlist_id": pid, "queued": queued, "already_in_library": already, "download_ids": download_ids}
@@ -273,11 +274,17 @@ def album_download(req):
     tracks = album.get("tracks") or []
     if not isinstance(tracks, list) or not tracks:
         raise HttpError(422, "Cet album ne contient aucun morceau.", "album_empty")
+    release = str(album.get("release_date") or "")
+    year = int(release[:4]) if release[:4].isdigit() else None
     items = [{
         "title": track.get("title"),
         "artist": track.get("artist") or album.get("artist"),
-        "album": track.get("album") or album.get("title"),
+        "album": album.get("title") or track.get("album"),
         "duration": track.get("duration"),
         "isrc": track.get("isrc"),
+        "track_no": track.get("track_position"),
+        "disc_no": track.get("disk_number"),
+        "year": year,
+        "thumbnail": album.get("cover"),
     } for track in tracks if isinstance(track, dict)]
     return _queue_batch(req.app, "album", items, playlist_name=data.get("playlist_name"))
