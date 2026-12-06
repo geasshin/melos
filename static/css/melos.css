@@ -653,3 +653,10 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 @media (hover: hover) and (pointer: fine) {
   .navbar .icon-btn:disabled:hover { background: none; color: var(--ink-2); }
 }
+
+/* ------------------------------------------------------------------ paroles */
+.lyr { max-height: min(58vh, 440px); overflow-y: auto; overscroll-behavior: contain; padding: 6px 0 18px; }
+.lyr-line { margin: 0; padding: 7px 0; color: var(--ink-3); font: 600 var(--t-lg)/1.35 var(--ui);
+  transition: color var(--d-base) var(--ease); }
+.lyr-line.on { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .lyr-line { transition: none; } }

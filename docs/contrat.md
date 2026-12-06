@@ -46,6 +46,23 @@ Candidate {video_id, title, artists [str], artist, album, duration, video_type, 
 
 Statuts d’un téléchargement : `queued` → `searching` → `downloading` → `processing` → `done`, ou `error`, `choice` (un humain doit choisir parmi `candidates`), `cancelled`. Sources : `search` (un humain attend : prioritaire), `spotify`, `radar`, `album`.
 
+## Bilans et ajouts du 6 décembre
+
+```
+GET  /api/tracks/<id>/lyrics          → {track_id, synced: [{time, text}], plain, instrumental,
+                                          source, cached}
+                                         404 track_not_found | lyrics_not_found
+                                         503 offline | lyrics_rate_limited | 502 lyrics_unavailable
+GET  /api/custom-mixes                → {day, items: [MixSummary + artists]}
+POST /api/custom-mixes                {name, artist_ids} → {mix}
+GET  /api/custom-mixes/<id>           → {mix, tracks, fallback}
+PATCH /api/custom-mixes/<id>          {name?, artist_ids?} → {mix}
+DELETE /api/custom-mixes/<id>         → 204
+GET  /api/stats?period=year&year=      → {period, totals, top, shapes, discoveries, obsessions}
+GET  /api/stats?period=month&month=    → même forme
+POST /api/stats/playlist              {year} → {playlist_id, created, tracks?}
+```
+
 ## Les lots et leurs fichiers
 
 Chaque lot possède ses fichiers. Il n’en modifie aucun autre. S’il lui manque quelque chose dans un fichier qui ne lui appartient pas, il le signale dans son retour au lieu de l’écrire.

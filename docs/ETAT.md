@@ -33,7 +33,14 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 
 | 18 | Navigation précédent, suivant, recherche | barre en haut de chaque écran, historique indexé dans `history.state` ; mesuré en WebKit sur quatre navigations, états des boutons corrects, aucune erreur JavaScript |
 
-Autres preuves transverses : **249 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+| 19 | Recherche : bonne version en premier | banc `scripts/qa_search_bench.py` : 25 premiers justes, 2 radio edits, 0 faux sur 27 morceaux réels ; deux entrées du banc corrigées car elles nommaient des morceaux inexistants |
+| 20 | Album téléchargé dans l’ordre | tri disque puis piste partagé par la file et la vue, charge utile mélangée, 4 tests dont la neutralisation du tri fait échouer |
+| 21 | Import Spotify : messages exacts | playlist privée (page réelle), mur de connexion, playlist vide, panne réseau ; 8 cas, code et message vérifiés |
+| 22 | Paroles synchronisées | `GET /api/tracks/<id>/lyrics` + feuille « Paroles » qui suit la lecture ; 1,6 s au premier appel, 2,5 ms au second (cache), 100 lignes sur « One More Time », 19 tests |
+| 23 | Mix personnels (backend) | `melos/custom_mixes.py` + 4 routes + schéma ; 10 titres likés de deux artistes seulement, jour identique = même liste, jour suivant = autre ordre, repli signalé, 8 tests |
+| 24 | Navigation précédent, suivant, recherche | voir ligne 18 |
+
+Autres preuves transverses : **298 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 

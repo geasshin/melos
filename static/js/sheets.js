@@ -2,7 +2,8 @@
 import { html, useState, useEffect, useRef } from './h.js';
 import { Icon } from './icons.js';
 import { ui, useStore, closeSheet, openSheet } from './store.js';
-import { Cover } from './ui.js';
+import { Cover, useApi } from './ui.js';
+import { playerStore } from './player.js';
 import * as player from './player.js';
 import * as actions from './actions.js';
 import { navigate } from './router.js';
@@ -41,6 +42,7 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
       ${queueIndex === undefined && html`<${Item} icon="queue" label="Ajouter à la file d’attente" onClick=${() => player.addToQueue(track)} />`}
       ${queueIndex !== undefined && html`<${Item} icon="close" label="Retirer de la file d’attente" onClick=${() => player.removeAt(queueIndex)} />`}
       <${Item} icon="list-plus" label="Ajouter à une playlist…" onClick=${() => setTimeout(() => openSheet('add-to-playlist', { tracks: [track] }), 0)} />
+      ${track.id && html`<${Item} icon="note" label="Paroles" onClick=${() => setTimeout(() => openSheet('lyrics', { track }), 0)} />`}
       <${Item} icon=${track.liked ? 'heart-fill' : 'heart'} label=${track.liked ? 'Retirer des titres likés' : 'Liker'} onClick=${() => actions.setLike(track, !track.liked)} />
       ${playlistId && playlistEditable && html`<${Item} icon="close" label="Retirer de cette playlist" onClick=${() => actions.removeFromPlaylist(playlistId, track)} />`}
       <div class="sep"></div>
@@ -49,6 +51,35 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
       <div class="sep"></div>
       <${Item} icon="trash" label="Supprimer de la bibliothèque…" danger onClick=${() => setTimeout(() => openSheet('delete-track', { track }), 0)} />
     </div>
+  </${Shell}>`;
+}
+
+function Lyrics({ track }) {
+  const { data, error, loading, reload } = useApi(`/api/tracks/${track.id}/lyrics`);
+  const playing = useStore(playerStore, (s) => (s.queue[s.index] || {}).id === track.id);
+  const position = useStore(playerStore, (s) => (playing ? s.position : 0));
+  const list = useRef(null);
+  const lines = (data && data.synced) || [];
+  const current = lines.reduce((acc, line, i) => (playing && line.time <= position + 0.3 ? i : acc), -1);
+  useEffect(() => {
+    const box = list.current;
+    if (!box || current < 0) return;
+    const el = box.children[current];
+    if (!el) return;
+    box.scrollTo({ top: Math.max(0, el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2), behavior: 'smooth' });
+  }, [current]);
+  return html`<${Shell} label=${`Paroles de ${track.title}`}>
+    <${Head} track=${track} />
+    <h2>Paroles</h2>
+    ${loading && !data && html`<p class="muted">Recherche des paroles…</p>`}
+    ${error && html`<div class="notice"><span>${error.message || 'Paroles indisponibles.'}</span>
+      <button class="btn btn-sm btn-secondary" onClick=${reload}>Réessayer</button></div>`}
+    ${data && data.instrumental && html`<p class="muted">Morceau instrumental, pas de paroles à afficher.</p>`}
+    ${data && lines.length > 0 && html`<div class="lyr" ref=${list} aria-live=${playing ? 'off' : 'polite'}>
+      ${lines.map((line, i) => html`<p class=${'lyr-line' + (i === current ? ' on' : '')} key=${i}>${line.text || '·'}</p>`)}
+    </div>`}
+    ${data && !lines.length && data.plain && html`<div class="lyr"><p class="lyr-line on">${data.plain}</p></div>`}
+    ${data && !lines.length && !data.plain && !data.instrumental && html`<p class="muted">Aucune parole pour ce morceau.</p>`}
   </${Shell}>`;
 }
 
@@ -145,6 +176,7 @@ export function SheetHost() {
   const p = sheet.props || {};
   switch (sheet.kind) {
     case 'track': return html`<${TrackMenu} ...${p} />`;
+    case 'lyrics': return html`<${Lyrics} ...${p} />`;
     case 'add-to-playlist': return html`<${AddToPlaylist} ...${p} />`;
     case 'new-playlist': return html`<${NameForm} title="Nouvelle playlist" submitLabel="Créer"
       onSubmit=${async (name) => { const pl = await actions.createPlaylist(name, p.tracks || []); if (pl && p.open !== false && !(p.tracks && p.tracks.length)) navigate('/playlist/' + pl.id); return !!pl; }} />`;

@@ -21,7 +21,16 @@ launchd, surveillance de version du bundle. 237 tests.
 
 Ces défauts ont été vus à l’usage, pas devinés. Chacun dit sa cause avant son correctif.
 
-### 1.1 Le bon enregistrement n’est pas proposé parmi les trois candidats (M)
+### 1.1 Le bon enregistrement n’est pas proposé parmi les trois candidats (livré)
+
+**Livré le 6 décembre, mesure à l’appui : banc de 27 morceaux → 25 premiers justes, 2 radio edits,
+0 faux, 27 acceptables.** Deux entrées du banc étaient fausses et ont été corrigées : « Mauvais djo »
+est un artiste, pas un morceau de Laylow (c’est un titre de Ninho), et aucun morceau « Mele »
+n’existe chez Tiakola (c’est « Mélo Décalé »). Ce qui a changé : recherche sans le filtre `songs`,
+fusion des rayons qui portent une durée, version d’album préférée au clip, pénalité de durée plafonnée
+à 6 points et annulée au-delà de 30 s d’écart, référence Deezer ignorée quand son titre ne partage
+aucun mot avec la requête. Coût mesuré : environ 1 seconde par recherche, deux à trois appels.
+
 
 **Ce qui suit est mesuré.** Un banc de mesure existe : `scripts/qa_search_bench.py`, avec
 `scripts/qa_search_tracks.json` (vingt-sept morceaux réels, dont du rap français difficile). Il fait
@@ -70,7 +79,13 @@ reporté ici.
 **À fournir.** Le morceau exact de la capture, pour l’ajouter au jeu. Ce n’est pas bloquant : la
 classe d’échec est déjà reproduite avec quatre cas réels.
 
-### 1.2 L’ordre d’un album n’est pas respecté au téléchargement (S)
+### 1.2 L’ordre d’un album n’est pas respecté au téléchargement (livré)
+
+**Livré le 6 décembre.** `deezer.sort_tracks` trie disque puis piste, avec repli déterministe sur le
+titre quand les positions manquent ; la file et la vue album partagent la même clé. Éprouvé par une
+charge utile mélangée : file et vue sortent dans l’ordre de la tracklist, et neutraliser le tri fait
+tomber quatre tests.
+
 
 **Constat.** Un album téléchargé arrive dans le désordre, et la vue album ne respecte pas la
 tracklist.
@@ -85,7 +100,13 @@ sans position quand l’album en fournit, et vérifier que `album_detail` garde 
 **Preuve.** Un album avec introduction et interludes, dont la charge utile Deezer est mélangée
 volontairement dans le test : la file et la vue sortent dans l’ordre de la tracklist.
 
-### 1.3 L’import Spotify échoue sans dire pourquoi (S)
+### 1.3 L’import Spotify échoue sans dire pourquoi (livré)
+
+**Livré le 6 décembre.** Quatre cas distincts, chacun avec son message : playlist privée ou inconnue,
+mur de connexion, playlist vide, panne réseau. La page réelle de la playlist privée rend maintenant
+« Spotify ne trouve pas cette playlist : elle est privée ou n’existe plus. Rends-la publique, ou
+exporte-la en CSV, par exemple avec Exportify. » Le chemin CSV est inchangé.
+
 
 **Constat.** « Spotify a renvoyé une réponse inattendue » sur
 `0yVJPqWDFUbq71AWicfNPM`. Vérifié : la page publique répond **404** et l’endpoint oEmbed aussi, donc
@@ -216,7 +237,7 @@ doublons entre plateformes sont fusionnés, et le tri est fait par ce que ça ch
 
 | Fonctionnalité | Ce que ça donne dans Melos | Effort | Source |
 |---|---|---|---|
-| Paroles synchronisées | les paroles défilent avec le morceau. **Décidé** : récupération automatique uniquement, pas de saisie manuelle. **Mesuré** : 25 morceaux sur 27 avec paroles synchronisées chez LRCLIB (93 %), une requête par titre, zéro erreur. Récupération à la première écoute ou à l’ouverture de la fiche, puis cache local définitif : aucun balayage de la bibliothèque, aucune boucle. | M | [Paroles Spotify](https://support.spotify.com/us/article/lyrics) et [paroles Deezer](https://support.deezer.com/hc/en-gb/articles/115004271149-Play-Share-And-Translate-Lyrics-with-Deezer) |
+| Paroles synchronisées | **livré** : route `GET /api/tracks/<id>/lyrics`, cache local définitif, cache négatif de sept jours, feuille « Paroles » qui suit la lecture. Mesuré : première récupération 1,6 s, second appel 2,5 ms depuis le cache, 100 lignes sur « One More Time ». | M | [Paroles Spotify](https://support.spotify.com/us/article/lyrics) et [paroles Deezer](https://support.deezer.com/hc/en-gb/articles/115004271149-Play-Share-And-Translate-Lyrics-with-Deezer) |
 | Crédits du morceau | auteurs, compositeurs, producteurs, via MusicBrainz et Wikidata ; couverture partielle assumée | M | [Crédits Apple Music](https://support.apple.com/guide/music-web/view-song-credits-apdm3b93fb16/web) |
 | Import Deezer | étendre l’import existant à un lien Deezer public, même file de téléchargement | M | [Transfert Deezer](https://www.deezer.com/explore/en-us/features/transfer-playlist/) |
 | Mini-lecteur | une fenêtre compacte avec pochette, commandes et file, taille mémorisée | S | [Mini-lecteur Apple](https://support.apple.com/guide/music/use-music-miniplayer-mus71d7dcfce/mac) |
@@ -238,7 +259,8 @@ Ce qui reste, si l’usage le réclame :
 | Playlist à règles | on choisit des artistes, des décennies, un seuil d’écoutes, et la playlist se remplit seule (voir 3.3) | M |
 | Ajout en masse | sélectionner plusieurs titres d’un album ou d’une recherche, puis une seule action | M |
 
-**Mix personnels d’artistes** (M). Une entité distincte des playlists : on choisit des artistes, et
+**Mix personnels d’artistes.** Backend livré le 6 décembre (`melos/custom_mixes.py`, quatre routes,
+8 tests, schéma en base) ; l’interface reste à faire. Une entité distincte des playlists : on choisit des artistes, et
 le mix se reconstruit chaque jour avec **les titres likés de ces artistes uniquement**. Il ne
 télécharge rien, il ne pioche pas ailleurs, et il change de contenu d’un jour à l’autre sans
 intervention.
