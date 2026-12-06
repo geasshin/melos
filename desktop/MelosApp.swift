@@ -1,0 +1,837 @@
+// Melos — coque AppKit/WKWebView autour du serveur Python embarqué.
+// Un seul fichier, aucun paquet tiers. Compilé par desktop/build.sh avec :
+//   swiftc -O -swift-version 5 -target arm64-apple-macosx13.0 -framework Cocoa -framework WebKit
+
+import AppKit
+import Darwin
+import WebKit
+
+private enum Palette {
+    static let background = NSColor(srgbRed: 15.0 / 255.0, green: 16.0 / 255.0, blue: 18.0 / 255.0, alpha: 1.0)
+    static let text = NSColor(srgbRed: 0.93, green: 0.93, blue: 0.94, alpha: 1.0)
+    static let secondaryText = NSColor(srgbRed: 0.62, green: 0.63, blue: 0.66, alpha: 1.0)
+}
+
+// Point d’entrée du fichier unique (pas de @main : swiftc traite ce fichier
+// comme le module principal). La référence forte garde le délégué en vie.
+let melosApplication = NSApplication.shared
+let melosDelegate = AppDelegate()
+melosApplication.delegate = melosDelegate
+melosApplication.setActivationPolicy(.regular)
+melosApplication.run()
+
+/// Racine de la fenêtre : peint le fond sombre, sans flash blanc.
+final class BackdropView: NSView {
+    override var isOpaque: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        Palette.background.setFill()
+        dirtyRect.fill()
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+    private enum Screen {
+        case starting
+        case web
+        case error
+    }
+
+    private var window: NSWindow!
+    private var container: BackdropView!
+    private var webView: WKWebView!
+
+    private var child: Process?
+    private var ownedChild = false
+    private var logHandle: FileHandle?
+    private var logQueue = DispatchQueue(label: "fr.aurelientrouble.melos.log")
+    private var activityToken: NSObjectProtocol?
+    private var watchdog: Timer?
+
+    private var screen: Screen = .starting
+    private var startupInFlight = false
+    private var didRestart = false
+    private var hasLoadedUI = false
+    private var isQuitting = false
+
+    // MARK: - Bundle et environnement
+
+    private var version: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.0.0"
+    }
+
+    private var port: Int {
+        if let raw = ProcessInfo.processInfo.environment["MELOS_PORT"],
+           let value = Int(raw), value > 0, value < 65536 {
+            return value
+        }
+        return 8642
+    }
+
+    private var baseURL: URL {
+        URL(string: "http://127.0.0.1:\(port)")!
+    }
+
+    private var resourcesURL: URL {
+        Bundle.main.resourceURL ?? Bundle.main.bundleURL.appendingPathComponent("Contents/Resources", isDirectory: true)
+    }
+
+    private var pythonURL: URL {
+        resourcesURL.appendingPathComponent("python/bin/python3")
+    }
+
+    private var serverURL: URL {
+        resourcesURL.appendingPathComponent("server", isDirectory: true)
+    }
+
+    private var sitePackagesURL: URL {
+        resourcesURL.appendingPathComponent("site-packages", isDirectory: true)
+    }
+
+    private var logFileURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/Melos", isDirectory: true)
+            .appendingPathComponent("server.log")
+    }
+
+    // MARK: - Cycle de vie
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        buildMenu()
+        buildWindow()
+        buildWebView()
+        activityToken = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep,
+            reason: "Melos sert la musique"
+        )
+        NSApp.activate(ignoringOtherApps: true)
+        startServerFlow(restarting: false)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            showMainWindow()
+        }
+        return true
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Posé avant tout : empêche un lancement d’enfant en cours de démarrage.
+        isQuitting = true
+        guard let proc = child, proc.isRunning else {
+            return .terminateNow
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            self.stopChild(proc, grace: 3.0)
+            self.logQueue.sync {
+                try? self.logHandle?.close()
+                self.logHandle = nil
+            }
+            DispatchQueue.main.async {
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
+        }
+        return .terminateLater
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        watchdog?.invalidate()
+        watchdog = nil
+        if let token = activityToken {
+            ProcessInfo.processInfo.endActivity(token)
+            activityToken = nil
+        }
+    }
+
+    // MARK: - Fenêtre
+
+    private func buildWindow() {
+        container = BackdropView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820))
+        window = NSWindow(
+            contentRect: container.frame,
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Melos"
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = Palette.background
+        window.minSize = NSSize(width: 380, height: 560)
+        window.isReleasedWhenClosed = false
+        window.isRestorable = false
+        window.contentView = container
+        if !window.setFrameUsingName("MelosMainWindow") {
+            window.center()
+        }
+        window.setFrameAutosaveName("MelosMainWindow")
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func showMainWindow() {
+        if window.isMiniaturized {
+            window.deminiaturize(nil)
+        }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    // MARK: - WKWebView et pont JavaScript
+
+    private func buildWebView() {
+        let controller = WKUserContentController()
+        let script = Self.bridgeScript(version: version)
+        controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        controller.add(self, name: "melos")
+
+        let config = WKWebViewConfiguration()
+        config.userContentController = controller
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+
+        webView = WKWebView(frame: container.bounds, configuration: config)
+        webView.autoresizingMask = [.width, .height]
+        webView.navigationDelegate = self
+        // Pas de fond blanc avant le premier rendu de la page.
+        if webView.responds(to: Selector(("setDrawsBackground:"))) {
+            webView.setValue(false, forKey: "drawsBackground")
+        }
+        webView.underPageBackgroundColor = Palette.background
+        if #available(macOS 13.3, *) {
+            webView.isInspectable = true
+        }
+    }
+
+    private static func bridgeScript(version: String) -> String {
+        let template = """
+        window.melosNative = { platform: 'macos', version: '__MELOS_VERSION__', _n: 0, _cb: {},
+          pickFolder() { return new Promise((resolve) => { const id = ++this._n; this._cb[id] = resolve; window.webkit.messageHandlers.melos.postMessage({ type: 'pickFolder', id }); }); },
+          _resolve(id, value) { const cb = this._cb[id]; delete this._cb[id]; if (cb) cb(value); },
+          openExternal(url) { window.webkit.messageHandlers.melos.postMessage({ type: 'openExternal', url }); } };
+        """
+        let safeVersion = version.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
+        return template.replacingOccurrences(of: "__MELOS_VERSION__", with: safeVersion)
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "melos",
+              let body = message.body as? [String: Any],
+              let type = body["type"] as? String else { return }
+
+        switch type {
+        case "pickFolder":
+            let id = (body["id"] as? NSNumber)?.intValue ?? 0
+            presentFolderPanel(id: id)
+        case "openExternal":
+            if let raw = body["url"] as? String, let url = URL(string: raw) {
+                NSWorkspace.shared.open(url)
+            }
+        default:
+            break
+        }
+    }
+
+    private func presentFolderPanel(id: Int) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Choisir"
+        panel.message = "Choisissez un dossier pour Melos."
+        panel.title = "Choisir un dossier"
+
+        if window.isVisible {
+            panel.beginSheetModal(for: window) { [weak self] response in
+                self?.finishFolderPanel(id: id, url: response == .OK ? panel.url : nil)
+            }
+        } else {
+            let response = panel.runModal()
+            finishFolderPanel(id: id, url: response == .OK ? panel.url : nil)
+        }
+    }
+
+    private func finishFolderPanel(id: Int, url: URL?) {
+        let value: String
+        if let url {
+            value = Self.jsonString(url.path) ?? "null"
+        } else {
+            value = "null"
+        }
+        webView.evaluateJavaScript("window.melosNative._resolve(\(id), \(value))", completionHandler: nil)
+    }
+
+    private static func jsonString(_ value: String) -> String? {
+        guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) else {
+            return nil
+        }
+        return String(data: data, encoding: .utf8)
+    }
+
+    // MARK: - Navigation
+
+    func webView(_ webView: WKWebView,
+                 decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url else {
+            decisionHandler(.allow)
+            return
+        }
+        if navigationAction.targetFrame == nil {
+            if Self.isExternal(url) {
+                NSWorkspace.shared.open(url)
+            }
+            decisionHandler(.cancel)
+            return
+        }
+        if Self.isExternal(url) {
+            NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView,
+                 createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction,
+                 windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url, Self.isExternal(url) {
+            NSWorkspace.shared.open(url)
+        }
+        return nil
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if screen == .web {
+            webView.reload()
+        }
+    }
+
+    private static func isExternal(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        switch scheme {
+        case "about", "blob", "data":
+            return false
+        case "http", "https":
+            let host = (url.host ?? "").lowercased()
+            return !(host == "127.0.0.1" || host == "localhost" || host == "::1")
+        default:
+            return true
+        }
+    }
+
+    // MARK: - Écrans
+
+    private func show(_ view: NSView) {
+        container.subviews.forEach { $0.removeFromSuperview() }
+        view.frame = container.bounds
+        view.autoresizingMask = [.width, .height]
+        container.addSubview(view)
+    }
+
+    private func showLoading(_ message: String) {
+        let view = BackdropView(frame: container.bounds)
+        view.autoresizingMask = [.width, .height]
+
+        let spinner = NSProgressIndicator()
+        spinner.style = .spinning
+        spinner.isIndeterminate = true
+        spinner.controlSize = .regular
+        spinner.startAnimation(nil)
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+
+        let title = NSTextField(labelWithString: message)
+        title.font = NSFont.systemFont(ofSize: 18, weight: .semibold)
+        title.textColor = Palette.text
+        title.alignment = .center
+
+        let subtitle = NSTextField(labelWithString: "Préparation de la bibliothèque et du serveur local.")
+        subtitle.font = NSFont.systemFont(ofSize: 13)
+        subtitle.textColor = Palette.secondaryText
+        subtitle.alignment = .center
+
+        let stack = NSStackView(views: [spinner, title, subtitle])
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 12
+        stack.setCustomSpacing(20, after: spinner)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            stack.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
+        ])
+
+        show(view)
+    }
+
+    private func showError(_ message: String) {
+        screen = .error
+        let view = BackdropView(frame: container.bounds)
+        view.autoresizingMask = [.width, .height]
+
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
+        icon.contentTintColor = NSColor.systemOrange
+        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 32, weight: .regular)
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.widthAnchor.constraint(equalToConstant: 42).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 38).isActive = true
+
+        let title = NSTextField(labelWithString: "Melos n’a pas pu démarrer")
+        title.font = NSFont.systemFont(ofSize: 20, weight: .semibold)
+        title.textColor = Palette.text
+        title.alignment = .center
+
+        let body = NSTextField(wrappingLabelWithString: message)
+        body.font = NSFont.systemFont(ofSize: 13)
+        body.textColor = Palette.secondaryText
+        body.alignment = .center
+        body.maximumNumberOfLines = 0
+        body.preferredMaxLayoutWidth = 460
+
+        let logButton = NSButton(title: "Ouvrir le journal", target: self, action: #selector(openLog))
+        logButton.bezelStyle = .rounded
+        logButton.keyEquivalent = ""
+        let retryButton = NSButton(title: "Réessayer", target: self, action: #selector(retryStartup))
+        retryButton.bezelStyle = .rounded
+        retryButton.keyEquivalent = "\r"
+
+        let buttons = NSStackView(views: [logButton, retryButton])
+        buttons.orientation = .horizontal
+        buttons.spacing = 10
+        buttons.alignment = .centerY
+
+        let stack = NSStackView(views: [icon, title, body, buttons])
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 14
+        stack.setCustomSpacing(20, after: body)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            stack.widthAnchor.constraint(lessThanOrEqualToConstant: 540),
+        ])
+
+        show(view)
+        window.makeFirstResponder(retryButton)
+    }
+
+    private func showWebView() {
+        screen = .web
+        container.subviews.forEach { $0.removeFromSuperview() }
+        webView.frame = container.bounds
+        webView.autoresizingMask = [.width, .height]
+        container.addSubview(webView)
+        if hasLoadedUI {
+            webView.reload()
+        } else {
+            hasLoadedUI = true
+            webView.load(URLRequest(url: baseURL))
+        }
+        window.makeFirstResponder(webView)
+    }
+
+    // MARK: - Serveur
+
+    private func startServerFlow(restarting: Bool) {
+        guard !startupInFlight else { return }
+        startupInFlight = true
+        screen = .starting
+        showLoading(restarting ? "Melos redémarre…" : "Melos démarre…")
+
+        let port = self.port
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+
+            // Un enfant à nous tourne déjà : le garder s’il est sain, sinon l’arrêter.
+            if let existing = self.snapshotChild(), existing.isRunning {
+                if Self.probe(port: port, timeout: 1.0).melos {
+                    self.completeStartup()
+                    return
+                }
+                self.stopChild(existing, grace: 2.0)
+                DispatchQueue.main.sync {
+                    if self.child === existing {
+                        self.child = nil
+                        self.ownedChild = false
+                    }
+                }
+            }
+
+            let first = Self.probe(port: port, timeout: 1.0)
+            if first.melos {
+                self.completeStartup()
+                return
+            }
+            if first.answered || Self.portIsOpen(port: port) {
+                self.failStartup("Le port \(port) est déjà utilisé par une autre application.")
+                return
+            }
+
+            guard let proc = self.launchChild(port: port) else { return }
+
+            let deadline = Date().addingTimeInterval(25.0)
+            while Date() < deadline {
+                if !proc.isRunning {
+                    Thread.sleep(forTimeInterval: 0.25)
+                    let late = Self.probe(port: port, timeout: 1.0)
+                    if late.melos {
+                        self.completeStartup()
+                        return
+                    }
+                    if late.answered || Self.portIsOpen(port: port) {
+                        self.failStartup("Le port \(port) est déjà utilisé par une autre application.")
+                    } else {
+                        self.failStartup("Le serveur Melos s’est arrêté au démarrage (code \(proc.terminationStatus)).\n\nLe journal donne le détail.")
+                    }
+                    return
+                }
+                if Self.probe(port: port, timeout: 0.8).melos {
+                    self.completeStartup()
+                    return
+                }
+                Thread.sleep(forTimeInterval: 0.35)
+            }
+            self.failStartup("Le serveur Melos n’a pas répondu dans les 25 secondes.\n\nLe journal donne le détail.")
+        }
+    }
+
+    private func completeStartup() {
+        DispatchQueue.main.async {
+            self.startupInFlight = false
+            if self.child?.isRunning != true {
+                self.child = nil
+                self.ownedChild = false
+            }
+            self.showWebView()
+            self.startWatchdog()
+        }
+    }
+
+    private func failStartup(_ message: String) {
+        DispatchQueue.main.async {
+            self.startupInFlight = false
+            self.showError(message)
+        }
+    }
+
+    private func snapshotChild() -> Process? {
+        DispatchQueue.main.sync { self.child }
+    }
+
+    @discardableResult
+    private func launchChild(port: Int) -> Process? {
+        var launched: Process?
+        DispatchQueue.main.sync {
+            guard !self.isQuitting else { return }
+            guard FileManager.default.isExecutableFile(atPath: self.pythonURL.path) else {
+                self.failStartup("Le moteur Python embarqué est introuvable.\n\nRéinstallez Melos.")
+                return
+            }
+
+            let proc = Process()
+            proc.executableURL = self.pythonURL
+            proc.arguments = ["-m", "melos", "--host", "0.0.0.0", "--port", String(port)]
+            proc.currentDirectoryURL = self.serverURL
+
+            var env = ProcessInfo.processInfo.environment
+            env["PYTHONPATH"] = self.serverURL.path + ":" + self.sitePackagesURL.path
+            env["PYTHONNOUSERSITE"] = "1"
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            env["PYTHONUNBUFFERED"] = "1"
+            env.removeValue(forKey: "PYTHONHOME")
+            let home = FileManager.default.homeDirectoryForCurrentUser.path
+            let extra = "/opt/homebrew/bin:/usr/local/bin:\(home)/.local/bin"
+            if let current = env["PATH"], !current.isEmpty {
+                env["PATH"] = extra + ":" + current
+            } else {
+                env["PATH"] = extra + ":/usr/bin:/bin:/usr/sbin:/sbin"
+            }
+            proc.environment = env
+
+            let handle = self.serverLogHandle()
+            proc.standardOutput = handle
+            proc.standardError = handle
+            proc.terminationHandler = { [weak self] exited in
+                DispatchQueue.main.async { self?.handleChildExit(exited) }
+            }
+
+            do {
+                try proc.run()
+                self.child = proc
+                self.ownedChild = true
+                self.appendLog("Lancement de \(self.pythonURL.path) -m melos --host 0.0.0.0 --port \(port) (pid \(proc.processIdentifier))")
+                launched = proc
+            } catch {
+                self.failStartup("Le serveur Melos n’a pas pu être lancé.\n\n\(error.localizedDescription)")
+            }
+        }
+        return launched
+    }
+
+    private func stopChild(_ proc: Process, grace: TimeInterval) {
+        guard proc.isRunning else { return }
+        self.appendLog("Arrêt du serveur (pid \(proc.processIdentifier)) : SIGTERM.")
+        proc.terminate()
+        let deadline = Date().addingTimeInterval(grace)
+        while proc.isRunning && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        if proc.isRunning {
+            self.appendLog("Le serveur ne s’arrête pas : SIGKILL.")
+            kill(proc.processIdentifier, SIGKILL)
+        }
+    }
+
+    private func startWatchdog() {
+        guard watchdog == nil else { return }
+        let timer = Timer(timeInterval: 2.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            if let proc = self.child, !proc.isRunning {
+                self.handleChildExit(proc)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        watchdog = timer
+    }
+
+    private func handleChildExit(_ proc: Process) {
+        guard child === proc else { return }
+        child = nil
+        guard !isQuitting, ownedChild else { return }
+        switch screen {
+        case .starting, .error:
+            return
+        case .web:
+            if didRestart {
+                appendLog("Le serveur s’est arrêté de nouveau ; plus de relance automatique.")
+                showError("Le serveur Melos s’est arrêté de façon inattendue (code \(proc.terminationStatus)).")
+            } else {
+                didRestart = true
+                appendLog("Le serveur s’est arrêté (code \(proc.terminationStatus)) ; relance automatique.")
+                startServerFlow(restarting: true)
+            }
+        }
+    }
+
+    // MARK: - Journal
+
+    private func serverLogHandle() -> FileHandle? {
+        if let logHandle { return logHandle }
+        let file = logFileURL
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if !FileManager.default.fileExists(atPath: file.path) {
+                FileManager.default.createFile(atPath: file.path, contents: nil)
+            }
+            let handle = try FileHandle(forWritingTo: file)
+            handle.seekToEndOfFile()
+            logHandle = handle
+            return handle
+        } catch {
+            return nil
+        }
+    }
+
+    private func appendLog(_ line: String) {
+        logQueue.sync {
+            guard let handle = logHandle else { return }
+            let stamp = ISO8601DateFormatter().string(from: Date())
+            if let data = "[\(stamp)] \(line)\n".data(using: .utf8) {
+                try? handle.write(contentsOf: data)
+            }
+        }
+    }
+
+    @objc private func openLog() {
+        let file = logFileURL
+        if FileManager.default.fileExists(atPath: file.path) {
+            NSWorkspace.shared.open(file)
+        } else {
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            NSWorkspace.shared.open(file.deletingLastPathComponent())
+        }
+    }
+
+    // MARK: - Santé du serveur
+
+    private struct Health {
+        let melos: Bool
+        let answered: Bool
+    }
+
+    private static func probe(port: Int, timeout: TimeInterval) -> Health {
+        guard let url = URL(string: "http://127.0.0.1:\(port)/api/health") else {
+            return Health(melos: false, answered: false)
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = timeout
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = timeout
+        config.timeoutIntervalForResource = timeout
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let session = URLSession(configuration: config)
+
+        var result = Health(melos: false, answered: false)
+        let semaphore = DispatchSemaphore(value: 0)
+        let task = session.dataTask(with: request) { data, response, _ in
+            if let http = response as? HTTPURLResponse, http.statusCode == 200, let data,
+               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               (object["app"] as? String) == "Melos" {
+                result = Health(melos: true, answered: true)
+            } else if response != nil {
+                result = Health(melos: false, answered: true)
+            }
+            semaphore.signal()
+        }
+        task.resume()
+        _ = semaphore.wait(timeout: .now() + timeout + 0.5)
+        session.invalidateAndCancel()
+        return result
+    }
+
+    private static func portIsOpen(port: Int) -> Bool {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = in_port_t(UInt16(port).bigEndian)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+
+        let result = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketAddress in
+                connect(fd, socketAddress, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        return result == 0
+    }
+
+    // MARK: - Actions
+
+    @objc private func retryStartup() {
+        didRestart = false
+        startServerFlow(restarting: screen == .web)
+    }
+
+    @objc private func reloadPage() {
+        if screen == .web {
+            webView.reload()
+        } else {
+            retryStartup()
+        }
+    }
+
+    @objc private func openInBrowser() {
+        NSWorkspace.shared.open(baseURL)
+    }
+
+    @objc private func showAbout() {
+        let credits = NSAttributedString(
+            string: "La musique d’Aurélien, servie par son Mac.",
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 11),
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ]
+        )
+        let options: [NSApplication.AboutPanelOptionKey: Any] = [
+            .applicationName: "Melos",
+            .applicationVersion: version,
+            .version: version,
+            .credits: credits,
+        ]
+        NSApp.orderFrontStandardAboutPanel(options: options)
+    }
+
+    // MARK: - Menus
+
+    private func buildMenu() {
+        let mainMenu = NSMenu()
+
+        // Melos
+        let appItem = NSMenuItem()
+        mainMenu.addItem(appItem)
+        let appMenu = NSMenu(title: "Melos")
+        appItem.submenu = appMenu
+
+        let about = NSMenuItem(title: "À propos de Melos", action: #selector(showAbout), keyEquivalent: "")
+        about.target = self
+        appMenu.addItem(about)
+
+        let browser = NSMenuItem(title: "Ouvrir dans le navigateur", action: #selector(openInBrowser), keyEquivalent: "")
+        browser.target = self
+        appMenu.addItem(browser)
+
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Masquer Melos", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+
+        let hideOthers = NSMenuItem(title: "Masquer les autres",
+                                    action: #selector(NSApplication.hideOtherApplications(_:)),
+                                    keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(hideOthers)
+
+        appMenu.addItem(withTitle: "Tout afficher",
+                        action: #selector(NSApplication.unhideAllApplications(_:)),
+                        keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Quitter Melos", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        // Édition
+        let editItem = NSMenuItem()
+        mainMenu.addItem(editItem)
+        let editMenu = NSMenu(title: "Édition")
+        editItem.submenu = editMenu
+        editMenu.addItem(withTitle: "Annuler", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = NSMenuItem(title: "Rétablir", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(redo)
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Couper", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copier", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Coller", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Tout sélectionner", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+
+        // Présentation
+        let viewItem = NSMenuItem()
+        mainMenu.addItem(viewItem)
+        let viewMenu = NSMenu(title: "Présentation")
+        viewItem.submenu = viewMenu
+        let reload = NSMenuItem(title: "Recharger", action: #selector(reloadPage), keyEquivalent: "r")
+        reload.target = self
+        viewMenu.addItem(reload)
+        let fullScreen = NSMenuItem(title: "Plein écran",
+                                    action: #selector(NSWindow.toggleFullScreen(_:)),
+                                    keyEquivalent: "f")
+        fullScreen.keyEquivalentModifierMask = [.command, .control]
+        viewMenu.addItem(fullScreen)
+
+        // Fenêtre
+        let windowItem = NSMenuItem()
+        mainMenu.addItem(windowItem)
+        let windowMenu = NSMenu(title: "Fenêtre")
+        windowItem.submenu = windowMenu
+        windowMenu.addItem(withTitle: "Réduire", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: "Fermer", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let show = NSMenuItem(title: "Afficher Melos", action: #selector(showMainWindow), keyEquivalent: "")
+        show.target = self
+        windowMenu.addItem(show)
+
+        NSApp.mainMenu = mainMenu
+        NSApp.windowsMenu = windowMenu
+    }
+}
