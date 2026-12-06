@@ -195,3 +195,22 @@ def test_a_video_without_duration_stays_acceptable():
 def test_another_artist_is_refused():
     cand = {"title": "DA", "artist": "Reprises en stock", "artists": [], "duration": 230}
     assert scoring.looks_like(cand, "DA", "PNL", 230) is False
+
+
+def test_a_candidate_without_a_duration_does_not_beat_one_that_matches():
+    """Mesuré sur « Menace » (PNL, 188 s) : un envoi d'utilisateur sans durée gagnait avec 61 points
+    et livrait une version tronquée de 172 s. Sans durée, la version ne peut pas être vérifiée."""
+    ranked = scoring.rank([
+        candidate(title="Menace", artist="PNL", duration=None, video_type="UGC", video_id="nope"),
+        candidate(title="Menace", artist="PNL", duration=188, video_type="ATV", video_id="right"),
+    ], query="Menace PNL", title="Menace", artist="PNL", ref_duration=188)
+    assert ranked[0]["video_id"] == "right"
+    blind = [c for c in ranked if c["video_id"] == "nope"][0]
+    assert any("durée inconnue" in r for r in blind["reasons"])
+
+
+def test_a_sole_candidate_without_a_duration_asks_a_human():
+    ranked = scoring.rank([candidate(title="Menace", artist="PNL", duration=None, video_type="UGC",
+                                     video_id="nope")],
+                          query="Menace PNL", title="Menace", artist="PNL", ref_duration=188)
+    assert scoring.needs_choice(ranked)

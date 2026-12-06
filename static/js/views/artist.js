@@ -52,13 +52,13 @@ function DeezerTop({ artistId, artistName }) {
   if (!items.length) return null;
   const play = async (t) => {
     setBusy(t.title);
-    try { await player.downloadAndPlay({ ...t, artist: t.artist || artistName, like: false }); }
+    try { await player.downloadAndPlay({ ...t, artist: t.artist || artistName, thumbnail_raw: t.cover_raw || t.cover || null, like: false }); }
     catch (err) { toastError(err); }
     finally { setBusy(null); }
   };
   const like = async (t) => {
     if (t.in_library) { await api.post(`/api/tracks/${t.in_library}/like`, { liked: true }); bumpLibrary(); }
-    else { setBusy(t.title); try { await player.downloadAndPlay({ ...t, artist: t.artist || artistName, like: true }); } catch (err) { toastError(err); } finally { setBusy(null); } }
+    else { setBusy(t.title); try { await player.downloadAndPlay({ ...t, artist: t.artist || artistName, thumbnail_raw: t.cover_raw || t.cover || null, like: true }); } catch (err) { toastError(err); } finally { setBusy(null); } }
     setLiked((prev) => new Set(prev).add(t.title));
   };
   return html`<section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>

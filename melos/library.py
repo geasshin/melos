@@ -600,6 +600,8 @@ def artist_top_tracks(app, artist_id: int, limit: int = 10) -> dict:
                     "album": track.get("album"),
                     "duration": track.get("duration"),
                     "cover": models.image_proxy_url(track.get("cover")),
+                    "cover_raw": str(track.get("cover") or "") or None,
+                    "isrc": track.get("isrc"),
                     "deezer_id": track.get("id"),
                     "in_library": _library_track_id(conn, track, row["name"]),
                 })

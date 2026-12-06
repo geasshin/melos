@@ -276,7 +276,8 @@ export async function downloadAndPlay(candidate, { onUpdate } = {}) {
     duration: candidate.duration, thumbnail: candidate.thumbnail_raw || null,
   } : {
     query: `${candidate.title} ${candidate.artist}`, title: candidate.title, artist: candidate.artist,
-    album: candidate.album, duration: candidate.duration,
+    album: candidate.album, duration: candidate.duration, isrc: candidate.isrc || null,
+    thumbnail: candidate.thumbnail_raw || null,
   };
   // `like: true` : le titre rejoint la bibliothèque. Absent, le serveur décide selon la source.
   if (typeof candidate.like === 'boolean') body.like = candidate.like;
@@ -288,6 +289,14 @@ export async function downloadAndPlay(candidate, { onUpdate } = {}) {
       ({ download } = await api.get(`/api/downloads/${download.id}`));
       onUpdate && onUpdate(download);
       if (token === pendingToken) set({ pending: { ...st().pending, progress: download.progress, status: download.status } });
+    }
+    if (download.status === 'choice') {
+      // Plusieurs versions se ressemblent : rien n'entre dans la bibliothèque sans un choix humain.
+      if (token === pendingToken) set({ pending: null });
+      const go = () => { window.location.hash = '#/telechargements'; };
+      toast('Plusieurs versions se ressemblent : choisis la bonne dans Téléchargements.', { action: { label: 'Choisir', run: go } });
+      go();
+      return null;
     }
     if (download.status !== 'done' || !download.track) throw new Error(download.error || 'Le téléchargement a échoué.');
     ui.set((s) => ({ libraryVersion: s.libraryVersion + 1 }));

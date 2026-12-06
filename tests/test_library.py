@@ -425,7 +425,8 @@ def test_artist_top_tracks_route(app, client, tmp_path):
 
     assert status == 200 and app.deezer.calls == [(27, 10)]
     first, second, third = body["items"]
-    assert set(first) == {"title", "artist", "album", "duration", "cover", "deezer_id", "in_library"}
+    assert set(first) == {"title", "artist", "album", "duration", "cover", "cover_raw", "isrc", "deezer_id",
+                          "in_library"}
     assert first["title"] == "One More Time" and first["deezer_id"] == 1001
     assert first["album"] == "Discovery" and first["duration"] == 320
     assert first["cover"] == "/api/image?u=https%3A%2F%2Fcdn%2F1.jpg"

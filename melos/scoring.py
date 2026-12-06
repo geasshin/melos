@@ -46,6 +46,7 @@ BASE = 15
 # correct candidate (it used to be -18 at 25 s, which lost « Au DD »).
 DURATION_DIVERGENCE = 30.0
 DURATION_PENALTY = 6
+UNKNOWN_DURATION_PENALTY = 12
 
 # Words that never count as title tokens (they carry no identity, only grammar).
 STOPWORDS = frozenset({
@@ -274,7 +275,11 @@ def score_candidate(c: dict, query: str, title: str | None = None, artist: str |
             score -= DURATION_PENALTY
             reasons.append(f"durée éloignée ({gap:.0f} s d’écart)")
     elif ref_duration and not duration:
-        reasons.append("durée inconnue")
+        # Sans durée, impossible de dire si c'est la bonne version : le candidat ne doit pas
+        # coiffer une version dont la durée colle. Mesuré sur « Menace » (PNL, 188 s) : un envoi
+        # d'utilisateur sans durée gagnait avec 61 points et livrait une version tronquée.
+        score -= UNKNOWN_DURATION_PENALTY
+        reasons.append("durée inconnue, version à vérifier")
 
     # Version penalties.
     for flag in bad:
