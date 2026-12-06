@@ -203,7 +203,9 @@ def record_play(req):
     with req.app.db() as conn:
         if conn.execute("SELECT 1 FROM tracks WHERE id = ?", (track_id,)).fetchone() is None:
             raise HttpError(404, "Morceau introuvable.", "track_not_found")
-        conn.execute("INSERT INTO plays (track_id, played_at, seconds, completed) VALUES (?, ?, ?, ?)",
-                     (track_id, ts, seconds, completed))
+        conn.execute("""INSERT INTO plays (track_id, played_at, seconds, completed, title, artist, duration)
+                        SELECT ?, ?, ?, ?, t.title, ar.name, t.duration FROM tracks t
+                        LEFT JOIN artists ar ON ar.id = t.artist_id WHERE t.id = ?""",
+                     (track_id, ts, seconds, completed, track_id))
         conn.execute("UPDATE tracks SET play_count = play_count + 1, last_played_at = ? WHERE id = ?", (ts, track_id))
     return {"ok": True}

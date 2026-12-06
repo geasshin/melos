@@ -85,7 +85,10 @@ def listens(app, limit: int = DEFAULT_LIMIT, before: str | None = None) -> dict[
         has_more = len(rows) > limit
         rows = rows[:limit]
         next_before = _cursor(rows[-1]) if has_more and rows else None
-        found = {t["id"]: t for t in get_tracks(conn, [r["track_id"] for r in rows], app.music_dir())}
+        # Un titre supprimé laisse sa trace d'écoute détachée (track_id NULL) : elle ne doit ni
+        # casser l'écran ni disparaître du bilan annuel, elle n'a simplement plus de morceau à jouer.
+        ids = [r["track_id"] for r in rows if r["track_id"] is not None]
+        found = {t["id"]: t for t in get_tracks(conn, ids, app.music_dir())}
     items = [{
         "id": row["id"],
         "played_at": row["played_at"],

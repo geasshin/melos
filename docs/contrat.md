@@ -102,6 +102,9 @@ GET  /api/library/verify?limit=100   → {checked, errors, mismatches: [{track_i
 Un candidat dont la vidéo ne ressemble pas au morceau demandé (titre, artiste ou durée) ne part plus
 tout seul au téléchargement : la recherche le marque `unsure` et impose le choix manuel.
 
+Supprimer un titre ne supprime plus sa trace d'écoute : `plays.track_id` passe à NULL et la ligne
+garde le titre, l'artiste et la durée du moment. L'historique et le bilan annuel s'appuient dessus.
+
 Un morceau qui entre dans la bibliothèque est aimé d'office (`liked = 1`) : le like ne sert plus à
 ajouter un titre, seulement à retirer de la lecture sans effacer le fichier. Exception : le radar,
 qui reste une boîte de suggestions (`liked = 0` tant que rien n'est aimé). Le mix « Redécouvertes »

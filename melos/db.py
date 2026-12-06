@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -353,6 +353,30 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
     for col in ("track_no", "disc_no", "year"):
         if col not in cols:
             conn.execute(f"ALTER TABLE downloads ADD COLUMN {col} INTEGER")
+    if version < 5:
+        # Supprimer un titre ne doit pas effacer son écoute : le bilan annuel et l'historique
+        # s'appuient dessus. La trace garde le titre et l'artiste au moment de l'écoute.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS plays_new (
+                id          INTEGER PRIMARY KEY,
+                track_id    INTEGER REFERENCES tracks(id) ON DELETE SET NULL,
+                played_at   TEXT NOT NULL,
+                seconds     REAL,
+                completed   INTEGER NOT NULL DEFAULT 0,
+                title       TEXT,
+                artist      TEXT,
+                duration    REAL
+            )""")
+        conn.execute("""
+            INSERT OR IGNORE INTO plays_new (id, track_id, played_at, seconds, completed, title, artist, duration)
+            SELECT p.id, p.track_id, p.played_at, p.seconds, p.completed, t.title, ar.name, t.duration
+            FROM plays p
+            LEFT JOIN tracks t ON t.id = p.track_id
+            LEFT JOIN artists ar ON ar.id = t.artist_id""")
+        conn.execute("DROP TABLE plays")
+        conn.execute("ALTER TABLE plays_new RENAME TO plays")
+        conn.execute("CREATE INDEX IF NOT EXISTS plays_track ON plays(track_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS plays_at ON plays(played_at)")
     if version < 4:
         # Modèle tranché : la bibliothèque et les likes ne font qu'un. Tout ce qui est présent est aimé.
         conn.execute("UPDATE tracks SET liked = 1, liked_at = COALESCE(liked_at, added_at) WHERE liked = 0")
