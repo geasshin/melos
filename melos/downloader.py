@@ -307,15 +307,19 @@ def _resolve(app, job: dict) -> dict | None:
     candidates = result.get("candidates") or []
     if result.get("needs_choice") and candidates:
         if not result.get("verifiable", True):
-            # Aucune version ne peut être certifiée (durée absente ou trop loin, remix, reprise).
-            # Faire choisir entre des inconnues serait une fausse question : on refuse, sans rien
-            # garder, et on retient le constat pour griser la ligne aux visites suivantes.
-            with app.db() as conn:
-                availability.remember(conn, job.get("title") or job.get("query"), job.get("artist"),
-                                      result.get("reference_duration"))
+            # Des versions existent mais aucune n’est certifiable (clip plus long, durée inconnue,
+            # remix). On refuse sans rien garder et sans retenir de constat : un morceau présent sur
+            # la plateforme doit rester réessayable, sinon il se retrouve grisé une semaine pour
+            # rien. Mesuré le 7 décembre 2026 sur quinze titres de « Deux frères ».
             raise ProcessError(_unavailable_message(result.get("reference_duration")))
         _update(app, download_id, status="choice", candidates=candidates, progress=0.0)
         return None
+    if result.get("absent"):
+        # Aucune version du morceau sur la plateforme : là seulement, le constat se retient et la
+        # ligne se grisera aux visites suivantes (trente jours).
+        with app.db() as conn:
+            availability.remember(conn, job.get("title") or job.get("query"), job.get("artist"),
+                                  result.get("reference_duration") or job.get("ref_duration"))
     best = result.get("best")
     if not best or not (best.get("video_id") or "").strip():
         raise ProcessError(USER_ERRORS["not_found"])

@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -373,6 +373,12 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS unavailable_tracks (title_key TEXT NOT NULL, "
                  "artist_key TEXT NOT NULL, reference_duration REAL, checked_at TEXT NOT NULL, "
                  "PRIMARY KEY (title_key, artist_key))")
+    if version < 7:
+        # Les constats écrits avant la règle du 7 décembre 2026 venaient d'un refus trop strict :
+        # tout clip officiel plus long que la piste d'album (jusqu'à +60 s chez PNL) était jugé
+        # introuvable, et quinze titres de « Deux frères » se sont retrouvés grisés d'un coup.
+        # Ces lignes-là ne valent rien : on vide la table, elle se remplira sur des absences réelles.
+        conn.execute("DELETE FROM unavailable_tracks")
     if version < 5:
         # Supprimer un titre ne doit pas effacer son écoute : le bilan annuel et l'historique
         # s'appuient dessus. La trace garde le titre et l'artiste au moment de l'écoute.

@@ -246,15 +246,28 @@ def resolve_track(app, title: str, artist: str | None, album: str | None = None,
     ranked = scoring.rank(raw, query, title or None, artist, ref_duration, ref_album=album)
     candidates = ranked[:5]
     _attach_client_fields(app, candidates)
-    needs = scoring.needs_choice(candidates)
+    needs = scoring.needs_choice(candidates, title or None, artist, ref_duration)
+    if candidates and not needs and not scoring.verified(candidates[:1], title or None, artist, ref_duration):
+        # Le mieux noté n’est pas prouvable (souvent un clip plus long) mais une version prouvable
+        # existe plus bas : elle part, pas l’à-peu-près.
+        for cand in candidates[1:]:
+            if scoring.verified([cand], title or None, artist, ref_duration):
+                candidates = [cand] + [c for c in candidates if c is not cand]
+                break
     if candidates and not scoring.looks_like(candidates[0], title or None, artist, ref_duration):
         # Un candidat qui ne ressemble pas au morceau ne part jamais tout seul : on le montre, mais
         # l'utilisateur tranche. C'est ce qui évite d'étiqueter « Autre monde » sur un autre titre.
         needs = True
         candidates[0] = {**candidates[0], "unsure": True}
+    # Une absence véritable, c’est une recherche qui ne ramène personne, ou qui ramène des morceaux
+    # qui ne portent même pas le titre demandé (« Uranus » pour « Celsius »). Une version du bon
+    # morceau refusée pour sa durée n’est pas une absence : elle doit rester réessayable.
+    absent = not candidates or not scoring.looks_like(
+        candidates[0], title or None, artist, ref_duration)
     return {
         "best": candidates[0] if candidates else None,
         "needs_choice": needs,
+        "absent": absent,
         "candidates": candidates,
         # Une version prouvable existe-t-elle ? Sinon, faire choisir serait une fausse question.
         "verifiable": scoring.verified(candidates, title or None, artist, ref_duration),

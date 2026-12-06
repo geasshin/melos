@@ -45,6 +45,15 @@ BASE = 15
 # reference is not a reference any more, and the penalty is capped short of burying a
 # correct candidate (it used to be -18 at 25 s, which lost « Au DD »).
 DURATION_DIVERGENCE = 30.0
+# Une version publiée peut être plus longue que celle de l’album sans être une autre prise : les
+# clips officiels de PNL durent 50 à 60 s de plus que la piste (intro et outro de la vidéo). Refuser
+# toute divergence supérieure à 10 s faisait passer quinze titres de « Deux frères » pour
+# introuvables alors que leurs clips étaient là. En revanche, plus court que l’original, c’est un
+# envoi tronqué : même 8 s de moins suffisent à refuser. Mesuré le 7 décembre 2026 :
+# « Autre monde » 333 s contre 281 s de référence, « Blanka » 305 s contre 254 s.
+PROVEN_SHORT = 8.0          # tolérance vers le bas, en secondes
+PROVEN_LONG_ABS = 75.0      # tolérance vers le haut, plafond absolu
+PROVEN_LONG_RATIO = 0.25    # et 25 % de la durée de référence, au-delà duquel ce n’est plus le morceau
 DURATION_PENALTY = 6
 UNKNOWN_DURATION_PENALTY = 12
 
@@ -353,8 +362,11 @@ def looks_like(candidate: dict, title: str | None, artist: str | None,
             return False
     cand_duration = candidate.get("duration")
     if ref_duration and cand_duration:
-        if abs(float(cand_duration) - float(ref_duration)) > max(tolerance, float(ref_duration) * 0.06):
-            return False
+        gap = float(cand_duration) - float(ref_duration)
+        if gap < -max(tolerance, PROVEN_SHORT):
+            return False  # plus court que l’original : envoi tronqué
+        if gap > max(PROVEN_LONG_ABS, float(ref_duration) * PROVEN_LONG_RATIO):
+            return False  # nettement plus long : autre version, autre morceau
     return True
 
 
@@ -377,17 +389,30 @@ def verified(candidates: list[dict], title: str | None, artist: str | None,
             continue
         duration = candidate.get("duration")
         try:
-            if duration and abs(float(duration) - float(ref_duration)) <= tolerance:
+            if not duration:
+                continue
+            gap = float(duration) - float(ref_duration)
+            if -max(tolerance, PROVEN_SHORT) <= gap <= max(PROVEN_LONG_ABS, float(ref_duration) * PROVEN_LONG_RATIO):
                 return True
         except (TypeError, ValueError):
             continue
     return False
 
 
-def needs_choice(ranked: list[dict]) -> bool:
-    """True when a human should pick: weak top, or a near-tie between different recordings."""
+def needs_choice(ranked: list[dict], title: str | None = None, artist: str | None = None,
+                 ref_duration: float | None = None) -> bool:
+    """True when a human should pick: weak top, or a near-tie between different recordings.
+
+    Un candidat qui ne porte pas le titre demandé ne fait jamais partie du choix : mesuré sur
+    « Autre monde » (PNL), le clip officiel était opposé à « Le monde ou rien », un autre morceau
+    du groupe, et l’app demandait de trancher entre deux chansons différentes.
+    """
     if not ranked:
         return False
+    if title or artist:
+        ranked = [c for c in ranked if looks_like(c, title, artist, ref_duration)]
+        if not ranked:
+            return False
     top = ranked[0]
     if top.get("score", 0) < CHOICE_THRESHOLD:
         return True

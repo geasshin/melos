@@ -339,7 +339,8 @@ def test_resolve_track_prefers_isrc_reference(app):
 
     assert deezer.received == ("One More Time", "Daft Punk", "GBDUW0000059")
     assert fake_yt.calls == [("Daft Punk One More Time", 20)]
-    assert set(result) == {"best", "needs_choice", "candidates", "verifiable", "reference_duration"}
+    assert set(result) == {"best", "needs_choice", "absent", "candidates", "verifiable",
+                           "reference_duration"}
     assert "durée à 0 s de la référence" in result["best"]["reasons"]
     assert result["best"]["score"] > 80
 

@@ -774,3 +774,40 @@ def test_a_verifiable_candidate_still_opens_the_choice(app, monkeypatch, no_cove
     job = make_job(app, video_id=None)
     downloader.process(app, job)
     assert job_row(app, job)["status"] == "choice"
+
+
+def test_a_refusal_with_candidates_is_not_remembered_as_unavailable(app, monkeypatch, no_cover):
+    """Des versions existent mais aucune n’est encore prouvable : la ligne reste réessayable.
+
+    Mesuré le 7 décembre 2026 : quinze titres de « Deux frères » se sont retrouvés grisés parce que
+    leur clip officiel dure une minute de plus que la piste d’album. Un morceau présent sur la
+    plateforme ne doit pas être retenu comme introuvable pour une semaine.
+    """
+    weak = [{"video_id": "clip", "title": "Autre monde (Clip Vidéo)", "artist": "PNL",
+             "duration": 333, "score": 61, "reasons": [], "flags": []}]
+    monkeypatch.setattr("melos.search.resolve_track",
+                        lambda *a, **k: {"best": weak[0], "needs_choice": True, "candidates": weak,
+                                         "verifiable": False, "absent": False,
+                                         "reference_duration": 281})
+    job = make_job(app, video_id=None)
+    downloader.process(app, job)
+
+    row = job_row(app, job)
+    assert row["status"] == "error"
+    with app.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM unavailable_tracks").fetchone()[0] == 0
+
+
+def test_a_search_that_finds_nobody_is_remembered(app, monkeypatch, no_cover):
+    """Là, la recherche n’a ramené personne : le constat se retient, la ligne se grisera."""
+    monkeypatch.setattr("melos.search.resolve_track",
+                        lambda *a, **k: {"best": None, "needs_choice": True, "candidates": [],
+                                         "verifiable": False, "absent": True,
+                                         "reference_duration": 188})
+    job = make_job(app, video_id=None, title="Menace", artist="PNL")
+    downloader.process(app, job)
+
+    assert job_row(app, job)["status"] == "error"
+    with app.db() as conn:
+        rows = conn.execute("SELECT title_key, artist_key FROM unavailable_tracks").fetchall()
+    assert [(r["title_key"], r["artist_key"]) for r in rows] == [("menace", "pnl")]

@@ -4,8 +4,13 @@ YouTube Music n'a pas tout : certains titres n'y existent qu'en envois d'utilisa
 pas du tout. Une fois le constat fait, on le retient pour ne plus proposer la lecture d'un morceau
 qu'on sait introuvable, et pour que la ligne s'affiche grisée au lieu de mentir.
 
-L'absence n'est pas éternelle : une vidéo officielle peut apparaître. Le constat expire après
-`TTL_DAYS` jours, et une nouvelle tentative le rafraîchit.
+Le constat se pose uniquement quand la recherche ne ramène aucune version du morceau, jamais quand
+elle en ramène une que le score refuse : un clip officiel plus long que la piste d'album est le même
+morceau et doit être servi.
+
+L'absence n'est pas éternelle, et les résultats d'une même recherche bougent d'un appel à l'autre :
+« La misère est si belle » (PNL) est revenue dans une recherche et pas dans la suivante. Le constat
+expire donc après `TTL_DAYS` jours, et une nouvelle tentative le rafraîchit.
 """
 from __future__ import annotations
 
@@ -18,7 +23,7 @@ from .db import now_iso
 
 log = logging.getLogger("melos.availability")
 
-TTL_DAYS = 30
+TTL_DAYS = 7
 
 
 def _cutoff() -> str:
