@@ -57,6 +57,12 @@ def like_track(req):
     return library.set_like(req.app, req.params["track_id"], liked)
 
 
+@route("DELETE", "/api/albums/<int:album_id>")
+def delete_album(req):
+    delete_file = str(req.q("delete_file", "0")).lower() in _TRUTHY
+    return library.remove_album(req.app, req.params["album_id"], delete_file=delete_file)
+
+
 @route("GET", "/api/albums")
 def list_albums(req):
     return library.list_albums(req.app, sort=req.q("sort", "title"))

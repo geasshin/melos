@@ -1,7 +1,8 @@
 // Page d’un album : en-tête, lecture de l’album entier, liste numérotée, autres albums de l’artiste.
 import { html } from '../h.js';
 import { Icon } from '../icons.js';
-import { openSheet } from '../store.js';
+import { bumpLibrary, openSheet, toast, toastError } from '../store.js';
+import { api } from '../api.js';
 import { useApi, Cover, TrackList, Tile, Section, Loader, ErrorNotice, PlayButton } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
@@ -22,6 +23,19 @@ export function AlbumView({ params }) {
   const others = more.data ? (more.data.albums || []).filter((a) => a.id !== album.id) : [];
   const menu = () => openSheet('menu', { title: album.title, items: [
     { icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(tracks, context) },
+    { icon: 'trash', label: 'Supprimer l’album…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
+      title: 'Supprimer l’album ?',
+      text: `${album.title} et ses ${tracks.length} morceau${tracks.length > 1 ? 'x' : ''} quittent la bibliothèque. Les fichiers téléchargés par Melos sont effacés du disque ; un fichier importé ailleurs est seulement retiré de la liste.`,
+      confirmLabel: 'Supprimer',
+      onConfirm: async () => {
+        try {
+          const r = await api.del(`/api/albums/${album.id}?delete_file=1`);
+          bumpLibrary();
+          toast(`${r.deleted} morceau${r.deleted > 1 ? 'x' : ''} supprimé${r.deleted > 1 ? 's' : ''}`);
+          navigate('/bibliotheque');
+        } catch (err) { toastError(err); }
+      },
+    }), 0) },
     { icon: 'play-next', label: 'Lire ensuite', onClick: () => player.addNext(tracks) },
     { icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
     { icon: 'list-plus', label: 'Ajouter à une playlist…', onClick: () => setTimeout(() => openSheet('add-to-playlist', { tracks }), 0) },

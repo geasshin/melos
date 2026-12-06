@@ -151,3 +151,29 @@ def test_home_aggregate(app, client, tmp_path):
     assert home["track_count"] == 1
     assert [t["id"] for t in home["recent"]] == [tid]
     assert home["radar"]["count"] == 0 and home["downloads"] == {"active": 0, "choice": 0}
+
+
+def test_deleting_an_album_removes_rows_and_only_managed_files(app, tmp_path):
+    """Supprimer un album part avec ses fichiers gérés, mais épargne un fichier importé ailleurs."""
+    from melos import library, models
+
+    music = tmp_path / "music"
+    outside = tmp_path / "ailleurs"
+    music.mkdir(); outside.mkdir()
+    (music / "dedans.m4a").write_bytes(b"x")
+    (outside / "dehors.m4a").write_bytes(b"y")
+    with app.db() as conn:
+        artist = models.upsert_artist(conn, "Groupe")
+        album_id = models.upsert_album(conn, "Disque", artist, 2001)
+        models.save_track(conn, {"title": "Dedans", "artist_id": artist, "album_id": album_id,
+                                 "path": str(music / "dedans.m4a"), "managed": 1, "duration": 100})
+        models.save_track(conn, {"title": "Dehors", "artist_id": artist, "album_id": album_id,
+                                 "path": str(outside / "dehors.m4a"), "managed": 0, "duration": 100})
+
+    result = library.remove_album(app, album_id, delete_file=True)
+    assert result["deleted"] == 2 and result["files"] == 1
+    assert not (music / "dedans.m4a").exists()
+    assert (outside / "dehors.m4a").exists(), "un fichier importé hors du dossier musique ne doit jamais partir"
+    with app.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM tracks").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM albums WHERE id = ?", (album_id,)).fetchone()[0] == 0

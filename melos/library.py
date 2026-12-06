@@ -531,6 +531,27 @@ def remove_track(app, track_id: int, delete_file: bool = False) -> dict:
     return result
 
 
+def remove_album(app, album_id: int, delete_file: bool = False) -> dict:
+    """Supprime un album entier : ses morceaux partent, puis l'album s'il est vide.
+
+    Les fichiers ne sont supprimés que là où `models.can_delete_file` l'autorise : un fichier importé
+    hors du dossier musique survit toujours, seule sa ligne disparaît.
+    """
+    deleted = files = 0
+    with app.db() as conn:
+        row = conn.execute("SELECT id, title FROM albums WHERE id = ?", (int(album_id),)).fetchone()
+        if row is None:
+            raise HttpError(404, "Album introuvable.", "album_not_found")
+        ids = [int(r[0]) for r in conn.execute(
+            "SELECT id FROM tracks WHERE album_id = ?", (int(album_id),)).fetchall()]
+        for track_id in ids:
+            result = models.delete_track(conn, track_id, app.music_dir(), bool(delete_file))
+            deleted += int(bool(result["deleted"]))
+            files += int(bool(result["file_deleted"]))
+        conn.execute("DELETE FROM albums WHERE id = ?", (int(album_id),))
+    return {"deleted": deleted, "files": files, "album": row["title"]}
+
+
 def local_search(app, q: str | None) -> dict:
     empty = {"tracks": [], "albums": [], "artists": [], "playlists": []}
     key = models.name_key(q)
