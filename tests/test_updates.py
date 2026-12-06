@@ -184,6 +184,12 @@ def test_download_checks_the_sum_and_unpacks(tmp_path, monkeypatch):
 def test_swap_script_replaces_the_bundle_and_restores_on_failure(tmp_path):
     """Le script remplace l’app, supprime l’ancienne, et relance (open factice dans le PATH)."""
     app = _fake_bundle(tmp_path / "Applications", "ancienne")
+    # Comme le bundle livré : des fichiers dans des dossiers en lecture seule.
+    inner = app / "Contents" / "Resources" / "server"
+    inner.mkdir(parents=True)
+    (inner / "__init__.py").write_text("x")
+    (app / "Contents" / "Resources" / "server").chmod(0o555)
+    (app / "Contents" / "Resources").chmod(0o555)
     new_root = tmp_path / "new"
     new_app = _fake_bundle(new_root, "nouvelle")
     dead_pid = 999999

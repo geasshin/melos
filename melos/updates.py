@@ -266,6 +266,9 @@ if kill -0 "$PID" 2>/dev/null; then
   exit 1
 fi
 OLD="$APP.old"
+# Le bundle est livré avec des dossiers en lecture seule (sceau de signature) : rm -rf échoue
+# sans ça, et l’ancienne version resterait sur le disque.
+chmod -R u+w "$OLD" 2>/dev/null
 rm -rf "$OLD"
 if ! mv "$APP" "$OLD"; then
   echo "déplacement impossible (droits ?)"
@@ -274,9 +277,11 @@ if ! mv "$APP" "$OLD"; then
 fi
 if ditto "$NEW" "$APP"; then
   /usr/bin/xattr -dr com.apple.quarantine "$APP" 2>/dev/null
+  chmod -R u+w "$OLD" 2>/dev/null
   rm -rf "$OLD"
   echo "mise à jour posée"
 else
+  chmod -R u+w "$APP" 2>/dev/null
   rm -rf "$APP"
   mv "$OLD" "$APP"
   echo "échec de copie, ancienne version restaurée"
