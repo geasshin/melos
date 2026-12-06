@@ -214,3 +214,14 @@ def test_a_sole_candidate_without_a_duration_asks_a_human():
                                      video_id="nope")],
                           query="Menace PNL", title="Menace", artist="PNL", ref_duration=188)
     assert scoring.needs_choice(ranked)
+
+
+def test_verified_requires_a_known_duration_close_to_the_reference():
+    assert scoring.verified([candidate(title="Menace", artist="PNL", duration=188)], "Menace", "PNL", 188)
+    assert not scoring.verified([candidate(title="Menace", artist="PNL", duration=None)], "Menace", "PNL", 188)
+    assert not scoring.verified([candidate(title="Menace", artist="PNL", duration=171)], "Menace", "PNL", 188)
+    assert not scoring.verified([candidate(title="MENACE - MATTRACH COVER", artist="PNL", duration=192,
+                                           flags=["cover"])], "Menace", "PNL", 188)
+    assert not scoring.verified([candidate(title="Autre temps", artist="PNL", duration=188)], "Menace", "PNL", 188)
+    # Sans référence, on ne peut rien prouver : on ne refuse pas au hasard.
+    assert scoring.verified([candidate(title="Menace", artist="PNL", duration=None)], "Menace", "PNL", None)

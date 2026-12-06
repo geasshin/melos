@@ -66,7 +66,9 @@ export function toast(text, opts = {}) {
   return id;
 }
 export function toastError(err) {
-  return toast((err && err.message) || 'Une erreur est survenue.', { kind: 'error', duration: 5000 });
+  const text = (err && err.message) || 'Une erreur est survenue.';
+  // Un refus expliqué (« Version introuvable : l’original dure 3 min 08… ») se lit, il ne clignote pas.
+  return toast(text, { kind: 'error', duration: text.length > 80 ? 9000 : 5000 });
 }
 export function bumpLibrary() { ui.set((s) => ({ libraryVersion: s.libraryVersion + 1 })); }
 export function openSheet(kind, props = {}) { ui.set({ sheet: { kind, props } }); }

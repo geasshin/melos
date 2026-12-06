@@ -10,7 +10,8 @@ Contract (see docs/contrat.md § Téléchargement):
 
     process(app, job_id) -> None
         Runs one job synchronously (the thread calls it; tests call it directly):
-        1. no video_id → search.resolve_track(); needs_choice → status 'choice' + candidates; stop.
+        1. no video_id → search.resolve_track(); needs_choice → status 'choice' + candidates when a
+           version is provable, otherwise the job fails with the reason and nothing is stored.
         2. already in library (dlqueue.find_existing_track) → status 'done' with that track_id.
         3. yt-dlp → m4a in a temp file inside the music dir (progress written ~1/s).
         4. audio.ensure_standard_m4a(); the codec must be AAC (mutagen MP4 info.codec 'mp4a…'),
@@ -276,6 +277,19 @@ def next_job(conn) -> dict | None:
     return dict(row) if row else None
 
 
+def _unavailable_message(reference_duration) -> str:
+    """Le refus, dit avec la durée qui manque : c’est la seule information qui aide à comprendre."""
+    try:
+        seconds = int(round(float(reference_duration)))
+    except (TypeError, ValueError):
+        seconds = 0
+    if seconds <= 0:
+        return ("Version introuvable : YouTube Music n’en propose aucune version vérifiable. "
+                "Rien n’a été gardé.")
+    return (f"Version introuvable : l’original dure {seconds // 60} min {seconds % 60:02d}, et YouTube "
+            f"Music n’en propose aucune version vérifiable. Rien n’a été gardé.")
+
+
 # ---------------------------------------------------------------- job steps
 
 def _resolve(app, job: dict) -> dict | None:
@@ -293,6 +307,10 @@ def _resolve(app, job: dict) -> dict | None:
     result = result or {}
     candidates = result.get("candidates") or []
     if result.get("needs_choice") and candidates:
+        if not result.get("verifiable", True):
+            # Aucune version ne peut être certifiée (durée absente ou trop loin, remix, reprise).
+            # Faire choisir entre des inconnues serait une fausse question : on refuse, sans rien garder.
+            raise ProcessError(_unavailable_message(result.get("reference_duration")))
         _update(app, download_id, status="choice", candidates=candidates, progress=0.0)
         return None
     best = result.get("best")

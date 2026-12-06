@@ -256,4 +256,7 @@ def resolve_track(app, title: str, artist: str | None, album: str | None = None,
         "best": candidates[0] if candidates else None,
         "needs_choice": needs,
         "candidates": candidates,
+        # Une version prouvable existe-t-elle ? Sinon, faire choisir serait une fausse question.
+        "verifiable": scoring.verified(candidates, title or None, artist, ref_duration),
+        "reference_duration": ref_duration,
     }

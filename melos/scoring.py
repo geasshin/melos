@@ -358,6 +358,32 @@ def looks_like(candidate: dict, title: str | None, artist: str | None,
     return True
 
 
+def verified(candidates: list[dict], title: str | None, artist: str | None,
+             ref_duration: float | None, tolerance: float = 10.0) -> bool:
+    """Existe-t-il une version prouvable du morceau dans ces candidats ?
+
+    Prouvable veut dire : le titre et l'artiste concordent, la durée est connue et colle à celle de
+    Deezer à `tolerance` secondes près, et aucun drapeau ne signale un remix, une reprise, un
+    ralenti. Sans durée, rien n'est prouvable : une vidéo muette ou tronquée passe pour le morceau.
+    Mesuré sur « Menace » (PNL, 3 min 08) : le seul envoi disponible dure 2 min 51, aucune version
+    ne peut être certifiée, et l'app ne doit donc rien garder.
+    """
+    if not ref_duration:
+        return True  # rien pour vérifier : on ne refuse pas ce qu'on ne peut pas juger
+    for candidate in candidates or []:
+        if candidate.get("flags"):
+            continue
+        if not looks_like(candidate, title, artist, ref_duration, tolerance):
+            continue
+        duration = candidate.get("duration")
+        try:
+            if duration and abs(float(duration) - float(ref_duration)) <= tolerance:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
 def needs_choice(ranked: list[dict]) -> bool:
     """True when a human should pick: weak top, or a near-tie between different recordings."""
     if not ranked:

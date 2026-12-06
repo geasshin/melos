@@ -130,6 +130,12 @@ La tracklist est celle de Deezer, dans l’ordre, possédée ou non : un album r
 téléchargé depuis une fiche d’artiste ne cache plus les autres. L’album retient alors son `deezer_id`
 et sa pochette, ramenée sur le Mac (`albums.cover` porte un nom de fichier, jamais une URL).
 
+Un téléchargement qui ne trouve aucune version **prouvable** (durée de Deezer connue, aucune piste
+dans les 10 s, ou version signalée remix/reprise/ralentie) finit en `error` avec un message qui donne
+la durée attendue : `Version introuvable : l’original dure 3 min 08, et YouTube Music n’en propose
+aucune version vérifiable. Rien n’a été gardé.` Aucun fichier, aucun titre en bibliothèque. Quand au
+moins une version est prouvable et que plusieurs se disputent la place, le job passe en `choice`.
+
 `/api/search/catalog` porte `cached: true` quand la réponse vient du cache de dix minutes.
 `/api/tracks?q=` passe par l’index plein texte dès deux caractères : l’ordre est alors pertinence puis
 titre, et `sort` est ignoré. Réglage `auto_update_check` (vrai par défaut) dans `/api/settings`.

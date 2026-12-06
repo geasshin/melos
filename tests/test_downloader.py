@@ -743,3 +743,34 @@ def test_album_download_route(app, client):
 
     status, body = client.post("/api/albums/download", {"deezer_album_id": "x"})
     assert status == 422 and body["error"]["code"] == "album_id_invalid"
+
+
+def test_no_provable_version_refuses_instead_of_storing_a_wrong_one(app, monkeypatch, no_cover):
+    """Mesuré sur « Menace » (PNL, 3 min 08) : le seul envoi de YouTube Music dure 2 min 51.
+    L'app ne fait pas choisir entre des inconnues et ne garde rien."""
+    wrong = [{"video_id": "bad", "title": "Menace", "artist": "PNL", "album": "Deux frères",
+              "duration": 171, "score": 55, "reasons": [], "flags": []}]
+    monkeypatch.setattr("melos.search.resolve_track",
+                        lambda *a, **k: {"best": wrong[0], "needs_choice": True, "candidates": wrong,
+                                         "verifiable": False, "reference_duration": 188})
+    job = make_job(app, video_id=None)
+    downloader.process(app, job)
+
+    row = job_row(app, job)
+    assert row["status"] == "error"
+    assert row["video_id"] is None and row["track_id"] is None
+    assert row["error"] == ("Version introuvable : l’original dure 3 min 08, et YouTube Music n’en "
+                            "propose aucune version vérifiable. Rien n’a été gardé.")
+    with app.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM tracks").fetchone()[0] == 0
+
+
+def test_a_verifiable_candidate_still_opens_the_choice(app, monkeypatch, no_cover):
+    right = [{"video_id": "good", "title": "Menace", "artist": "PNL", "duration": 188, "score": 70,
+              "reasons": [], "flags": []}]
+    monkeypatch.setattr("melos.search.resolve_track",
+                        lambda *a, **k: {"best": right[0], "needs_choice": True, "candidates": right,
+                                         "verifiable": True, "reference_duration": 188})
+    job = make_job(app, video_id=None)
+    downloader.process(app, job)
+    assert job_row(app, job)["status"] == "choice"
