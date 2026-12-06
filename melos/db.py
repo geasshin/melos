@@ -160,6 +160,18 @@ CREATE TABLE IF NOT EXISTS mixes (
     UNIQUE (day, slot)
 );
 
+CREATE TABLE IF NOT EXISTS custom_mixes (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS custom_mix_artists (
+    mix_id      INTEGER NOT NULL REFERENCES custom_mixes(id) ON DELETE CASCADE,
+    artist_id   INTEGER NOT NULL REFERENCES artists(id) ON DELETE CASCADE,
+    PRIMARY KEY (mix_id, artist_id)
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key    TEXT PRIMARY KEY,
     value  TEXT
