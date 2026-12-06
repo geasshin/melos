@@ -17,6 +17,7 @@ import { SearchView } from './views/search.js';
 import { LibraryView } from './views/library.js';
 import { AlbumView } from './views/album.js';
 import { ArtistView } from './views/artist.js';
+import { DeezerAlbumView } from './views/deezer-album.js';
 import { PlaylistView } from './views/playlist.js';
 import { MixView } from './views/mix.js';
 import { LikedView } from './views/liked.js';
@@ -40,7 +41,7 @@ if (!document.querySelector('link[href="/css/views-extra.css"]')) {
 }
 
 const VIEWS = {
-  home: HomeView, search: SearchView, library: LibraryView, album: AlbumView, artist: ArtistView, recap: RecapView,
+  home: HomeView, search: SearchView, library: LibraryView, album: AlbumView, deezerAlbum: DeezerAlbumView, artist: ArtistView, recap: RecapView,
   playlist: PlaylistView, mix: MixView, liked: LikedView, radar: RadarView, downloads: DownloadsView,
   settings: SettingsView, spotify: SpotifyView, queue: QueueView,
   history: HistoryView, smartList: SmartListView, smart: SmartView, smartEdit: SmartEditView, backup: BackupView, files: FilesView,
@@ -49,7 +50,7 @@ const VIEWS = {
 const TABS = [
   { name: 'home', path: '/', label: 'Accueil', icon: 'home-line', active: ['home', 'mix', 'radar', 'downloads', 'settings', 'queue', 'history', 'backup', 'files'] },
   { name: 'search', path: '/recherche', label: 'Recherche', icon: 'search', active: ['search'] },
-  { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'library', active: ['library', 'album', 'artist', 'playlist', 'liked', 'spotify', 'smartList', 'smart', 'smartEdit'] },
+  { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'library', active: ['library', 'album', 'deezerAlbum', 'artist', 'playlist', 'liked', 'spotify', 'smartList', 'smart', 'smartEdit'] },
 ];
 
 function TabBar({ route }) {
@@ -77,7 +78,7 @@ function Sidebar({ route }) {
     <nav>
       <${NavItem} path="/" icon="home-line" label="Accueil" current=${is('home', 'mix')} />
       <${NavItem} path="/recherche" icon="search" label="Recherche" current=${is('search')} />
-      <${NavItem} path="/bibliotheque" icon="library" label="Bibliothèque" current=${is('library', 'album', 'artist')} />
+      <${NavItem} path="/bibliotheque" icon="library" label="Bibliothèque" current=${is('library', 'album', 'deezerAlbum', 'artist')} />
       <${NavItem} path="/likes" icon="heart" label="Titres likés" current=${is('liked')} />
       <${NavItem} path="/radar" icon="radar" label="Radar" current=${is('radar')} />
       <${NavItem} path="/historique" icon="refresh" label="Historique" current=${is('history')} />
