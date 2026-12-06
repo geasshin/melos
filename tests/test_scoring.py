@@ -83,13 +83,38 @@ def test_duration_gaps():
     exact = scoring.score_candidate(candidate(duration=321), query, ref_duration=320)
     near = scoring.score_candidate(candidate(duration=324), query, ref_duration=320)
     close = scoring.score_candidate(candidate(duration=330), query, ref_duration=320)
-    far = scoring.score_candidate(candidate(duration=360), query, ref_duration=320)
+    off = scoring.score_candidate(candidate(duration=340), query, ref_duration=320)
 
     assert "durée à 1 s de la référence" in exact["reasons"]
     assert exact["score"] - near["score"] == 6      # +12 vs +6
     assert near["score"] - close["score"] == 4      # +6 vs +2
-    assert close["score"] - far["score"] == 20      # +2 vs -18
-    assert far["score"] < exact["score"]
+    assert close["score"] - off["score"] == 8       # +2 vs -6 (the penalty is capped there)
+    assert off["score"] < exact["score"]
+
+
+def test_duration_penalty_is_dropped_when_the_sources_diverge():
+    """Deezer says 247 s, YouTube Music 291 s for « Au DD »: 44 s apart, so no duration signal."""
+    query = "PNL Au DD"
+    clip = candidate(title="Au DD", artists=["PNL"], artist="PNL", album=None, album_id=None,
+                     duration=291, video_type="OMV")
+    disputed = scoring.score_candidate(clip, query, "Au DD", "PNL", 247.0)
+    blind = scoring.score_candidate(clip, query, "Au DD", "PNL", None)
+    assert disputed["score"] == blind["score"]
+    assert any("référence écartée" in reason for reason in disputed["reasons"])
+
+    # A 15 s gap stays doubtful but only costs the capped six points.
+    doubtful = scoring.score_candidate(dict(clip, duration=262), query, "Au DD", "PNL", 247.0)
+    assert blind["score"] - doubtful["score"] == 6
+
+
+def test_doubtful_reference_does_not_bury_the_right_recording():
+    clip = candidate(video_id="clip", title="Au DD", artists=["PNL"], artist="PNL",
+                     album=None, album_id=None, duration=291, video_type="OMV")
+    album_track = candidate(video_id="simba", title="Simba", artists=["PNL"], artist="PNL",
+                            album="Deux frères", duration=243, video_type="ATV")
+    ranked = scoring.rank([album_track, clip], "PNL Au DD", "Au DD", "PNL", 247.0)
+    assert ranked[0]["video_id"] == "clip"
+    assert any("référence écartée" in reason for reason in ranked[0]["reasons"])
 
 
 def test_artist_signals():

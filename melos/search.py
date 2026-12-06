@@ -18,7 +18,8 @@
         Raises ytmusic.CatalogUnavailable when the catalogue cannot be reached.
 
 The Deezer reference is a convenience, never a dependency: a failed Deezer call leaves
-`reference` to None and the ranking simply runs without duration or album signals.
+`reference` to None, and a reference that names another song than the one asked for is dropped
+before it can rank anything. The ranking simply runs without duration or album signals.
 The SQLite connection is opened only after every network call has returned.
 """
 from __future__ import annotations
@@ -36,6 +37,18 @@ log = logging.getLogger("melos.search")
 CATALOG_ERROR = "Le catalogue YouTube Music ne répond pas. Réessaie dans un instant."
 
 
+def _names_the_query(title: str | None, query: str) -> bool:
+    """False when Deezer answered with a song the query never mentions.
+
+    Measured: « Tiakola Mele » comes back as « Mélo Décalé », and « Laylow Mauvais djo » as the
+    catalogue of an artist literally named Mauvais djo. Using that title would rank candidates
+    against the wrong song, so the whole reference is dropped instead.
+    """
+    wanted = set(scoring.normalize(query).split())
+    found = set(scoring.normalize(title).split())
+    return not wanted or bool(found & wanted)
+
+
 def _reference(app, query: str) -> tuple[dict | None, str | None, str | None, str | None, float | None]:
     """Deezer's best guess for this query: (public reference, title, artist, album, duration)."""
     try:
@@ -46,8 +59,11 @@ def _reference(app, query: str) -> tuple[dict | None, str | None, str | None, st
     if not hits:
         return None, None, None, None, None
     first = hits[0]
-    duration = first.get("duration")
     title, artist, album = first.get("title"), first.get("artist"), first.get("album")
+    if not _names_the_query(title, query):
+        log.info("deezer reference for %r names %r: ignored", query, title)
+        return None, None, None, None, None
+    duration = first.get("duration")
     reference = {"duration": duration, "title": title, "artist": artist, "source": "deezer"}
     if not artist or scoring.fold(artist) not in scoring.fold(query):
         # The reference names an artist the user did not type: keep its duration and album,

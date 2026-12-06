@@ -7,7 +7,7 @@ from conftest import add_track
 from melos import dlqueue, search
 from melos.covers import bigger_thumbnail
 from melos.models import image_proxy_url
-from melos.ytmusic import CatalogUnavailable
+from melos.ytmusic import CatalogUnavailable, YTMusicClient, parse_song
 
 THUMB_RAW = "https://lh3.googleusercontent.com/cover=w544-h544-l90-rj"
 
@@ -91,6 +91,34 @@ def test_catalog_response_shape(app, client):
     assert best["thumbnail"] == image_proxy_url(bigger_thumbnail(THUMB_RAW, 226))  # small proxy for the list
     assert best["in_library"] is None and best["download"] is None
     assert body["needs_choice"] is False
+
+
+def test_catalog_drops_a_reference_that_names_another_song(app, client):
+    """Deezer answers « Mélo Décalé » for « Tiakola Mele »: that reference must not rank anything."""
+    app.ytm = FakeYT([raw_song(video_id="melo", title="Mélo Décalé", artists=["Tiakola"],
+                               artist="Tiakola", album="Mélo Décalé", duration=157)])
+    app.deezer = FakeDeezer([{"title": "Mélo Décalé", "artist": "Tiakola",
+                              "album": "Mélo Décalé", "duration": 156}])
+
+    status, body = client.get("/api/search/catalog?q=Tiakola%20Mele")
+
+    assert status == 200
+    assert body["reference"] is None
+    assert not any("durée" in reason for reason in body["best"]["reasons"])
+    assert "titre exact" not in body["best"]["reasons"]
+
+
+def test_catalog_keeps_the_reference_when_it_names_the_query(app, client):
+    app.ytm = FakeYT([raw_song(title="Au DD", artists=["PNL"], artist="PNL",
+                               album="Au DD", duration=248)])
+    app.deezer = FakeDeezer([{"title": "Au DD", "artist": "PNL", "album": "Au DD",
+                              "duration": 247}])
+
+    status, body = client.get("/api/search/catalog?q=PNL%20Au%20DD")
+
+    assert status == 200
+    assert body["reference"]["duration"] == 247
+    assert "durée à 1 s de la référence" in body["best"]["reasons"]
 
 
 def test_catalog_in_library_and_active_download(app, client, tmp_path):
@@ -191,37 +219,150 @@ def test_resolve_track_propagates_catalog_unavailable(app):
         search.resolve_track(app, "One More Time", "Daft Punk")
 
 
-def test_ytmusic_parses_songs_and_honours_limit():
-    from melos.ytmusic import YTMusicClient
+# --------------------------------------------------------------------- ytmusic client
 
-    class Stub:
-        def search(self, query, filter=None, limit=20):
-            assert filter == "songs"
-            return [{
-                "title": "One More Time", "videoId": "abc",
-                "videoType": "MUSIC_VIDEO_TYPE_ATV", "duration": "2:05",
-                "artists": [{"name": "Daft Punk", "id": "1"}],
-                "album": {"name": "Discovery", "id": "alb"}, "isExplicit": True, "year": "2001",
-                "thumbnails": [
-                    {"url": "https://yt3.googleusercontent.com/x=w60-h60", "width": 60},
-                    {"url": "https://yt3.googleusercontent.com/x=w120-h120", "width": 120},
-                ],
-            } for _ in range(9)]
 
+def song_item(video_id: str = "abc", **overrides) -> dict:
+    item = {
+        "resultType": "song", "title": "One More Time", "videoId": video_id,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV", "duration": "2:05",
+        "artists": [{"name": "Daft Punk", "id": "1"}],
+        "album": {"name": "Discovery", "id": "alb"}, "isExplicit": True, "year": "2001",
+        "thumbnails": [
+            {"url": "https://yt3.googleusercontent.com/x=w60-h60", "width": 60},
+            {"url": "https://yt3.googleusercontent.com/x=w120-h120", "width": 120},
+        ],
+    }
+    item.update(overrides)
+    return item
+
+
+def video_item(video_id: str, title: str, duration: str | None, **overrides) -> dict:
+    item = {
+        "resultType": "video", "title": title, "videoId": video_id, "duration": duration,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV", "artists": [{"name": "PNL"}],
+    }
+    item.update(overrides)
+    return item
+
+
+class StubCatalogue:
+    """Stands in for ytmusicapi.YTMusic: one shelf per filter, plus album tracklists."""
+
+    def __init__(self, free=None, songs=None, albums=None, album_tracks=None):
+        self.free = list(free or [])
+        self.songs = list(songs or [])
+        self.albums = list(albums or [])
+        self.album_tracks = dict(album_tracks or {})
+        self.calls: list[tuple[str | None, int]] = []
+        self.album_calls: list[str] = []
+
+    def search(self, query, filter=None, limit=20):
+        self.calls.append((filter, limit))
+        if filter == "songs":
+            return list(self.songs)
+        if filter == "albums":
+            return list(self.albums)
+        return list(self.free)
+
+    def get_album(self, browse_id):
+        self.album_calls.append(browse_id)
+        return {"tracks": list(self.album_tracks.get(browse_id, []))}
+
+
+def client_with(stub) -> YTMusicClient:
     client = YTMusicClient(enabled=True)
-    client._client = Stub()
-    songs = client.search_songs("daft punk", limit=3)
+    client._client = stub
+    return client
+
+
+def test_ytmusic_parses_songs_and_honours_limit():
+    stub = StubCatalogue(free=[song_item(f"v{i}") for i in range(9)],
+                         songs=[song_item(f"v{i}") for i in range(9)])
+    songs = client_with(stub).search_songs("daft punk", limit=3)
+
     assert len(songs) == 3
     song = songs[0]
-    assert song["video_id"] == "abc" and song["duration"] == 125
+    assert song["video_id"] == "v0" and song["duration"] == 125
     assert song["video_type"] == "ATV"
     assert song["album"] == "Discovery" and song["album_id"] == "alb"
     assert song["artist"] == "Daft Punk" and song["artists"] == ["Daft Punk"]
     assert song["is_explicit"] is True and song["year"] == 2001
     assert song["thumbnail"].endswith("=w544-h544")
+    assert (None, 20) in stub.calls and ("songs", 20) in stub.calls
+
+
+def test_ytmusic_reads_a_video_duration():
+    """A video shelf item announces « 4:51 »: the candidate must carry 291 seconds."""
+    item = video_item("BtyHYIpykN0", "Au DD", "4:51")
+    assert parse_song(item)["duration"] == 291
+
+    stub = StubCatalogue(free=[item], songs=[])
+    songs = client_with(stub).search_songs("PNL Au DD", limit=3)
+    assert songs[0]["video_id"] == "BtyHYIpykN0" and songs[0]["duration"] == 291
+    assert songs[0]["video_type"] == "OMV"
+
+
+def test_ytmusic_keeps_the_video_the_songs_filter_hides():
+    """« PNL Au DD » has no song result at all: the clip must survive the merge."""
+    stub = StubCatalogue(free=[video_item("clip", "Au DD", "4:51")],
+                         songs=[song_item("simba", title="Simba", duration="4:03")])
+    songs = client_with(stub).search_songs("PNL Au DD", limit=5)
+
+    assert [song["video_id"] for song in songs] == ["clip", "simba"]
+    assert ("songs", 20) in stub.calls
+
+
+def test_ytmusic_prefers_the_album_version_of_a_clip():
+    """The search only offers the 4:51 clip; the album named by the query holds the 4:08 track."""
+    clip = video_item("BtyHYIpykN0", "Au DD", "4:51")
+    album = {"resultType": "album", "browseId": "MPREb-audd", "title": "Au DD",
+             "artists": [{"name": "PNL", "id": "uc"}]}
+    track = {"videoId": "BtyHYIpykN0", "title": "Au DD", "duration": "4:08",
+             "duration_seconds": 248, "videoType": "MUSIC_VIDEO_TYPE_OMV",
+             "artists": [{"name": "PNL", "id": "uc"}], "album": "Au DD", "trackNumber": 1}
+    stub = StubCatalogue(free=[clip, album], songs=[], album_tracks={"MPREb-audd": [track]})
+
+    songs = client_with(stub).search_songs("PNL Au DD", limit=5)
+
+    assert stub.album_calls == ["MPREb-audd"]
+    assert len([song for song in songs if song["video_id"] == "BtyHYIpykN0"]) == 1
+    assert songs[0]["duration"] == 248 and songs[0]["album"] == "Au DD"
+
+
+def test_ytmusic_splits_a_video_credit():
+    """"JuL - La Bandite // Clip officiel // 2019" is credited to the channel: name the performer."""
+    clip = video_item("RMNCkopwr08", "JuL - La Bandite // Clip officiel // 2019", "2:58",
+                      videoType="MUSIC_VIDEO_TYPE_UGC", artists=[{"name": "DORETDEPLATINE"}])
+    songs = client_with(StubCatalogue(free=[clip], songs=[])).search_songs("Jul La bandite", limit=3)
+
+    assert songs[0]["title"] == "La Bandite"
+    assert songs[0]["artist"] == "JuL"
+    assert songs[0]["artists"] == ["JuL", "DORETDEPLATINE"]
+    assert songs[0]["duration"] == 178
+
+
+def test_ytmusic_survives_a_failed_shelf():
+    class HalfBroken(StubCatalogue):
+        def search(self, query, filter=None, limit=20):
+            if filter == "songs":
+                raise RuntimeError("songs shelf down")
+            return super().search(query, filter, limit)
+
+    stub = HalfBroken(free=[video_item("clip", "Au DD", "4:51")])
+    songs = client_with(stub).search_songs("PNL Au DD", limit=3)
+    assert [song["video_id"] for song in songs] == ["clip"]
+
+
+def test_ytmusic_raises_when_every_shelf_fails():
+    class Broken:
+        def search(self, *args, **kwargs):
+            raise RuntimeError("catalogue down")
+
+    with pytest.raises(CatalogUnavailable):
+        client_with(Broken()).search_songs("PNL Au DD")
 
 
 def test_ytmusic_disabled_raises():
-    from melos.ytmusic import YTMusicClient
     with pytest.raises(CatalogUnavailable):
         YTMusicClient(enabled=False).search_songs("x")
