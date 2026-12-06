@@ -26,17 +26,30 @@ import { SettingsView } from './views/settings.js';
 import { SpotifyView } from './views/spotify.js';
 import { RecapView } from './views/recap.js';
 import { QueueView } from './views/queue.js';
+import { HistoryView } from './views/history.js';
+import { SmartListView, SmartView, SmartEditView } from './views/smart.js';
+import { BackupView, MaintenanceGroup } from './views/backup.js';
+import { FilesView } from './views/files.js';
+
+// Feuille des écrans ajoutés au cinquième lot, chargée ici pour laisser index.html et melos.css intacts.
+if (!document.querySelector('link[href="/css/views-extra.css"]')) {
+  const sheet = document.createElement('link');
+  sheet.rel = 'stylesheet';
+  sheet.href = '/css/views-extra.css';
+  document.head.appendChild(sheet);
+}
 
 const VIEWS = {
   home: HomeView, search: SearchView, library: LibraryView, album: AlbumView, artist: ArtistView, recap: RecapView,
   playlist: PlaylistView, mix: MixView, liked: LikedView, radar: RadarView, downloads: DownloadsView,
   settings: SettingsView, spotify: SpotifyView, queue: QueueView,
+  history: HistoryView, smartList: SmartListView, smart: SmartView, smartEdit: SmartEditView, backup: BackupView, files: FilesView,
 };
 
 const TABS = [
-  { name: 'home', path: '/', label: 'Accueil', icon: 'home-line', active: ['home', 'mix', 'radar', 'downloads', 'settings', 'queue'] },
+  { name: 'home', path: '/', label: 'Accueil', icon: 'home-line', active: ['home', 'mix', 'radar', 'downloads', 'settings', 'queue', 'history', 'backup', 'files'] },
   { name: 'search', path: '/recherche', label: 'Recherche', icon: 'search', active: ['search'] },
-  { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'library', active: ['library', 'album', 'artist', 'playlist', 'liked', 'spotify'] },
+  { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'library', active: ['library', 'album', 'artist', 'playlist', 'liked', 'spotify', 'smartList', 'smart', 'smartEdit'] },
 ];
 
 function TabBar({ route }) {
@@ -64,6 +77,8 @@ function Sidebar({ route }) {
       <${NavItem} path="/bibliotheque" icon="library" label="Bibliothèque" current=${is('library', 'album', 'artist')} />
       <${NavItem} path="/likes" icon="heart" label="Titres likés" current=${is('liked')} />
       <${NavItem} path="/radar" icon="radar" label="Radar" current=${is('radar')} />
+      <${NavItem} path="/historique" icon="refresh" label="Historique" current=${is('history')} />
+      <${NavItem} path="/regles" icon="list-plus" label="Playlists à règles" current=${is('smartList', 'smart', 'smartEdit')} />
     </nav>
     <div class="lists">
       <h3>Playlists <button class="icon-btn" style=${{ width: '28px', height: '28px' }} aria-label="Nouvelle playlist" onClick=${() => openSheet('new-playlist', {})}><${Icon} name="plus" /></button></h3>
@@ -75,7 +90,7 @@ function Sidebar({ route }) {
     <div class="foot">
       <${NavItem} path="/telechargements" icon="download" label="Téléchargements" current=${is('downloads')} count=${(dl.active || 0) + (dl.choice || 0)} />
       <${NavItem} path="/import-spotify" icon="spotify" label="Importer de Spotify" current=${is('spotify')} />
-      <${NavItem} path="/reglages" icon="settings" label="Réglages" current=${is('settings')} />
+      <${NavItem} path="/reglages" icon="settings" label="Réglages" current=${is('settings', 'backup', 'files')} />
     </div>
   </aside>`;
 }
@@ -102,7 +117,7 @@ function App() {
     <main class=${'main' + (hasPlayer ? '' : ' no-player')} id="main">
       <${HistoryBar} />
       <${ServerBanner} />
-      <div class="view" key=${route.path}><${View} params=${route.params} query=${route.query} /></div>
+      <div class="view" key=${route.path}><${View} params=${route.params} query=${route.query} />${route.name === 'settings' && html`<${MaintenanceGroup} />`}</div>
     </main>
     <${MiniPlayer} />
     <${TabBar} route=${route} />

@@ -7,6 +7,7 @@ import { useApi, Cover, TrackList, Tile, Loader, ErrorNotice, Empty, useInfinite
 import * as player from '../player.js';
 import { link, navigate } from '../router.js';
 import { plural } from '../fmt.js';
+import { SmartShelf } from './smart.js';
 
 const TABS = [['titres', 'Titres'], ['albums', 'Albums'], ['artistes', 'Artistes'], ['playlists', 'Playlists']];
 const SORTS = {
@@ -196,6 +197,6 @@ export function LibraryView({ params, query }) {
       ${tab === 'titres' && html`<${Tracks} sort=${sort} />`}
       ${tab === 'albums' && html`<${Albums} sort=${sort} />`}
       ${tab === 'artistes' && html`<${Artists} sort=${sort} />`}
-      ${tab === 'playlists' && html`<${Playlists} />`}`}
+      ${tab === 'playlists' && html`<${Playlists} /><${SmartShelf} />`}`}
   `;
 }

@@ -1,0 +1,94 @@
+// État des fichiers : morceaux dont le fichier a disparu, fichiers du dossier musique sans fiche.
+// L’interface ne supprime jamais un fichier : « oublier » retire seulement la ligne de la base.
+import { html, useState, useEffect } from '../h.js';
+import { Icon } from '../icons.js';
+import { api } from '../api.js';
+import { openSheet, toast, toastError, bumpLibrary } from '../store.js';
+import { useApi, TopBar, Loader, ErrorNotice } from '../ui.js';
+import { refreshPlaylists } from '../actions.js';
+import { openImport } from './library.js';
+import { fmtBytes, plural, pathParts } from '../fmt.js';
+
+function Path({ value }) {
+  return html`<span class="path">${pathParts(value).map((part) => html`${part}<wbr />`)}</span>`;
+}
+
+function folderOf(path) { const p = String(path || ''); return p.slice(0, p.lastIndexOf('/')); }
+
+function Check({ on }) {
+  return html`<span class="check" aria-hidden="true" aria-checked=${on ? 'true' : 'false'}><${Icon} name="check" /></span>`;
+}
+
+function Missing({ items, reload }) {
+  const [picked, setPicked] = useState([]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setPicked((p) => p.filter((id) => items.some((t) => t.id === id))); }, [items]);
+  const all = picked.length === items.length;
+  const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const forget = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post('/api/health/files/forget', { track_ids: picked });
+      const n = (r.counts && r.counts.forgotten) || 0;
+      const kept = (r.counts && r.counts.ignored) || 0;
+      toast(n ? `${plural(n, 'morceau oublié', 'morceaux oubliés')}${kept ? ` ; ${plural(kept, 'gardé', 'gardés')}, son fichier est revenu` : ''}`
+        : 'Rien n’a été oublié : les fichiers sont revenus');
+      setPicked([]);
+      bumpLibrary();
+      refreshPlaylists();
+      reload();
+    } catch (err) { toastError(err); }
+    setBusy(false);
+  };
+  const ask = () => openSheet('confirm', {
+    title: picked.length > 1 ? `Oublier ${picked.length} morceaux ?` : 'Oublier ce morceau ?',
+    text: 'Ils disparaissent de la bibliothèque, des playlists et de l’historique. Aucun fichier n’est touché : si le disque revient, un nouvel import les remettra.',
+    confirmLabel: 'Oublier',
+    onConfirm: forget,
+  });
+  return html`<section class="section flush">
+    <div class="section-head pad"><h2 class="sec-title">Morceaux introuvables</h2>
+      <span class="muted">${plural(items.length, 'morceau', 'morceaux')}</span></div>
+    <p class="hint pad files-hint">Leur fichier n’est plus à l’endroit connu : disque débranché, dossier renommé, fichier déplacé. Si c’est un disque externe, rebranche-le avant d’oublier quoi que ce soit.</p>
+    ${items.length ? html`
+      <div class="files-tools pad">
+        <button class="btn btn-sm btn-ghost" onClick=${() => setPicked(all ? [] : items.map((t) => t.id))}>${all ? 'Tout désélectionner' : 'Tout sélectionner'}</button>
+      </div>
+      <div class="tracks">${items.map((t) => html`<button key=${t.id} class="frow" role="checkbox" aria-checked=${picked.includes(t.id) ? 'true' : 'false'}
+          onClick=${() => toggle(t.id)}>
+        <${Check} on=${picked.includes(t.id)} />
+        <div class="txt"><div class="t">${t.title}</div><div class="s">${t.artist}${t.album ? ' · ' + t.album : ''}</div><div class="p"><${Path} value=${t.path} /></div></div>
+        <span class="size">${t.size ? fmtBytes(t.size) : ''}</span>
+      </button>`)}</div>
+      ${picked.length > 0 && html`<div class="stickybar"><span>${plural(picked.length, 'sélectionné', 'sélectionnés')}</span>
+        <button class="btn btn-sm btn-danger" disabled=${busy} onClick=${ask}>Oublier la sélection</button></div>`}`
+    : html`<div class="notice ok"><${Icon} name="check-circle" /><div>Chaque morceau de la bibliothèque a son fichier.</div><span></span></div>`}
+  </section>`;
+}
+
+function Orphans({ items }) {
+  return html`<section class="section flush">
+    <div class="section-head pad"><h2 class="sec-title">Fichiers sans fiche</h2>
+      <span class="muted">${plural(items.length, 'fichier', 'fichiers')}</span></div>
+    <p class="hint pad files-hint">Des fichiers audio du dossier musique que la bibliothèque ne connaît pas. Melos n’y touche pas ; pour les ajouter, importe leur dossier.</p>
+    ${items.length ? html`
+      <div class="files-tools pad"><button class="btn btn-sm btn-secondary" onClick=${openImport}><${Icon} name="folder" />Importer un dossier</button></div>
+      <div class="tracks">${items.map((f) => html`<div key=${f.path} class="frow orphan">
+        <div class="txt"><div class="t">${f.name}</div><div class="p"><${Path} value=${folderOf(f.path)} /></div></div>
+        <span class="size">${fmtBytes(f.size)}</span>
+      </div>`)}</div>`
+    : html`<div class="notice ok"><${Icon} name="check-circle" /><div>Aucun fichier oublié dans le dossier musique.</div><span></span></div>`}
+  </section>`;
+}
+
+export function FilesView() {
+  const { data, error, loading, reload } = useApi('/api/health/files');
+  const head = html`<${TopBar} title="État des fichiers" back>
+    <button class="icon-btn solid" aria-label="Vérifier à nouveau" onClick=${reload} disabled=${loading}><${Icon} name="refresh" /></button></${TopBar}>`;
+  if (loading && !data) return html`${head}<${Loader} text="Le Mac vérifie chaque fichier…" />`;
+  if (error && !data) return html`${head}<${ErrorNotice} error=${error} retry=${reload} />`;
+  return html`${head}
+    <p class="view-lead">L’interface ne supprime aucun fichier. Elle peut seulement oublier un morceau dont le fichier a déjà disparu.</p>
+    <${Missing} items=${data.missing || []} reload=${reload} />
+    <${Orphans} items=${data.orphans || []} />`;
+}
