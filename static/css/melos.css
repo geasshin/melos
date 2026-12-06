@@ -672,3 +672,9 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .pick { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-sm); color: var(--ink-2); }
 .pick.on { background: var(--raised); color: var(--ink); }
 .pick input { accent-color: var(--active); }
+
+/* ------------------------------------------------------------------ correction des infos */
+.edit-form { display: grid; gap: 10px; }
+.edit-row { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 8px; }
+.field { display: grid; gap: 4px; }
+.field span { font: 600 var(--t-xs)/1.2 var(--ui); color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; }

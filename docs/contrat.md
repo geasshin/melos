@@ -80,6 +80,15 @@ GET   /api/queue                      → {track_ids, index, updated_at}
 PUT   /api/queue                      {track_ids, index} → état enregistré
 ```
 
+```
+GET  /api/health/files                → {missing, orphans, counts}
+POST /api/health/files/forget         {track_ids} → {forgotten}
+GET  /api/playlists/<id>/export.m3u   → pièce jointe audio/x-mpegurl
+GET  /api/playlists/<id>/export.csv   → pièce jointe text/csv
+GET  /api/albums/<id>/export.m3u      → pièce jointe audio/x-mpegurl
+```
+
+`/api/search/catalog` porte `cached: true` quand la réponse vient du cache de dix minutes.
 `/api/tracks?q=` passe par l’index plein texte dès deux caractères : l’ordre est alors pertinence puis
 titre, et `sort` est ignoré. Réglage `auto_update_check` (vrai par défaut) dans `/api/settings`.
 

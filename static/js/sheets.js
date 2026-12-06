@@ -43,6 +43,7 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
       ${queueIndex === undefined && html`<${Item} icon="queue" label="Ajouter à la file d’attente" onClick=${() => player.addToQueue(track)} />`}
       ${queueIndex !== undefined && html`<${Item} icon="close" label="Retirer de la file d’attente" onClick=${() => player.removeAt(queueIndex)} />`}
       <${Item} icon="list-plus" label="Ajouter à une playlist…" onClick=${() => setTimeout(() => openSheet('add-to-playlist', { tracks: [track] }), 0)} />
+      ${track.id && html`<${Item} icon="edit" label="Corriger les informations" onClick=${() => setTimeout(() => openSheet('edit-track', { track }), 0)} />`}
       ${track.id && html`<${Item} icon="note" label="Paroles" onClick=${() => setTimeout(() => openSheet('lyrics', { track }), 0)} />`}
       ${track.id && html`<${Item} icon="wave" label="Lancer une radio" onClick=${async () => {
         try {
@@ -88,6 +89,49 @@ function Lyrics({ track }) {
     </div>`}
     ${data && !lines.length && data.plain && html`<div class="lyr"><p class="lyr-line on">${data.plain}</p></div>`}
     ${data && !lines.length && !data.plain && !data.instrumental && html`<p class="muted">Aucune parole pour ce morceau.</p>`}
+  </${Shell}>`;
+}
+
+function EditTrack({ track }) {
+  const [form, setForm] = useState({
+    title: track.title || '', artist: track.artist || '', album: track.album || '',
+    year: track.year == null ? '' : String(track.year),
+    track_no: track.track_no == null ? '' : String(track.track_no),
+    disc_no: track.disc_no == null ? '' : String(track.disc_no),
+  });
+  const [busy, setBusy] = useState(false);
+  const field = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const submit = async (e) => {
+    e.preventDefault();
+    if (busy || !form.title.trim()) return;
+    const body = { title: form.title.trim() };
+    if (form.artist.trim()) body.artist = form.artist.trim();
+    if (form.album.trim()) body.album = form.album.trim();
+    for (const k of ['year', 'track_no', 'disc_no']) {
+      if (form[k].trim() !== '' && /^\d+$/.test(form[k].trim())) body[k] = Number(form[k].trim());
+    }
+    setBusy(true);
+    try {
+      await api.patch(`/api/tracks/${track.id}`, body);
+      bumpLibrary();
+      closeSheet();
+      toast('Informations corrigées (le fichier n’a pas bougé)');
+    } catch (err) { toastError(err); } finally { setBusy(false); }
+  };
+  const row = (label, key, opts = {}) => html`<label class="field">
+    <span>${label}</span>
+    <input class="input" value=${form[key]} onInput=${field(key)} inputmode=${opts.num ? 'numeric' : 'text'} />
+  </label>`;
+  return html`<${Shell} label="Corriger les informations">
+    <h2>Corriger les informations</h2>
+    <p class="muted small">Le fichier audio, son nom et son dossier ne changent jamais.</p>
+    <form onSubmit=${submit} class="edit-form">
+      ${row('Titre', 'title')}
+      ${row('Artiste', 'artist')}
+      ${row('Album', 'album')}
+      <div class="edit-row">${row('Année', 'year', { num: true })}${row('Piste', 'track_no', { num: true })}${row('Disque', 'disc_no', { num: true })}</div>
+      <button class="btn btn-primary" type="submit" disabled=${busy || !form.title.trim()}>${busy ? 'Enregistrement…' : 'Enregistrer'}</button>
+    </form>
   </${Shell}>`;
 }
 
@@ -223,6 +267,7 @@ export function SheetHost() {
     case 'track': return html`<${TrackMenu} ...${p} />`;
     case 'lyrics': return html`<${Lyrics} ...${p} />`;
     case 'new-custom-mix': return html`<${NewCustomMix} ...${p} />`;
+    case 'edit-track': return html`<${EditTrack} ...${p} />`;
     case 'add-to-playlist': return html`<${AddToPlaylist} ...${p} />`;
     case 'new-playlist': return html`<${NameForm} title="Nouvelle playlist" submitLabel="Créer"
       onSubmit=${async (name) => { const pl = await actions.createPlaylist(name, p.tracks || []); if (pl && p.open !== false && !(p.tracks && p.tracks.length)) navigate('/playlist/' + pl.id); return !!pl; }} />`;

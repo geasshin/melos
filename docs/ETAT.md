@@ -52,7 +52,12 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 | 33 | File d’attente persistée | `GET`/`PUT /api/queue`, identifiants disparus écartés, index borné, 14 tests |
 | 34 | Contrôle quotidien des mises à jour | `check_due` vrai une fois puis faux 20 h, tentative et succès séparés, aucun appel d’installation, interrupteur vérifié dans les réglages |
 
-Autres preuves transverses : **427 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+| 35 | Recherche instantanée en répétition | cache de dix minutes : 1,96 s à froid puis 6 ms et 4 ms sur le vrai serveur, mêmes 10 candidats, `cached: true`, 13 tests |
+| 36 | Fichiers manquants et orphelins | `GET /api/health/files`, oubli sélectif sans toucher au disque, 19 tests |
+| 37 | Export M3U et CSV | playlists et albums en pièce jointe, titres à virgule intacts, morceau sans fichier sauté, 15 tests |
+| 38 | Correction des informations | feuille dans le menu d’un titre ; titre changé de « Après minuit » à « Titre corrigé », chemin du fichier identique, index plein texte à jour |
+
+Autres preuves transverses : **474 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
