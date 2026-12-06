@@ -45,13 +45,6 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
       <${Item} icon="list-plus" label="Ajouter à une playlist…" onClick=${() => setTimeout(() => openSheet('add-to-playlist', { tracks: [track] }), 0)} />
       ${track.id && html`<${Item} icon="edit" label="Corriger les informations" onClick=${() => setTimeout(() => openSheet('edit-track', { track }), 0)} />`}
       ${track.id && html`<${Item} icon="note" label="Paroles" onClick=${() => setTimeout(() => openSheet('lyrics', { track }), 0)} />`}
-      ${track.id && html`<${Item} icon="wave" label="Lancer une radio" onClick=${async () => {
-        try {
-          const d = await api.get(`/api/radio?track_id=${track.id}&limit=20`);
-          if (!d.tracks || !d.tracks.length) { toast('Pas assez de morceaux pour une radio'); return; }
-          player.playList(d.tracks, 0, { type: 'radio', id: track.id, name: `Radio ${track.title}` });
-        } catch (err) { toastError(err); }
-      }} />`}
       <${Item} icon=${track.liked ? 'heart-fill' : 'heart'} label=${track.liked ? 'Retirer des titres likés' : 'Liker'} onClick=${() => actions.setLike(track, !track.liked)} />
       ${playlistId && playlistEditable && html`<${Item} icon="close" label="Retirer de cette playlist" onClick=${() => actions.removeFromPlaylist(playlistId, track)} />`}
       <div class="sep"></div>
@@ -158,7 +151,8 @@ function NewCustomMix() {
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState([]);
   const [busy, setBusy] = useState(false);
-  const artists = ((data && data.items) || []).filter((a) => a.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const key = q.trim().toLowerCase();
+  const artists = ((data && data.items) || []).filter((a) => !key || a.name.toLowerCase().includes(key));
   const toggle = (id) => setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
   const submit = async (e) => {
     e.preventDefault();
@@ -173,18 +167,26 @@ function NewCustomMix() {
   };
   return html`<${Shell} label="Nouveau mix">
     <h2>Nouveau mix</h2>
-    <p class="muted small">Choisis des artistes : chaque jour, le mix se refait avec les titres que tu aimes chez eux.</p>
-    <form onSubmit=${submit} style=${{ display: 'grid', gap: '10px' }}>
-      <input class="input" placeholder="Nom du mix" value=${name} onInput=${(e) => setName(e.target.value)} maxlength="60" />
-      <input class="input" placeholder="Filtrer les artistes" value=${q} onInput=${(e) => setQ(e.target.value)} />
-      <div class="pick-list">
-        ${artists.map((a) => html`<label class=${'pick' + (picked.includes(a.id) ? ' on' : '')} key=${a.id}>
-          <input type="checkbox" checked=${picked.includes(a.id)} onChange=${() => toggle(a.id)} />
-          <span class="ellipsis">${a.name}</span></label>`)}
+    <p class="muted small">Choisis des artistes et donne-lui un nom. Chaque jour, le mix se refait avec les titres que tu aimes chez eux.</p>
+    <form class="mix-form" onSubmit=${submit}>
+      <input class="input" placeholder="Nom du mix, par exemple « Nuits de rap »" value=${name}
+        onInput=${(e) => setName(e.target.value)} maxlength="60" aria-label="Nom du mix" />
+      <input class="input" placeholder="Chercher un artiste" value=${q} onInput=${(e) => setQ(e.target.value)} aria-label="Chercher un artiste" />
+      <div class="artist-picks" role="list">
+        ${artists.map((a) => html`<button type="button" role="listitem" key=${a.id}
+            class=${'pick-round' + (picked.includes(a.id) ? ' on' : '')}
+            aria-pressed=${picked.includes(a.id) ? 'true' : 'false'} aria-label=${a.name}
+            onClick=${() => toggle(a.id)}>
+          <${Cover} src=${a.cover} title=${a.name} seed=${a.name} round />
+          <span class="ellipsis">${a.name}</span>
+        </button>`)}
         ${!artists.length && html`<p class="muted small">Aucun artiste ne correspond.</p>`}
       </div>
-      <button class="btn btn-primary" type="submit" disabled=${busy || !name.trim() || !picked.length}>
-        ${busy ? 'Création…' : `Créer le mix (${picked.length})`}</button>
+      <div class="mix-foot">
+        <span class="muted small">${picked.length ? `${picked.length} artiste${picked.length > 1 ? 's' : ''} choisi${picked.length > 1 ? 's' : ''}` : 'Aucun artiste choisi'}</span>
+        <button class="btn btn-primary" type="submit" disabled=${busy || !name.trim() || !picked.length}>
+          ${busy ? 'Création…' : 'Créer le mix'}</button>
+      </div>
     </form>
   </${Shell}>`;
 }

@@ -70,7 +70,10 @@ function Sidebar({ route }) {
   const ctx = useStore(playerStore, (s) => s.context);
   const is = (...names) => names.includes(route.name);
   return html`<aside class="sidebar" aria-label="Navigation">
-    <a class="wordmark" href=${link('/')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Melos</a>
+    <div class="side-head">
+      <a class="wordmark" href=${link('/')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Melos</a>
+      <${HistoryBar} />
+    </div>
     <nav>
       <${NavItem} path="/" icon="home-line" label="Accueil" current=${is('home', 'mix')} />
       <${NavItem} path="/recherche" icon="search" label="Recherche" current=${is('search')} />
@@ -81,7 +84,11 @@ function Sidebar({ route }) {
       <${NavItem} path="/regles" icon="list-plus" label="Playlists à règles" current=${is('smartList', 'smart', 'smartEdit')} />
     </nav>
     <div class="lists">
-      <h3>Playlists <button class="icon-btn" style=${{ width: '28px', height: '28px' }} aria-label="Nouvelle playlist" onClick=${() => openSheet('new-playlist', {})}><${Icon} name="plus" /></button></h3>
+      <h3>Playlists <button class="icon-btn" style=${{ width: '28px', height: '28px' }} aria-label="Nouvelle playlist ou mix"
+        onClick=${() => openSheet('menu', { title: 'Créer', items: [
+          { icon: 'plus', label: 'Nouvelle playlist', onClick: () => setTimeout(() => openSheet('new-playlist', {}), 0) },
+          { icon: 'wave', label: 'Nouveau mix d’artistes', onClick: () => setTimeout(() => openSheet('new-custom-mix', {}), 0) },
+        ] })}><${Icon} name="plus" /></button></h3>
       ${playlists.filter((p) => p.kind === 'user').map((p) => html`<a class=${'pl-item' + (ctx && ctx.type === 'playlist' && ctx.id === p.id ? ' playing' : '')} href=${link('/playlist/' + p.id)}
           aria-current=${route.name === 'playlist' && String(route.params.id) === String(p.id) ? 'page' : undefined}>
         <${Cover} src=${p.covers && p.covers[0]} title=${p.name} /><span class="ellipsis">${p.name}</span></a>`)}
