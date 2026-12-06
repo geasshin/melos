@@ -2,9 +2,9 @@
 // playwright-cli -s=<session> run-code --filename=scripts/qa_capture.js
 // run-code n’a ni process ni require : BASE, OUT, ROUTES et SIZES se règlent ici.
 async (page) => {
-  const BASE = 'http://127.0.0.1:8766';
-  const OUT = '/Users/aurelientrouble/.hermes/profiles/promethee/cache/scratch/melos-qa/shots';
-  const ROUTES = '/,/recherche,/bibliotheque,/bibliotheque/albums,/album/1,/artiste/1,/playlist/1,/likes,/radar,/telechargements,/reglages,/import-spotify,/file'.split(',');
+  const BASE = 'http://127.0.0.1:8777';
+  const OUT = '/Users/aurelientrouble/.hermes/profiles/promethee/cache/scratch/melos-ui5/shots';
+  const ROUTES = '/,/recherche?q=PNL,/bibliotheque,/bibliotheque/albums,/bibliotheque/artistes,/bibliotheque/playlists,/album/1,/artiste/1,/playlist/1,/radar,/telechargements,/reglages,/import-spotify,/fichiers,/bilan'.split(',');
   const SIZES = 'm:390x844,d:1440x900'.split(',').map((s) => {
     const [name, dim] = s.split(':'); const [w, h] = dim.split('x').map(Number); return { name, w, h };
   });

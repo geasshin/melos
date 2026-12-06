@@ -46,6 +46,38 @@ Candidate {video_id, title, artists [str], artist, album, duration, video_type, 
 
 Statuts d’un téléchargement : `queued` → `searching` → `downloading` → `processing` → `done`, ou `error`, `choice` (un humain doit choisir parmi `candidates`), `cancelled`. Sources : `search` (un humain attend : prioritaire), `spotify`, `radar`, `album`.
 
+## Écoute de passage, bibliothèque et artistes du catalogue
+
+La bibliothèque, ce sont les titres aimés : `list_tracks`, la recherche locale, `/api/albums` et
+`/api/artists` ne rendent que `liked = 1`, et un album ou un artiste n’apparaît que s’il porte au
+moins un titre aimé. `album_detail` et `artist_detail` gardent tous les titres présents, chacun avec
+son `liked`. Un fichier importé entre aimé, avec la date de son like ; une base d’avant cette règle
+voit ses imports aimés au démarrage, sauf ceux retirés à la main (qui gardent `liked_at`).
+
+```
+GET  /api/search/catalog               → {…, artists: [{deezer_id, name, picture, picture_raw,
+                                          library_artist_id}], cached}
+                                         jusqu’à 3 artistes Deezer dont le nom normalisé est
+                                         contenu dans la requête ou la contient ; une seule
+                                         pastille par nom ; panne Deezer → artists: []
+POST /api/artists/open                 {deezer_id?, name, picture?} → {artist_id}
+                                         retrouve par deezer_id puis par nom, complète l’image
+                                         (adresse d’origine, jamais une adresse proxifiée)
+GET  /api/artists/<id>                 → 200 même sans aucun titre (track_count 0, top_tracks [])
+GET  /api/artists/<id>/top             → {items: [{title, artist, album, duration, cover, deezer_id,
+                                          in_library: track_id|null}]}
+                                         populaires selon Deezer ; [] hors ligne ou sans deezer_id
+POST /api/downloads                    {…, like: true|false} → {download}
+                                         `like` fait entrer le titre dans la bibliothèque. Absent,
+                                         la source décide : search et radar → non aimé (écoute de
+                                         passage), album, spotify et playlist → aimé. Un job ne
+                                         retire jamais un like.
+```
+
+Une écoute de passage (`liked = 0`, source autre qu’`import`) est effacée par la rétention quand
+`MAX(liked_at, added_at, last_played_at)` dépasse `radar_days` (30 par défaut) : seul un like, un
+fichier importé ou une place dans une playlist à soi la garde.
+
 ## Bilans et ajouts du 6 décembre
 
 ```

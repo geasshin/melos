@@ -1,6 +1,6 @@
 # État de Melos
 
-Dernière mise à jour : 6 décembre 2026, version 0.1.0, publiée sur https://github.com/geasshin/melos. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
+Dernière mise à jour : 7 décembre 2026, version 0.3.1, publiée sur https://github.com/geasshin/melos. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
 
 ## Ce qui marche
 
@@ -41,7 +41,7 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 | 24 | Navigation précédent, suivant, recherche | voir ligne 18 |
 
 | 25 | Hygiène du serveur permanent | PRAGMA vérifiés, WAL borné à 16 Mo puis remis à 0, pochettes plafonnées avec éviction, journal tournant à 5 Mo × 3, 5 tests |
-| 26 | Radio à partir d’un titre | `GET /api/radio` + entrée de menu, repli bibliothèque, 13 tests, mutations vérifiées, lecture réelle depuis l’interface |
+| 26 | ~~Radio à partir d’un titre~~ | **Retirée** : peu utile, remplacée par la boucle de file. Ses 13 tests sont supprimés |
 | 27 | Playlists à règles | module + 5 routes, règles artistes, décennie, années, likés, écoutes, inactivité, durée, 25 tests |
 | 28 | Historique d’écoute | pagination sans doublon, playlist depuis l’historique idempotente, 8 tests |
 | 29 | Sauvegarde | archive datée avec manifeste, copie sans corruption avec écrivain ouvert, 5 archives gardées, 14 tests |
@@ -59,7 +59,12 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 
 | 39 | Fichiers qui ne sont pas le bon morceau | garde de cohérence avant téléchargement (titre, artiste, durée) et contrôle `GET /api/library/verify` ; sur la bibliothèque réelle, 2 morceaux sur 21 pointés : « Autre monde » (vidéo « Le monde ou rien ») et « Cœurs » (vidéo « Recherche du bonheur ») |
 
-Autres preuves transverses : **491 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+| 40 | Écoute de passage, la bibliothèque étant les likes | Toucher un titre l’écoute sans l’aimer : il sort des listes et de la recherche locale, reste dans son album grisé, et la rétention l’efface au bout de 30 jours (relancés par une écoute, un like, une playlist ou un import) ; mesuré sur le serveur de QA : libération de 32 imports par la migration, retrait d’un titre de `/api/tracks` après unlike, présence conservée dans l’album |
+| 41 | Artistes dans la recherche | « PNL » rend une pastille « PNL » ; l’appui ouvre `#/artiste/9` (0 titre en bibliothèque), 10 populaires Deezer et 11 albums de discographie, sans erreur JavaScript ; l’image d’artiste est stockée une seule fois |
+| 42 | Fiche d’un album Deezer | `#/disque/11524812`, 17 pistes dans l’ordre officiel (mesuré sur la vraie API : Deezer ne donne pas de numéro, l’ordre reçu fait foi), tout télécharger ou titre par titre, titres déjà présents reconnus par ISRC ou titre et artiste |
+| 43 | Bibliothèque : une rangée de filtres, tri dans un menu, playlists réunies | Mesuré en WebKit, 390 × 844 et 1280 × 860 : quatre onglets et un bouton de tri, aucun débordement ; « Nouvelle playlist » propose playlist ou playlist à règles ; mode « Ajouter des titres » coché en base après appui |
+
+Autres preuves transverses : **513 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
