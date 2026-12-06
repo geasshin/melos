@@ -1,6 +1,6 @@
 # État de Melos
 
-Dernière mise à jour : 6 décembre 2026, version 1.0.0. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
+Dernière mise à jour : 6 décembre 2026, version 0.1.0, publiée sur https://github.com/geasshin/melos. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
 
 ## Ce qui marche
 
@@ -21,7 +21,9 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 | 11 | Import Spotify : lien, choix, même recherche, CSV sans identifiants | CSV Exportify de 3 titres libres → 3 téléchargements terminés en 14 s dans une playlist au même nom ; lien public réel (playlist de test Spotify) → 5 titres lus, propriétaire et pochette |
 | 12 | Application macOS : icône, Dock, DMG, même serveur, pas de second backend | `dist/Melos.app` 65 Mo, DMG 44 Mo, SHA256 vérifiés ; lancement réel : prête en 500 ms, `*:8658 LISTEN`, interface chargée dans la fenêtre (journal des requêtes de la WKWebView), quittée proprement sans processus restant ; Python 3.13 embarqué, vérifié seul hors de l’app |
 
-Autres preuves transverses : **201 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+| 13 | Distribution : dépôt GitHub, release construite par Actions, installation depuis la page des releases, mise à jour depuis l’app | Workflow `.github/workflows/release.yml` (tests, DMG, zip, SHA256, release) ; Réglages › Version contrôle l’API GitHub, télécharge le zip, vérifie la somme et remplace le bundle (`tests/test_updates.py`, 18 tests dont un vrai remplacement de dossier) |
+
+Autres preuves transverses : **219 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
@@ -38,11 +40,12 @@ Autres preuves transverses : **201 tests** sans réseau (`pytest`), 26 captures 
 
 ## Ce qu’il te reste à faire à la main
 
-1. **Installer l’application** : ouvrir `dist/Melos-1.0.0.dmg`, glisser Melos dans Applications. Premier lancement : clic droit sur Melos › Ouvrir (app non notarisée). Le DMG et le zip sont dans `dist/`, avec `SHA256SUMS`.
+1. **Installer l’application** : télécharger `Melos-0.1.0.dmg` sur https://github.com/geasshin/melos/releases/latest, ouvrir le DMG, glisser Melos dans Applications. Premier lancement : clic droit sur Melos › Ouvrir (app non notarisée).
 2. **Installer sur l’iPhone** : même Wi-Fi que le Mac, ouvrir dans Melos › Réglages › « Sur l’iPhone » l’adresse affichée (ou flasher le code QR), puis Partager › Sur l’écran d’accueil.
 3. **Hors du domicile** : installer Tailscale sur le Mac et sur l’iPhone avec le même compte ; l’adresse Tailscale apparaît ensuite dans les réglages.
 4. **Arbitrer la direction artistique** : l’app tourne sur la direction A « Bande » ; les deux autres sont en maquettes dans `docs/design/` (B « Label », C « Ligne »). Choisir ne demande pas de tout refaire, voir la fin de `DESIGN.md`.
 5. **Facultatif, pour les playlists Spotify de plus de 100 titres** : créer une application Spotify gratuite et coller son Client ID et son secret dans les réglages (ou passer par un export CSV).
+6. **Les mises à jour suivantes se font dans l’app** : Réglages › Version › Installer et relancer Melos. Aucun téléchargement manuel ensuite.
 
 ## Réglages et maintenance
 

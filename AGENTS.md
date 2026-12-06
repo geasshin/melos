@@ -6,7 +6,7 @@ Application musicale personnelle d’Aurélien : un seul processus Python sert u
 
 ## État
 
-Version 1.0.0, livrée le 6 décembre 2026 : les douze points de `PROMPT.md` sont construits et testés, détail et limites dans `docs/ETAT.md`. La bibliothèque réelle est vide : aucune donnée de QA n’est dans `~/Library/Application Support/Melos` ni dans `~/Music/Melos`.
+Version 0.1.0, publiée le 6 décembre 2026 sur https://github.com/geasshin/melos (dépôt public) : les douze points de `PROMPT.md` sont construits et testés, détail et limites dans `docs/ETAT.md`. La bibliothèque réelle est vide : aucune donnée de QA n’est dans `~/Library/Application Support/Melos` ni dans `~/Music/Melos`. Les releases sont construites par GitHub Actions et installées par l’utilisateur depuis la page des releases ; l’app macOS sait se mettre à jour elle-même (Réglages › Version).
 
 ## Commandes
 
@@ -19,6 +19,8 @@ Version 1.0.0, livrée le 6 décembre 2026 : les douze points de `PROMPT.md` son
 | Captures des 13 routes, iPhone et Mac | `playwright-cli -s=<s> run-code --filename=scripts/qa_capture.js` (réglages en tête du fichier) |
 | Parcours réels scriptés | `scripts/qa_flow_play.js`, `qa_flow_library.js`, `qa_flow_follow.js` |
 | App macOS, DMG, zip | `bash desktop/build.sh` (sortie dans `dist/`) |
+| Publier une version | `./scripts/release.sh 0.2.0` (ou `patch`/`minor`/`major`) : version, tests, commit, tag, push, release par GitHub Actions |
+| Suivre une release | `gh run watch`, `gh release view vX.Y.Z` |
 
 Ports : 8642 pour le vrai Melos (jamais pour un essai), 8766 pour la QA navigateur, 8658 et 8659 pour la QA de l’app macOS. Aucun serveur ne doit tourner en fin de séance.
 
@@ -32,6 +34,7 @@ melos/                 serveur (Python 3.13, bibliothèque standard + yt-dlp, yt
   db.py, models.py     schéma SQLite (WAL), formes JSON Track/Album/Artist, garde de suppression
   dlqueue.py           file de téléchargements (données) ; downloader.py exécute (un fil, un job à la fois)
   search.py, scoring.py, ytmusic.py, deezer.py   recherche YouTube Music, score déterministe, Deezer
+  updates.py           mise à jour depuis les releases GitHub (contrôle, zip, somme, remplacement)
   library.py           import de dossier, requêtes de bibliothèque, likes
   playlists.py, mixes.py, follows.py, spotify.py, settings.py, scheduler.py
   routes/              une route par fonction, enregistrée par décorateur
@@ -55,6 +58,14 @@ Données : `~/Library/Application Support/Melos` (base, pochettes, caches, journ
 - Aucune authentification par choix : Wi-Fi privé ou Tailscale, port jamais exposé sur Internet.
 - Données de QA et données réelles ne se mélangent jamais.
 - Le lecteur est un seul `<audio>` (index.html), avec l’API Media Session ; jamais Web Audio (il ne joue pas écran verrouillé sur iPhone).
+- Une mise à jour ne s’installe jamais sans clic : le contrôle est automatique, le remplacement du bundle ne l’est pas. Le remplacement vérifie la somme SHA-256 publiée par la release, décompresse avec `ditto` (jamais `zipfile`, qui détruit les liens symboliques du Python embarqué) et restaure l’ancien bundle en cas d’échec.
+- Hors de l’application macOS (`MELOS_BUNDLE` absent), `/api/update/install` refuse : la mise à jour se fait par `git pull`.
+
+## Publier
+
+`main` est toujours publiable. Une release se crée uniquement par `./scripts/release.sh`, jamais par un tag posé à la main : le workflow vérifie que le tag correspond à `__version__` et que les tests passent avant de construire le DMG. Voir `docs/RELEASE.md`.
+
+Le dépôt est public : rien de personnel n’y entre (pas de bibliothèque musicale, pas de captures de la vraie bibliothèque, pas de secret Spotify). Les captures de `docs/captures/` viennent de la bibliothèque fictive `scripts/qa_library.py`.
 
 ## Conventions
 

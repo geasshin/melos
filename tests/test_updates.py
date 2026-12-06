@@ -1,0 +1,234 @@
+"""Mises à jour : comparaison de versions, contrôle GitHub, téléchargement, script de remplacement."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from melos import updates
+
+
+# ---------------------------------------------------------------- versions
+
+@pytest.mark.parametrize("text,expected", [
+    ("0.1.0", (0, 1, 0)), ("v0.2.0", (0, 2, 0)), ("0.2.0-beta.1", (0, 2, 0)),
+    ("v1.0", (1, 0)), ("", ()), ("nonsense", ()), ("0.10.3", (0, 10, 3)),
+])
+def test_parse_version(text, expected):
+    assert updates.parse_version(text) == expected
+
+
+def test_newer_version_wins():
+    assert updates.parse_version("0.10.0") > updates.parse_version("0.9.9")
+    assert updates.parse_version("v0.2.0") > updates.parse_version(updates.current_version())
+
+
+def test_state_relies_on_the_cache(app):
+    (Path(app.config.data_dir) / "update.json").write_text(json.dumps({
+        "latest": "v9.9.9", "url": "https://example", "notes": "n", "checked_at": "2026-01-01T00:00:00Z",
+        "checked_at_ts": 1, "published_at": "2026-01-01T00:00:00Z"}))
+    state = updates.state(app)
+    assert state["current"] == updates.current_version()
+    assert state["available"] is True and state["latest"] == "v9.9.9"
+    assert state["bundled"] is False  # les tests ne tournent pas dans le bundle
+
+
+def test_check_reads_a_release_once(app):
+    app.config.network = True
+    calls = []
+
+    def fake_http(url, timeout=8, headers=None):
+        calls.append(url)
+        return 200, json.dumps({
+            "tag_name": "v9.9.9", "html_url": "https://github.com/geasshin/melos/releases/tag/v9.9.9",
+            "body": "### Nouveautés\n\n**Radar** plus rapide.\n", "published_at": "2026-12-06T10:00:00Z",
+            "assets": [{"name": "Melos-9.9.9-macos.zip", "browser_download_url": "https://x/Melos-9.9.9-macos.zip"},
+                       {"name": "Melos-9.9.9.dmg", "browser_download_url": "https://x/Melos-9.9.9.dmg"}]}).encode()
+
+    original = updates._http
+    updates._http = fake_http
+    try:
+        first = updates.check(app, force=True)
+        assert first["available"] is True
+        assert "Nouveautés" in first["notes"] and "**" not in first["notes"]
+        second = updates.check(app)  # cache : pas de second appel
+        assert len(calls) == 1
+        assert second["available"] is True
+    finally:
+        updates._http = original
+
+
+def test_check_records_a_github_failure(app):
+    app.config.network = True
+
+    def failing(url, timeout=8, headers=None):
+        return 404, b"{}"
+    original = updates._http
+    updates._http = failing
+    try:
+        state = updates.check(app, force=True)
+        assert state["available"] is False
+        assert "Aucune release" in state["error"]
+    finally:
+        updates._http = original
+
+
+def test_install_refuses_outside_the_bundle(app):
+    with pytest.raises(updates.UpdateError, match="application macOS"):
+        updates.install(app)
+
+
+def test_install_needs_a_newer_version(app, monkeypatch):
+    app.config.network = True
+    monkeypatch.setenv("MELOS_BUNDLE", "1")
+    monkeypatch.setenv("MELOS_APP_PATH", str(app.config.data_dir))
+    with pytest.raises(updates.UpdateError, match="plus récente"):
+        updates.install(app)
+
+
+def test_expected_sum_reads_the_sums_file():
+    text = "abc123  Melos-0.2.0.dmg\nDEF456  *Melos-0.2.0-macos.zip\n"
+    assert updates._expected_sum(text, "Melos-0.2.0-macos.zip") == "def456"
+    assert updates._expected_sum(text, "absent.zip") is None
+
+
+# ---------------------------------------------------------------- installation réelle
+
+def _fake_bundle(root: Path, marker: str) -> Path:
+    bundle = root / "Melos.app" / "Contents" / "MacOS"
+    bundle.mkdir(parents=True)
+    (bundle / "Melos").write_text(marker)
+    return root / "Melos.app"
+
+
+def test_download_checks_the_sum_and_unpacks(tmp_path, monkeypatch):
+    """La chaîne de téléchargement s’arrête proprement sur une somme fausse, et accepte la bonne."""
+    app_zip = tmp_path / "Melos-9.9.9-macos.zip"
+    payload = tmp_path / "payload"
+    _fake_bundle(payload, "nouvelle version")
+    with zipfile.ZipFile(app_zip, "w") as archive:
+        archive.write(payload / "Melos.app/Contents/MacOS/Melos", "Melos.app/Contents/MacOS/Melos")
+    digest = hashlib.sha256(app_zip.read_bytes()).hexdigest()
+
+    class App:
+        pass
+
+    fake_app = App()
+    fake_app.config = type("C", (), {"data_dir": tmp_path, "network": True, "cache_dir": tmp_path / "cache"})()
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "update.json").write_text(json.dumps({"latest": "v9.9.9", "zip_url": "https://x/z.zip",
+                                                      "zip_name": "Melos-9.9.9-macos.zip"}))
+    (tmp_path / "Melos.app/Contents/MacOS").mkdir(parents=True)
+    (tmp_path / "Melos.app/Contents/MacOS/Melos").write_text("ancienne version")
+
+    class Jobs:
+        def __init__(self): self.jobs = {}
+        def get(self, name): return self.jobs.get(name)
+        def set(self, name, state): self.jobs[name] = dict(state)
+        def update(self, name, **fields): self.jobs.setdefault(name, {}).update(fields)
+        def running(self, name): return (self.jobs.get(name) or {}).get("status") == "running"
+
+    fake_app.jobs = Jobs()
+    monkeypatch.setenv("MELOS_BUNDLE", "1")
+    monkeypatch.setenv("MELOS_APP_PATH", str(tmp_path / "Melos.app"))
+    monkeypatch.setattr(updates.os, "getppid", lambda: 999999)
+
+    launched = {}
+
+    class FakePopen:
+        def __init__(self, args, **kwargs):
+            launched["args"] = args
+
+    monkeypatch.setattr(updates.subprocess, "Popen", FakePopen)
+
+    def fake_run(args, **kwargs):
+        # ditto décompresse pour de vrai (le zip est un vrai zip), codesign et osascript sont neutres.
+        if isinstance(args, list) and args and args[0].endswith("ditto"):
+            with zipfile.ZipFile(args[-2]) as archive:
+                archive.extractall(args[-1])
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(updates.subprocess, "run", fake_run)
+
+    def fake_http(url, timeout=8, headers=None):
+        if url.endswith("SHA256SUMS"):
+            return 200, f"{digest}  Melos-9.9.9-macos.zip\n".encode()
+        return 200, b""
+
+    original_http = updates._http
+    updates._http = fake_http
+
+    def fake_download(url, target, label, on_progress):
+        shutil.copy(app_zip, target)
+
+    monkeypatch.setattr(updates, "_download", fake_download)
+    try:
+        updates._run_install(fake_app)
+    finally:
+        updates._http = original_http
+
+    assert fake_app.jobs.get("update")["status"] == "done", fake_app.jobs.get("update")
+    assert launched["args"][0] == "/bin/sh"
+    assert launched["args"][1].endswith("install.sh")
+    script = Path(launched["args"][1])
+    assert script.exists() and os.access(script, os.X_OK)
+    assert (script.parent / "unpacked" / "Melos.app" / "Contents" / "MacOS" / "Melos").read_text() == "nouvelle version"
+
+
+def test_swap_script_replaces_the_bundle_and_restores_on_failure(tmp_path):
+    """Le script remplace l’app, supprime l’ancienne, et relance (open factice dans le PATH)."""
+    app = _fake_bundle(tmp_path / "Applications", "ancienne")
+    new_root = tmp_path / "new"
+    new_app = _fake_bundle(new_root, "nouvelle")
+    dead_pid = 999999
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    opened = tmp_path / "opened.txt"
+    (bindir / "open").write_text(f'#!/bin/sh\necho "$1" >> "{opened}"\n')
+    (bindir / "open").chmod(0o755)
+    script = tmp_path / "install.sh"
+    script.write_text(updates.SWAP_SCRIPT)
+    log = tmp_path / "install.log"
+
+    env = {**os.environ, "PATH": f"{bindir}:/usr/bin:/bin"}
+    done = subprocess.run(["/bin/sh", str(script), str(app), str(new_app), str(dead_pid), str(log)],
+                          env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert (app / "Contents" / "MacOS" / "Melos").read_text() == "nouvelle"
+    assert not (tmp_path / "Applications" / "Melos.app.old").exists()
+    assert (opened).read_text().strip() == str(app)
+
+    # Deuxième passage : la destination est en lecture seule, le script rend l’ancienne version.
+    ro = tmp_path / "ro"
+    ro.mkdir()
+    app2 = _fake_bundle(ro, "ancienne")
+    (ro).chmod(0o555)
+    try:
+        done = subprocess.run(["/bin/sh", str(script), str(app2), str(new_app), str(dead_pid), str(log)],
+                              env=env, capture_output=True, text=True, timeout=60)
+        assert done.returncode != 0
+        assert (app2 / "Contents" / "MacOS" / "Melos").read_text() == "ancienne"
+    finally:
+        (ro).chmod(0o755)
+
+
+# ---------------------------------------------------------------- routes
+
+def test_update_route_shape(client):
+    status, body = client.get("/api/update")
+    assert status == 200
+    assert set(body) >= {"current", "available", "bundled", "repo", "job"}
+    assert body["current"] == updates.current_version()
+    assert body["repo"] == "geasshin/melos"
+
+
+def test_install_route_refuses_outside_the_bundle(client):
+    status, body = client.post("/api/update/install", {})
+    assert status == 422
+    assert body["error"]["code"] == "update_refused"

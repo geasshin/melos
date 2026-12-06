@@ -39,7 +39,7 @@ from .models import name_key
 log = logging.getLogger("melos.deezer")
 
 TIMEOUT = 4.0
-USER_AGENT = "Melos/1.0"
+USER_AGENT = "Melos"
 RATE_LIMIT = 50
 RATE_WINDOW = 5.0
 QUOTA_WAIT = 5.0

@@ -550,6 +550,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             env["PYTHONNOUSERSITE"] = "1"
             env["PYTHONDONTWRITEBYTECODE"] = "1"
             env["PYTHONUNBUFFERED"] = "1"
+            // Le serveur s’en sert pour accepter de se remplacer lui-même (mise à jour).
+            env["MELOS_BUNDLE"] = "1"
+            env["MELOS_APP_PATH"] = Bundle.main.bundlePath
             env.removeValue(forKey: "PYTHONHOME")
             let home = FileManager.default.homeDirectoryForCurrentUser.path
             let extra = "/opt/homebrew/bin:/usr/local/bin:\(home)/.local/bin"

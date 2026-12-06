@@ -2,15 +2,28 @@
 
 La musique d’Aurélien, servie par son Mac. On cherche un titre, le Mac le télécharge en AAC depuis YouTube Music, le range dans la bibliothèque et le joue aussitôt, sur le Mac comme sur l’iPhone. Aucun compte, aucun abonnement, aucune publicité, rien dans le cloud.
 
-## Lancer Melos
+## Installer
 
-### L’application macOS
+1. Télécharger `Melos-X.Y.Z.dmg` sur la page des releases : https://github.com/geasshin/melos/releases/latest
+2. Ouvrir le DMG, glisser Melos dans Applications.
+3. Premier lancement : clic droit sur Melos › **Ouvrir** (l’app n’est pas notarisée par Apple, macOS demande une confirmation une fois).
 
-1. Construire l’application (une fois, ou après une mise à jour du code) : `bash desktop/build.sh`. Elle sort dans `dist/` : `Melos.app`, `Melos-1.0.0.dmg`, un zip et `SHA256SUMS`.
-2. Ouvrir le DMG, glisser Melos dans Applications, l’ouvrir. L’application n’est pas notarisée par Apple : si macOS refuse au premier lancement, clic droit sur Melos, puis Ouvrir.
-3. Melos démarre son serveur et affiche la bibliothèque. Fermer la fenêtre ne coupe pas la musique de l’iPhone : seul Quitter (⌘Q) arrête le serveur.
+Melos embarque son propre Python : rien d’autre à installer. Fermer la fenêtre ne coupe pas la musique de l’iPhone ; seul Quitter (⌘Q) arrête le serveur.
 
-L’application embarque son propre Python : rien d’autre à installer.
+## Mettre à jour
+
+Dans l’app : Réglages › Version › **Vérifier les mises à jour**, puis **Installer et relancer Melos**. L’app télécharge la nouvelle version depuis GitHub, vérifie sa somme SHA-256, remplace son bundle et se relance. En cas d’échec, l’ancienne version est restaurée.
+
+Après une mise à jour du code par toi-même : `git pull`, `bash desktop/build.sh`, puis remplacer l’app dans Applications.
+
+## Construire depuis le code
+
+```bash
+git clone https://github.com/geasshin/melos.git && cd melos
+bash desktop/build.sh      # Melos.app, DMG, zip et SHA256SUMS dans dist/
+```
+
+La construction demande `uv` et un Python 3.13 géré par uv ; l’app produite n’exige rien.
 
 ### En ligne de commande
 
@@ -24,7 +37,7 @@ Le premier lancement prépare l’environnement Python (uv, ou Python 3.11 et pl
 
 Sur le même Wi-Fi que le Mac : dans Melos, Réglages › « Sur l’iPhone » affiche l’adresse (du type `http://192.168.1.12:8642`) et un code QR. L’ouvrir dans Safari, puis Partager › Sur l’écran d’accueil. Melos s’ouvre alors en plein écran depuis son icône, et la musique continue écran verrouillé, avec les commandes de l’écran de verrouillage.
 
-Hors de chez soi : installer Tailscale sur le Mac et sur l’iPhone, avec le même compte. L’adresse Tailscale du Mac apparaît alors dans les mêmes réglages ; l’installer sur l’écran d’accueil de la même façon.
+Hors de chez soi : installer Tailscale sur le Mac et sur l’iPhone, avec le même compte. L’adresse Tailscale du Mac apparaît alors dans les mêmes réglages ; l’installer sur l’écran d’accueil de la même façon. Tout est détaillé dans `docs/TAILSCALE.md`.
 
 Le Mac doit rester allumé et éveillé. Sur secteur, il ne se met pas en veille ; capot fermé, il dort, et Melos se tait.
 
@@ -66,4 +79,4 @@ Sauvegarder Melos, c’est copier ces deux dossiers. Un fichier importé reste o
 .venv/bin/python scripts/qa_library.py <dossier>                     # bibliothèque de démonstration fictive
 ```
 
-Le fonctionnement interne, les conventions et la QA sont dans `AGENTS.md` ; la direction artistique dans `DESIGN.md` ; l’état réel dans `docs/ETAT.md`.
+Publier une version : `./scripts/release.sh 0.2.0` (voir `docs/RELEASE.md`). Le fonctionnement interne, les conventions et la QA sont dans `AGENTS.md` ; la direction artistique dans `DESIGN.md` ; l’état réel dans `docs/ETAT.md`.

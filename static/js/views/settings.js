@@ -116,6 +116,70 @@ function SpotifyCreds({ s, onSaved }) {
   </form>`;
 }
 
+function Update({ version }) {
+  const [state, setState] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = async () => { try { const s = await api.get('/api/update'); setState(s); return s; } catch (err) { return null; } };
+  const check = async (silent) => {
+    setBusy(true);
+    try {
+      const s = await api.post('/api/update/check');
+      setState(s);
+      if (!silent) toast(s.available ? `Melos ${s.latest} est disponible` : s.error || 'Melos est à jour');
+    } catch (err) { if (!silent) toastError(err); }
+    setBusy(false);
+  };
+  useEffect(() => {
+    load().then((s) => {
+      if (!s) return;
+      const age = s.checked_at ? Date.now() - new Date(s.checked_at).getTime() : Infinity;
+      if (s.bundled && age > 3600 * 1000) check(true);
+    });
+  }, []);
+  const job = state && state.job;
+  const running = job && ['downloading', 'verifying', 'unpacking', 'installing'].includes(job.status);
+  useEffect(() => {
+    if (!running) return undefined;
+    const t = setInterval(load, 1200);
+    return () => clearInterval(t);
+  }, [running]);
+  const install = async () => {
+    try { const r = await api.post('/api/update/install'); setState((s) => ({ ...s, job: r.job })); }
+    catch (err) { toastError(err); }
+  };
+  const available = state && state.available;
+  const done = job && job.status === 'done';
+  return html`<div class="li col">
+    <div style=${{ display: 'flex', alignItems: 'center', gap: '12px', width: '100%' }}>
+      <div style=${{ minWidth: 0, flex: 1 }}>
+        <div class="t">Melos ${version}</div>
+        <div class="s">${state && state.bundled ? 'Application macOS' : 'Ligne de commande ou navigateur'}</div>
+      </div>
+      <button class="btn btn-sm btn-secondary" title="Vérifier les mises à jour" aria-label="Vérifier les mises à jour"
+        disabled=${busy || running} onClick=${() => check(false)}>
+        ${busy && !running ? 'Vérification…' : 'Vérifier'}
+      </button>
+    </div>
+    ${available && html`<div class="update-box">
+      <div class="t">La version ${state.latest} est disponible</div>
+      ${state.published_at && html`<div class="s">Publiée le ${new Date(state.published_at).toLocaleDateString('fr-FR')}
+        · <a href=${state.url} target="_blank" rel="noreferrer">notes de version</a></div>`}
+      ${state.bundled
+        ? html`<button class="btn btn-primary" style=${{ marginTop: '10px' }} disabled=${running} onClick=${install}>Installer et relancer Melos</button>`
+        : html`<p class="hint">La mise à jour automatique se fait depuis l’application macOS. Ici, récupère la version sur la page des releases.</p>`}
+    </div>`}
+    ${running && html`<div style=${{ marginTop: '10px', width: '100%' }}>
+      <div class="meter" aria-hidden="true"><i style=${{ width: `${Math.round((job.progress || 0) * 100)}%`, background: 'var(--soleil)' }}></i></div>
+      <div class="s" style=${{ marginTop: '6px' }}>${job.message}</div>
+    </div>`}
+    ${done && html`<div class="s" style=${{ marginTop: '8px', color: 'var(--menthe)' }}>${job.message}</div>`}
+    ${job && job.status === 'error' && html`<div class="s" style=${{ marginTop: '8px', color: 'var(--danger)' }}>${job.message}</div>`}
+    ${state && !available && !running && state.checked_at && !state.error && html`
+      <div class="s" style=${{ marginTop: '8px' }}>À jour. Dernière vérification le ${new Date(state.checked_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}.</div>`}
+    ${state && state.error && !available && html`<div class="s" style=${{ marginTop: '8px', color: 'var(--ink-3)' }}>${state.error}</div>`}
+  </div>`;
+}
+
 export function SettingsView() {
   const { data, error, loading, reload } = useApi('/api/settings', { watchLibrary: false });
   const [days, setDays] = useState(null);
@@ -167,8 +231,9 @@ export function SettingsView() {
         </div>
       </div>
     </${Group}>
-    <${Group} title="À propos">
-      <div class="li"><div><div class="t">Melos ${s.version}</div><div class="s">Données : <${Path} value=${s.data_dir} /></div></div><span></span></div>
+    <${Group} title="Version">
+      <${Update} version=${s.version} />
+      <div class="li"><div><div class="t">Données</div><div class="s"><${Path} value=${s.data_dir} /></div></div><span></span></div>
     </${Group}>
   `;
 }

@@ -463,6 +463,10 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .li.col { grid-template-columns: 1fr; }
 .meter { height: 8px; border-radius: 4px; background: var(--raised-2); overflow: hidden; display: flex; }
 .meter i { display: block; height: 100%; }
+.update-box { margin-top: 10px; padding: 14px; border-radius: var(--r-md); background: var(--raised); border: 1px solid var(--line); width: 100%; }
+.update-box .t { font-family: var(--ui); font-weight: 650; font-size: 15px; }
+.update-box a { color: var(--soleil); text-decoration: none; }
+.update-box a:hover { text-decoration: underline; }
 .legend { display: flex; gap: var(--s-7); flex-wrap: wrap; font-size: var(--t-sm); color: var(--ink-2); margin-top: var(--s-3); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }

@@ -60,7 +60,7 @@ RADAR_DAYS_MAX = 365
 LAST_UPDATE_SETTING = "ytdlp_last_update_at"
 
 PYPI_BASE = "https://pypi.org/pypi"
-USER_AGENT = "Melos/1.0 (personal music library)"
+USER_AGENT = "Melos (personal music library)"
 MAX_WHEEL_BYTES = 40 * 1024 * 1024
 TAILSCALE_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
