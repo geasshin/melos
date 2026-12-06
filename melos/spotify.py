@@ -13,9 +13,13 @@ Contract (see docs/contrat.md § Import Spotify):
         1. API when credentials are configured (settings 'spotify_client_id'/'spotify_client_secret');
            on 401/403/404 from the API, fall back to the embed page and say so in `notes`.
            A 400 from the token endpoint also counts as a refusal (Spotify's answer to bad credentials).
-        2. Embed page otherwise. `truncated` = True when the embed gave exactly 100 tracks
-           (the real total is unknown): the UI suggests the CSV path for the rest.
-        Network failure → HttpError(502, code="spotify_unreachable"), French message.
+        2. Embed page otherwise. A private or deleted playlist answers 200 with a Next.js
+           "Page not found" payload (pageProps.status 404): HttpError(404, code="spotify_not_found"),
+           message says private or deleted and points to Exportify. A 200 login page with no usable
+           entity → HttpError(422, code="spotify_login_required"). An empty playlist or album →
+           HttpError(422, code="spotify_empty"). `truncated` = True when the embed gave exactly
+           100 tracks (the real total is unknown): the UI suggests the CSV path for the rest.
+        Network failure or timeout → HttpError(502, code="spotify_unreachable"), French message.
         `app.config.network` false → HttpError(503, code="offline"), no I/O.
     parse_csv(app, text: str, name: str | None = None) -> ImportPreview
         Header aliases (case/accents/brackets-insensitive, FR and EN): title ← "Track Name", "Titre",
@@ -59,10 +63,34 @@ USER_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1
               "(KHTML, like Gecko) Version/18.1 Safari/605.1.15")
 MAX_BODY = 8 * 1024 * 1024
 REFUSED_STATUSES = (401, 403, 404)
-UNREACHABLE_MESSAGE = "Spotify ne répond pas. Réessaie, ou importe un fichier CSV."
-UNEXPECTED_MESSAGE = "Spotify a renvoyé une réponse inattendue. Réessaie, ou importe un fichier CSV."
+UNREACHABLE_MESSAGE = ("Impossible de joindre Spotify : le réseau est coupé ou le délai est dépassé. "
+                       "Vérifie la connexion, réessaie, ou importe un fichier CSV (Exportify).")
+UNEXPECTED_MESSAGE = ("Spotify a renvoyé une réponse inattendue. Réessaie dans un instant, "
+                      "ou importe un fichier CSV (Exportify).")
 TRUNCATED_NOTE = ("La page publique de Spotify s’arrête à 100 titres. Un export CSV (Exportify) "
                   "ou des identifiants API récupèrent la suite.")
+
+# A private or deleted playlist answers 200 with a Next.js "Page not found" payload, so the
+# status alone cannot decide: pageProps.status carries the real 404.
+NOT_FOUND_MESSAGES = {
+    "playlist": ("Spotify ne trouve pas cette playlist : elle est privée ou n’existe plus. "
+                 "Rends-la publique, ou exporte-la en CSV, par exemple avec Exportify."),
+    "album": ("Spotify ne trouve pas cet album : il est privé ou n’existe plus. "
+              "Rends-le public, ou exporte ses titres en CSV, par exemple avec Exportify."),
+}
+LOGIN_MESSAGES = {
+    "playlist": ("Spotify demande une connexion pour cette playlist : elle n’est pas publique. "
+                 "Rends-la publique, ou exporte-la en CSV, par exemple avec Exportify."),
+    "album": ("Spotify demande une connexion pour cet album : il n’est pas public. "
+              "Rends-le public, ou exporte ses titres en CSV, par exemple avec Exportify."),
+}
+EMPTY_MESSAGES = {
+    "playlist": ("Cette playlist Spotify est vide : il n’y a aucun titre à importer. "
+                 "Ajoute des titres dans Spotify, ou importe un fichier CSV (Exportify)."),
+    "album": "Cet album Spotify est vide : il n’y a aucun titre à importer.",
+}
+_LOGIN_MARKERS = ("login-username", "accounts.spotify.com", "se connecter",
+                  "log in to spotify", "connecte-toi")
 
 _SPOTIFY_ID = re.compile(r"^[A-Za-z0-9]{22}$")
 _SPOTIFY_URI = re.compile(r"^spotify:(?:user:[^:]+:)?(playlist|album):([A-Za-z0-9]+)$", re.IGNORECASE)
@@ -100,6 +128,48 @@ def _json_body(body: bytes) -> Any:
 
 def _unexpected() -> HttpError:
     return HttpError(502, UNEXPECTED_MESSAGE, "spotify_error")
+
+
+def _not_found(kind: str) -> HttpError:
+    return HttpError(404, NOT_FOUND_MESSAGES[kind], "spotify_not_found")
+
+
+def _login_required(kind: str) -> HttpError:
+    return HttpError(422, LOGIN_MESSAGES[kind], "spotify_login_required")
+
+
+def _empty_playlist(kind: str = "playlist") -> HttpError:
+    return HttpError(422, EMPTY_MESSAGES[kind], "spotify_empty")
+
+
+def _upstream_status(status: int) -> HttpError:
+    message = (f"Spotify a répondu par une erreur (HTTP {status}). Réessaie dans un instant, "
+               "ou importe un fichier CSV (Exportify).")
+    return HttpError(502, message, "spotify_unreachable")
+
+
+def _looks_like_login(text: str) -> bool:
+    """A 200 page without a usable entity that shows Spotify's login form is a wall, not garbage."""
+    lowered = text.casefold()
+    return any(marker in lowered for marker in _LOGIN_MARKERS)
+
+
+def _page_props(payload: Any) -> dict[str, Any]:
+    props = payload.get("props") if isinstance(payload, dict) else None
+    page = props.get("pageProps") if isinstance(props, dict) else None
+    return page if isinstance(page, dict) else {}
+
+
+def _page_status(page: dict[str, Any]) -> int | None:
+    """pageProps.status is the embed's real status: 404 means private or deleted."""
+    status = page.get("status")
+    if isinstance(status, bool):
+        return None
+    if isinstance(status, int):
+        return status
+    if isinstance(status, str) and status.isdigit():
+        return int(status)
+    return None
 
 
 # ---------------------------------------------------------------- links
@@ -236,25 +306,39 @@ def _entity_from_embed(kind: str, spotify_id: str) -> dict[str, Any]:
         headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml",
                  "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"})
     if status == 404:
-        missing = "cette playlist" if kind == "playlist" else "cet album"
-        raise HttpError(404, f"Spotify ne trouve pas {missing}. Vérifie le lien.", "spotify_not_found")
+        raise _not_found(kind)
+    if status in (401, 403):
+        raise _login_required(kind)
     if status != 200:
-        raise HttpError(502, UNREACHABLE_MESSAGE, "spotify_unreachable")
-    match = _NEXT_DATA.search(body.decode("utf-8", "replace"))
+        raise _upstream_status(status)
+    text = body.decode("utf-8", "replace")
+    match = _NEXT_DATA.search(text)
     if not match:
+        if _looks_like_login(text):
+            raise _login_required(kind)
         raise _unexpected()
     try:
         payload = json.loads(match.group(1))
     except ValueError:
         raise _unexpected() from None
+    page = _page_props(payload)
+    page_status = _page_status(page)
+    if page_status == 404:
+        raise _not_found(kind)
+    if page_status in (401, 403):
+        raise _login_required(kind)
     entity: Any = payload
     for key in ("props", "pageProps", "state", "data", "entity"):
         entity = entity.get(key) if isinstance(entity, dict) else None
     if not isinstance(entity, dict) or not isinstance(entity.get("trackList"), list):
+        if _looks_like_login(text):
+            raise _login_required(kind)
         raise _unexpected()
     entity_type = _clean(entity.get("type"))
     if entity_type and entity_type.lower() != kind:
         raise _unexpected()
+    if not entity["trackList"]:
+        raise _empty_playlist(kind)
     return entity
 
 
@@ -376,6 +460,8 @@ def _api_playlist(token: str, spotify_id: str) -> dict[str, Any]:
             break
         if total is None and not payload.get("next"):
             break
+    if not items and total in (None, 0):
+        raise _empty_playlist("playlist")
     return _preview("api", name, owner, cover, total if total is not None else len(items),
                     False, [], items)
 

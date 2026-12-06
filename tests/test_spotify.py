@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import json
+import urllib.error
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -19,6 +20,12 @@ PLAYLIST_ID = "37i9dQZF1DXcBWIGoYBM5M"
 
 def _fixture(name: str) -> bytes:
     return (FIXTURES / name).read_bytes()
+
+
+def _next_data_page(payload: dict) -> bytes:
+    return ('<script id="__NEXT_DATA__" type="application/json">'
+            + json.dumps(payload)
+            + "</script>").encode()
 
 
 def _error(call, status: int, code: str) -> HttpError:
@@ -135,18 +142,76 @@ def test_embed_404_is_reported(app, monkeypatch):
     err = _error(lambda: spotify.fetch_playlist(app, "https://open.spotify.com/playlist/3cEYpjA9oz9GiPac4AsH4n"),
                  404, "spotify_not_found")
     assert "playlist" in err.message
+    assert "privée" in err.message and "Exportify" in err.message
+
+
+def test_private_playlist_inside_200_page_says_private_or_deleted(app, monkeypatch):
+    """Measured: open.spotify.com/embed/playlist/<private id> answers 200 with pageProps.status 404."""
+    app.config.network = True
+    page = {"props": {"pageProps": {
+        "status": 404, "title": "Page not found",
+        "description": "We can’t seem to find the page you are looking for."}}}
+    monkeypatch.setattr(spotify, "_http", lambda *a, **k: (200, {}, _next_data_page(page)))
+    err = _error(lambda: spotify.fetch_playlist(
+        app, "https://open.spotify.com/playlist/0yVJPqWDFUbq71AWicfNPM"), 404, "spotify_not_found")
+    assert "privée" in err.message and "n’existe plus" in err.message
+    assert "Rends-la publique" in err.message and "Exportify" in err.message
+
+
+@pytest.mark.parametrize("body", [
+    b'<html><form action="https://accounts.spotify.com/fr/login/">'
+    b'<input id="login-username" name="username"></form></html>',
+    ('<script id="__NEXT_DATA__" type="application/json">'
+     + json.dumps({"props": {"pageProps": {"status": 401, "title": "Log in"}}})
+     + "</script>").encode(),
+])
+def test_login_wall_is_reported(app, monkeypatch, body):
+    app.config.network = True
+    monkeypatch.setattr(spotify, "_http", lambda *a, **k: (200, {}, body))
+    err = _error(lambda: spotify.fetch_playlist(
+        app, "https://open.spotify.com/playlist/3cEYpjA9oz9GiPac4AsH4n"),
+        422, "spotify_login_required")
+    assert "connexion" in err.message
+    assert "Rends-la publique" in err.message and "Exportify" in err.message
+
+
+def test_empty_playlist_is_reported(app, monkeypatch):
+    app.config.network = True
+    page = {"props": {"pageProps": {"state": {"data": {"entity": {
+        "type": "playlist", "name": "Vide", "subtitle": "Aurélien", "trackList": []}}}}}}
+    monkeypatch.setattr(spotify, "_http", lambda *a, **k: (200, {}, _next_data_page(page)))
+    err = _error(lambda: spotify.fetch_playlist(
+        app, "https://open.spotify.com/playlist/3cEYpjA9oz9GiPac4AsH4n"), 422, "spotify_empty")
+    assert "vide" in err.message and "aucun titre" in err.message
 
 
 def test_http_network_failure_becomes_502(monkeypatch):
-    import urllib.error
-
     def boom(*args, **kwargs):
         raise urllib.error.URLError("no route to host")
 
     monkeypatch.setattr(spotify.urllib.request, "urlopen", boom)
     err = _error(lambda: spotify._http("GET", "https://open.spotify.com/embed/playlist/x"),
                  502, "spotify_unreachable")
-    assert err.message == "Spotify ne répond pas. Réessaie, ou importe un fichier CSV."
+    assert "réseau" in err.message and "délai" in err.message
+    assert "Exportify" in err.message
+
+
+@pytest.mark.parametrize("failure", [
+    urllib.error.URLError("no route to host"),
+    TimeoutError("timed out"),
+])
+def test_network_failure_message_is_actionable(app, monkeypatch, failure):
+    app.config.network = True
+
+    def boom(*args, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(spotify.urllib.request, "urlopen", boom)
+    err = _error(lambda: spotify.fetch_playlist(
+        app, "https://open.spotify.com/playlist/3cEYpjA9oz9GiPac4AsH4n"),
+        502, "spotify_unreachable")
+    assert "réseau" in err.message and "délai" in err.message
+    assert "Exportify" in err.message
 
 
 # ---------------------------------------------------------------- Web API
@@ -238,6 +303,26 @@ def test_api_album_reads_tracks(app, monkeypatch):
     assert [item["title"] for item in preview["items"]] == ["Piste 1", "Piste 2"]
     assert preview["items"][0]["album"] == "Album API"
     assert preview["items"][1]["artist"] == "Artiste"  # album artist fallback
+
+
+def test_api_empty_playlist_is_reported(app, monkeypatch):
+    app.config.network = True
+    _set_credentials(app)
+
+    def fake(method, url, headers=None, data=None, timeout=10):
+        if url == spotify.TOKEN_URL:
+            return 200, {}, b'{"access_token":"jeton"}'
+        if url == f"{spotify.API_BASE}/playlists/{PLAYLIST_ID}":
+            return 200, {}, json.dumps({"name": "Vide", "owner": {"display_name": "Aurélien"},
+                                        "images": []}).encode()
+        if url.startswith(f"{spotify.API_BASE}/playlists/{PLAYLIST_ID}/tracks?"):
+            return 200, {}, json.dumps({"items": [], "total": 0}).encode()
+        raise AssertionError(url)
+
+    monkeypatch.setattr(spotify, "_http", fake)
+    err = _error(lambda: spotify.fetch_playlist(
+        app, f"https://open.spotify.com/playlist/{PLAYLIST_ID}"), 422, "spotify_empty")
+    assert "vide" in err.message and "aucun titre" in err.message
 
 
 def test_api_refusal_falls_back_to_embed(app, monkeypatch):
@@ -388,6 +473,19 @@ def test_route_parse_invalid_link(client):
     assert status == 422 and body["error"]["code"] == "invalid_link"
     status, body = client.post("/api/spotify/parse", {})
     assert status == 422 and body["error"]["code"] == "invalid_link"
+
+
+def test_route_private_playlist_keeps_error_shape(app, client, monkeypatch):
+    app.config.network = True
+    page = {"props": {"pageProps": {"status": 404, "title": "Page not found"}}}
+    monkeypatch.setattr(spotify, "_http", lambda *a, **k: (200, {}, _next_data_page(page)))
+    status, body = client.post(
+        "/api/spotify/parse",
+        {"url": "https://open.spotify.com/playlist/0yVJPqWDFUbq71AWicfNPM"})
+    assert status == 404
+    assert set(body) == {"error"} and set(body["error"]) == {"code", "message"}
+    assert body["error"]["code"] == "spotify_not_found"
+    assert "privée" in body["error"]["message"] and "Exportify" in body["error"]["message"]
 
 
 def test_route_csv_raw_body(client):
