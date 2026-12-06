@@ -251,6 +251,9 @@ export function SettingsView() {
       <div class="li"><div><div class="t">Accès depuis le Wi-Fi local</div><div class="s">Fermé, seuls le Mac et les appareils Tailscale peuvent ouvrir Melos. L’ouvrir permet de s’en servir sur le Wi-Fi de la maison sans Tailscale, mais n’importe qui sur ce réseau pourra alors y entrer.</div></div>
         <button class="switch" role="switch" aria-checked=${s.lan_access ? 'true' : 'false'} aria-label="Accès depuis le Wi-Fi local"
           onClick=${async () => { try { const r = await api.patch('/api/settings', { lan_access: !s.lan_access }); reload(); toast(r.lan_access ? 'Wi-Fi local autorisé' : 'Wi-Fi local fermé : Tailscale seulement'); } catch (err) { toastError(err); } }}></button></div>
+      <div class="li"><div><div class="t">Chercher les mises à jour</div><div class="s">Une fois par jour, Melos regarde s’il existe une nouvelle version. Il ne l’installe jamais sans ton clic.</div></div>
+        <button class="switch" role="switch" aria-checked=${s.auto_update_check ? 'true' : 'false'} aria-label="Chercher les mises à jour"
+          onClick=${async () => { try { const r = await api.patch('/api/settings', { auto_update_check: !s.auto_update_check }); reload(); toast(r.auto_update_check ? 'Recherche quotidienne activée' : 'Recherche quotidienne coupée'); } catch (err) { toastError(err); } }}></button></div>
       <div class="li"><div><div class="t">Mot de passe</div><div class="s">Melos n’en a pas. L’accès repose sur Tailscale, qui n’ouvre rien sur Internet : seuls tes appareils connectés à ton compte peuvent entrer.</div></div><span></span></div>
     </${Group}>
     <${Group} title="Sur l’iPhone">

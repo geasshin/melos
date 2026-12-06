@@ -47,7 +47,12 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 | 29 | Sauvegarde | archive datée avec manifeste, copie sans corruption avec écrivain ouvert, 5 archives gardées, 14 tests |
 | 30 | Mix personnels à l’écran | création par artistes filtrés, apparition sur l’accueil, lecture mesurée en WebKit |
 
-Autres preuves transverses : **363 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+| 31 | Recherche locale plein texte | FTS5 insensible aux accents, 0,4 ms sur 10 001 morceaux contre 21,9 ms, index maintenu par déclencheurs, 15 tests |
+| 32 | Métadonnées corrigeables | `PATCH /api/tracks/<id>`, chemin et fichier inchangés (vérifié par taille et mtime), 26 tests |
+| 33 | File d’attente persistée | `GET`/`PUT /api/queue`, identifiants disparus écartés, index borné, 14 tests |
+| 34 | Contrôle quotidien des mises à jour | `check_due` vrai une fois puis faux 20 h, tentative et succès séparés, aucun appel d’installation, interrupteur vérifié dans les réglages |
+
+Autres preuves transverses : **427 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 

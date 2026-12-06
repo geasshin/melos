@@ -74,6 +74,15 @@ GET  /api/backup                      → {items}
 POST /api/backup/inspect              {path} → {manifest}
 ```
 
+```
+PATCH /api/tracks/<id>                {title?, artist?, album?, year?, track_no?, disc_no?} → {track}
+GET   /api/queue                      → {track_ids, index, updated_at}
+PUT   /api/queue                      {track_ids, index} → état enregistré
+```
+
+`/api/tracks?q=` passe par l’index plein texte dès deux caractères : l’ordre est alors pertinence puis
+titre, et `sort` est ignoré. Réglage `auto_update_check` (vrai par défaut) dans `/api/settings`.
+
 Règles des playlists à règles : `artists`, `decade`, `year_min`, `year_max`, `liked`, `min_plays`,
 `not_played_days`, `max_duration`. Une règle inconnue est refusée en 422.
 

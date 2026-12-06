@@ -338,7 +338,7 @@ La 1.0 n’est pas une liste de fonctionnalités, c’est le moment où l’appl
 
 ### Bibliothèque
 
-- **5.5 Recherche locale en plein texte (S).** FTS5 sur titres, artistes et albums, insensible aux
+- **5.5 Recherche locale en plein texte (livré).** Index FTS5 sur titres, artistes et albums, insensible aux accents : mesuré à 0,4 ms sur 10 001 morceaux, contre 21,9 ms pour l’ancien filtrage. Recherche des préfixes de mots seulement (pas de sous-chaîne). FTS5 sur titres, artistes et albums, insensible aux
   accents.
 - **5.6 Doublons et fusion d’artistes (M).** Le même artiste écrit de deux façons crée deux pages ;
   proposer la fusion, avec aperçu avant application.
@@ -350,14 +350,14 @@ La 1.0 n’est pas une liste de fonctionnalités, c’est le moment où l’appl
 
 - **5.9 Reprise et continuité (S).** Reprendre exactement où on s’est arrêté, y compris après une
   coupure, et retrouver le bon morceau au déverrouillage.
-- **5.10 File d’attente éditable (S).** Réordonner, retirer, insérer ensuite, avec l’état conservé
+- **5.10 File d’attente éditable (état conservé livré).** `GET` et `PUT /api/queue` valident et bornent la file ; la reprise existait déjà par `/api/player`. Le réordonnancement à la main reste à faire. Réordonner, retirer, insérer ensuite, avec l’état conservé
   après rechargement.
 
 ### Application macOS
 
 - **5.11 Menu complet et raccourcis (S).** Lecture, pause, suivant, précédent, volume, recherche.
 - **5.12 Notifications de fin de téléchargement (S).** Une notification système discrète.
-- **5.13 Mise à jour silencieuse contrôlée (S).** Contrôle quotidien, installation sur clic, jamais
+- **5.13 Mise à jour silencieuse contrôlée (livré).** Contrôle quotidien à 11 h, jamais d’installation seule, interrupteur dans les réglages ; une panne réseau n’écrit pas de faux succès. Contrôle quotidien, installation sur clic, jamais
   sans accord.
 
 ### PWA iPhone
