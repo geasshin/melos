@@ -19,6 +19,32 @@ from .models import get_track, name_key
 ACTIVE = ("queued", "searching", "downloading", "processing")
 SOURCES = ("search", "spotify", "radar", "album")
 
+# Un job de passage (une écoute depuis la recherche, une suggestion du radar) n'entre pas dans la
+# bibliothèque : il ne rejoint les titres aimés que si l'utilisateur l'aime. Un album, un import
+# Spotify ou une playlist sont des ajouts voulus. `downloads.liked` porte ce choix jusqu'au
+# morceau ; NULL (une ligne créée avant la colonne) retombe sur la source.
+LIKED_BY_DEFAULT = {"search": 0, "radar": 0}
+
+
+def default_liked(source: str | None) -> int:
+    return LIKED_BY_DEFAULT.get(str(source or ""), 1)
+
+
+def job_liked(job: dict) -> bool:
+    """Le like voulu par ce job, y compris pour une ligne d'avant la colonne `liked`."""
+    value = job.get("liked")
+    return bool(default_liked(job.get("source"))) if value is None else bool(value)
+
+
+def apply_liked(conn: sqlite3.Connection, track_id: int, liked: bool | int | None) -> None:
+    """Le like d'un job ne retire jamais un like : il ne fait que passer liked de 0 à 1."""
+    if not liked:
+        return
+    row = conn.execute("SELECT liked FROM tracks WHERE id = ?", (int(track_id),)).fetchone()
+    if row is None or row["liked"]:
+        return
+    conn.execute("UPDATE tracks SET liked = 1, liked_at = ? WHERE id = ?", (now_iso(), int(track_id)))
+
 
 def find_existing_track(conn: sqlite3.Connection, *, video_id: str | None = None, isrc: str | None = None,
                         title: str | None = None, artist: str | None = None) -> int | None:
@@ -55,17 +81,20 @@ def create_download(conn: sqlite3.Connection, *, source: str, title: str | None 
                     isrc: str | None = None, video_id: str | None = None, thumbnail: str | None = None,
                     query: str | None = None, playlist_id: int | None = None,
                     status: str = "queued", track_id: int | None = None,
-                    track_no: int | None = None, disc_no: int | None = None, year: int | None = None) -> int:
+                    track_no: int | None = None, disc_no: int | None = None, year: int | None = None,
+                    liked: bool | None = None) -> int:
     if source not in SOURCES:
         raise ValueError(f"unknown download source: {source}")
     ts = now_iso()
     cur = conn.execute(
         """INSERT INTO downloads (status, source, query, video_id, title, artist, album, duration, ref_duration,
-               isrc, track_no, disc_no, year, thumbnail, playlist_id, progress, track_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               isrc, track_no, disc_no, year, thumbnail, playlist_id, progress, track_id, liked,
+               created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (status, source, query, video_id, title, artist, album, duration, ref_duration,
          (isrc or None) and isrc.strip().upper(), _int_or_none(track_no), _int_or_none(disc_no), _int_or_none(year),
-         thumbnail, playlist_id, 1.0 if status == "done" else 0.0, track_id, ts, ts),
+         thumbnail, playlist_id, 1.0 if status == "done" else 0.0, track_id,
+         int(bool(liked)) if liked is not None else default_liked(source), ts, ts),
     )
     return int(cur.lastrowid)
 

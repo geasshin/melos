@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import shutil
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -264,6 +265,219 @@ def test_album_and_artist_views(app, client, audio_dir, tmp_path):
 
     status, body = client.get("/api/artists/99999")
     assert status == 404 and body["error"]["code"] == "artist_not_found"
+
+
+def test_the_library_shows_only_liked_tracks(app, client, tmp_path):
+    """Un titre non aimé reste dans son album et sur sa fiche, mais sort des listes et de la recherche."""
+    liked_path = tmp_path / "aime.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", liked_path)
+    add_track(app, liked_path, "Aimé", "Nuit", "Disque")                 # importé : aimé
+    passing_path = tmp_path / "passage.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", passing_path)
+    add_track(app, passing_path, "Passage", "Nuit", "Disque", source="search")
+    forgotten_path = tmp_path / "oublie.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", forgotten_path)
+    add_track(app, forgotten_path, "Oublié", "Autre", "Sépare", source="search")
+
+    status, body = client.get("/api/tracks")
+    assert status == 200 and body["total"] == 1
+    assert [t["title"] for t in body["items"]] == ["Aimé"]
+
+    status, body = client.get("/api/tracks?q=passage")
+    assert status == 200 and body == {"items": [], "total": 0}
+
+    status, body = client.get("/api/albums")
+    assert status == 200 and [a["title"] for a in body["items"]] == ["Disque"]
+    assert body["items"][0]["track_count"] == 1
+    album_id = body["items"][0]["id"]
+
+    status, body = client.get("/api/artists")
+    assert status == 200 and [a["name"] for a in body["items"]] == ["Nuit"]
+    assert body["items"][0]["track_count"] == 1 and body["items"][0]["album_count"] == 1
+    artist_id = body["items"][0]["id"]
+
+    status, body = client.get("/api/search/local?q=passage")
+    assert status == 200 and body == {"tracks": [], "albums": [], "artists": [], "playlists": []}
+    status, body = client.get("/api/search/local?q=separe")
+    assert status == 200 and body["albums"] == [] and body["artists"] == []
+
+    # Les deux titres sont là, chacun avec son like : rien ne disparaît de l'album ni de la fiche.
+    status, body = client.get(f"/api/albums/{album_id}")
+    assert status == 200
+    assert [t["title"] for t in body["tracks"]] == ["Aimé", "Passage"]
+    assert [t["liked"] for t in body["tracks"]] == [True, False]
+
+    status, body = client.get(f"/api/artists/{artist_id}")
+    assert status == 200 and body["track_count"] == 2
+    assert {t["title"] for t in body["top_tracks"]} == {"Aimé", "Passage"}
+
+
+def test_open_an_artist_without_any_track(app, client):
+    picture = "https://cdn-images.deezer.com/27.jpg"
+    status, body = client.post("/api/artists/open", {"deezer_id": 27, "name": "Daft Punk", "picture": picture})
+    assert status == 200 and isinstance(body["artist_id"], int)
+    artist_id = body["artist_id"]
+
+    status, body = client.get(f"/api/artists/{artist_id}")
+    assert status == 200
+    assert body["artist"]["name"] == "Daft Punk" and body["artist"]["deezer_id"] == 27
+    assert body["artist"]["image"].startswith("/api/image?u=")
+    assert body["track_count"] == 0 and body["top_tracks"] == []
+    assert body["albums"] == [] and body["singles"] == [] and body["follow"] is None
+
+    # La liste de la bibliothèque ne montre pas un artiste sans titre aimé.
+    status, body = client.get("/api/artists")
+    assert status == 200 and body["items"] == []
+
+    # Rouvrir le même artiste, même avec un autre nom, rend la même ligne.
+    status, body = client.post("/api/artists/open", {"deezer_id": 27, "name": "Daft Punk FR"})
+    assert body["artist_id"] == artist_id
+    with app.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM artists").fetchone()[0] == 1
+
+
+def test_open_completes_an_artist_already_in_the_library(app, client, tmp_path):
+    add_track(app, tmp_path / "one.m4a", "One More Time", "Daft Punk", "Discovery")
+    with app.db() as conn:
+        local_id = int(conn.execute("SELECT id FROM artists WHERE name_key = 'daft punk'").fetchone()[0])
+
+    status, body = client.post("/api/artists/open", {"deezer_id": 27, "name": "daft punk",
+                                                     "picture": "https://cdn/27.jpg"})
+    assert status == 200 and body["artist_id"] == local_id
+    with app.db() as conn:
+        row = conn.execute("SELECT deezer_id, image_url FROM artists WHERE id = ?", (local_id,)).fetchone()
+    assert row["deezer_id"] == 27 and row["image_url"] == "https://cdn/27.jpg"
+
+    # Ce qui est déjà là n'est pas remplacé.
+    status, body = client.post("/api/artists/open", {"deezer_id": 99, "name": "Daft Punk",
+                                                     "picture": "https://cdn/99.jpg"})
+    assert body["artist_id"] == local_id
+    with app.db() as conn:
+        row = conn.execute("SELECT deezer_id, image_url FROM artists WHERE id = ?", (local_id,)).fetchone()
+    assert row["deezer_id"] == 27 and row["image_url"] == "https://cdn/27.jpg"
+
+
+def test_open_artist_validates_its_body(app, client):
+    status, body = client.post("/api/artists/open", {"deezer_id": 27})
+    assert status == 422 and body["error"]["code"] == "artist_required"
+    assert body["error"]["message"] == "Indique le nom de l’artiste."
+
+    status, body = client.post("/api/artists/open", {"deezer_id": "x", "name": "Daft Punk"})
+    assert status == 422 and body["error"]["code"] == "deezer_id_invalid"
+    assert body["error"]["message"] == "Identifiant Deezer invalide."
+
+
+def test_a_liked_track_lifts_an_opened_artist_into_the_library(app, client):
+    status, body = client.post("/api/artists/open", {"deezer_id": 27, "name": "Daft Punk"})
+    artist_id = body["artist_id"]
+    add_track(app, app.music_dir() / "one.m4a", "One More Time", "Daft Punk", "Discovery",
+              deezer_id=1001)
+
+    status, body = client.get("/api/artists")
+    assert status == 200 and [a["id"] for a in body["items"]] == [artist_id]
+    assert body["items"][0]["track_count"] == 1
+
+
+class FakeTopDeezer:
+    """Le seul appel Deezer de la route /api/artists/<id>/top."""
+
+    enabled = True
+
+    def __init__(self, tracks=None, error=None):
+        self.tracks = list(tracks or [])
+        self.error = error
+        self.calls: list[tuple[int, int]] = []
+
+    def top_tracks(self, deezer_id, limit=10):
+        self.calls.append((int(deezer_id), int(limit)))
+        if self.error:
+            raise self.error
+        return [dict(track) for track in self.tracks][:limit]
+
+
+def _deezer_track(deezer_id: int, title: str, *, artist: str = "Daft Punk", album: str | None = None,
+                  duration: int = 320, cover: str | None = None) -> dict:
+    return {"id": deezer_id, "title": title, "artist": artist, "album": album,
+            "duration": duration, "cover": cover}
+
+
+def _artist_id(app, name: str) -> int:
+    with app.db() as conn:
+        return int(conn.execute("SELECT id FROM artists WHERE name_key = ?", (name,)).fetchone()[0])
+
+
+def test_artist_top_tracks_route(app, client, tmp_path):
+    first_id = add_track(app, tmp_path / "one.m4a", "One More Time", "Daft Punk", "Discovery", deezer_id=1001)
+    fallback_id = add_track(app, tmp_path / "two.m4a", "Around the World", "Daft Punk")
+    artist_id = _artist_id(app, "daft punk")
+    with app.db() as conn:
+        conn.execute("UPDATE artists SET deezer_id = 27 WHERE id = ?", (artist_id,))
+    app.deezer = FakeTopDeezer([
+        _deezer_track(1001, "One More Time", album="Discovery", cover="https://cdn/1.jpg"),
+        _deezer_track(1002, "Instant Crush", album="Random Access Memories"),
+        _deezer_track(1003, "Around the World"),
+    ])
+
+    status, body = client.get(f"/api/artists/{artist_id}/top")
+
+    assert status == 200 and app.deezer.calls == [(27, 10)]
+    first, second, third = body["items"]
+    assert set(first) == {"title", "artist", "album", "duration", "cover", "deezer_id", "in_library"}
+    assert first["title"] == "One More Time" and first["deezer_id"] == 1001
+    assert first["album"] == "Discovery" and first["duration"] == 320
+    assert first["cover"] == "/api/image?u=https%3A%2F%2Fcdn%2F1.jpg"
+    assert first["in_library"] == first_id
+    assert second["cover"] is None and second["in_library"] is None
+    assert third["in_library"] == fallback_id          # retrouvé par titre et artiste, sans deezer_id
+
+
+def test_artist_top_tracks_without_deezer_id_or_on_a_failure(app, client, tmp_path):
+    add_track(app, tmp_path / "one.m4a", "One More Time", "Daft Punk")
+    artist_id = _artist_id(app, "daft punk")
+
+    app.deezer = FakeTopDeezer([_deezer_track(1001, "One More Time")])
+    status, body = client.get(f"/api/artists/{artist_id}/top")
+    assert status == 200 and body == {"items": []}
+    assert app.deezer.calls == []
+
+    with app.db() as conn:
+        conn.execute("UPDATE artists SET deezer_id = 27 WHERE id = ?", (artist_id,))
+    app.deezer = FakeTopDeezer(error=RuntimeError("deezer down"))
+    status, body = client.get(f"/api/artists/{artist_id}/top")
+    assert status == 200 and body == {"items": []}
+
+    status, body = client.get("/api/artists/999999/top")
+    assert status == 404 and body["error"]["code"] == "artist_not_found"
+
+
+def test_artist_top_tracks_calls_deezer_without_an_open_database(app, client, tmp_path):
+    add_track(app, tmp_path / "one.m4a", "One More Time", "Daft Punk")
+    artist_id = _artist_id(app, "daft punk")
+    with app.db() as conn:
+        conn.execute("UPDATE artists SET deezer_id = 27 WHERE id = ?", (artist_id,))
+
+    active = {"count": 0}
+    real_db = app.db
+
+    @contextmanager
+    def tracked_db():
+        with real_db() as conn:
+            active["count"] += 1
+            try:
+                yield conn
+            finally:
+                active["count"] -= 1
+
+    class StrictDeezer(FakeTopDeezer):
+        def top_tracks(self, deezer_id, limit=10):
+            assert active["count"] == 0, "a SQLite connection is open during top_tracks"
+            return super().top_tracks(deezer_id, limit)
+
+    app.db = tracked_db
+    app.deezer = StrictDeezer([_deezer_track(1001, "One More Time")])
+
+    status, body = client.get(f"/api/artists/{artist_id}/top")
+    assert status == 200 and len(body["items"]) == 1
 
 
 def test_track_detail_route(app, client, audio_dir):

@@ -103,10 +103,11 @@ def save_track(conn: sqlite3.Connection, fields: dict[str, Any]) -> tuple[int, b
         return track_id, False
     data.setdefault("source", "import")
     data.setdefault("managed", 0)
-    # Un morceau qui entre dans la bibliothèque est aimé d'office : le like n'ajoute plus rien, il
-    # sert à retirer un titre de la lecture sans le supprimer du disque. Le radar fait exception :
-    # c'est une boîte de suggestions, un titre y reste proposé tant qu'il n'est pas aimé.
-    data.setdefault("liked", 0 if data.get("source") == "radar" else 1)
+    # Un fichier importé entre dans la bibliothèque aimé : la bibliothèque se lit par les likes.
+    # Un téléchargement, lui, porte son propre like (`downloads.liked`, voir dlqueue.job_liked) :
+    # une écoute de passage reste liked = 0, le modèle ne le devine pas.
+    if data["source"] == "import":
+        data.setdefault("liked", 1)
     data["added_at"] = fields.get("added_at") or now_iso()
     cols = list(data)
     cur = conn.execute(
@@ -207,6 +208,9 @@ FROM albums al
 JOIN artists ar ON ar.id = al.artist_id
 JOIN tracks t ON t.album_id = al.id
 """
+# Callers that list the library add "WHERE t.liked = 1": an album exists for the reader only when
+# one of its tracks is liked, and its counters then count the likes alone. album_detail keeps the
+# full album.
 
 
 def album_json(r: sqlite3.Row | dict) -> dict[str, Any]:
@@ -235,6 +239,10 @@ SELECT ar.id, ar.name, ar.image_url, ar.deezer_id,
 FROM artists ar
 JOIN tracks t ON t.artist_id = ar.id
 """
+# Same liked = 1 rule as ALBUM_SELECT for the artist lists. artist_detail uses the loose join below:
+# its fiche must also open for an artist that has no track yet.
+ARTIST_SELECT_WITHOUT_TRACKS = ARTIST_SELECT.replace(
+    "JOIN tracks t ON t.artist_id = ar.id", "LEFT JOIN tracks t ON t.artist_id = ar.id")
 
 
 def artist_json(r: sqlite3.Row | dict) -> dict[str, Any]:

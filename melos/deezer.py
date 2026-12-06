@@ -6,7 +6,7 @@ related artists (mixes) and new releases (radar). Contract:
 - `DeezerClient(cache_dir: Path, enabled: bool)`.
 - Rate limit: at most 50 requests per 5 seconds, shared by all threads (sliding window + lock).
 - Cache: JSON responses cached in memory and on disk under `cache_dir` with a TTL
-  (search 1 h, artist albums 6 h, album tracks 7 days, related 7 days).
+  (search 1 h, artist albums 6 h, artist top 7 days, album tracks 7 days, related 7 days).
 - Network failure, timeout (4 s), HTTP error or a Deezer `{"error": ...}` payload:
   log at INFO and return `[]` or `None`. Never raise to the caller.
 - `enabled=False` (tests, --offline): every method returns `[]` or `None` without I/O.
@@ -49,6 +49,7 @@ ARTIST_TTL = 6 * 3600.0
 ALBUMS_TTL = 6 * 3600.0
 ALBUM_TTL = 7 * 24 * 3600.0
 TRACK_TTL = 7 * 24 * 3600.0
+TOP_TTL = 7 * 24 * 3600.0
 RELATED_TTL = 7 * 24 * 3600.0
 
 _MISS = object()
@@ -343,6 +344,15 @@ class DeezerClient:
         albums = [self._album(row) for row in self._data(payload) if isinstance(row, dict)]
         albums.sort(key=lambda a: (a.get("release_date") or ""), reverse=True)
         return albums[:max(1, int(limit))]
+
+    def top_tracks(self, deezer_id: int, limit: int = 10) -> list[dict]:
+        """GET /artist/{id}/top?limit= → list of Track, most popular first.
+
+        Same cache, same Track shape as album_tracks: the artist page reads it like a tracklist."""
+        payload = self._request(f"/artist/{int(deezer_id)}/top", {"limit": max(1, int(limit))},
+                                ttl=TOP_TTL, default=None)
+        rows = [self._track(row) for row in self._data(payload) if isinstance(row, dict)]
+        return rows[:max(1, int(limit))]
 
     def album(self, album_id: int) -> dict | None:
         """GET /album/{id} → Album with an extra key `tracks: list[Track]`, or None.

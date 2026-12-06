@@ -24,10 +24,24 @@ Contract (see docs/contrat.md § Bibliothèque):
         an empty query or a query without a letter or digit.
     list_albums(app, sort='title'|'artist'|'year'|'added') -> {"items": [Album]}
     list_artists(app, sort='name'|'tracks'|'added') -> {"items": [Artist]}
+
+    The library is the liked tracks: list_tracks, search_local, list_albums, list_artists and
+    local_search only render `liked = 1` rows. An album or an artist appears only when it holds at
+    least one liked track, and its counters count those only. album_detail and artist_detail keep
+    showing every track present, liked or not: each one carries its own `liked` flag.
     album_detail(app, album_id) -> {"album": Album, "tracks": [Track]}       # disc, track_no, title order
     artist_detail(app, artist_id) -> {"artist": Artist, "top_tracks": [Track] (≤10, plays then likes then recent),
                                       "albums": [Album] (year desc), "singles": [Track] (no album),
                                       "track_count", "follow": Follow-like dict | None}
+        Answers 200 for an artist with no track at all (track_count 0, top_tracks []): a fiche opened
+        from the catalogue exists before its first download.
+    open_artist(app, deezer_id=None, name=None, picture=None) -> {"artist_id": int}
+        The local artist with that deezer_id, else the one with that normalized name (completing
+        deezer_id and image_url when they were missing), else a new row. No track is created.
+    artist_top_tracks(app, artist_id, limit=10) -> {"items": [{title, artist, album, duration, cover,
+                                                                deezer_id, in_library}]}
+        Deezer's popular tracks of that artist, `in_library` = the id of the row already present.
+        {"items": []} when the artist has no deezer_id or when Deezer fails.
     liked_tracks(app) -> {"items": [Track]}                                   # liked_at desc
     set_like(app, track_id, liked: bool) -> {"track": Track, "can_delete_file": bool}
         like: liked=1, liked_at=now. unlike: liked=0, liked_at KEPT (last positive signal, used by
@@ -43,6 +57,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import sqlite3
 import threading
 from pathlib import Path
 from typing import Any, Callable
@@ -355,10 +370,13 @@ def _fts_expression(query: str | None) -> str | None:
 
 
 def _fts_ids(conn, expression: str, limit: int | None = None, offset: int = 0) -> list[int]:
-    """Track ids matching the expression, best match first, then title, then id."""
+    """Track ids matching the expression, best match first, then title, then id.
+
+    Seuls les titres aimés sortent : la bibliothèque, ce sont les likes, une écoute de passage
+    n'y apparaît pas même quand son fichier est là."""
     sql = ("SELECT tracks_fts.rowid AS id FROM tracks_fts "
            "JOIN tracks t ON t.id = tracks_fts.rowid "
-           f"WHERE tracks_fts MATCH ? ORDER BY {FTS_RANK}, melos_key(t.title), t.id")
+           f"WHERE tracks_fts MATCH ? AND t.liked = 1 ORDER BY {FTS_RANK}, melos_key(t.title), t.id")
     params: list[Any] = [expression]
     offset = max(0, int(offset or 0))
     if limit is not None or offset:
@@ -368,7 +386,8 @@ def _fts_ids(conn, expression: str, limit: int | None = None, offset: int = 0) -
 
 
 def _fts_total(conn, expression: str) -> int:
-    return int(conn.execute("SELECT COUNT(*) FROM tracks_fts WHERE tracks_fts MATCH ?",
+    return int(conn.execute("SELECT COUNT(*) FROM tracks_fts JOIN tracks t ON t.id = tracks_fts.rowid "
+                            "WHERE tracks_fts MATCH ? AND t.liked = 1",
                             (expression,)).fetchone()[0])
 
 
@@ -384,7 +403,8 @@ def list_tracks(app, sort: str = "title", order: str | None = None, q: str | Non
                 limit: int | None = None, offset: int = 0) -> dict:
     sort = sort if sort in ("title", "artist", "album", "added", "plays") else "title"
     direction = _direction(order, sort)
-    where = ""
+    # La bibliothèque, ce sont les titres aimés : une écoute de passage n'y figure pas.
+    where = "t.liked = 1"
     params: list[Any] = []
     if q is not None and str(q).strip():
         text = str(q).strip()
@@ -402,7 +422,7 @@ def list_tracks(app, sort: str = "title", order: str | None = None, q: str | Non
         if not key:
             return {"items": [], "total": 0}
         like = f"%{key}%"
-        where = "(melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ?)"
+        where = "t.liked = 1 AND (melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ?)"
         params = [like, like, like]
     orders = {
         "title": f"melos_key(t.title) {direction}, ar.name_key {direction}, t.id {direction}",
@@ -436,7 +456,8 @@ def list_albums(app, sort: str = "title") -> dict:
     }
     order = orders.get(sort, orders["title"])
     with app.db() as conn:
-        rows = conn.execute(models.ALBUM_SELECT + f" GROUP BY al.id ORDER BY {order}").fetchall()
+        # Un album n'apparaît que s'il a au moins un titre aimé, et ses compteurs ne comptent que ceux-là.
+        rows = conn.execute(models.ALBUM_SELECT + f" WHERE t.liked = 1 GROUP BY al.id ORDER BY {order}").fetchall()
         return {"items": [models.album_json(r) for r in rows]}
 
 
@@ -448,7 +469,7 @@ def list_artists(app, sort: str = "name") -> dict:
     }
     order = orders.get(sort, orders["name"])
     with app.db() as conn:
-        rows = conn.execute(models.ARTIST_SELECT + f" GROUP BY ar.id ORDER BY {order}").fetchall()
+        rows = conn.execute(models.ARTIST_SELECT + f" WHERE t.liked = 1 GROUP BY ar.id ORDER BY {order}").fetchall()
         return {"items": [models.artist_json(r) for r in rows]}
 
 
@@ -466,11 +487,57 @@ def album_detail(app, album_id: int) -> dict:
         return {"album": models.album_json(row), "tracks": tracks}
 
 
+def open_artist(app, deezer_id: int | str | None = None, name: str | None = None,
+                picture: str | None = None) -> dict:
+    """Ouvre la fiche d'un artiste venu du catalogue : la ligne locale existante, sinon une nouvelle.
+
+    Retrouvé par son deezer_id puis par son nom normalisé, l'artiste complète au passage le
+    deezer_id et l'image qui lui manquaient. L'artiste créé n'a aucun morceau : la fiche répond
+    quand même, et la bibliothèque ne le montre pas tant qu'un titre n'est pas aimé.
+    """
+    clean_name = str(name or "").strip()
+    key = models.name_key(clean_name)
+    if not key:
+        raise HttpError(422, "Indique le nom de l’artiste.", "artist_required")
+    if deezer_id is not None:
+        try:
+            deezer_id = int(deezer_id)
+        except (TypeError, ValueError):
+            raise HttpError(422, "Identifiant Deezer invalide.", "deezer_id_invalid")
+    image = str(picture or "").strip() or None
+
+    with app.db() as conn:
+        row = None
+        if deezer_id is not None:
+            row = conn.execute("SELECT id FROM artists WHERE deezer_id = ? ORDER BY id LIMIT 1",
+                               (deezer_id,)).fetchone()
+        if row is None:
+            row = conn.execute("SELECT id FROM artists WHERE name_key = ?", (key,)).fetchone()
+        if row is not None:
+            artist_id = int(row["id"])
+            conn.execute(
+                "UPDATE artists SET deezer_id = COALESCE(deezer_id, ?), image_url = COALESCE(image_url, ?) "
+                "WHERE id = ?", (deezer_id, image, artist_id))
+            return {"artist_id": artist_id}
+        try:
+            cursor = conn.execute(
+                "INSERT INTO artists (name, name_key, deezer_id, image_url, created_at) VALUES (?, ?, ?, ?, ?)",
+                (clean_name, key, deezer_id, image, now_iso()))
+        except sqlite3.IntegrityError:  # le nom a été créé entre la lecture et l'écriture
+            row = conn.execute("SELECT id FROM artists WHERE name_key = ?", (key,)).fetchone()
+            if row is None:
+                raise
+            return {"artist_id": int(row["id"])}
+        return {"artist_id": int(cursor.lastrowid)}
+
+
 def artist_detail(app, artist_id: int) -> dict:
     artist_id = int(artist_id)
     with app.db() as conn:
         _register_keys(conn)
-        row = conn.execute(models.ARTIST_SELECT + " WHERE ar.id = ? GROUP BY ar.id",
+        # Jointure externe : la fiche d'un artiste ouvert depuis le catalogue existe avant son
+        # premier morceau (track_count 0, top_tracks vide), et garde sinon tous les titres présents.
+        row = conn.execute(models.ARTIST_SELECT_WITHOUT_TRACKS + " WHERE ar.id = ? GROUP BY ar.id",
                            (artist_id,)).fetchone()
         if row is None:
             raise HttpError(404, "Artiste introuvable.", "artist_not_found")
@@ -497,6 +564,65 @@ def artist_detail(app, artist_id: int) -> dict:
             "track_count": track_count,
             "follow": dict(follow_row) if follow_row is not None else None,
         }
+
+
+def artist_top_tracks(app, artist_id: int, limit: int = 10) -> dict:
+    """Les titres populaires d'un artiste selon Deezer, chacun marqué présent ou non dans la base.
+
+    Un artiste sans deezer_id, ou un Deezer muet, rend {"items": []} : la fiche reste utilisable.
+    L'appel réseau se fait hors de toute connexion SQLite ; `in_library` se résout ensuite, par
+    deezer_id du morceau puis par titre et artiste normalisés.
+    """
+    artist_id = int(artist_id)
+    with app.db() as conn:
+        row = conn.execute("SELECT id, name, deezer_id FROM artists WHERE id = ?", (artist_id,)).fetchone()
+    if row is None:
+        raise HttpError(404, "Artiste introuvable.", "artist_not_found")
+    deezer_id = row["deezer_id"]
+    client = getattr(app, "deezer", None)
+    tracks: list[dict] = []
+    if deezer_id is not None and client is not None:
+        try:
+            tracks = client.top_tracks(int(deezer_id), limit=limit) or []
+        except Exception as exc:  # une panne Deezer ne casse jamais une fiche
+            log.info("deezer top tracks failed for artist %s: %s", artist_id, exc)
+            tracks = []
+    items: list[dict] = []
+    if tracks:
+        with app.db() as conn:
+            _register_keys(conn)
+            for track in tracks:
+                if not isinstance(track, dict):
+                    continue
+                items.append({
+                    "title": track.get("title"),
+                    "artist": track.get("artist") or row["name"],
+                    "album": track.get("album"),
+                    "duration": track.get("duration"),
+                    "cover": models.image_proxy_url(track.get("cover")),
+                    "deezer_id": track.get("id"),
+                    "in_library": _library_track_id(conn, track, row["name"]),
+                })
+    return {"items": items}
+
+
+def _library_track_id(conn, track: dict, artist_fallback: str | None) -> int | None:
+    """L'id du morceau déjà présent : par deezer_id, sinon par titre et artiste normalisés."""
+    deezer_id = track.get("id")
+    if deezer_id is not None:
+        found = conn.execute("SELECT id FROM tracks WHERE deezer_id = ? ORDER BY id LIMIT 1",
+                             (int(deezer_id),)).fetchone()
+        if found is not None:
+            return int(found[0])
+    title_key = models.name_key(track.get("title"))
+    artist_key = models.name_key(track.get("artist") or artist_fallback)
+    if not title_key or not artist_key:
+        return None
+    found = conn.execute(
+        "SELECT t.id FROM tracks t JOIN artists ar ON ar.id = t.artist_id "
+        "WHERE ar.name_key = ? AND melos_key(t.title) = ? ORDER BY t.liked DESC, t.id LIMIT 1",
+        (artist_key, title_key)).fetchone()
+    return int(found[0]) if found is not None else None
 
 
 def liked_tracks(app) -> dict:
@@ -564,17 +690,17 @@ def local_search(app, q: str | None) -> dict:
         # Params follow the SQL text order: where clause first, then ORDER BY (LIMIT/OFFSET are appended).
         tracks = models.query_tracks(
             conn,
-            "(melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ?)",
+            "t.liked = 1 AND (melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ?)",
             [like, like, like, prefix, prefix],
             "CASE WHEN melos_key(t.title) LIKE ? THEN 0 WHEN ar.name_key LIKE ? THEN 1 ELSE 2 END ASC, "
             "melos_key(t.title) ASC, t.id ASC",
             limit=20, music_dir=app.music_dir())
         album_rows = conn.execute(
-            models.ALBUM_SELECT + " WHERE (al.title_key LIKE ? OR ar.name_key LIKE ?) GROUP BY al.id "
+            models.ALBUM_SELECT + " WHERE t.liked = 1 AND (al.title_key LIKE ? OR ar.name_key LIKE ?) GROUP BY al.id "
             "ORDER BY CASE WHEN al.title_key LIKE ? THEN 0 ELSE 1 END ASC, al.title_key ASC LIMIT 8",
             [like, like, prefix]).fetchall()
         artist_rows = conn.execute(
-            models.ARTIST_SELECT + " WHERE ar.name_key LIKE ? GROUP BY ar.id "
+            models.ARTIST_SELECT + " WHERE t.liked = 1 AND ar.name_key LIKE ? GROUP BY ar.id "
             "ORDER BY CASE WHEN ar.name_key LIKE ? THEN 0 ELSE 1 END ASC, ar.name_key ASC LIMIT 8",
             [like, prefix]).fetchall()
         playlist_rows = conn.execute(

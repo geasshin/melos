@@ -5,6 +5,7 @@ import itertools
 import time
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -375,6 +376,55 @@ def test_retention_respects_the_radar_days_setting(app):
         db.set_setting(conn, "radar_days", 7)
     assert follows.apply_retention(app)["deleted"] == 1
     assert not path.exists()
+
+
+def test_retention_covers_every_passing_listen(app):
+    """Le délai vaut pour toute écoute de passage, pas seulement pour le radar."""
+    music = app.music_dir()
+
+    def passing(name: str, days: float, *, source: str = "search", liked: bool = False,
+                liked_at: float | None = None, played_at: float | None = None) -> tuple[int, Path]:
+        path = music / f"{name}.m4a"
+        path.write_bytes(b"fake audio")
+        track_id = add_track(app, path, name, "Passage", source=source, added_at=_iso_days_ago(days))
+        with app.db() as conn:
+            conn.execute("UPDATE tracks SET liked = ?, liked_at = ?, last_played_at = ? WHERE id = ?",
+                         (1 if liked else 0,
+                          _iso_days_ago(liked_at) if liked_at is not None else None,
+                          _iso_days_ago(played_at) if played_at is not None else None,
+                          track_id))
+        return track_id, path
+
+    old_id, old_path = passing("vieux passage", 31)
+    liked_id, liked_path = passing("aime", 31, liked=True, liked_at=31)
+    imported_id, imported_path = passing("importe", 60, source="import")
+    played_id, played_path = passing("ecoute hier", 60, played_at=1)
+    queued_id, queued_path = passing("dans une playlist", 45)
+    with app.db() as conn:
+        pid = playlists.create(conn, "À garder")
+        playlists.add_tracks(conn, pid, [queued_id])
+
+    result = follows.apply_retention(app)
+    assert result == {"deleted": 1, "kept_liked": 0}
+    with app.db() as conn:
+        remaining = {row[0] for row in conn.execute("SELECT id FROM tracks").fetchall()}
+    assert remaining == {liked_id, imported_id, played_id, queued_id}
+    assert old_id not in remaining
+    assert not old_path.exists()
+    assert liked_path.exists() and imported_path.exists()
+    assert played_path.exists() and queued_path.exists()
+
+
+def test_retention_spares_a_liked_radar_track_and_counts_it(app):
+    music = app.music_dir()
+    path = music / "radar aime.m4a"
+    path.write_bytes(b"fake audio")
+    track_id = add_track(app, path, "Radar aimé", "Artiste Radar", source="radar", added_at=_iso_days_ago(40))
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET liked = 1, liked_at = ? WHERE id = ?", (_iso_days_ago(40), track_id))
+
+    assert follows.apply_retention(app) == {"deleted": 0, "kept_liked": 1}
+    assert path.exists()
 
 
 def test_radar_view_days_left(app):

@@ -1,6 +1,8 @@
 """HTTP search route + resolve_track, with fake YouTube Music and Deezer clients (no network)."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 import pytest
 
 from conftest import add_track
@@ -175,6 +177,134 @@ def test_catalog_survives_a_broken_deezer(app, client):
     assert status == 200
     assert body["reference"] is None
     assert body["best"]["video_id"] == "vid-1"
+
+
+# --------------------------------------------------------------------- artists in the catalogue
+
+class FakeArtistDeezer(FakeDeezer):
+    """FakeDeezer + search_artist: the artist shelf of the catalogue search."""
+
+    def __init__(self, artists=None, artist_error=None):
+        super().__init__([])
+        self.artists = list(artists or [])
+        self.artist_error = artist_error
+        self.artist_calls: list[tuple[str, int]] = []
+
+    def search_artist(self, name, limit=5):
+        self.artist_calls.append((name, limit))
+        if self.artist_error:
+            raise self.artist_error
+        return [dict(a) for a in self.artists][:limit]
+
+
+def _artist(deezer_id: int, name: str, picture: str | None = None) -> dict:
+    return {"id": deezer_id, "name": name, "picture": picture, "nb_fan": 1_000_000 - deezer_id}
+
+
+def _local_artist_id(app, name: str) -> int:
+    with app.db() as conn:
+        return int(conn.execute("SELECT id FROM artists WHERE name_key = ?", (name,)).fetchone()[0])
+
+
+def test_catalog_lists_the_artist_the_query_names(app, client, tmp_path):
+    add_track(app, tmp_path / "one.m4a", "One More Time", "Daft Punk", "Discovery")
+    picture = "https://cdn-images.deezer.com/27.jpg"
+    app.ytm = FakeYT([raw_song()])
+    app.deezer = FakeArtistDeezer([
+        _artist(27, "Daft Punk", picture),
+        _artist(99, "Daft Punk Tribute"),      # nom non contenu dans la requête : écarté
+        _artist(7, "Autre"),                    # sans rapport : écarté
+    ])
+
+    status, body = client.get("/api/search/catalog?q=Daft%20Punk%20One%20More%20Time")
+
+    assert status == 200
+    assert body["artists"] == [{"deezer_id": 27, "name": "Daft Punk", "picture": image_proxy_url(picture),
+                                "library_artist_id": _local_artist_id(app, "daft punk")}]
+
+
+def test_catalog_artists_match_on_the_deezer_id(app, client, tmp_path):
+    add_track(app, tmp_path / "one.m4a", "One More Time", "Les Robots")
+    local_id = _local_artist_id(app, "les robots")
+    with app.db() as conn:
+        conn.execute("UPDATE artists SET deezer_id = 27 WHERE id = ?", (local_id,))
+    app.ytm = FakeYT([raw_song()])
+    app.deezer = FakeArtistDeezer([_artist(27, "Daft Punk")])
+
+    status, body = client.get("/api/search/catalog?q=daft%20punk")
+
+    assert status == 200
+    assert body["artists"][0]["library_artist_id"] == local_id
+
+
+def test_catalog_keeps_three_artists_at_most(app, client):
+    names = ["Daft Punk", "Daft Punk Live", "Daft Punk Tribute", "Daft Punk Cover"]
+    app.ytm = FakeYT([raw_song()])
+    app.deezer = FakeArtistDeezer([_artist(10 + index, name) for index, name in enumerate(names)])
+
+    status, body = client.get("/api/search/catalog?q=daft%20punk")
+
+    assert status == 200 and [a["name"] for a in body["artists"]] == names[:3]
+
+
+def test_catalog_artists_survive_a_broken_deezer(app, client):
+    app.ytm = FakeYT([raw_song()])
+    app.deezer = FakeArtistDeezer(artist_error=RuntimeError("deezer down"))
+
+    status, body = client.get("/api/search/catalog?q=One%20More%20Time")
+
+    assert status == 200 and body["artists"] == []
+    assert body["best"]["video_id"] == "vid-1"
+
+
+def test_cached_catalog_search_keeps_its_artists(app, client, tmp_path):
+    fake = FakeArtistDeezer([_artist(27, "Daft Punk")])
+    app.ytm = FakeYT([raw_song()])
+    app.deezer = fake
+
+    first = client.get("/api/search/catalog?q=daft%20punk")[1]
+    assert first["cached"] is False and first["artists"][0]["library_artist_id"] is None
+
+    second = client.get("/api/search/catalog?q=DAFT%20PUNK")[1]
+    assert second["cached"] is True and second["artists"] == first["artists"]
+    assert len(fake.artist_calls) == 1
+
+    # L'artiste entre dans la base : l'entrée en cache resservit, mais l'id local est recalculé.
+    with app.db() as conn:
+        artist_id = conn.execute(
+            "INSERT INTO artists (name, name_key, created_at) VALUES ('Daft Punk', 'daft punk', ?)",
+            ("2026-01-01T00:00:00Z",)).lastrowid
+    third = client.get("/api/search/catalog?q=daft%20punk")[1]
+    assert third["cached"] is True
+    assert third["artists"][0]["library_artist_id"] == int(artist_id)
+    assert len(fake.artist_calls) == 1
+
+
+def test_catalog_calls_deezer_without_an_open_database(app, client):
+    active = {"count": 0}
+    real_db = app.db
+
+    @contextmanager
+    def tracked_db():
+        with real_db() as conn:
+            active["count"] += 1
+            try:
+                yield conn
+            finally:
+                active["count"] -= 1
+
+    class StrictArtistDeezer(FakeArtistDeezer):
+        def search_artist(self, name, limit=5):
+            assert active["count"] == 0, "a SQLite connection is open during search_artist"
+            return super().search_artist(name, limit)
+
+    app.db = tracked_db
+    app.ytm = FakeYT([raw_song()])
+    app.deezer = StrictArtistDeezer([_artist(27, "Daft Punk")])
+
+    status, body = client.get("/api/search/catalog?q=daft%20punk")
+
+    assert status == 200 and body["artists"][0]["name"] == "Daft Punk"
 
 
 def test_resolve_track_prefers_isrc_reference(app):

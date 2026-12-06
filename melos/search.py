@@ -3,12 +3,16 @@
     search_catalog(app, query: str, limit: int = 10, country: str | None = None) -> dict
         {"query", "reference": {"duration", "title", "artist", "source": "deezer"} | None,
          "best": Candidate | None, "needs_choice": bool, "candidates": [Candidate],
-         "cached": bool}
+         "artists": [ArtistHit], "cached": bool}
         Candidate = ytmusic candidate + scoring {score, reasons, flags} + client fields:
             "thumbnail": proxied url (models.image_proxy_url of the big thumbnail),
             "thumbnail_raw": the original big url (sent back by the client when downloading),
             "in_library": track id if this video_id (or same artist+title) is already in the library, else None,
             "download": the active download {id, status, progress} for this video_id, else None.
+        ArtistHit = {deezer_id, name, picture (proxied url), library_artist_id}: up to three Deezer
+            artists whose normalized name contains the query or is contained in it, so a long query
+            still finds the artist it names. A Deezer outage leaves `artists` empty without failing
+            the search, and the cached answer carries them too.
         Raises HttpError(503) with a French message when the catalogue is unavailable.
         A result served by the ten-minute cache carries "cached": True.
 
@@ -34,13 +38,14 @@ import logging
 from . import dlqueue, scoring
 from .http import HttpError
 from .covers import bigger_thumbnail
-from .models import image_proxy_url
+from .models import image_proxy_url, name_key
 from .search_cache import SearchCache, make_key
 from .ytmusic import CatalogUnavailable
 
 log = logging.getLogger("melos.search")
 
 CATALOG_ERROR = "Le catalogue YouTube Music ne répond pas. Réessaie dans un instant."
+MAX_SEARCH_ARTISTS = 3
 
 
 def _cache(app) -> SearchCache:
@@ -109,11 +114,62 @@ def _reference(app, query: str) -> tuple[dict | None, str | None, str | None, st
     return reference, title, artist, album, duration
 
 
-def _attach_client_fields(app, candidates: list[dict]) -> None:
-    """Add thumbnail proxies, library hits and active downloads. Runs one short DB connection."""
-    if not candidates:
+def _matching_artists(app, query: str) -> list[dict]:
+    """Jusqu'à trois artistes Deezer dont le nom colle à la requête. Jamais d'échec.
+
+    Le nom normalisé de l'artiste doit être contenu dans celui de la requête, ou l'inverse :
+    « Daft Punk One More Time » propose « Daft Punk », « daft » aussi, « Daft Punk Tribute »
+    en revanche ne sort pas d'une recherche sur le groupe. Deezer est appelé ici, hors de toute
+    connexion SQLite : les ids locaux sont ajoutés plus tard, au rendu.
+    """
+    client = getattr(app, "deezer", None)
+    if client is None:
+        return []
+    try:
+        found = client.search_artist(query, limit=MAX_SEARCH_ARTISTS * 2) or []
+    except Exception as exc:  # une panne Deezer ne fait jamais échouer une recherche
+        log.info("deezer artist search failed for %r: %s", query, exc)
+        return []
+    wanted = name_key(query)
+    artists: list[dict] = []
+    for row in found:
+        if not isinstance(row, dict) or not row.get("id") or not row.get("name"):
+            continue
+        found_key = name_key(row["name"])
+        if not found_key or not (found_key in wanted or wanted in found_key):
+            continue
+        artists.append({
+            "deezer_id": int(row["id"]),
+            "name": str(row["name"]),
+            "picture": image_proxy_url(row.get("picture")),
+        })
+        if len(artists) >= MAX_SEARCH_ARTISTS:
+            break
+    return artists
+
+
+def _library_artist_id(conn, artist: dict) -> int | None:
+    """L'artiste local qui porte ce deezer_id, sinon ce nom normalisé."""
+    deezer_id = artist.get("deezer_id")
+    if deezer_id is not None:
+        row = conn.execute("SELECT id FROM artists WHERE deezer_id = ? LIMIT 1", (int(deezer_id),)).fetchone()
+        if row is not None:
+            return int(row[0])
+    key = name_key(artist.get("name"))
+    if not key:
+        return None
+    row = conn.execute("SELECT id FROM artists WHERE name_key = ?", (key,)).fetchone()
+    return int(row[0]) if row is not None else None
+
+
+def _attach_client_fields(app, candidates: list[dict], artists: list[dict] | None = None) -> None:
+    """Add thumbnail proxies, library hits, active downloads and local artist ids. One short DB connection."""
+    artists = artists if artists is not None else []
+    if not candidates and not artists:
         return
     with app.db() as conn:
+        for artist in artists:
+            artist["library_artist_id"] = _library_artist_id(conn, artist)
         for cand in candidates:
             raw = cand.get("thumbnail")
             cand["thumbnail_raw"] = raw
@@ -126,17 +182,19 @@ def _attach_client_fields(app, candidates: list[dict]) -> None:
                                  "progress": active["progress"]} if active else None)
 
 
-def _payload(app, query: str, reference: dict | None, candidates: list[dict], *,
+def _payload(app, query: str, reference: dict | None, candidates: list[dict], artists: list[dict], *,
              cached: bool) -> dict:
     """Final client shape. Client fields are recomputed on every call, cached or not, so
-    `in_library` and active downloads reflect the library at the moment of the response."""
-    _attach_client_fields(app, candidates)
+    `in_library`, active downloads and `library_artist_id` reflect the library at the moment of
+    the response."""
+    _attach_client_fields(app, candidates, artists)
     return {
         "query": query,
         "reference": reference,
         "best": candidates[0] if candidates else None,
         "needs_choice": scoring.needs_choice(candidates),
         "candidates": candidates,
+        "artists": artists,
         "cached": cached,
     }
 
@@ -150,18 +208,20 @@ def search_catalog(app, query: str, limit: int = 10, country: str | None = None)
     key = make_key(query, limit, market)
     stored = cache.get(key)
     if stored is not None:
-        return _payload(app, query, stored["reference"], stored["candidates"], cached=True)
+        return _payload(app, query, stored["reference"], stored["candidates"],
+                        stored.get("artists") or [], cached=True)
     reference, ref_title, ref_artist, ref_album, ref_duration = _reference(app, query)
     try:
         raw = app.ytm.search_songs(query, limit=limit)
     except CatalogUnavailable as exc:
         raise HttpError(503, CATALOG_ERROR, "catalog_unavailable") from exc
+    artists = _matching_artists(app, query)
     candidates = scoring.rank(raw, query, ref_title, ref_artist, ref_duration, ref_album=ref_album)
     if candidates:
         # Never cache an error or an empty answer: an outage can look like "no result", and
         # re-running a genuinely empty query is cheap.
-        cache.put(key, {"reference": reference, "candidates": candidates})
-    return _payload(app, query, reference, candidates, cached=False)
+        cache.put(key, {"reference": reference, "candidates": candidates, "artists": artists})
+    return _payload(app, query, reference, candidates, artists, cached=False)
 
 
 def resolve_track(app, title: str, artist: str | None, album: str | None = None,

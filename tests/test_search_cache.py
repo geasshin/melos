@@ -241,8 +241,9 @@ def test_cached_response_keeps_the_client_shape(app, client):
     _, first = client.get("/api/search/catalog?q=Daft%20Punk")
     _, second = client.get("/api/search/catalog?q=Daft%20Punk")
 
-    expected = {"query", "reference", "best", "needs_choice", "candidates", "cached"}
+    expected = {"query", "reference", "best", "needs_choice", "candidates", "artists", "cached"}
     assert set(first) == expected and set(second) == expected
+    assert first["artists"] == [] and second["artists"] == []
     required = {"video_id", "title", "artists", "artist", "album", "duration", "video_type",
                 "thumbnail", "thumbnail_raw", "is_explicit", "year", "score", "reasons", "flags",
                 "in_library", "download"}

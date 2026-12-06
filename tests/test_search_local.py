@@ -245,12 +245,13 @@ def test_search_holds_on_a_library_of_several_thousand_tracks(app):
             "INSERT INTO artists (name, name_key, created_at) VALUES ('Massif', 'massif', ?)",
             (stamp,)).lastrowid
         conn.executemany(
-            "INSERT INTO tracks (title, artist_id, path, source, added_at) VALUES (?, ?, ?, 'import', ?)",
+            "INSERT INTO tracks (title, artist_id, path, source, liked, added_at) "
+            "VALUES (?, ?, ?, 'import', 1, ?)",
             [(f"Titre {index:04d}", artist_id, f"/tmp/melos-scale-{index}.m4a", stamp)
              for index in range(4000)])
         bruxelles = conn.execute(
-            "INSERT INTO tracks (title, artist_id, path, source, added_at) "
-            "VALUES ('Bruxelles', ?, '/tmp/melos-scale-bruxelles.m4a', 'import', ?)",
+            "INSERT INTO tracks (title, artist_id, path, source, liked, added_at) "
+            "VALUES ('Bruxelles', ?, '/tmp/melos-scale-bruxelles.m4a', 'import', 1, ?)",
             (artist_id, stamp)).lastrowid
     with app.db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM tracks_fts").fetchone()[0] == 4001
