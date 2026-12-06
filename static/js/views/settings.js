@@ -116,6 +116,16 @@ function SpotifyCreds({ s, onSaved }) {
   </form>`;
 }
 
+function LoginItem() {
+  const native = window.melosNative && window.melosNative.loginItem;
+  const [on, setOn] = useState(null);
+  useEffect(() => { if (native) window.melosNative.loginItem().then(setOn).catch(() => {}); }, []);
+  if (!native) return null;
+  return html`<div class="li"><div><div class="t">Ouvrir à la connexion</div><div class="s">Melos démarre tout seul à l’ouverture de session : après un redémarrage du Mac, l’iPhone retrouve l’accès sans rien faire.</div></div>
+    <button class="switch" role="switch" aria-checked=${on === true ? 'true' : 'false'} aria-label="Ouvrir à la connexion"
+      onClick=${async () => { try { const v = await window.melosNative.setLoginItem(!on); setOn(v); toast(v ? 'Melos s’ouvrira à la connexion' : 'Ouverture à la connexion désactivée'); } catch (err) { toastError(err); } }}></button></div>`;
+}
+
 function Update({ version }) {
   const [state, setState] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -237,8 +247,10 @@ export function SettingsView() {
         </div>
       </div>
     </${Group}>
-    <${Group} title="Version">
+    <${Group} title="Application">
       <${Update} version=${s.version} />
+      <${LoginItem} />
+      <div class="li"><div><div class="t">Fermer la fenêtre garde Melos actif</div><div class="s">Le Mac continue de servir l’iPhone. Seul ⌘Q arrête le serveur, après une confirmation.</div></div><span></span></div>
       <div class="li"><div><div class="t">Données</div><div class="s"><${Path} value=${s.data_dir} /></div></div><span></span></div>
     </${Group}>
   `;

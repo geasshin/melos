@@ -5,6 +5,7 @@
 import AppKit
 import Darwin
 import WebKit
+import ServiceManagement
 
 private enum Palette {
     static let background = NSColor(srgbRed: 15.0 / 255.0, green: 16.0 / 255.0, blue: 18.0 / 255.0, alpha: 1.0)
@@ -47,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var logQueue = DispatchQueue(label: "fr.aurelientrouble.melos.log")
     private var activityToken: NSObjectProtocol?
     private var watchdog: Timer?
+    private var loginItemMenu: NSMenuItem?
+    private var systemShuttingDown = false
 
     private var screen: Screen = .starting
     private var startupInFlight = false
@@ -105,6 +108,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             options: .userInitiatedAllowingIdleSystemSleep,
             reason: "Melos sert la musique"
         )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            // Extinction, redémarrage ou fin de session : ne pas bloquer avec une confirmation.
+            self?.systemShuttingDown = true
+        }
+        refreshLoginItemMenu()
         NSApp.activate(ignoringOtherApps: true)
         startServerFlow(restarting: false)
     }
@@ -121,11 +131,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Posé avant tout : empêche un lancement d’enfant en cours de démarrage.
-        isQuitting = true
         guard let proc = child, proc.isRunning else {
+            isQuitting = true
             return .terminateNow
         }
+        // Une mise à jour demande la fermeture : ne pas bloquer avec une confirmation.
+        if !systemShuttingDown && !updateInProgress() && !UserDefaults.standard.bool(forKey: "quietQuit") {
+            let alert = NSAlert()
+            alert.messageText = "Quitter Melos coupe l’accès depuis l’iPhone"
+            alert.informativeText = "Le Mac sert la musique : sans Melos ouvert, l’application de l’iPhone ne répond plus. "
+                + "Fermer la fenêtre suffit pour continuer à écouter, et Melos peut se relancer tout seul à la connexion."
+            alert.addButton(withTitle: "Fermer la fenêtre")
+            alert.addButton(withTitle: "Quitter quand même")
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = "Ne plus demander"
+            let response = alert.runModal()
+            if alert.suppressionButton?.state == .on {
+                UserDefaults.standard.set(true, forKey: "quietQuit")
+            }
+            if response == .alertFirstButtonReturn {
+                window?.close()
+                return .terminateCancel
+            }
+        }
+        // Posé avant tout : empêche un lancement d’enfant en cours de démarrage.
+        isQuitting = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             self.stopChild(proc, grace: 3.0)
@@ -211,12 +241,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let template = """
         window.melosNative = { platform: 'macos', version: '__MELOS_VERSION__', _n: 0, _cb: {},
           pickFolder() { return new Promise((resolve) => { const id = ++this._n; this._cb[id] = resolve; window.webkit.messageHandlers.melos.postMessage({ type: 'pickFolder', id }); }); },
+          loginItem() { return new Promise((resolve) => { const id = ++this._n; this._cb[id] = resolve; window.webkit.messageHandlers.melos.postMessage({ type: 'loginItem', id }); }); },
+          setLoginItem(on) { return new Promise((resolve) => { const id = ++this._n; this._cb[id] = resolve; window.webkit.messageHandlers.melos.postMessage({ type: 'setLoginItem', id, value: !!on }); }); },
           _resolve(id, value) { const cb = this._cb[id]; delete this._cb[id]; if (cb) cb(value); },
           openExternal(url) { window.webkit.messageHandlers.melos.postMessage({ type: 'openExternal', url }); } };
         """
         let safeVersion = version.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "'", with: "\\'")
         return template.replacingOccurrences(of: "__MELOS_VERSION__", with: safeVersion)
+    }
+
+    /// Vrai quand le serveur est en train de se remplacer (mise à jour depuis les réglages).
+    /// Requête locale bornée : une fermeture ne doit jamais attendre plus d’une seconde et demie.
+    private func updateInProgress() -> Bool {
+        guard let url = URL(string: "http://127.0.0.1:\(port)/api/update") else { return false }
+        let semaphore = DispatchSemaphore(value: 0)
+        var status: String?
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 1.5
+        let task = URLSession.shared.dataTask(with: request) { data, _, _ in
+            defer { semaphore.signal() }
+            guard let data,
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let job = object["job"] as? [String: Any] else { return }
+            status = job["status"] as? String
+        }
+        task.resume()
+        _ = semaphore.wait(timeout: .now() + 1.6)
+        guard let status else { return false }
+        return ["downloading", "verifying", "unpacking", "installing", "done"].contains(status)
+    }
+
+    // MARK: - Ouverture à la connexion
+
+    private var loginItemEnabled: Bool {
+        SMAppService.mainApp.status == .enabled
+    }
+
+    private func refreshLoginItemMenu() {
+        loginItemMenu?.state = loginItemEnabled ? .on : .off
+    }
+
+    @objc private func toggleLoginItem(_ sender: Any?) {
+        let service = SMAppService.mainApp
+        do {
+            if service.status == .enabled {
+                try service.unregister()
+            } else {
+                try service.register()
+            }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "macOS n’a pas accepté l’ouverture à la connexion"
+            alert.informativeText = "Tu peux l’ajouter à la main : Réglages Système › Général › Ouverture à la connexion.\n\n\(error.localizedDescription)"
+            alert.runModal()
+        }
+        refreshLoginItemMenu()
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -228,6 +308,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case "pickFolder":
             let id = (body["id"] as? NSNumber)?.intValue ?? 0
             presentFolderPanel(id: id)
+        case "loginItem":
+            let id = (body["id"] as? NSNumber)?.intValue ?? 0
+            resolve(id: id, value: loginItemEnabled)
+        case "setLoginItem":
+            let id = (body["id"] as? NSNumber)?.intValue ?? 0
+            let wanted = (body["value"] as? Bool) ?? false
+            let service = SMAppService.mainApp
+            do {
+                if wanted && service.status != .enabled { try service.register() }
+                if !wanted && service.status == .enabled { try service.unregister() }
+            } catch {
+                appendLog("ouverture à la connexion refusée : \(error.localizedDescription)")
+            }
+            refreshLoginItemMenu()
+            resolve(id: id, value: loginItemEnabled)
         case "openExternal":
             if let raw = body["url"] as? String, let url = URL(string: raw) {
                 NSWorkspace.shared.open(url)
@@ -265,6 +360,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             value = "null"
         }
         webView.evaluateJavaScript("window.melosNative._resolve(\(id), \(value))", completionHandler: nil)
+    }
+
+    /// Rend une valeur simple (booléen, chaîne) à la page, par le pont `melosNative`.
+    private func resolve(id: Int, value: Bool) {
+        webView.evaluateJavaScript("window.melosNative._resolve(\(id), \(value ? "true" : "false"))",
+                                   completionHandler: nil)
     }
 
     private static func jsonString(_ value: String) -> String? {
@@ -778,6 +879,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let browser = NSMenuItem(title: "Ouvrir dans le navigateur", action: #selector(openInBrowser), keyEquivalent: "")
         browser.target = self
         appMenu.addItem(browser)
+
+        let login = NSMenuItem(title: "Ouvrir à la connexion", action: #selector(toggleLoginItem(_:)), keyEquivalent: "")
+        login.target = self
+        loginItemMenu = login
+        appMenu.addItem(login)
 
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Masquer Melos", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
