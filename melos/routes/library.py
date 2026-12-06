@@ -57,6 +57,27 @@ def like_track(req):
     return library.set_like(req.app, req.params["track_id"], liked)
 
 
+@route("POST", "/api/tracks/delete")
+def delete_tracks(req):
+    """Suppression groupée : mêmes règles fichier par fichier que la suppression d'un seul titre."""
+    body = req.json()
+    ids = body.get("ids") or []
+    if not isinstance(ids, list) or not ids:
+        raise HttpError(422, "Aucun morceau sélectionné.", "no_tracks")
+    delete_file = str(body.get("delete_file", "1")).lower() in _TRUTHY
+    deleted = files = 0
+    for track_id in ids[:500]:
+        try:
+            result = library.remove_track(req.app, int(track_id), delete_file=delete_file)
+        except HttpError as exc:
+            if exc.status != 404:
+                raise
+            continue
+        deleted += int(bool(result["deleted"]))
+        files += int(bool(result["file_deleted"]))
+    return {"deleted": deleted, "files": files}
+
+
 @route("DELETE", "/api/albums/<int:album_id>")
 def delete_album(req):
     delete_file = str(req.q("delete_file", "0")).lower() in _TRUTHY

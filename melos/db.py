@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -353,6 +353,9 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
     for col in ("track_no", "disc_no", "year"):
         if col not in cols:
             conn.execute(f"ALTER TABLE downloads ADD COLUMN {col} INTEGER")
+    if version < 4:
+        # Modèle tranché : la bibliothèque et les likes ne font qu'un. Tout ce qui est présent est aimé.
+        conn.execute("UPDATE tracks SET liked = 1, liked_at = COALESCE(liked_at, added_at) WHERE liked = 0")
 
 
 def _ensure_radar_playlist(conn: sqlite3.Connection) -> None:

@@ -20,7 +20,7 @@ Rules:
   20 to 40 tracks, no track twice in one mix, no two tracks of the same artist back to back when avoidable.
   Name: "Mix quotidien N", subtitle "Seed, Other et plus".
 - Slot 4 "Nouveautés" (kind 'recent'): tracks added in the last 21 days, newest first, if ≥ 5.
-- Slot 5 "Redécouvertes" (kind 'rediscover'): liked or played tracks not played for 30 days, if ≥ 8.
+- Slot 5 "Redécouvertes" (kind 'rediscover'): tracks already played, not played for 30 days, if ≥ 8.
 - A library with fewer than 3 artists still yields three mixes (affinity, recent, random shuffle) as long
   as it has at least 6 tracks. An empty library yields [].
 - Mixes of previous days are deleted when today's are generated.
@@ -145,8 +145,7 @@ def _snapshot(app, day: str) -> dict:
     rediscover_cut = _iso(now - timedelta(days=REDISCOVER_DAYS))
     rediscover = [
         t for t in tracks
-        if (t.get("liked") or (t.get("play_count") or 0) > 0)
-        and (not t.get("last_played_at") or t["last_played_at"] < rediscover_cut)
+        if t.get("last_played_at") and t["last_played_at"] < rediscover_cut
     ]
     rediscover.sort(key=lambda t: (t.get("last_played_at") or "", t["added_at"], t["id"]))
 
@@ -226,7 +225,26 @@ def _interleave(tracks: list[dict], rng: random.Random, first_artist: int | None
         out.append(groups[key].pop(0))
         last = key
         first = False
-    return out
+    return _spread_adjacent(out)
+
+
+def _spread_adjacent(tracks: list[dict]) -> list[dict]:
+    """Déplace un titre quand deux morceaux du même artiste se suivent.
+
+    Le tourniquet laisse parfois deux restes du même artiste côte à côte en fin de liste, quand un
+    artiste pèse plus lourd que les autres. On échange avec le premier titre suivant qui ne crée pas
+    de nouveau doublon ; si aucun ne convient, on laisse tel quel plutôt que de tourner en boucle.
+    """
+    for i in range(1, len(tracks)):
+        if tracks[i]["artist_id"] != tracks[i - 1]["artist_id"]:
+            continue
+        for j in range(i + 1, len(tracks)):
+            before = tracks[i - 1]["artist_id"]
+            after = tracks[j + 1]["artist_id"] if j + 1 < len(tracks) else None
+            if tracks[j]["artist_id"] != before and tracks[j]["artist_id"] != after:
+                tracks[i], tracks[j] = tracks[j], tracks[i]
+                break
+    return tracks
 
 
 def _seeded_tracks(snap: dict, seed: dict, related_ids: set[int], rng: random.Random) -> list[dict]:
@@ -257,7 +275,17 @@ def _seeded_tracks(snap: dict, seed: dict, related_ids: set[int], rng: random.Ra
 
     likes = sorted((t for t in tracks if t.get("liked")), key=lambda t: (t.get("liked_at") or "", t["id"]),
                    reverse=True)
-    take(likes, max(2, round(target * LIKE_SHARE)))
+    # Un tourniquet par artiste : depuis que la bibliothèque et les likes ne font qu'un, une liste
+    # triée par date de like déverserait un seul nom d'affilée et rendrait l'alternance impossible.
+    like_queues: dict[int, list[dict]] = {}
+    for track in likes:
+        if track["artist_id"] != seed["id"]:
+            like_queues.setdefault(track["artist_id"], []).append(track)
+    while any(like_queues.values()):
+        for queue in like_queues.values():
+            if queue:
+                take([queue[0]], 1)
+                queue.pop(0)
 
     fill: list[dict] = []
     queues: list[list[dict]] = []

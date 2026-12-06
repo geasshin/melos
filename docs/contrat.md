@@ -93,12 +93,19 @@ GET  /api/albums/<id>/export.m3u      → pièce jointe audio/x-mpegurl
 titre, et `sort` est ignoré. Réglage `auto_update_check` (vrai par défaut) dans `/api/settings`.
 
 ```
+POST /api/tracks/delete  {ids: [1, 2, …], delete_file: true}  → {deleted, files}
+
 GET  /api/library/verify?limit=100   → {checked, errors, mismatches: [{track_id, title, artist,
                                         duration, yt_id, video: {title, author, duration}}]}
 ```
 
 Un candidat dont la vidéo ne ressemble pas au morceau demandé (titre, artiste ou durée) ne part plus
 tout seul au téléchargement : la recherche le marque `unsure` et impose le choix manuel.
+
+Un morceau qui entre dans la bibliothèque est aimé d'office (`liked = 1`) : le like ne sert plus à
+ajouter un titre, seulement à retirer de la lecture sans effacer le fichier. Exception : le radar,
+qui reste une boîte de suggestions (`liked = 0` tant que rien n'est aimé). Le mix « Redécouvertes »
+se fonde désormais sur l'écoute et non sur le like.
 
 Règles des playlists à règles : `artists`, `decade`, `year_min`, `year_max`, `liked`, `min_plays`,
 `not_played_days`, `max_duration`. Une règle inconnue est refusée en 422.
