@@ -1,14 +1,38 @@
 // Page d’un album : en-tête, lecture de l’album entier, liste numérotée, autres albums de l’artiste.
-import { html } from '../h.js';
+import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { bumpLibrary, openSheet, toast, toastError } from '../store.js';
 import { api } from '../api.js';
-import { useApi, Cover, TrackList, Tile, Section, Loader, ErrorNotice, PlayButton } from '../ui.js';
+import { useApi, Cover, TrackList, Tile, Section, Loader, ErrorNotice, PlayButton, Ring } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
 import { link, navigate } from '../router.js';
 import { fmtTotal, plural } from '../fmt.js';
+import { useDeezerAlbum, downloadAlbum } from './deezer-album.js';
+
+// L’album Deezer qui correspond à cet album de la bibliothèque, d’après la discographie de l’artiste.
+// Sans réponse de Deezer, rien ne s’affiche : la page reste celle de la bibliothèque.
+function useMissing(album) {
+  const disco = useApi(album && album.artist_id ? `/api/artists/${album.artist_id}/discography` : null, { watchLibrary: false });
+  const match = disco.data && (disco.data.items || []).find((a) => a.album_id === album.id);
+  return useDeezerAlbum(match ? match.id : null);
+}
+
+function MissingActions({ album }) {
+  const dz = useMissing(album);
+  const [busy, setBusy] = useState(false);
+  if (!dz.data || !(dz.missing > 0 || dz.pending > 0)) return null;
+  const deezerId = dz.data.album.id;
+  const run = async () => { setBusy(true); await downloadAlbum(deezerId); setBusy(false); };
+  return html`<div class="album-missing">
+    ${dz.missing > 0
+      ? html`<button class="btn btn-sm btn-secondary" disabled=${busy} onClick=${run}><${Icon} name="download" />${busy ? 'Envoi…'
+        : dz.missing === 1 ? 'Télécharger le titre manquant' : `Télécharger les ${dz.missing} manquants`}</button>`
+      : html`<span class="dz-status" role="status"><${Ring} size=${20} indeterminate />${plural(dz.pending, 'titre', 'titres')} en téléchargement</span>`}
+    <a class="btn btn-sm btn-ghost" href=${link(`/disque/${deezerId}?artiste=${album.artist_id}`)}>Tracklist complète</a>
+  </div>`;
+}
 
 export function AlbumView({ params }) {
   const { data, error, loading, reload } = useApi(`/api/albums/${params.id}`);
@@ -56,6 +80,7 @@ export function AlbumView({ params }) {
           <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(tracks, context)}><${Icon} name="shuffle" /></button>
           <button class="icon-btn" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
         </div>
+        <${MissingActions} album=${album} />
       </div>
     </div>
     <${TrackList} tracks=${tracks} context=${context} numbered showCover=${false} showAlbum=${false} />

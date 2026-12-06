@@ -7,6 +7,7 @@ const ROUTES = [
   ['/bibliotheque', 'library'],
   ['/bibliotheque/:tab', 'library'],
   ['/album/:id', 'album'],
+  ['/disque/:id', 'deezerAlbum'],
   ['/artiste/:id', 'artist'],
   ['/playlist/:id', 'playlist'],
   ['/mix/:id', 'mix'],

@@ -140,6 +140,55 @@ def test_album_download_mixed_positions_matches_the_album_view(app, client, fake
     assert [title for title in viewed if title != "Bonus"] == ["Première", "Deuxième", "Troisième"]
 
 
+def test_album_download_queues_only_the_missing_titles(app, client, tmp_path):
+    """One title already in the library must never block the album: the rest is queued, and
+    the answer counts both sides exactly."""
+    from conftest import add_track
+    add_track(app, tmp_path / "deuxieme.m4a", "Deuxième", "Ocelot Club", "Courant alternatif")
+    add_track(app, tmp_path / "rappel.m4a", "Rappel", "Ocelot Club", "Courant alternatif")
+    _use_album_deezer(app, _album(SHUFFLED))
+
+    status, body = client.post("/api/albums/download", {"deezer_album_id": 42})
+    assert status == 200
+    assert body["queued"] == 4 and body["already_in_library"] == 2 and body["already_queued"] == 0
+    assert _queued_titles(app, body["download_ids"]) == ["Première", "Troisième", "Quatrième", "Épilogue"]
+
+
+def test_album_download_twice_does_not_queue_the_same_titles_again(app, client):
+    """A second tap while the first jobs still wait: nothing new is queued, and the answer says
+    the titles are already on their way rather than announcing them as new downloads."""
+    _use_album_deezer(app, _album(SHUFFLED))
+    status, first = client.post("/api/albums/download", {"deezer_album_id": 42})
+    assert status == 200 and first["queued"] == 6
+
+    status, again = client.post("/api/albums/download", {"deezer_album_id": 42})
+    assert status == 200
+    assert again["queued"] == 0 and again["already_queued"] == 6 and again["download_ids"] == []
+    with app.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM downloads").fetchone()[0] == 6
+
+    # A finished or cancelled job no longer holds its title: it can be queued again.
+    client.delete(f"/api/downloads/{first['download_ids'][0]}")
+    status, third = client.post("/api/albums/download", {"deezer_album_id": 42})
+    assert third["queued"] == 1 and third["already_queued"] == 5
+    assert _queued_titles(app, third["download_ids"]) == ["Première"]
+
+
+def test_single_title_of_an_album_goes_through_the_batch(app, client):
+    """The Deezer album sheet downloads one title as a one-item album batch: same numbering and
+    year as a whole album, and the title is not queued twice."""
+    item = {"title": "Troisième", "artist": "Ocelot Club", "album": "Courant alternatif", "duration": 3,
+            "track_no": 3, "disc_no": 1, "year": 2025, "thumbnail": COVER}
+    status, body = client.post("/api/downloads/batch", {"source": "album", "items": [item]})
+    assert status == 200 and body["queued"] == 1
+    with app.db() as conn:
+        row = conn.execute("SELECT source, track_no, disc_no, year FROM downloads WHERE id = ?",
+                           (body["download_ids"][0],)).fetchone()
+    assert tuple(row) == ("album", 3, 1, 2025)
+    status, again = client.post("/api/downloads/batch", {"source": "album", "items": [item]})
+    assert again["queued"] == 0 and again["already_queued"] == 1
+
+
 def test_home_aggregate(app, client, tmp_path):
     from conftest import add_track
     f = tmp_path / "a.m4a"
