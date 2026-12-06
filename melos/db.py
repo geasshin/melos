@@ -109,6 +109,13 @@ CREATE TABLE IF NOT EXISTS playlist_tracks (
 );
 CREATE INDEX IF NOT EXISTS playlist_tracks_order ON playlist_tracks(playlist_id, position);
 
+CREATE TABLE IF NOT EXISTS smart_playlists (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL,
+    rules       TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS downloads (
     id            INTEGER PRIMARY KEY,
     status        TEXT NOT NULL,
