@@ -243,9 +243,10 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .trow:active { background: var(--surface); }
 @media (hover: hover) and (pointer: fine) {
   .trow:hover { background: var(--surface); }
-  .trow .more { opacity: 0; }
+  .trow .more { opacity: .45; }
   .trow:hover .more, .trow .more:focus-visible, .trow.menu-open .more { opacity: 1; }
 }
+.trow { -webkit-touch-callout: none; }
 .trow.dragging { background: var(--raised); box-shadow: var(--shadow-float); z-index: 2; }
 .trow .handle { color: var(--ink-3); cursor: grab; touch-action: none; }
 .trow.unavailable { opacity: .45; }

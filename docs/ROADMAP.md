@@ -215,7 +215,43 @@ doublons entre plateformes sont fusionnés, et le tri est fait par ce que ça ch
 | Import Deezer | étendre l’import existant à un lien Deezer public, même file de téléchargement | M | [Transfert Deezer](https://www.deezer.com/explore/en-us/features/transfer-playlist/) |
 | Mini-lecteur | une fenêtre compacte avec pochette, commandes et file, taille mémorisée | S | [Mini-lecteur Apple](https://support.apple.com/guide/music/use-music-miniplayer-mus71d7dcfce/mac) |
 
-### 3.5 Refusé, et pourquoi
+### 3.5 Playlists et mix personnels
+
+**Ajouter un titre à une playlist en deux gestes.** Le menu `⋯` d’un titre contient déjà « Ajouter à
+une playlist… », avec la liste des playlists et « Nouvelle playlist ». Le problème était l’accès, pas
+la fonction : sur Mac le bouton restait à opacité zéro jusqu’au survol, il n’existait ni sur le
+mini-lecteur de l’iPhone ni sur la barre du Mac, et l’appui long n’ouvrait rien sur mobile. Corrigé
+le 6 décembre : bouton visible à 45 %, appui long de 450 ms sur un écran tactile, et `⋯` sur les deux
+barres de lecture.
+
+Ce qui reste, si l’usage le réclame :
+
+| Facilité | Ce que ça change | Effort |
+|---|---|---|
+| Ajouter à une playlist depuis la recherche | un titre trouvé sans être téléchargé s’ajoute quand même à la liste d’envies | S |
+| Playlist à règles | on choisit des artistes, des décennies, un seuil d’écoutes, et la playlist se remplit seule (voir 3.3) | M |
+| Ajout en masse | sélectionner plusieurs titres d’un album ou d’une recherche, puis une seule action | M |
+
+**Mix personnels d’artistes** (M). Une entité distincte des playlists : on choisit des artistes, et
+le mix se reconstruit chaque jour avec **les titres likés de ces artistes uniquement**. Il ne
+télécharge rien, il ne pioche pas ailleurs, et il change de contenu d’un jour à l’autre sans
+intervention.
+
+- **Données** : une table `custom_mixes` (nom, date de création) et `custom_mix_artists`
+  (mix, artiste). Aucune duplication de morceaux.
+- **Génération** : déterministe par couple (jour, mix), comme les mix quotidiens existants, donc
+  **aucune tâche planifiée** n’est nécessaire : le contenu change parce que la graine change.
+- **Règle de contenu** : titres likés des artistes choisis, sans répétition dans un même mix. Si le
+  total est inférieur à cinq titres, repli sur les titres écoutés des mêmes artistes, en le disant
+  dans le sous-titre.
+- **Interface** : sur la page Mix, « Nouveau mix » ouvre une feuille avec un nom, une recherche
+  d’artistes et une sélection multiple. L’aperçu annonce le nombre de titres disponibles avant
+  d’enregistrer. Le mix apparaît avec un badge « personnel », et reste modifiable.
+- **Preuve** : créer un mix avec deux artistes de la bibliothèque de QA, vérifier que tous les titres
+  sont likés et appartiennent aux artistes choisis ; générer le lendemain et vérifier que la
+  sélection change sans que rien d’autre ne bouge.
+
+### 3.6 Refusé, et pourquoi
 
 - **Égaliseur** : sur iPhone, il exige Web Audio, qui ne joue pas écran verrouillé. La seule voie
   serait un égaliseur natif dans la coque macOS, donc pas dans la PWA. Écarté tant que l’écran
@@ -318,18 +354,20 @@ La 1.0 n’est pas une liste de fonctionnalités, c’est le moment où l’appl
 ## 6. Ordre proposé
 
 1. **Lot A, corrections** : 1.1 à 1.4. C’est ce qui se voit à l’usage, donc d’abord.
-2. **Lot B, performances** : 2.1 à 2.4, puis le soak 2.5 comme preuve. Le serveur permanent tourne
+2. **Lot A2, gestes du quotidien** : sélection multiple et ajout en masse, playlist à règles. Une
+   séance chacun, et c’est ce qui se sent à chaque usage.
+3. **Lot B, performances** : 2.1 à 2.4, puis le soak 2.5 comme preuve. Le serveur permanent tourne
    désormais en continu : ce lot n’est pas un luxe.
-3. **Lot C, écoute** : radio, file persistante et éditable, enchaînement sans blanc, minuteur. Des
+4. **Lot C, écoute** : radio, file persistante et éditable, enchaînement sans blanc, minuteur. Des
    gestes du quotidien, à faible risque.
-4. **Lot D, souvenirs** : récapitulatif annuel et mensuel, historique, « en boucle ». La table
+5. **Lot D, souvenirs** : récapitulatif annuel et mensuel, historique, « en boucle ». La table
    `plays` existe déjà, c’est le meilleur rapport valeur/risque.
-5. **Lot E, découverte** : découvertes de la semaine, daylist, mélange intelligent. À faire une fois
+6. **Lot E, découverte et mix personnels** : découvertes de la semaine, daylist, mélange intelligent. À faire une fois
    que les statistiques existent, puisqu’ils s’appuient dessus.
-6. **Lot F, contenu** : paroles synchronisées et recherche par paroles via LRCLIB, crédits par
+7. **Lot F, contenu** : paroles synchronisées et recherche par paroles via LRCLIB, crédits par
    MusicBrainz. Dépend d’un choix de source, et d’un cache local.
-7. **Lot G, bibliothèque** : playlists intelligentes, recherche par champs, dossiers, albums favoris.
-8. **Lot H, 1.0** : robustesse, accessibilité, couverture, QA visuelle.
+8. **Lot G, bibliothèque** : playlists intelligentes, recherche par champs, dossiers, albums favoris.
+9. **Lot H, 1.0** : robustesse, accessibilité, couverture, QA visuelle.
 
 ---
 
@@ -348,4 +386,7 @@ abonnement.
 - **Spotify authentifié** : garder l’import par page publique et CSV, ou ajouter des identifiants
   d’application pour lire aussi les playlists privées ?
 - **Récapitulatif annuel** : local seulement, ou partageable en image depuis l’application ?
+- **Mix personnels** : likés seuls, comme demandé, ou likés complétés par les titres les plus
+  écoutés des mêmes artistes quand il y en a trop peu ? Le repli à cinq titres est une proposition.
+- **Régénération** : à minuit local, ou au premier lancement de la journée ?
 - **Fondu enchaîné** : vaut-il le coût, sachant qu’il complique l’écran verrouillé et la reprise ?

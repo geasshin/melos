@@ -96,7 +96,27 @@ function Eq({ paused }) { return html`<span class=${'eq' + (paused ? ' paused' :
 export function TrackRow({ track, list, index, context, numbered = false, showCover = true, showAlbum = true, menu = {}, onPlay, trailing }) {
   const now = useStore(playerStore, (s) => ({ id: (s.queue[s.index] || {}).id, playing: s.playing }));
   const isCurrent = now.id === track.id;
+  // Appui long sur un écran tactile : le clic droit n’existe pas sur iPhone, et c’est le geste
+  // naturel pour ouvrir les options d’un titre (ajouter à une playlist, liker, etc.).
+  const press = useRef(null);
+  const pressed = useRef(false);
+  const startPress = (e) => {
+    if (e.pointerType === 'mouse') return;
+    pressed.current = false;
+    window.clearTimeout(press.current);
+    press.current = window.setTimeout(() => {
+      pressed.current = true;
+      trackMenu(track, { context, ...menu });
+    }, 450);
+  };
+  const endPress = () => {
+    window.clearTimeout(press.current);
+    // Le clic qui suit l’appui long est avalé ; s’il n’arrive pas, on relâche vite le verrou pour
+    // que le tap suivant reste un tap normal.
+    if (pressed.current) window.setTimeout(() => { pressed.current = false; }, 400);
+  };
   const play = () => {
+    if (pressed.current) { pressed.current = false; return; }
     if (onPlay) { onPlay(track, index); return; }
     if (isCurrent) { player.toggle(); return; }
     player.playList(list || [track], list ? index : 0, context || null);
@@ -105,7 +125,9 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
     ? html`<span class="idx">${isCurrent ? html`<${Eq} paused=${!now.playing} />` : (track.track_no || index + 1)}</span>`
     : html`<${Cover} src=${track.cover} title=${track.album || track.title} seed=${track.album || track.artist} />`;
   return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${isCurrent ? 'playing' : ''}`} role="button" tabindex="0"
-      onClick=${play} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }} onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context, ...menu }); }}>
+      onClick=${play} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }}
+      onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context, ...menu }); }}
+      onPointerDown=${startPress} onPointerUp=${endPress} onPointerCancel=${endPress} onPointerMove=${endPress}>
     ${lead}
     <div class="txt">
       <div class="t">${track.title}</div>

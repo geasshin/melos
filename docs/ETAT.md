@@ -27,6 +27,8 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 
 | 15 | Serveur permanent : Melos tourne sans l’application et se relance seul | LaunchAgent launchd (`melos/service.py`) : `bootstrap`, `SIGKILL` puis relance mesurée en 25 s avec un throttling de 30 s, désinstallation propre, port libéré ; surveillance de version du bundle (`tests/test_service.py`, 9 tests) |
 
+| 16 | Accès aux options d’un titre sur les deux plateformes | `⋯` visible à 45 % sur Mac, pleine opacité sur iPhone, menu présent sur le mini-lecteur et la barre du Mac, appui long de 450 ms mesuré, tap suivant intact ; captures et mesures WebKit du 6 décembre |
+
 Autres preuves transverses : **237 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié

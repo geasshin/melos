@@ -127,6 +127,7 @@ export function MiniPlayer() {
         <div class="txt"><div class="t">${t.title}</div><div class="s">${t.artist_credit || t.artist}</div></div>
       </button>
       <${LikeBtn} track=${t} />
+      <button class="icon-btn" aria-label="Options du morceau" onClick=${() => actions.trackMenu(t)}><${Icon} name="more" /></button>
       <button class="icon-btn" onClick=${player.toggle} aria-label=${s.playing ? 'Pause' : 'Lecture'}><${Icon} name=${s.playing ? 'pause' : 'play'} /></button>
       <div class="track"><i style=${{ '--p': p }}></i></div>` : html`<div></div>`}
     ${s.pending && html`<div class="pending" role="status"><${Ring} value=${s.pending.progress || 0} indeterminate=${!s.pending.progress} />
@@ -153,6 +154,7 @@ export function PlayerBar() {
     <div class="center"><${Controls} /><${Seek} compact /></div>
     <div class="right">
       ${s.context && html`<${ContextLabel} context=${s.context} />`}
+      ${t && html`<button class="icon-btn" aria-label="Options du morceau" onClick=${() => actions.trackMenu(t)}><${Icon} name="more" /></button>`}
       <button class="icon-btn" aria-label="File d’attente" onClick=${() => navigate('/file')}><${Icon} name="queue" /></button>
       <button class="icon-btn" aria-label="Lecture en cours" onClick=${() => ui.set({ playerOpen: true })} disabled=${!t}><${Icon} name="expand" /></button>
       <${Volume} />
