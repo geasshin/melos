@@ -1,0 +1,440 @@
+"""Library: folder import, covers, albums/artists, sorts, likes, deletion, search, folder browser."""
+from __future__ import annotations
+
+import os
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+
+from conftest import FIXTURES, add_track
+from melos import library
+from melos.http import HttpError
+from melos.tags import write_m4a_tags
+
+
+def _copy(directory: Path, name: str, source: str = "tone-a.m4a") -> Path:
+    target = directory / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(FIXTURES / source, target)
+    return target
+
+
+def _rows(app, query: str, params=()):
+    with app.db() as conn:
+        return [dict(r) for r in conn.execute(query, params).fetchall()]
+
+
+def _artist_names(app) -> set[str]:
+    return {r["name"] for r in _rows(app, "SELECT name FROM artists")}
+
+
+def _album_titles(app) -> set[str]:
+    return {r["title"] for r in _rows(app, "SELECT title FROM albums")}
+
+
+# ---------------------------------------------------------------- import
+
+def test_import_fixture_folder(app, audio_dir):
+    result = library.import_folder(app, str(audio_dir))
+    assert result["status"] == "done"
+    assert result["scanned"] == 4
+    assert result["imported"] == 3
+    assert result["updated"] == 0
+    assert result["unchanged"] == 0
+    assert result["skipped_unsupported"] == 1
+    assert result["errors"] == []
+    assert _album_titles(app) == {"Premier Disque", "Second Disque"}
+    assert _artist_names(app) == {"Les Fixtures", "Autre Groupe"}
+    tracks = {r["title"]: r for r in _rows(app, "SELECT * FROM tracks")}
+    assert set(tracks) == {"Aube", "Brume", "Cime"}
+    assert all(t["source"] == "import" and t["managed"] == 0 for t in tracks.values())
+    assert tracks["Aube"]["artist_credit"] == "Les Fixtures"
+    assert tracks["Aube"]["mime"] == "audio/mp4"
+    assert tracks["Cime"]["mime"] == "audio/flac"
+    albums = {r["title"]: r for r in _rows(app, "SELECT * FROM albums")}
+    assert albums["Premier Disque"]["cover"]
+    assert tracks["Aube"]["cover"]
+    # Never moved, renamed or modified.
+    assert (audio_dir / "Les Fixtures" / "Premier Disque" / "01 Aube.m4a").exists()
+
+
+def test_reimport_is_unchanged(app, audio_dir):
+    library.import_folder(app, str(audio_dir))
+    result = library.import_folder(app, str(audio_dir))
+    assert result["unchanged"] == 3
+    assert result["imported"] == 0 and result["updated"] == 0
+    assert result["skipped_unsupported"] == 1
+
+
+def test_import_accepts_expanduser_and_rejects_bad_path(app, audio_dir, monkeypatch):
+    monkeypatch.setenv("HOME", str(audio_dir.parent))
+    expanded = "~/import"
+    assert Path(expanded).expanduser() == audio_dir
+    result = library.import_folder(app, expanded)
+    assert result["imported"] == 3
+    with pytest.raises(HttpError) as exc:
+        library.import_folder(app, str(audio_dir / "missing"))
+    assert exc.value.status == 422 and exc.value.code == "path_invalid"
+
+
+def test_retag_relinks_track(app, audio_dir):
+    library.import_folder(app, str(audio_dir))
+    before = {r["title"]: r["id"] for r in _rows(app, "SELECT id, title FROM tracks")}["Aube"]
+    path = audio_dir / "Les Fixtures" / "Premier Disque" / "01 Aube.m4a"
+    write_m4a_tags(path, title="Aube II", artist="Les Fixtures", album="Troisième Disque",
+                   album_artist="Les Fixtures", track_no=1, year=2025)
+    stat = path.stat()
+    os.utime(path, (stat.st_atime + 60, stat.st_mtime + 60))
+
+    result = library.import_folder(app, str(audio_dir))
+    assert result["updated"] == 1
+    assert result["imported"] == 0 and result["unchanged"] == 2
+    row = _rows(app, "SELECT t.id, t.title, t.album_id, al.title AS album FROM tracks t "
+                     "LEFT JOIN albums al ON al.id = t.album_id WHERE t.path = ?", (str(path),))[0]
+    assert row["id"] == before
+    assert row["title"] == "Aube II" and row["album"] == "Troisième Disque"
+    assert "Troisième Disque" in _album_titles(app)
+    assert "Premier Disque" in _album_titles(app)  # Brume is still there
+
+
+def test_featured_artist_is_split_but_ampersand_is_not(app, tmp_path):
+    folder = tmp_path / "imports"
+    folder.mkdir()
+    feat = _copy(folder, "feat.m4a")
+    write_m4a_tags(feat, title="Duo", artist="A feat. B", album="Album A", album_artist="A")
+    simon = _copy(folder, "simon.m4a")
+    write_m4a_tags(simon, title="The Boxer", artist="Simon & Garfunkel")
+
+    library.import_folder(app, str(folder))
+    names = _artist_names(app)
+    assert "A" in names and "Simon & Garfunkel" in names
+    assert "B" not in names and "A feat. B" not in names
+    feat_row = _rows(app, "SELECT t.artist_credit, ar.name AS artist FROM tracks t "
+                          "JOIN artists ar ON ar.id = t.artist_id WHERE t.title = 'Duo'")[0]
+    assert feat_row == {"artist_credit": "A feat. B", "artist": "A"}
+    simon_row = _rows(app, "SELECT ar.name AS artist FROM tracks t "
+                           "JOIN artists ar ON ar.id = t.artist_id WHERE t.title = 'The Boxer'")[0]
+    assert simon_row["artist"] == "Simon & Garfunkel"
+
+
+def test_compilation_keeps_album_under_album_artist(app, client, tmp_path):
+    folder = tmp_path / "compilation"
+    folder.mkdir()
+    one = _copy(folder, "one.m4a")
+    write_m4a_tags(one, title="Un", artist="Artiste A", album="Compilation", album_artist="Various Artists")
+    two = _copy(folder, "two.m4a")
+    write_m4a_tags(two, title="Deux", artist="Artiste B", album="Compilation", album_artist="Various Artists")
+
+    library.import_folder(app, str(folder))
+    rows = _rows(app, "SELECT t.title, ar.name AS artist FROM tracks t "
+                      "JOIN artists ar ON ar.id = t.artist_id ORDER BY t.title")
+    assert [(r["title"], r["artist"]) for r in rows] == [("Deux", "Artiste B"), ("Un", "Artiste A")]
+    albums = _rows(app, "SELECT al.title, ar.name AS artist FROM albums al "
+                        "JOIN artists ar ON ar.id = al.artist_id")
+    assert albums == [{"title": "Compilation", "artist": "Various Artists"}]
+
+    _, body = client.get("/api/albums")
+    album_id = body["items"][0]["id"]
+    _, body = client.get(f"/api/albums/{album_id}")
+    assert {t["artist"] for t in body["tracks"]} == {"Artiste A", "Artiste B"}
+
+
+def test_filename_fallback(app, tmp_path):
+    folder = tmp_path / "imports"
+    folder.mkdir()
+    shutil.copy(FIXTURES / "tone-frag.m4a", folder / "07 Artiste - Titre.m4a")
+    shutil.copy(FIXTURES / "tone-frag.m4a", folder / "02 Simple.m4a")
+    result = library.import_folder(app, str(folder))
+    assert result["imported"] == 2
+    rows = {r["title"]: r["artist"] for r in _rows(
+        app, "SELECT t.title, ar.name AS artist FROM tracks t JOIN artists ar ON ar.id = t.artist_id")}
+    assert rows == {"Titre": "Artiste", "Simple": "Artiste inconnu"}
+
+
+# ---------------------------------------------------------------- listing
+
+def _seed_sorts(app, tmp_path) -> dict[str, int]:
+    specs = [
+        ("bêta", "Zed", "B Album", 2, None),
+        ("Alpha", "Zed", "B Album", 1, None),
+        ("Gamma", "Amy", "A Album", 1, 2),
+        ("Écho", "Amy", None, None, None),
+    ]
+    ids: dict[str, int] = {}
+    for index, (title, artist, album, track_no, disc_no) in enumerate(specs):
+        path = tmp_path / f"sort{index}.m4a"
+        shutil.copy(FIXTURES / "tone-a.m4a", path)
+        extra = {}
+        if track_no is not None:
+            extra["track_no"] = track_no
+        if disc_no is not None:
+            extra["disc_no"] = disc_no
+        ids[title] = add_track(app, path, title, artist, album=album, **extra)
+    return ids
+
+
+def test_tracks_sorts_order_and_paging(app, client, tmp_path):
+    ids = _seed_sorts(app, tmp_path)
+
+    status, body = client.get("/api/tracks?sort=title")
+    assert status == 200 and body["total"] == 4
+    assert [t["title"] for t in body["items"]] == ["Alpha", "bêta", "Écho", "Gamma"]
+
+    _, body = client.get("/api/tracks?sort=title&order=desc")
+    assert [t["title"] for t in body["items"]] == ["Gamma", "Écho", "bêta", "Alpha"]
+
+    _, body = client.get("/api/tracks?sort=artist")
+    assert [t["title"] for t in body["items"]] == ["Écho", "Gamma", "Alpha", "bêta"]
+
+    _, body = client.get("/api/tracks?sort=album")
+    assert [t["title"] for t in body["items"]] == ["Écho", "Gamma", "Alpha", "bêta"]
+
+    _, body = client.get("/api/tracks?sort=added")
+    assert [t["id"] for t in body["items"]] == [ids["Écho"], ids["Gamma"], ids["Alpha"], ids["bêta"]]
+
+    _, body = client.get("/api/tracks?sort=added&order=asc")
+    assert [t["id"] for t in body["items"]] == [ids["bêta"], ids["Alpha"], ids["Gamma"], ids["Écho"]]
+
+    _, body = client.get("/api/tracks?sort=title&limit=2&offset=1")
+    assert body["total"] == 4 and [t["title"] for t in body["items"]] == ["bêta", "Écho"]
+
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET play_count = 5 WHERE id = ?", (ids["Alpha"],))
+        conn.execute("UPDATE tracks SET play_count = 9 WHERE id = ?", (ids["Gamma"],))
+    _, body = client.get("/api/tracks?sort=plays")
+    assert [t["title"] for t in body["items"]][:2] == ["Gamma", "Alpha"]
+
+    _, body = client.get("/api/tracks?q=echo")
+    assert [t["title"] for t in body["items"]] == ["Écho"]
+    _, body = client.get("/api/tracks?q=amy")
+    assert body["total"] == 2
+
+    status, body = client.get("/api/tracks/99999")
+    assert status == 404 and body["error"]["code"] == "track_not_found"
+
+
+def test_album_and_artist_views(app, client, audio_dir, tmp_path):
+    library.import_folder(app, str(audio_dir))
+
+    status, body = client.get("/api/albums")
+    assert status == 200 and len(body["items"]) == 2
+    by_title = {a["title"]: a for a in body["items"]}
+    premier = by_title["Premier Disque"]
+    assert premier["track_count"] == 2 and premier["cover"] and premier["year"] == 2024
+    assert premier["duration"] > 0
+
+    _, body = client.get("/api/albums?sort=year")
+    assert [a["title"] for a in body["items"]] == ["Premier Disque", "Second Disque"]
+
+    status, body = client.get(f"/api/albums/{premier['id']}")
+    assert status == 200 and body["album"]["id"] == premier["id"]
+    assert [t["title"] for t in body["tracks"]] == ["Aube", "Brume"]
+    assert [t["track_no"] for t in body["tracks"]] == [1, 2]
+
+    status, body = client.get("/api/albums/99999")
+    assert status == 404 and body["error"]["code"] == "album_not_found"
+
+    status, body = client.get("/api/artists")
+    assert status == 200 and {a["name"] for a in body["items"]} == {"Les Fixtures", "Autre Groupe"}
+    fixtures = [a for a in body["items"] if a["name"] == "Les Fixtures"][0]
+    assert fixtures["track_count"] == 2 and fixtures["album_count"] == 1
+    assert fixtures["followed"] is False and fixtures["deezer_id"] is None
+
+    solo = tmp_path / "solo.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", solo)
+    add_track(app, solo, "Solo", "Les Fixtures")
+
+    status, body = client.get(f"/api/artists/{fixtures['id']}")
+    assert status == 200 and body["artist"]["name"] == "Les Fixtures"
+    assert body["track_count"] == 3
+    assert len(body["top_tracks"]) == 3 and body["top_tracks"][0]["title"] == "Solo"
+    assert [a["title"] for a in body["albums"]] == ["Premier Disque"]
+    assert [t["title"] for t in body["singles"]] == ["Solo"]
+    assert body["follow"] is None
+
+    with app.db() as conn:
+        conn.execute(
+            "INSERT INTO follows (artist_id, name, deezer_id, last_release_date, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (fixtures["id"], "Les Fixtures", 42, "2026-01-01", "2026-01-01T00:00:00Z"))
+    _, body = client.get(f"/api/artists/{fixtures['id']}")
+    assert body["follow"] == {"id": 1, "deezer_id": 42, "last_release_date": "2026-01-01"}
+
+    status, body = client.get("/api/artists/99999")
+    assert status == 404 and body["error"]["code"] == "artist_not_found"
+
+
+def test_track_detail_route(app, client, audio_dir):
+    library.import_folder(app, str(audio_dir))
+    track_id = _rows(app, "SELECT id FROM tracks WHERE title = 'Aube'")[0]["id"]
+    status, body = client.get(f"/api/tracks/{track_id}")
+    assert status == 200 and body["track"]["title"] == "Aube"
+    assert body["track"]["album"] == "Premier Disque"
+    assert body["track"]["stream"] == f"/api/stream/{track_id}"
+
+
+# ---------------------------------------------------------------- likes
+
+def test_like_keeps_liked_at_and_reports_deletable(app, client, tmp_path):
+    inside = app.music_dir() / "inside.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", inside)
+    inside_id = add_track(app, inside, "Dedans", "X")
+    outside = tmp_path / "outside.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", outside)
+    outside_id = add_track(app, outside, "Dehors", "X")
+
+    status, body = client.post(f"/api/tracks/{inside_id}/like", {"liked": True})
+    assert status == 200 and body["track"]["liked"] is True
+    assert body["can_delete_file"] is True
+    liked_at = _rows(app, "SELECT liked_at FROM tracks WHERE id = ?", (inside_id,))[0]["liked_at"]
+    assert liked_at
+
+    _, body = client.post(f"/api/tracks/{outside_id}/like", {"liked": True})
+    assert body["track"]["liked"] is True and body["can_delete_file"] is False
+
+    _, body = client.get("/api/liked")
+    assert {t["id"] for t in body["items"]} == {inside_id, outside_id}
+
+    _, body = client.post(f"/api/tracks/{inside_id}/like", {"liked": False})
+    assert body["track"]["liked"] is False and body["can_delete_file"] is True
+    row = _rows(app, "SELECT liked, liked_at FROM tracks WHERE id = ?", (inside_id,))[0]
+    assert row["liked"] == 0 and row["liked_at"] == liked_at
+
+    _, body = client.get("/api/liked")
+    assert [t["id"] for t in body["items"]] == [outside_id]
+
+    status, body = client.post(f"/api/tracks/{outside_id}/like", {"liked": "yes"})
+    assert status == 422 and body["error"]["code"] == "invalid_liked"
+    status, body = client.post("/api/tracks/99999/like", {"liked": True})
+    assert status == 404 and body["error"]["code"] == "track_not_found"
+
+
+# ---------------------------------------------------------------- deletion
+
+def test_remove_track_deletes_file_only_when_allowed(app, client, tmp_path):
+    inside = app.music_dir() / "gone.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", inside)
+    inside_id = add_track(app, inside, "Partant", "X")
+    outside = tmp_path / "kept.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", outside)
+    outside_id = add_track(app, outside, "Gardé", "X")
+
+    status, body = client.delete(f"/api/tracks/{outside_id}?delete_file=1")
+    assert status == 200 and body == {"deleted": True, "file_deleted": False}
+    assert outside.exists()
+    assert client.get(f"/api/tracks/{outside_id}")[0] == 404
+
+    status, body = client.delete(f"/api/tracks/{inside_id}?delete_file=1")
+    assert status == 200 and body == {"deleted": True, "file_deleted": True}
+    assert not inside.exists()
+
+    status, body = client.delete("/api/tracks/99999?delete_file=1")
+    assert status == 404 and body["error"]["code"] == "track_not_found"
+
+
+# ---------------------------------------------------------------- local search
+
+def test_local_search_is_accent_insensitive_and_prefix_first(app, client, tmp_path):
+    halo = tmp_path / "halo.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", halo)
+    tid = add_track(app, halo, "Halo", "Beyoncé", "B'Day")
+    tribute = tmp_path / "tribute.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", tribute)
+    add_track(app, tribute, "Hommage", "Beyoncé Tribute")
+    band = tmp_path / "band.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", band)
+    add_track(app, band, "Reprise", "The Beyoncé Band")
+
+    status, body = client.get("/api/search/local?q=beyonce")
+    assert status == 200
+    assert tid in [t["id"] for t in body["tracks"]]
+    assert [a["name"] for a in body["artists"]] == ["Beyoncé", "Beyoncé Tribute", "The Beyoncé Band"]
+    assert [a["title"] for a in body["albums"]] == ["B'Day"]
+    assert body["playlists"] == []
+
+    client.post("/api/playlists", {"name": "Beyoncé soirée"})
+    _, body = client.get("/api/search/local?q=beyonce")
+    assert [p["name"] for p in body["playlists"]] == ["Beyoncé soirée"]
+
+    status, body = client.get("/api/search/local?q=")
+    assert status == 200
+    assert body == {"tracks": [], "albums": [], "artists": [], "playlists": []}
+
+
+# ---------------------------------------------------------------- import job
+
+def test_import_job_routes(app, client, audio_dir, monkeypatch):
+    status, body = client.get("/api/library/import")
+    assert status == 200 and body["job"] is None
+
+    status, body = client.post("/api/library/import", {"path": "/nonexistent/melos-test"})
+    assert status == 422 and body["error"]["code"] == "path_invalid"
+
+    real = library.import_folder
+
+    def slow_import(app_, path_, progress=None):
+        time.sleep(0.5)
+        return real(app_, path_, progress=progress)
+
+    monkeypatch.setattr(library, "import_folder", slow_import)
+
+    status, body = client.post("/api/library/import", {"path": str(audio_dir)})
+    assert status == 200
+    job = body["job"]
+    assert job["status"] == "running" and job["path"] == str(audio_dir)
+    assert job["started_at"] and job["current"] is None
+    assert job["errors"] == [] and job["finished_at"] is None
+
+    status, body = client.post("/api/library/import", {"path": str(audio_dir)})
+    assert status == 409 and body["error"]["code"] == "import_running"
+
+    deadline = time.time() + 15
+    job = None
+    while time.time() < deadline:
+        status, body = client.get("/api/library/import")
+        job = body["job"]
+        if job and job["status"] in ("done", "error"):
+            break
+        time.sleep(0.05)
+    assert job is not None and job["status"] == "done", job
+    assert job["scanned"] == 4 and job["imported"] == 3
+    assert job["skipped_unsupported"] == 1 and job["unchanged"] == 0
+    assert job["finished_at"] and job["current"] is None
+
+
+# ---------------------------------------------------------------- folders
+
+def test_fs_list_hides_hidden_and_counts_audio(client, tmp_path, monkeypatch):
+    root = tmp_path / "browse"
+    (root / "Alpha").mkdir(parents=True)
+    (root / "beta").mkdir()
+    (root / ".cache").mkdir()
+    (root / "Alpha" / "one.m4a").write_bytes(b"x")
+    (root / "Alpha" / "two.mp3").write_bytes(b"x")
+    (root / "Alpha" / ".hidden.m4a").write_bytes(b"x")
+    (root / "Alpha" / "note.txt").write_text("x")
+    (root / "beta" / "three.opus").write_bytes(b"x")
+
+    status, body = client.get(f"/api/fs?path={root}")
+    assert status == 200
+    assert [e["name"] for e in body["entries"]] == ["Alpha", "beta"]
+    assert [e["audio_files"] for e in body["entries"]] == [2, 0]
+    assert body["entries"][0]["path"] == str(root / "Alpha")
+    assert body["path"] == str(root) and body["parent"] == str(tmp_path)
+    assert body["home"] == str(Path.home())
+
+    status, body = client.get("/api/fs?path=/nonexistent-melos-dir")
+    assert status == 422 and body["error"]["code"] == "path_invalid"
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: root))
+    assert library.fs_list(None)["path"] == str(root)
+    assert library.fs_list(str(root))["home"] == str(root)
+    assert library.fs_list("/")["parent"] is None
+
+
+def test_fs_list_root_has_no_parent(tmp_path):
+    listing = library.fs_list("/")
+    assert listing["parent"] is None
+    assert listing["path"] == "/"
