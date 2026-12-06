@@ -18,7 +18,9 @@ Contract (see docs/contrat.md § Téléchargement):
         5. cover: covers.save_remote_cover(covers.bigger_thumbnail(thumbnail)) (failure is not fatal).
         6. tags.write_m4a_tags() (failure is not fatal), move to the final path:
            <music>/<Artist>/<Album or "Singles">/<NN - >Title.m4a (sanitized, (2), (3) on collision).
-        7. models.upsert_artist/upsert_album/save_track with managed=1, source=job source, yt_id, isrc.
+        7. models.upsert_artist/upsert_album/save_track with managed=1, source=job source, yt_id, isrc,
+           then dlqueue.apply_liked(job.liked): a track carries the like of its job (0 for a passing
+           listen from the search or the radar), and an existing track is never unliked by a job.
         8. job.playlist_id → playlists.add_tracks(); status 'done', progress 1, track_id.
         Errors end in status 'error' with a French message (see USER_ERRORS).
 
@@ -313,6 +315,8 @@ def _complete_with_existing(app, job: dict, track_id: int) -> None:
     with app.db() as conn:
         if job.get("playlist_id"):
             playlists.add_tracks(conn, int(job["playlist_id"]), [track_id])
+        # Un morceau déjà là garde son like : le job ne peut que l'ajouter, jamais le retirer.
+        dlqueue.apply_liked(conn, track_id, dlqueue.job_liked(job))
         dlqueue.update_download(conn, job["id"], status="done", progress=1.0, track_id=track_id, error=None)
 
 
@@ -421,6 +425,9 @@ def _fetch_and_store(app, job: dict, video_id: str, thumbnail: str | None) -> in
                 "isrc": (job.get("isrc") or None),
                 "mtime": target.stat().st_mtime,
             })
+            # Le like du job arrive avec le morceau : une écoute de passage reste hors de la
+            # bibliothèque, un album l'intègre. Il ne fait que passer 0 → 1 sur un morceau déjà là.
+            dlqueue.apply_liked(conn, track_id, dlqueue.job_liked(job))
             if job.get("playlist_id"):
                 playlists.add_tracks(conn, int(job["playlist_id"]), [track_id])
         return track_id

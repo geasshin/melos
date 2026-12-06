@@ -103,10 +103,11 @@ def save_track(conn: sqlite3.Connection, fields: dict[str, Any]) -> tuple[int, b
         return track_id, False
     data.setdefault("source", "import")
     data.setdefault("managed", 0)
-    # Un morceau qui entre dans la bibliothèque est aimé d'office : le like n'ajoute plus rien, il
-    # sert à retirer un titre de la lecture sans le supprimer du disque. Le radar fait exception :
-    # c'est une boîte de suggestions, un titre y reste proposé tant qu'il n'est pas aimé.
-    data.setdefault("liked", 0 if data.get("source") == "radar" else 1)
+    # Un fichier importé entre dans la bibliothèque aimé : la bibliothèque se lit par les likes.
+    # Un téléchargement, lui, porte son propre like (`downloads.liked`, voir dlqueue.job_liked) :
+    # une écoute de passage reste liked = 0, le modèle ne le devine pas.
+    if data["source"] == "import":
+        data.setdefault("liked", 1)
     data["added_at"] = fields.get("added_at") or now_iso()
     cols = list(data)
     cur = conn.execute(

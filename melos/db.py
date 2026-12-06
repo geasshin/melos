@@ -137,6 +137,7 @@ CREATE TABLE IF NOT EXISTS downloads (
     progress      REAL NOT NULL DEFAULT 0,
     error         TEXT,
     track_id      INTEGER REFERENCES tracks(id) ON DELETE SET NULL,
+    liked         INTEGER,
     attempts      INTEGER NOT NULL DEFAULT 0,
     created_at    TEXT NOT NULL,
     updated_at    TEXT NOT NULL
@@ -350,8 +351,9 @@ def _check_integrity_worker(path: str) -> None:
 def _migrate(conn: sqlite3.Connection, version: int) -> None:
     """Additive migrations for databases created by an earlier schema."""
     cols = {r[1] for r in conn.execute("PRAGMA table_info(downloads)").fetchall()}
-    for col in ("track_no", "disc_no", "year"):
+    for col in ("track_no", "disc_no", "year", "liked"):
         if col not in cols:
+            # `liked` NULL (une ligne d'avant la colonne) laisse la source décider, voir dlqueue.
             conn.execute(f"ALTER TABLE downloads ADD COLUMN {col} INTEGER")
     if version < 5:
         # Supprimer un titre ne doit pas effacer son écoute : le bilan annuel et l'historique

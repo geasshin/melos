@@ -1,7 +1,9 @@
 """OWNER: lot « téléchargement ».
 
-POST   /api/downloads                 {video_id, title, artist, album, duration, thumbnail, playlist_id?}
+POST   /api/downloads                 {video_id, title, artist, album, duration, thumbnail, playlist_id?, like?}
                                       or {query} → {"download": Download}; already in library → status 'done'
+                                      `like` (booléen) fait entrer le morceau dans la bibliothèque : par
+                                      défaut une recherche ne l'aime pas, les autres sources si.
 POST   /api/downloads/batch           {source: 'spotify'|'album', items: [{title, artist, album, duration, isrc}],
                                        playlist_name?: str, playlist_id?: int}
                                       → {"playlist_id", "queued", "already_in_library", "download_ids"}
@@ -122,6 +124,9 @@ def create(req):
     thumbnail = _clean(data.get("thumbnail"))
     isrc = _clean(data.get("isrc"))
     playlist_id = data.get("playlist_id")
+    like = data.get("like")
+    if like is not None and not isinstance(like, bool):
+        raise HttpError(422, "like doit valoir true ou false.", "invalid_like")
 
     music_dir = app.music_dir()
     with app.db() as conn:
@@ -137,19 +142,25 @@ def create(req):
             if existing:
                 if playlist_id:
                     playlists.add_tracks(conn, playlist_id, [existing])
+                dlqueue.apply_liked(conn, existing, like)
                 download_id = dlqueue.create_download(
                     conn, source="search", video_id=video_id, title=title, artist=artist, album=album,
                     duration=duration, ref_duration=duration, isrc=isrc, thumbnail=thumbnail,
-                    playlist_id=playlist_id, status="done", track_id=existing)
+                    playlist_id=playlist_id, status="done", track_id=existing, liked=like)
                 return {"download": dlqueue.download_json(conn, _row(conn, download_id), music_dir)}
             active = dlqueue.active_download_for_video(conn, video_id)
             if active:
+                # Un like demandé pendant qu'un job identique attend déjà ne se perd pas ; il ne
+                # peut que monter, jamais redescendre.
+                if like and not active.get("liked"):
+                    dlqueue.update_download(conn, active["id"], liked=1)
+                    active = _row(conn, active["id"])
                 return {"download": dlqueue.download_json(conn, active, music_dir)}
 
         download_id = dlqueue.create_download(
             conn, source="search", query=query, video_id=video_id, title=title, artist=artist, album=album,
             duration=duration, ref_duration=duration, isrc=isrc, thumbnail=thumbnail,
-            playlist_id=playlist_id)
+            playlist_id=playlist_id, liked=like)
         payload = dlqueue.download_json(conn, _row(conn, download_id), music_dir)
     app.wake_downloader()
     return {"download": payload}

@@ -180,6 +180,118 @@ def test_collision_never_overwrites(app, fake_download, no_cover):
     assert Path(track_row(app, job_row(app, job)["track_id"])["path"]) == other
 
 
+# ---------------------------------------------------------------- like of a job
+
+def test_download_jobs_carry_the_like_of_their_source(app):
+    """Recherche et radar sont des écoutes de passage ; album et Spotify entrent dans la bibliothèque."""
+    with app.db() as conn:
+        search = dlqueue.create_download(conn, source="search", title="A")
+        radar = dlqueue.create_download(conn, source="radar", title="B")
+        album = dlqueue.create_download(conn, source="album", title="C")
+        spotify = dlqueue.create_download(conn, source="spotify", title="D")
+        explicit = dlqueue.create_download(conn, source="search", title="E", liked=True)
+        rows = {row[0]: dict(row) for row in conn.execute(
+            "SELECT id, liked FROM downloads WHERE id IN (?, ?, ?, ?, ?)",
+            (search, radar, album, spotify, explicit)).fetchall()}
+    assert rows[search]["liked"] == 0 and rows[radar]["liked"] == 0
+    assert rows[album]["liked"] == 1 and rows[spotify]["liked"] == 1
+    assert rows[explicit]["liked"] == 1
+
+
+def test_a_search_job_leaves_the_track_out_of_the_library(app, fake_download, no_cover):
+    job = make_job(app)
+    downloader.process(app, job)
+
+    track = track_row(app, job_row(app, job)["track_id"])
+    assert track["liked"] == 0 and track["liked_at"] is None
+
+
+def test_a_search_job_with_like_enters_the_library(app, client, fake_download, no_cover):
+    status, out = client.post("/api/downloads", {"video_id": VIDEO, "title": TITLE, "artist": ARTIST,
+                                                 "album": ALBUM, "duration": 3.0, "like": True})
+    assert status == 200 and out["download"]["status"] == "queued"
+
+    downloader.process(app, out["download"]["id"])
+
+    track = track_row(app, job_row(app, out["download"]["id"])["track_id"])
+    assert track["liked"] == 1 and track["liked_at"]
+
+
+def test_an_album_job_likes_the_track(app, fake_download, no_cover):
+    job = make_job(app, source="album")
+    downloader.process(app, job)
+
+    track = track_row(app, job_row(app, job)["track_id"])
+    assert track["liked"] == 1 and track["liked_at"]
+
+
+def test_a_job_never_unlikes_a_track_but_can_like_it(app, no_cover, monkeypatch, tmp_path):
+    def boom(*args, **kwargs):
+        raise AssertionError("download_audio must not run for a track already in the library")
+
+    monkeypatch.setattr(downloader, "download_audio", boom)
+
+    liked_file = tmp_path / "aime.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", liked_file)
+    liked_id = add_track(app, liked_file, TITLE, ARTIST, ALBUM, yt_id=VIDEO)  # importé : aimé
+
+    downloader.process(app, make_job(app, liked=False))
+    assert track_row(app, liked_id)["liked"] == 1
+
+    passing_file = tmp_path / "passage.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", passing_file)
+    passing_id = add_track(app, passing_file, "Autre", ARTIST, ALBUM, yt_id="VIDEO2", source="search")
+    assert track_row(app, passing_id)["liked"] == 0
+
+    downloader.process(app, make_job(app, video_id="VIDEO2", title="Autre", liked=True))
+    row = track_row(app, passing_id)
+    assert row["liked"] == 1 and row["liked_at"]
+
+
+def test_like_must_be_a_boolean(app, client):
+    status, body = client.post("/api/downloads", {"video_id": VIDEO, "title": TITLE, "like": "yes"})
+    assert status == 422 and body["error"]["code"] == "invalid_like"
+    assert body["error"]["message"] == "like doit valoir true ou false."
+
+
+def test_a_waiting_job_takes_the_like_that_comes_later(app, client):
+    body = {"video_id": VIDEO, "title": TITLE, "artist": ARTIST}
+    _, out = client.post("/api/downloads", body)
+    job_id = out["download"]["id"]
+    assert job_row(app, job_id)["liked"] == 0
+
+    _, out = client.post("/api/downloads", {**body, "like": True})
+    assert out["download"]["id"] == job_id
+    assert job_row(app, job_id)["liked"] == 1
+
+    _, out = client.post("/api/downloads", body)     # sans like : le job garde le sien
+    assert job_row(app, job_id)["liked"] == 1
+
+
+def test_a_database_from_an_older_schema_gets_the_liked_column(app):
+    from melos import db
+
+    with app.db() as conn:
+        conn.execute("ALTER TABLE downloads DROP COLUMN liked")
+    db.init(app.config.db_path)
+    with app.db() as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(downloads)").fetchall()}
+    assert "liked" in columns
+
+
+def test_a_job_from_before_the_column_falls_back_on_its_source(app, fake_download, no_cover):
+    album_job = make_job(app, source="album", video_id="OLDALBUM", title="Titre d'album", artist="A")
+    search_job = make_job(app, video_id="OLDSEARCH", title="Titre de passage", artist="B")
+    with app.db() as conn:
+        conn.execute("UPDATE downloads SET liked = NULL")
+
+    downloader.process(app, album_job)
+    downloader.process(app, search_job)
+
+    assert track_row(app, job_row(app, album_job)["track_id"])["liked"] == 1
+    assert track_row(app, job_row(app, search_job)["track_id"])["liked"] == 0
+
+
 def test_sanitize_component():
     assert downloader.sanitize_component('AC/DC: "Live" ?') == "AC DC Live"
     assert downloader.sanitize_component("  .Points et espaces.  ") == "Points et espaces"
