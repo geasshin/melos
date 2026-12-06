@@ -16,6 +16,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
+from . import db
 from .tags import sniff_image_mime
 
 log = logging.getLogger("melos.covers")
@@ -42,6 +43,13 @@ COVER_MAX_PX = 640
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 _EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 COVER_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}\.(jpg|png|webp)$")
+
+# A cover is stored once per content hash, but remote artwork changes over time and the
+# folder would grow forever. The cap applies to the stored cover files only (never to the
+# music library), can be overridden by the setting below, and never removes a cover that
+# a track or an album still references.
+COVER_CACHE_LIMIT_BYTES = 500 * 1024 * 1024
+COVERS_LIMIT_SETTING = "covers_limit_bytes"
 
 
 def host_allowed(url: str) -> bool:
@@ -158,3 +166,86 @@ def find_folder_cover(directory: str | Path) -> Path | None:
             if base + ext in lower:
                 return Path(directory) / lower[base + ext]
     return None
+
+
+def referenced_cover_names(conn) -> set[str]:
+    """Cover file names still attached to a track or an album in the library."""
+    names: set[str] = set()
+    for table in ("tracks", "albums"):
+        rows = conn.execute(
+            f"SELECT DISTINCT cover FROM {table} WHERE cover IS NOT NULL AND cover <> ''"
+        ).fetchall()
+        for row in rows:
+            value = row[0]
+            if not isinstance(value, str):
+                continue
+            name = value.rsplit("/", 1)[-1]
+            if COVER_NAME_RE.match(name):
+                names.add(name)
+    return names
+
+
+def _cover_entries(covers_dir: Path) -> list[tuple[float, int, str]]:
+    """(mtime, size, name) of every stored cover; other files are left alone."""
+    try:
+        entries = list(os.scandir(covers_dir))
+    except OSError:
+        return []
+    found: list[tuple[float, int, str]] = []
+    for entry in entries:
+        if not COVER_NAME_RE.match(entry.name):
+            continue
+        try:
+            if not entry.is_file(follow_symlinks=False):
+                continue
+            info = entry.stat(follow_symlinks=False)
+        except OSError:
+            continue
+        found.append((info.st_mtime, info.st_size, entry.name))
+    return found
+
+
+def prune_covers(covers_dir: str | Path, referenced=(), limit_bytes: int = COVER_CACHE_LIMIT_BYTES) -> list[str]:
+    """Evict the oldest covers beyond the cap, never one a track or album references.
+
+    Returns the deleted file names, oldest first. Files that no track or album references
+    are the only candidates; a referenced cover is skipped even when it is the oldest.
+    """
+    covers_dir = Path(covers_dir)
+    try:
+        limit_bytes = max(0, int(limit_bytes))
+    except (TypeError, ValueError):
+        limit_bytes = COVER_CACHE_LIMIT_BYTES
+    referenced = set(referenced)
+    entries = _cover_entries(covers_dir)
+    total = sum(size for _mtime, size, _name in entries)
+    if total <= limit_bytes:
+        return []
+    deleted: list[str] = []
+    for _mtime, size, name in sorted(entries):
+        if total <= limit_bytes:
+            break
+        if name in referenced:
+            continue
+        try:
+            (covers_dir / name).unlink()
+        except OSError as exc:
+            log.info("cover eviction failed for %s: %s", name, exc)
+            continue
+        total -= size
+        deleted.append(name)
+    if deleted:
+        log.info("pochettes : %d fichiers évincés, %.1f Mo conservés", len(deleted),
+                 total / (1024 * 1024))
+    if total > limit_bytes:
+        log.warning("pochettes : plafond de %.1f Mo dépassé (%.1f Mo), aucun autre fichier évincable",
+                    limit_bytes / (1024 * 1024), total / (1024 * 1024))
+    return deleted
+
+
+def prune_library_covers(app) -> list[str]:
+    """Scheduler entry point: read the cap and the references, then prune the covers folder."""
+    with app.db() as conn:
+        limit = db.get_setting(conn, COVERS_LIMIT_SETTING, COVER_CACHE_LIMIT_BYTES)
+        referenced = referenced_cover_names(conn)
+    return prune_covers(app.config.covers_dir, referenced, limit)

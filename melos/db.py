@@ -6,13 +6,25 @@ Never hold a connection across a network call: open, read or write, close.
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
 SCHEMA_VERSION = 2
+
+# A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
+# with the default page size: a checkpoint runs often enough to keep the file small.
+WAL_AUTOCHECKPOINT = 512
+# After a checkpoint resets the WAL, keep at most 16 MB on disk for the next writers.
+JOURNAL_SIZE_LIMIT = 16 * 1024 * 1024
+
+log = logging.getLogger("melos.db")
+_checked_paths: set[str] = set()
+_checked_lock = threading.Lock()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS artists (
@@ -195,6 +207,10 @@ def _open(path: Path | str) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 15000")
+    # Per-connection hygiene: every short-lived connection checkpoints the WAL early
+    # (512 pages, about 2 MB) and leaves at most 16 MB behind once it is reset.
+    conn.execute(f"PRAGMA wal_autocheckpoint = {WAL_AUTOCHECKPOINT}")
+    conn.execute(f"PRAGMA journal_size_limit = {JOURNAL_SIZE_LIMIT}")
     return conn
 
 
@@ -224,6 +240,41 @@ def init(path: Path | str) -> None:
         conn.commit()
     finally:
         conn.close()
+    check_integrity(path)
+
+
+def quick_check(path: Path | str) -> list[str]:
+    """Problems reported by PRAGMA quick_check; an empty list means the file is sound."""
+    with connect(path) as conn:
+        rows = conn.execute("PRAGMA quick_check").fetchall()
+    return [str(row[0]) for row in rows if str(row[0]) != "ok"]
+
+
+def check_integrity(path: Path | str) -> None:
+    """Log a startup integrity check, once per database file, without blocking startup.
+
+    quick_check reads the whole database: on a large library it must not delay the server.
+    A daemon thread runs it and the outcome goes to the log.
+    """
+    key = str(Path(path).resolve())
+    with _checked_lock:
+        if key in _checked_paths:
+            return
+        _checked_paths.add(key)
+    threading.Thread(target=_check_integrity_worker, args=(key,), name="melos-db-check",
+                     daemon=True).start()
+
+
+def _check_integrity_worker(path: str) -> None:
+    try:
+        problems = quick_check(path)
+    except Exception as exc:  # noqa: BLE001 - a failed check must never take the server down
+        log.warning("Contrôle d’intégrité de la base impossible : %s", exc)
+        return
+    if problems:
+        log.warning("Contrôle d’intégrité de la base : %s", " ; ".join(problems[:5]))
+    else:
+        log.info("Contrôle d’intégrité de la base : ok")
 
 
 def _migrate(conn: sqlite3.Connection, version: int) -> None:

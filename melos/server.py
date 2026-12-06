@@ -28,6 +28,12 @@ log = logging.getLogger("melos")
 
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
+# A permanent server logs for months: one file is capped at 5 MB and three backups are
+# kept, so the log folder never exceeds 20 MB.
+LOG_MAX_BYTES = 5 * 1024 * 1024
+LOG_BACKUP_COUNT = 3
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+
 
 class JobBoard:
     """Thread-safe in-memory state of long jobs (import, radar check, yt-dlp update)."""
@@ -291,19 +297,25 @@ def make_server(app: MelosApp, host: str, port: int) -> MelosServer:
     return MelosServer((host, port), handler)
 
 
+def make_file_handler(path: str | Path, max_bytes: int = LOG_MAX_BYTES,
+                      backup_count: int = LOG_BACKUP_COUNT) -> logging.handlers.RotatingFileHandler:
+    """A rotating log file; the arguments exist so tests can force rollovers cheaply."""
+    handler = logging.handlers.RotatingFileHandler(
+        path, maxBytes=max_bytes, backupCount=backup_count, encoding="utf-8")
+    handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    return handler
+
+
 def setup_logging(config: Config) -> None:
     root = logging.getLogger("melos")
     if root.handlers:
         return
     root.setLevel(logging.DEBUG if os.environ.get("MELOS_DEBUG") else logging.INFO)
-    fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
     stream = logging.StreamHandler(sys.stderr)
-    stream.setFormatter(fmt)
+    stream.setFormatter(logging.Formatter(LOG_FORMAT))
     root.addHandler(stream)
     try:
-        fileh = logging.handlers.RotatingFileHandler(
-            config.logs_dir / "melos.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
-        fileh.setFormatter(fmt)
+        fileh = make_file_handler(config.logs_dir / "melos.log")
         root.addHandler(fileh)
     except OSError:
         pass
