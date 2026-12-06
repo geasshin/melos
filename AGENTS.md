@@ -1,0 +1,74 @@
+# AGENTS.md · Melos
+
+Application musicale personnelle d’Aurélien : un seul processus Python sert une bibliothèque SQLite, un dossier de m4a et une interface web (PWA) au Mac et à l’iPhone, avec une coque macOS native autour du même serveur. Le nom Melos est figé.
+
+À lire avant d’agir : `docs/00-cadrage.md` (décisions, mesures, pièges), `docs/ETAT.md` (ce qui marche et ce qui ne marche pas), `docs/contrat.md` (formes JSON partagées), `DESIGN.md` (système visuel). L’ordre de mission d’origine est `PROMPT.md`.
+
+## État
+
+Version 1.0.0, livrée le 6 décembre 2026 : les douze points de `PROMPT.md` sont construits et testés, détail et limites dans `docs/ETAT.md`. La bibliothèque réelle est vide : aucune donnée de QA n’est dans `~/Library/Application Support/Melos` ni dans `~/Music/Melos`.
+
+## Commandes
+
+| But | Commande |
+|---|---|
+| Lancer (port 8642, toutes interfaces) | `./run.sh` |
+| Tests (sans réseau) | `.venv/bin/python -m pytest` |
+| Serveur de QA isolé | `.venv/bin/python -m melos --port 8766 --data-dir <scratch>/data --music-dir <scratch>/music` |
+| Bibliothèque fictive de QA | `.venv/bin/python scripts/qa_library.py <scratch>/import` puis `POST /api/library/import` |
+| Captures des 13 routes, iPhone et Mac | `playwright-cli -s=<s> run-code --filename=scripts/qa_capture.js` (réglages en tête du fichier) |
+| Parcours réels scriptés | `scripts/qa_flow_play.js`, `qa_flow_library.js`, `qa_flow_follow.js` |
+| App macOS, DMG, zip | `bash desktop/build.sh` (sortie dans `dist/`) |
+
+Ports : 8642 pour le vrai Melos (jamais pour un essai), 8766 pour la QA navigateur, 8658 et 8659 pour la QA de l’app macOS. Aucun serveur ne doit tourner en fin de séance.
+
+## Architecture
+
+```
+melos/                 serveur (Python 3.13, bibliothèque standard + yt-dlp, ytmusicapi, mutagen)
+  __main__.py          CLI ; data_dir/pylib passe devant les paquets embarqués (mises à jour de yt-dlp)
+  server.py            MelosApp, gestionnaire HTTP, relance par os.execv
+  http.py              routeur, réponses JSON, fichiers avec Range (206/416)
+  db.py, models.py     schéma SQLite (WAL), formes JSON Track/Album/Artist, garde de suppression
+  dlqueue.py           file de téléchargements (données) ; downloader.py exécute (un fil, un job à la fois)
+  search.py, scoring.py, ytmusic.py, deezer.py   recherche YouTube Music, score déterministe, Deezer
+  library.py           import de dossier, requêtes de bibliothèque, likes
+  playlists.py, mixes.py, follows.py, spotify.py, settings.py, scheduler.py
+  routes/              une route par fonction, enregistrée par décorateur
+static/                PWA : index.html, sw.js, manifest, css/melos.css, js/ (Preact + htm vendorisés, sans build)
+desktop/               coque AppKit/WKWebView, Info.plist, build.sh (Python embarqué)
+docs/                  cadrage, état, contrat, design/ (trois directions)
+scripts/               QA : bibliothèque fictive, captures, parcours
+tests/                 pytest ; fixtures audio et Spotify
+```
+
+Données : `~/Library/Application Support/Melos` (base, pochettes, caches, journaux, `pylib`), musique `~/Music/Melos`. La CLI et l’app macOS lisent les mêmes : une seule bibliothèque.
+
+## Invariants
+
+- iOS ne lit pas l’Opus : tout fichier de Melos est un m4a/AAC non fragmenté. yt-dlp tourne sans ffmpeg (`fixup: never`), puis `audio.ensure_standard_m4a` remet le conteneur à plat (ffmpeg s’il existe, sinon `avconvert` de macOS).
+- Le téléchargement part de l’adresse domestique du Mac, jamais d’un serveur loué.
+- Un fichier importé ne se déplace, ne se renomme, ne se modifie ni ne se supprime jamais. La suppression d’un fichier n’est permise que s’il est géré par Melos (`managed = 1`) ou dans le dossier musique (`models.can_delete_file`).
+- Le client ne parle qu’au Mac : pochettes distantes par `/api/image` (liste d’hôtes), audio par `/api/stream/<id>`.
+- Une connexion SQLite par opération, jamais tenue pendant un appel réseau.
+- Écritures refusées si l’en-tête Origin désigne un autre site.
+- Aucune authentification par choix : Wi-Fi privé ou Tailscale, port jamais exposé sur Internet.
+- Données de QA et données réelles ne se mélangent jamais.
+- Le lecteur est un seul `<audio>` (index.html), avec l’API Media Session ; jamais Web Audio (il ne joue pas écran verrouillé sur iPhone).
+
+## Conventions
+
+- Code et identifiants en anglais ; messages pour l’utilisateur en français, apostrophe typographique ’, sans tiret cadratin.
+- Erreurs d’API : `{"error": {"code", "message"}}`, message en français prêt à afficher.
+- Interface : toute couleur, taille, rayon et durée passe par les jetons de `static/css/melos.css` (voir `DESIGN.md`). Pas de nouveau gabarit de vue : composer les briques de `static/js/ui.js`.
+- Une vue = un fichier de `static/js/views/`. Les hooks d’état passent par `useStore` (`store.js`) ; un nouveau magasin d’état se crée avec `createStore`.
+- Une modification de contrat (forme JSON, statut, code d’erreur) se reporte dans `docs/contrat.md` et dans les tests qui figent l’ancienne valeur.
+- Après une modification de l’interface : `scripts/qa_capture.js` (aucun débordement, aucune erreur JavaScript), puis lecture des captures. Le service worker n’est pas enregistré quand l’URL porte `?dev`.
+
+## Ce qui demande l’accord d’Aurélien
+
+Tout déploiement, envoi, achat, publication (pas de dépôt GitHub public, pas de release), toute action sur un service externe avec un compte (Spotify, Tailscale, Apple). Les lectures publiques que l’application fait par fonction (YouTube Music, Deezer, page publique Spotify, PyPI pour yt-dlp) ne sont pas concernées.
+
+## Pièges déjà payés
+
+Voir `docs/00-cadrage.md` § « Les pièges mesurés » et le skill `melos-app`. Les plus coûteux du chantier du 6 décembre : un abonnement de composant posé après une restauration rapide (le mini-lecteur ne revenait pas après rechargement), le bouton d’effacement natif de `input[type=search]` sous WebKit, `run-code` de playwright-cli qui n’a ni `process` ni `require`, et l’ancien port 8765 de Sillon évité pour ne pas hériter d’un service worker périmé sur l’iPhone.

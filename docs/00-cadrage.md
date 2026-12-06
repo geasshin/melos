@@ -1,6 +1,25 @@
 # Melos : note de cadrage
 
-6 décembre 2026. Nom retenu : Melos, le chant en grec. Aucune ligne de code n’existe : le premier chantier a été construit, puis supprimé le 5 décembre. Cette note garde les envies, les décisions prises, les mesures et les arbitrages restants. Elle sert de brief le jour où le chantier s’ouvre.
+6 décembre 2026. Nom retenu : Melos, le chant en grec. Le chantier s’est ouvert le 6 décembre et Melos 1.0.0 est construit dans ce dossier : ce qui marche et ce qui reste est dans `docs/ETAT.md`. Cette note garde les envies, les décisions prises, les mesures et les arbitrages ; les décisions du chantier, avec leurs preuves, sont dans la section qui suit.
+
+## Chantier du 6 décembre 2026 : décisions remplacées ou ajoutées
+
+Chaque ligne dit ce qui change, pourquoi, et la preuve. Une session suivante ne les défait pas sans refaire la mesure.
+
+1. **Import Spotify : le lien public passe en premier.** La page publique `open.spotify.com/embed/playlist/<id>` contient la liste des titres (titre, artistes, durée) sans aucun compte. Mesuré le 6 décembre : 50 titres sur 50 pour une playlist de 50, 100 pour une playlist de 150. Ordre retenu : l’API si des identifiants sont enregistrés (liste complète, album, ISRC), sinon la page publique (100 premiers titres, et l’app le dit), et le CSV toujours. Remplace « par l’API Spotify d’abord ».
+2. **ffmpeg devient facultatif.** Sans ffmpeg, yt-dlp écrit un m4a « DASH » fragmenté. `avconvert -p PresetPassthrough`, livré avec macOS, le remet en m4a standard sans réencoder : 2 s pour un titre de 2 min, codec et débit identiques. Preuve : `tests/test_core.py::test_remux_fragmented`. ffmpeg reste utilisé quand il est trouvé, il est plus rapide.
+3. **yt-dlp d’abord sans moteur JavaScript.** yt-dlp 2026.12.06 sort la piste AAC 140 sans moteur JavaScript en 2 s (client visionos), contre 8 s avec Node. Melos essaie sans, puis réessaie avec Node ou Deno s’ils existent.
+4. **Port 8642, pas 8765.** L’iPhone a pu garder un service worker de Sillon sur `http://<ip>:8765` ; une nouvelle origine évite qu’il serve l’ancienne coque.
+5. **Python embarqué dans l’app macOS.** L’app contient son propre CPython 3.13 et ses dépendances : rien à installer. Remplace l’installeur `.command` du premier chantier, qui exigeait Python 3.11 sur le Mac.
+6. **Une seule bibliothèque pour la CLI et l’app.** Données dans `~/Library/Application Support/Melos`, musique dans `~/Music/Melos`, pour `./run.sh` comme pour l’app. Remplace le `data/` du projet, qui faisait deux bibliothèques.
+7. **Mise à jour de yt-dlp sans pip.** Le wheel PyPI, vérifié par sha256, est posé dans `data/pylib`, qui passe devant le paquet embarqué. Effet à la relance : l’interface dit « Relancer Melos » et sait relancer le serveur. Vérification automatique chaque semaine.
+8. **Interface sans étape de build.** Preact et htm vendorisés (17 Ko), modules ES servis tels quels par le serveur Python : ni Node ni bundler dans la chaîne.
+9. **Hors ligne : seulement en contexte sécurisé.** Un service worker exige localhost ou HTTPS. Sur l’iPhone en HTTP par le Wi-Fi ou Tailscale, la PWA s’installe et joue, mais n’a pas de coque hors ligne. Mesuré dans WebKit : sur localhost, la coque s’ouvre hors ligne avec le bandeau « Le Mac ne répond pas ». `tailscale serve` (HTTPS) l’activerait sur l’iPhone, plus tard.
+10. **Numéro de piste et année dans la file de téléchargements.** Un album téléchargé depuis la discographie arrive dans l’ordre, en `NN - Titre.m4a`, avec l’année de l’album.
+11. **Une encre par mix du jour.** Deux mix d’un même jour ne partagent jamais la même couleur.
+12. **Direction artistique : « Bande » retenue.** Les trois directions sont dans `docs/design/`, la retenue est décrite dans `DESIGN.md`.
+
+Mesures de livraison : 199 tests sans réseau ; un appui sur un résultat du catalogue joue le titre en 2,6 s (téléchargement compris) ; import CSV de trois titres en 14 s ; voir `docs/ETAT.md`.
 
 ## Reprise du 6 décembre 2026
 

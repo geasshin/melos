@@ -1,0 +1,88 @@
+# DESIGN.md · Melos, direction « Bande »
+
+Direction retenue par l’agent le 6 décembre 2026 et construite dans toute l’application. Aurélien n’a pas encore arbitré : les deux autres directions restent en maquettes dans `docs/design/` (voir « Les trois directions » en fin de document). Ce fichier décrit ce qui est livré, jeton par jeton ; toute valeur vient de `static/css/melos.css`.
+
+## L’idée
+
+La jaquette de cassette, ramenée à son système : un fond graphite froid, et des bandes de trois encres qui donnent à chaque mix, playlist et lecture sa signature de couleur. La couleur ne décore pas, elle dit d’où vient ce qui joue. Le reste reste sobre, comme Sylloge : capitales condensées pour les pages et les sections, police système pour tout ce qu’on lit en liste.
+
+Scène d’usage qui a décidé le sombre : l’iPhone, le soir, souvent écran verrouillé, dans une main. Les pochettes portent l’image ; l’interface ne leur fait pas concurrence.
+
+## Couleurs
+
+| Jeton | Valeur | Rôle |
+|---|---|---|
+| `--bg` | `#0F1012` | fond graphite |
+| `--bg-2` | `#131417` | barre latérale et barre de lecture (Mac) |
+| `--surface` | `#17181B` | listes de réglages, cartes, survol de rangée |
+| `--raised` | `#1F2024` | feuilles, boutons fantômes, champs actifs |
+| `--raised-2` | `#27282D` | survol sur une surface élevée |
+| `--line` / `--line-2` | `#2A2B30` / `#393A40` | filets, contours de boutons secondaires |
+| `--ink` | `#F1F0EC` | texte principal, bouton principal (craie) |
+| `--ink-2` | `#A6A7AE` | texte secondaire (contraste 7,7:1 sur le fond) |
+| `--ink-3` | `#85868E` | onglets inactifs, indices |
+| `--ink-inv` | `#111214` | texte sur craie et sur encre claire |
+
+Les six encres des bandes : vermillon `#FF5B3A`, soleil `#FFC83D`, cobalt `#3E63FF`, menthe `#2FD69A`, fuchsia `#FF4DAE`, glacier `#7FD3FF`.
+
+Rôles fixes, quelle que soit la collection : soleil = ce qui joue (rangée en cours, aléatoire et répétition actifs, badge de téléchargements) ; fuchsia = like ; menthe = nouveau et réussite ; vermillon adouci `#FF6A4D` = danger ; glacier = focus clavier.
+
+## La bande, signature
+
+Trois traits horizontaux d’épaisseur décroissante (3 : 2 : 1), trois encres.
+
+- Une collection reçoit sa bande de `bandFor()` (`static/js/fmt.js`) : l’encre principale vient de la teinte (mix, 0 à 359, fournie par le serveur) ou d’un hachage du nom (playlist, album) ; les deux autres sont décalées de deux et quatre rangs dans la liste des six encres. Même nom, même bande, d’un jour à l’autre.
+- Les mix d’un même jour ont chacun une encre différente : le serveur décale la teinte d’un mix quand un mix précédent occupe déjà son encre (`mixes._day_hues`).
+- Où elle apparaît : la jaquette des mix (aplat de l’encre principale, numéro, bande au tiers bas), l’en-tête des playlists, la puce « Depuis » du lecteur, les pochettes de remplacement, l’indicateur de chargement (trois traits qui défilent). Le trait de progression du lecteur prend l’encre principale du contexte en cours.
+- Règle : une seule bande par objet, jamais en motif de fond, jamais plus de trois traits.
+
+## Typographie
+
+| Usage | Police | Taille |
+|---|---|---|
+| Titre de page | Sofia Sans Extra Condensed 800, capitales | 40 px iPhone, 56 px Mac |
+| Titre de collection (album, playlist, artiste) | idem | `clamp(34px, 10vw, 64px)`, 88 px max sur Mac |
+| Titre de section | idem, 0,025 em d’approche | 21 px, 24 px sur Mac |
+| Numéro de mix | idem 900 | 44 à 84 px |
+| Libellés de contexte (« Depuis », « Mix ») | idem 800, 0,06 à 0,1 em | 12 à 16 px |
+| Titres de morceaux | police système (SF Pro) 600 | 15 px, 14,5 px sur Mac |
+| Texte secondaire | police système 400 | 13 px |
+| Méta, indices | police système | 12 px |
+| Durées et temps | chiffres tabulaires (`font-variant-numeric: tabular-nums`) | |
+
+Sofia Sans Extra Condensed est auto-hébergée (`static/fonts/`, sous-ensembles latin et latin-ext, licence OFL). Les champs de saisie restent à 16 px pour qu’iOS ne zoome pas.
+
+## Espacements, rayons, mouvement
+
+- Espacements : 2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64 px (`--s-1` à `--s-13`). Gouttière : 16 px sur iPhone, 12 px sous 360 px, 32 px sur Mac.
+- Rayons : 4 (petites pochettes), 6 (pochettes de rangée), 10 (cartes, jaquettes), 14 (mini-lecteur), 20 (feuilles), pilule.
+- Mouvement : 120, 180 et 280 ms, courbe `cubic-bezier(.2, .8, .2, 1)`. Pression : échelle 0,97 sur les boutons, 0,92 sur les boutons ronds. Tout est neutralisé en mouvement réduit.
+
+## Coque
+
+- **iPhone (moins de 900 px)** : trois onglets en bas (Accueil, Recherche, Bibliothèque), mini-lecteur flottant au-dessus (60 px, coins de 14 px, trait de progression de 2 px), contenu qui s’estompe sous les deux. Le lecteur plein écran monte du bas et se ferme en glissant vers le bas. Les toasts arrivent en haut, sous la barre d’état. Les zones sûres sont respectées (`viewport-fit=cover`).
+- **Mac (900 px et plus)** : barre latérale de 248 px (navigation, playlists, téléchargements, import Spotify, réglages), contenu au centre, barre de lecture de 84 px en bas (morceau, commandes et progression, contexte, file, volume). Les feuilles deviennent des fenêtres centrées.
+
+## Composants et états
+
+- **Rangée de morceau** : pochette 48 px (40 sur Mac), titre, artiste (et album sur iPhone), durée, menu ⋯. Sur Mac, une colonne album cliquable. En lecture : titre en soleil, numéro remplacé par un égaliseur animé. Appui = lecture dans le contexte de la liste ; appui long ou clic droit = menu.
+- **Résultat du catalogue** : pochette, titre, artistes et album, étiquettes (Officiel pour la piste du label, Clip, Vidéo, et en rouge Live, Remix, Reprise…), durée, téléchargement seul. Le meilleur résultat est une carte avec son bouton « Télécharger et écouter » et la raison du choix.
+- **Boutons** : principal (craie, texte sombre), secondaire (contour), fantôme (surface élevée), danger (contour vermillon). 40 px de haut, 32 en petit, 48 en grand. Désactivé : opacité 0,45.
+- **Feuilles** : menu d’actions (52 px par ligne, icône et libellé), confirmations, formulaires d’un champ. Échap ferme ; le focus revient au déclencheur.
+- **États vides** : une bande, un titre condensé, une phrase qui dit quoi faire, les actions. Jamais d’écran vide sans issue.
+- **Erreurs** : bandeau sur surface avec icône, message du serveur en français, « Réessayer ». Mac injoignable : bandeau persistant en haut de page.
+- **Chargement** : la bande qui défile et une phrase (« Le Mac interroge le catalogue… »).
+- **Progression d’un téléchargement** : anneau soleil autour de la pochette ou à droite de la rangée, puis lecture automatique.
+
+## Ce qui est interdit dans ce système
+
+- Une couleur hors des jetons ; une encre pour décorer un élément qui n’identifie rien.
+- Plus d’une bande par objet ; une bande en motif répété.
+- Une ombre décorative ; un dégradé sur du texte ; un verre dépoli décoratif.
+- Un état de survol non protégé par `(hover: hover) and (pointer: fine)`.
+
+## Les trois directions
+
+Les trois maquettes, avec principes, palette et deux écrans d’iPhone chacune : `docs/design/direction-a-bande.html` (retenue), `direction-b-label.html`, `direction-c-ligne.html`, et leurs captures PNG. Pourquoi A : le sombre sert la scène réelle (iPhone le soir, écran verrouillé), la bande s’étend à tous les composants sans métaphore à tenir, et la parenté avec Sylloge reste lisible. B (Label, le vinyle) tombe dans la métaphore la plus attendue et coûte de la place avec ses ronds ; C (Ligne, le plan de métro) éblouit dans le noir et risque le costume.
+
+Changer de direction plus tard ne demande pas de tout refaire : couleurs, polices, rayons et bandes passent par les jetons de `melos.css` et par `bandFor()`. Un passage à C toucherait surtout les jetons (fond clair) et la jaquette des mix ; un passage à B, la jaquette et la pochette du lecteur.
