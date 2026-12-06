@@ -28,6 +28,7 @@ const ICONS = {
   'chevron-down': [S, '<path d="m6 9 6 6 6-6"/>'],
   'chevron-left': [S, '<path d="m15 5-7 7 7 7"/>'],
   'chevron-right': [S, '<path d="m9 5 7 7-7 7"/>'],
+  'chevron-right': [S, '<path d="m9 5 7 7-7 7"/>'],
   queue: [S, '<path d="M4 6h11M4 11h11M4 16h7"/><path d="M16 14.5v6l4.5-3z" fill="currentColor"/>'],
   'play-next': [S, '<path d="M4 6h11M4 11h7M4 16h7"/><path d="M14 13l5 3-5 3z" fill="currentColor"/>'],
   'list-plus': [S, '<path d="M4 6h12M4 11h12M4 16h7M17 14v6M14 17h6"/>'],

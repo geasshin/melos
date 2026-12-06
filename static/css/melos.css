@@ -644,3 +644,12 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .rec-bar.on { background: var(--active); }
 .rec-cta { justify-self: start; }
 @media (prefers-reduced-motion: reduce) { .rec-bar { transition: none; } }
+
+/* ------------------------------------------------------------------ barre de navigation */
+.navbar { display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 0 0 var(--s-3); }
+.navbar .icon-btn { width: 36px; height: 36px; }
+.navbar .icon-btn:disabled { opacity: .3; }
+.navbar .icon-btn.search { margin-left: var(--s-4); }
+@media (hover: hover) and (pointer: fine) {
+  .navbar .icon-btn:disabled:hover { background: none; color: var(--ink-2); }
+}

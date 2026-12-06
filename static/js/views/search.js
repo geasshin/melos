@@ -80,7 +80,10 @@ export function SearchView({ query }) {
   useEffect(() => {
     if (window.matchMedia('(pointer: fine)').matches && inputRef.current) inputRef.current.focus();
   }, []);
-  useEffect(() => { history.replaceState(null, '', '#/recherche' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : '')); }, [q]);
+  useEffect(() => {
+    // On garde l’état d’historique : le remplacer à zéro casserait les flèches précédent et suivant.
+    history.replaceState(history.state, '', '#/recherche' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : ''));
+  }, [q]);
 
   useEffect(() => {
     if (local.length < 1) { setLoc(null); return undefined; }

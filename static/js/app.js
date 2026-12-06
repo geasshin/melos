@@ -1,6 +1,7 @@
 // Coque de l’app : navigation (barre latérale sur Mac, onglets sur iPhone), vues, lecteur, feuilles, toasts.
 import { html, render } from './h.js';
 import { Icon } from './icons.js';
+import { HistoryBar } from './ui.js';
 import { api } from './api.js';
 import { ui, useStore, bumpLibrary, openSheet } from './store.js';
 import { startRouter, link } from './router.js';
@@ -99,6 +100,7 @@ function App() {
   return html`<div class="app">
     <${Sidebar} route=${route} />
     <main class=${'main' + (hasPlayer ? '' : ' no-player')} id="main">
+      <${HistoryBar} />
       <${ServerBanner} />
       <div class="view" key=${route.path}><${View} params=${route.params} query=${route.query} /></div>
     </main>

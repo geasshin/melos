@@ -6,7 +6,7 @@ import { ui, useStore } from './store.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
 import { bandFor, fmtTime } from './fmt.js';
-import { link } from './router.js';
+import { forward as forwardHistory, link, navigate } from './router.js';
 import { trackMenu } from './actions.js';
 
 // ------------------------------------------------------------------ données
@@ -185,6 +185,19 @@ export function useInfinite(onMore, enabled) {
     return () => io.disconnect();
   }, [enabled, onMore]);
   return ref;
+}
+
+// Flèches précédent et suivant, plus le raccourci de recherche : la même barre partout.
+export function HistoryBar() {
+  const h = useStore(ui, (s) => s.history || { index: 0, max: 0 });
+  const onSearch = useStore(ui, (s) => (s.route || {}).name === 'search');
+  return html`<nav class="navbar" aria-label="Navigation">
+    <button class="icon-btn" aria-label="Précédent" disabled=${h.index <= 0}
+      onClick=${() => window.history.back()}><${Icon} name="chevron-left" /></button>
+    <button class="icon-btn" aria-label="Suivant" disabled=${h.index >= h.max}
+      onClick=${() => forwardHistory()}><${Icon} name="chevron-right" /></button>
+    ${!onSearch && html`<button class="icon-btn search" aria-label="Rechercher" onClick=${() => navigate('/recherche')}><${Icon} name="search" /></button>`}
+  </nav>`;
 }
 
 export function TopBar({ title, back = false, children }) {
