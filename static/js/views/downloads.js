@@ -52,7 +52,6 @@ export function DownloadsView() {
   const clear = async () => { try { await api.post('/api/downloads/clear'); reload(); bumpLibrary(); } catch (err) { toastError(err); } };
   return html`
     <header class="topbar">
-      <button class="icon-btn back hide-desktop" aria-label="Retour" onClick=${() => history.back()}><${Icon} name="chevron-left" /></button>
       <h1 class="page-title" style=${{ flex: 1 }}>Téléchargements</h1>
       ${finished > 0 && html`<button class="btn btn-sm btn-secondary" onClick=${clear}>Effacer les terminés</button>`}
     </header>

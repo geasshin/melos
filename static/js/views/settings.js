@@ -223,7 +223,6 @@ export function SettingsView() {
   };
   return html`
     <header class="topbar">
-      <button class="icon-btn back hide-desktop" aria-label="Retour" onClick=${() => history.back()}><${Icon} name="chevron-left" /></button>
       <h1 class="page-title" style=${{ flex: 1 }}>Réglages</h1>
     </header>
     <${Group} title="Musique">

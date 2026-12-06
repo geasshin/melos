@@ -117,7 +117,6 @@ input, textarea, select { font: inherit; font-size: 16px; color: inherit; }
 
 /* En-tête de page mobile */
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); padding: var(--s-4) var(--gutter) var(--s-6); min-height: 52px; }
-.topbar .back { margin-left: -8px; }
 @media (max-width: 899px) {
   .topbar:has(> .back) { flex-wrap: wrap; row-gap: var(--s-2); padding-top: 0; }
   .topbar:has(> .back) > .page-title { order: 2; flex: 1 1 100% !important; }
@@ -646,16 +645,39 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 @media (prefers-reduced-motion: reduce) { .rec-bar { transition: none; } }
 
 /* ------------------------------------------------------------------ barre de navigation */
-.navbar { display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 0 0 var(--s-3);
-  position: sticky; top: 0; z-index: 25; background: var(--bg); }
-.sidebar .navbar { position: static; padding: 0; flex: 0 0 auto; }
-@media (min-width: 900px) { .content > .navbar { display: none; } }
-.navbar .icon-btn { width: 36px; height: 36px; }
-.navbar .icon-btn:disabled { opacity: .3; }
-.navbar .icon-btn.search { margin-left: var(--s-4); }
+/* ------------------------------------------------------------------ navigation de page */
+/* iPhone : barre collée en haut des pages de détail. Transparente au repos, le bouton retour flotte
+   sur la pochette ; floutée dès qu’on défile, et le titre de la page s’y loge quand il passe dessous. */
+.navbar { position: sticky; top: 0; z-index: 25; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center;
+  height: calc(var(--safe-t) + 52px); padding: var(--safe-t) calc(var(--gutter) - 4px) 0;
+  margin: calc(-1 * (var(--safe-t) + var(--s-4))) 0 calc(var(--s-4) * -1);
+  transition: background-color var(--d-base) var(--ease), box-shadow var(--d-base) var(--ease); }
+.navbar.stuck { background-color: color-mix(in srgb, var(--bg) 84%, transparent);
+  -webkit-backdrop-filter: saturate(1.6) blur(20px); backdrop-filter: saturate(1.6) blur(20px); box-shadow: 0 1px 0 var(--line); }
+.nav-back { width: 36px; height: 36px; border-radius: var(--r-pill); display: grid; place-items: center; color: var(--ink);
+  background: color-mix(in srgb, var(--raised-2) 72%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  transition: transform var(--d-fast) var(--ease), background-color var(--d-base) var(--ease); }
+.nav-back svg { width: 22px; height: 22px; margin-left: -2px; }
+.nav-back:active { transform: scale(.9); }
+.navbar.stuck .nav-back { background-color: transparent; }
+.nav-title { min-width: 0; text-align: center; font: 800 19px/1 var(--cond); letter-spacing: .02em; text-transform: uppercase;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translateY(5px);
+  transition: opacity var(--d-base) var(--ease), transform var(--d-base) var(--ease); }
+.navbar.titled .nav-title { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .nav-title { transform: none; } }
+
+/* Mac : deux flèches compactes à côté du mot Melos, dans la barre latérale qui ne défile pas. */
+.side-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); padding: 0 var(--s-2) var(--s-8) var(--s-5); }
+.sidebar .side-head .wordmark { padding: 0; }
+.hist { display: flex; gap: var(--s-1); }
+.hist-btn { width: 28px; height: 28px; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--ink-2);
+  transition: background-color var(--d-fast), color var(--d-fast); }
+.hist-btn svg { width: 18px; height: 18px; }
+.hist-btn:disabled { color: var(--ink-3); opacity: .35; cursor: default; }
 @media (hover: hover) and (pointer: fine) {
-  .navbar .icon-btn:disabled:hover { background: none; color: var(--ink-2); }
+  .hist-btn:not(:disabled):hover { background: var(--raised); color: var(--ink); }
 }
+@media (min-width: 900px) { .navbar { display: none; } }
 
 /* ------------------------------------------------------------------ paroles */
 .lyr { max-height: min(58vh, 440px); overflow-y: auto; overscroll-behavior: contain; padding: 6px 0 18px; }
@@ -698,4 +720,3 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .pick-round.on .cover { box-shadow: 0 0 0 2px var(--ink); }
 .pick-round span { font: 600 11px/1.25 var(--ui); text-align: center; max-width: 80px; }
 .mix-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.side-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); }

@@ -15,7 +15,6 @@ export function QueueView() {
   const upcoming = s.queue.length - s.index - 1;
   return html`
     <header class="topbar">
-      <button class="icon-btn back hide-desktop" aria-label="Retour" onClick=${() => history.back()}><${Icon} name="chevron-left" /></button>
       <h1 class="page-title" style=${{ flex: 1 }}>File d’attente</h1>
       ${upcoming > 1 && html`<button class="btn btn-sm btn-secondary" onClick=${() => openSheet('add-to-playlist', { tracks: s.queue.slice(s.index) })}>Enregistrer en playlist</button>`}
     </header>

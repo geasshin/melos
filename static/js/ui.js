@@ -6,7 +6,7 @@ import { ui, useStore } from './store.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
 import { bandFor, fmtTime } from './fmt.js';
-import { forward as forwardHistory, link, navigate } from './router.js';
+import { back as goBack, forward as forwardHistory, link, navigate } from './router.js';
 import { trackMenu } from './actions.js';
 
 // ------------------------------------------------------------------ données
@@ -187,22 +187,68 @@ export function useInfinite(onMore, enabled) {
   return ref;
 }
 
-// Flèches précédent et suivant, plus le raccourci de recherche : la même barre partout.
-export function HistoryBar() {
+// Navigation de page. Deux formes, une par appareil, jamais les deux à la fois :
+// - Mac : deux flèches compactes dans la barre latérale, à côté du mot Melos (HistoryArrows) ;
+// - iPhone : un bouton retour collé en haut des pages de détail, dont la barre se floute et reçoit
+//   le titre de la page quand celui-ci passe dessous (NavBar), comme dans les apps d’Apple.
+// La recherche n’y figure pas : la barre latérale et les onglets l’ont déjà.
+const ROOT_ROUTES = new Set(['home', 'search', 'library']);
+const LIBRARY_ROUTES = new Set(['album', 'artist', 'playlist', 'smartList', 'smart', 'smartEdit']);
+
+function parentOf(name) {
+  return LIBRARY_ROUTES.has(name) ? '/bibliotheque' : '/';
+}
+
+export function HistoryArrows() {
   const h = useStore(ui, (s) => s.history || { index: 0, max: 0 });
-  const onSearch = useStore(ui, (s) => (s.route || {}).name === 'search');
-  return html`<nav class="navbar" aria-label="Navigation">
-    <button class="icon-btn" aria-label="Précédent" disabled=${h.index <= 0}
+  return html`<div class="hist" role="group" aria-label="Historique de navigation">
+    <button class="hist-btn" aria-label="Page précédente" title="Page précédente  ⌘[" disabled=${h.index <= 0}
       onClick=${() => window.history.back()}><${Icon} name="chevron-left" /></button>
-    <button class="icon-btn" aria-label="Suivant" disabled=${h.index >= h.max}
+    <button class="hist-btn" aria-label="Page suivante" title="Page suivante  ⌘]" disabled=${h.index >= h.max}
       onClick=${() => forwardHistory()}><${Icon} name="chevron-right" /></button>
-    ${!onSearch && html`<button class="icon-btn search" aria-label="Rechercher" onClick=${() => navigate('/recherche')}><${Icon} name="search" /></button>`}
-  </nav>`;
+  </div>`;
+}
+
+export function NavBar() {
+  const route = useStore(ui, (s) => s.route || {});
+  const [state, setState] = useState({ stuck: false, titled: false, title: '' });
+  const ref = useRef(null);
+  const isRoot = ROOT_ROUTES.has(route.name);
+  useEffect(() => {
+    if (isRoot) return undefined;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const bar = ref.current;
+      const h1 = document.querySelector('#main .view h1');
+      const edge = bar ? bar.getBoundingClientRect().bottom : 0;
+      const next = {
+        stuck: window.scrollY > 2,
+        titled: !!h1 && h1.getBoundingClientRect().bottom < edge,
+        title: h1 ? h1.textContent.trim() : '',
+      };
+      setState((prev) => (prev.stuck === next.stuck && prev.titled === next.titled && prev.title === next.title ? prev : next));
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    // La vue charge ses données après le premier rendu : on relit le titre quand il arrive.
+    const timers = [60, 400, 1200].map((ms) => setTimeout(measure, ms));
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      timers.forEach(clearTimeout);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [route.path, isRoot]);
+  if (isRoot) return null;
+  return html`<header ref=${ref} class=${'navbar' + (state.stuck ? ' stuck' : '') + (state.titled ? ' titled' : '')}>
+    <button class="nav-back" aria-label="Retour" onClick=${() => goBack(parentOf(route.name))}><${Icon} name="chevron-left" /></button>
+    <div class="nav-title" aria-hidden=${state.titled ? 'false' : 'true'}>${state.title}</div>
+    <span></span>
+  </header>`;
 }
 
 export function TopBar({ title, back = false, children }) {
   return html`<header class="topbar">
-    ${back ? html`<button class="icon-btn back hide-desktop" aria-label="Retour" onClick=${() => history.back()}><${Icon} name="chevron-left" /></button>` : ''}
     ${title ? html`<h1 class="page-title" style=${{ flex: 1, minWidth: 0 }}>${title}</h1>` : html`<div style=${{ flex: 1 }}></div>`}
     ${children}
   </header>`;

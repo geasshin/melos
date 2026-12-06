@@ -62,6 +62,7 @@ Sofia Sans Extra Condensed est auto-hébergée (`static/fonts/`, sous-ensembles 
 
 - **iPhone (moins de 900 px)** : trois onglets en bas (Accueil, Recherche, Bibliothèque), mini-lecteur flottant au-dessus (60 px, coins de 14 px, trait de progression de 2 px), contenu qui s’estompe sous les deux. Le lecteur plein écran monte du bas et se ferme en glissant vers le bas. Les toasts arrivent en haut, sous la barre d’état. Les zones sûres sont respectées (`viewport-fit=cover`).
 - **Mac (900 px et plus)** : barre latérale de 248 px (navigation, playlists, téléchargements, import Spotify, réglages), contenu au centre, barre de lecture de 84 px en bas (morceau, commandes et progression, contexte, file, volume). Les feuilles deviennent des fenêtres centrées.
+- **Navigation de page, une forme par appareil, jamais deux.** Sur Mac, deux flèches compactes (28 px, rayon `--r-sm`, encre `--ink-2`, éteintes à 35 % d’opacité) à droite du mot Melos dans la barre latérale, qui ne défile pas ; raccourcis ⌘[ et ⌘]. Sur iPhone, un seul bouton retour rond (36 px) en haut à gauche des pages de détail, jamais sur Accueil, Recherche ni Bibliothèque ; sa barre reste collée en haut, transparente au repos, floutée avec un filet `--line` dès qu’on défile, et le titre de la page s’y loge en condensé capitales quand il passe dessous. Pas de flèche « suivant » ni de loupe sur iPhone : les onglets et le geste natif s’en chargent. Aucune vue ne dessine son propre bouton retour.
 
 ## Composants et états
 

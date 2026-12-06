@@ -98,7 +98,7 @@ export function navigate(path, { replace = false } = {}) {
 
 export function back(fallback = '/') {
   if (index > 0) history.back();
-  else navigate(fallback);
+  else navigate(fallback, { replace: true });
 }
 
 export function forward() {

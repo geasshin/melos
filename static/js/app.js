@@ -1,10 +1,10 @@
 // Coque de l’app : navigation (barre latérale sur Mac, onglets sur iPhone), vues, lecteur, feuilles, toasts.
 import { html, render } from './h.js';
 import { Icon } from './icons.js';
-import { HistoryBar } from './ui.js';
+import { HistoryArrows, NavBar } from './ui.js';
 import { api } from './api.js';
 import { ui, useStore, bumpLibrary, openSheet } from './store.js';
-import { startRouter, link } from './router.js';
+import { startRouter, link, forward as forwardHistory } from './router.js';
 import * as player from './player.js';
 import { playerStore } from './player.js';
 import { refreshPlaylists } from './actions.js';
@@ -72,7 +72,7 @@ function Sidebar({ route }) {
   return html`<aside class="sidebar" aria-label="Navigation">
     <div class="side-head">
       <a class="wordmark" href=${link('/')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Melos</a>
-      <${HistoryBar} />
+      <${HistoryArrows} />
     </div>
     <nav>
       <${NavItem} path="/" icon="home-line" label="Accueil" current=${is('home', 'mix')} />
@@ -121,7 +121,7 @@ function App() {
   return html`<div class="app">
     <${Sidebar} route=${route} />
     <main class=${'main' + (hasPlayer ? '' : ' no-player')} id="main">
-      <${HistoryBar} />
+      <${NavBar} />
       <${ServerBanner} />
       <div class="view" key=${route.path}><${View} params=${route.params} query=${route.query} />${route.name === 'settings' && html`<${MaintenanceGroup} />`}</div>
     </main>
@@ -181,6 +181,15 @@ async function reloadOnceAfterUpdate() {
 }
 
 if (window.melosNative && window.melosNative.platform === 'macos') document.documentElement.classList.add('in-mac-app');
+
+// ⌘[ et ⌘] : reculer et avancer, comme dans Safari et le Finder.
+document.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  if (e.key === '[') { e.preventDefault(); window.history.back(); }
+  else if (e.key === ']') { e.preventDefault(); forwardHistory(); }
+});
 
 startRouter();
 render(html`<${App} />`, document.getElementById('app'));
