@@ -177,7 +177,6 @@ doublons entre plateformes sont fusionnés, et le tri est fait par ce que ça ch
 | Flow, file infinie | même idée, mais pilotée par les likes et les skips : ce qu’on aime revient, ce qu’on saute disparaît | M | [Deezer Flow](https://www.deezer.com/explore/en-us/features/flow) |
 | Mélange intelligent | toutes les trois ou quatre pistes, un titre voisin s’insère, marqué comme proposition et retirable | M | [Smart Shuffle](https://support.spotify.com/us/article/shuffle-play) |
 | Enchaînement sans blanc | le titre suivant est préchargé avant la fin du courant : plus de silence entre deux pistes d’un album | M | [Transitions](https://support.spotify.com/us/article/tracks-transitions) |
-| Fondu enchaîné | chevauchement réglable entre deux titres. Deux éléments audio, donc conflit avec l’invariant du lecteur unique et risque sur l’écran verrouillé | L | [Apple, fondu](https://support.apple.com/en-us/105067) |
 | Normalisation du volume | un morceau calme et un morceau fort au même niveau ; gain mesuré à l’import, appliqué à la lecture quand ffmpeg est là | M | [Normalisation Spotify](https://support.spotify.com/us/article/volume-normalization) |
 | Minuteur de sommeil | arrêt après une durée choisie, sans laisser la musique tourner toute la nuit | S | [Deezer, minuteur](https://support.deezer.com/hc/en-gb/articles/360015502157-Deezer-Sleep-Timer) |
 | File persistante et éditable | la file survit à la fermeture, se réordonne, et accepte « ajouter ensuite » | S | [File Spotify](https://support.spotify.com/us/article/play-queue) |
@@ -203,14 +202,14 @@ doublons entre plateformes sont fusionnés, et le tri est fait par ce que ça ch
 | Dossiers de playlists | rangement imbriqué des playlists, avec fil d’Ariane | S | [Dossiers Spotify](https://support.spotify.com/us/article/playlist-folders) |
 | Albums favoris | un cœur sur la page album et une section Albums dans la bibliothèque | S | [Bibliothèque Deezer](https://support.deezer.com/hc/en-gb/articles/115004269049-Library-on-Deezer) |
 | Historique d’écoute | **déjà là** : la table `plays` existe, il manque la vue et le bouton « en faire une playlist » | S | [Historique Deezer](https://support.deezer.com/hc/en-gb/articles/115004523129-Access-Your-Deezer-Listening-History) |
-| Récapitulatif mensuel et annuel | le Wrapped, en version Melos : minutes, artistes, titres, découvertes, image exportable | M | [Spotify Wrapped](https://support.spotify.com/fr/article/spotify-wrapped) et [récap Deezer](https://www.deezer.com/explore/en-us/features/my-deezer-year-and-music-recap) |
+| Récapitulatif mensuel et annuel | le Wrapped, en version Melos. **Spécification écrite dans `docs/WRAPPED.md`** : règles de calcul, mesures, huit cartes, partage en image, tests | M | [Spotify Wrapped](https://support.spotify.com/fr/article/spotify-wrapped) et [récap Deezer](https://www.deezer.com/explore/en-us/features/my-deezer-year-and-music-recap) |
 | Session privée | une écoute qui ne compte ni dans les statistiques ni dans les mix, expirée seule au bout de six heures | S | [Session privée](https://support.spotify.com/us/article/private-listening) |
 
 ### 3.4 Contenu et appareil
 
 | Fonctionnalité | Ce que ça donne dans Melos | Effort | Source |
 |---|---|---|---|
-| Paroles synchronisées | les paroles défilent avec le morceau, récupérées chez LRCLIB et mises en cache | M | [Paroles Spotify](https://support.spotify.com/us/article/lyrics) et [paroles Deezer](https://support.deezer.com/hc/en-gb/articles/115004271149-Play-Share-And-Translate-Lyrics-with-Deezer) |
+| Paroles synchronisées | les paroles défilent avec le morceau. **Décidé** : récupération automatique uniquement, pas de saisie manuelle. **Mesuré** : 25 morceaux sur 27 avec paroles synchronisées chez LRCLIB (93 %), une requête par titre, zéro erreur. Récupération à la première écoute ou à l’ouverture de la fiche, puis cache local définitif : aucun balayage de la bibliothèque, aucune boucle. | M | [Paroles Spotify](https://support.spotify.com/us/article/lyrics) et [paroles Deezer](https://support.deezer.com/hc/en-gb/articles/115004271149-Play-Share-And-Translate-Lyrics-with-Deezer) |
 | Crédits du morceau | auteurs, compositeurs, producteurs, via MusicBrainz et Wikidata ; couverture partielle assumée | M | [Crédits Apple Music](https://support.apple.com/guide/music-web/view-song-credits-apdm3b93fb16/web) |
 | Import Deezer | étendre l’import existant à un lien Deezer public, même file de téléchargement | M | [Transfert Deezer](https://www.deezer.com/explore/en-us/features/transfer-playlist/) |
 | Mini-lecteur | une fenêtre compacte avec pochette, commandes et file, taille mémorisée | S | [Mini-lecteur Apple](https://support.apple.com/guide/music/use-music-miniplayer-mus71d7dcfce/mac) |
@@ -258,6 +257,8 @@ intervention.
   verrouillé reste un invariant.
 - **Canvas** (boucle vidéo sur l’écran de lecture) : Spotify ne publie pas ces boucles, Deezer ne les
   expose pas. Faisable seulement si l’utilisateur dépose sa propre vidéo à côté du fichier.
+- **Fondu enchaîné** : refusé par Aurélien le 6 décembre. Il obligerait deux éléments audio, donc à
+  sortir de l’invariant du lecteur unique, pour un gain d’agrément limité.
 - **Blend** et **Jam** : ils supposent plusieurs auditeurs. Melos n’a qu’une bibliothèque et qu’un
   propriétaire. Hors périmètre, comme les listes collaboratives.
 
@@ -379,14 +380,24 @@ abonnement.
 
 ---
 
-## 8. Décisions à prendre
+## 8. Décisions
 
-- **Paroles** : LRCLIB est vérifié, sans clé, avec paroles synchronisées. Reste à décider du repli :
-  uniquement du cache local, ou aussi une saisie manuelle pour les morceaux absents ?
-- **Spotify authentifié** : garder l’import par page publique et CSV, ou ajouter des identifiants
-  d’application pour lire aussi les playlists privées ?
-- **Récapitulatif annuel** : local seulement, ou partageable en image depuis l’application ?
-- **Mix personnels** : likés seuls, comme demandé, ou likés complétés par les titres les plus
-  écoutés des mêmes artistes quand il y en a trop peu ? Le repli à cinq titres est une proposition.
-- **Régénération** : à minuit local, ou au premier lancement de la journée ?
-- **Fondu enchaîné** : vaut-il le coût, sachant qu’il complique l’écran verrouillé et la reprise ?
+**Tranchées le 6 décembre.**
+
+- **Paroles** : récupération automatique chez LRCLIB, cache local, pas de saisie manuelle. Couverture
+  mesurée à 93 % sur vingt-sept morceaux réels, une requête par titre, zéro boucle.
+- **Spotify authentifié** : non. Depuis le 11 février 2026, une application en mode développement
+  exige que son propriétaire ait Spotify Premium, plafonne à cinq utilisateurs autorisés, et le mode
+  quota étendu n’accepte plus que des organisations. Le gain se limite à lire des playlists privées,
+  alors que Melos obtient déjà ses métadonnées ailleurs. Pour une playlist privée, le chemin reste
+  l’export CSV, fait une fois, à la main.
+- **Récapitulatif annuel** : oui, et soigné. Spécification dans `docs/WRAPPED.md`, partage en image
+  dès la première version.
+- **Fondu enchaîné** : non.
+- **Égaliseur** : non sur l’iPhone, Web Audio y casse l’écran verrouillé.
+
+**Ouvertes.**
+
+- **Mix personnels** : uniquement les titres likés, comme demandé, ou complétés par les plus écoutés
+  des mêmes artistes quand il y en a moins de cinq ?
+- **Régénération des mix** : à minuit local, ou au premier lancement de la journée ?
