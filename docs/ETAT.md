@@ -31,6 +31,8 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 
 | 17 | Récapitulatif de l’année | `melos/stats.py` + `GET /api/stats` + vue `#/bilan` : huit cartes (dont habitudes, artiste par mois), playlist « 2026 » figée, partage en PNG 1080 × 1350 en prototype, 12 tests à chiffres écrits à la main, mutation vérifiée sur la règle de découverte, aucune erreur JavaScript |
 
+| 18 | Navigation précédent, suivant, recherche | barre en haut de chaque écran, historique indexé dans `history.state` ; mesuré en WebKit sur quatre navigations, états des boutons corrects, aucune erreur JavaScript |
+
 Autres preuves transverses : **249 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié

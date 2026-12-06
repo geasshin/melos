@@ -99,7 +99,14 @@ qui lit les playlists du compte, privées comprises.
 **Preuve.** Trois tests : lien privé, lien public, lien mort. Chacun rend son message propre, et le
 lien public importe.
 
-### 1.4 Pas de retour ni d’avance, et pas de raccourci de recherche (S)
+### 1.4 Pas de retour ni d’avance, et pas de raccourci de recherche (livré)
+
+**Livré le 6 décembre.** Barre discrète en haut de chaque écran : précédent, suivant, recherche.
+L’historique du routeur est indexé dans `history.state`, donc l’état de l’avance est fiable même
+après un lien `#`. Mesuré en WebKit : quatre navigations, retour, avance, retour, les deux boutons
+s’activent et se désactivent au bon moment, aucune erreur JavaScript.
+
+
 
 **Constat.** Les flèches manquent, notamment sur ordinateur ; le retour n’existe que sur certains
 écrans et seulement en mobile.
