@@ -9,7 +9,9 @@ const audio = document.getElementById('audio');
 
 export const playerStore = createStore({
   queue: [], original: null, index: -1, context: null,
-  shuffle: false, repeat: 'off',
+  // À la fin d’une playlist, d’un album ou d’un artiste, on reprend au début : c’est la règle
+  // voulue par défaut, le bouton répétition sert à l’éteindre.
+  shuffle: false, repeat: 'all',
   playing: false, buffering: false, position: 0, duration: 0, buffered: 0,
   volume: 1, canSetVolume: true,
   pending: null, ready: false,
@@ -421,7 +423,7 @@ export async function restore() {
       if (queue.length) {
         const volume = typeof state.volume === 'number' ? state.volume : 1;
         audio.volume = volume;
-        set({ queue, original: state.shuffle ? original : null, shuffle: !!state.shuffle, repeat: state.repeat || 'off', volume, context: state.context || null });
+        set({ queue, original: state.shuffle ? original : null, shuffle: !!state.shuffle, repeat: state.repeat || 'all', volume, context: state.context || null });
         const index = Math.min(state.index || 0, queue.length - 1);
         set({ ready: true });
         load(index, { autoplay: false, position: state.position || 0 });

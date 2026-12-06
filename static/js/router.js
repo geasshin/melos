@@ -10,7 +10,7 @@ const ROUTES = [
   ['/artiste/:id', 'artist'],
   ['/playlist/:id', 'playlist'],
   ['/mix/:id', 'mix'],
-  ['/likes', 'liked'],
+  ['/likes', 'library'],
   ['/radar', 'radar'],
   ['/telechargements', 'downloads'],
   ['/reglages', 'settings'],

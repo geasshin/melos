@@ -78,7 +78,6 @@ function Sidebar({ route }) {
       <${NavItem} path="/" icon="home-line" label="Accueil" current=${is('home', 'mix')} />
       <${NavItem} path="/recherche" icon="search" label="Recherche" current=${is('search')} />
       <${NavItem} path="/bibliotheque" icon="library" label="Bibliothèque" current=${is('library', 'album', 'artist')} />
-      <${NavItem} path="/likes" icon="heart" label="Titres likés" current=${is('liked')} />
       <${NavItem} path="/radar" icon="radar" label="Radar" current=${is('radar')} />
       <${NavItem} path="/historique" icon="refresh" label="Historique" current=${is('history')} />
       <${NavItem} path="/regles" icon="list-plus" label="Playlists à règles" current=${is('smartList', 'smart', 'smartEdit')} />

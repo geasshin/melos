@@ -201,7 +201,7 @@ doublons entre plateformes sont fusionnés, et le tri est fait par ce que ça ch
 
 | Fonctionnalité | Ce que ça donne dans Melos | Effort | Source |
 |---|---|---|---|
-| Radio à partir d’un titre | **livré** : route + entrée « Lancer une radio » dans le menu d’un titre, repli sur la bibliothèque quand Deezer manque, 13 tests | S | [Spotify Radio](https://support.spotify.com/us/article/spotify-radio) |
+| Radio à partir d’un titre | **retiré** le 6 décembre : le propriétaire n’en veut pas. La file se répète d’elle-même, ce qui couvre le besoin | S | [Spotify Radio](https://support.spotify.com/us/article/spotify-radio) |
 | Flow, file infinie | même idée, mais pilotée par les likes et les skips : ce qu’on aime revient, ce qu’on saute disparaît | M | [Deezer Flow](https://www.deezer.com/explore/en-us/features/flow) |
 | Mélange intelligent | toutes les trois ou quatre pistes, un titre voisin s’insère, marqué comme proposition et retirable | M | [Smart Shuffle](https://support.spotify.com/us/article/shuffle-play) |
 | Enchaînement sans blanc | le titre suivant est préchargé avant la fin du courant : plus de silence entre deux pistes d’un album | M | [Transitions](https://support.spotify.com/us/article/tracks-transitions) |

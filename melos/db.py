@@ -377,9 +377,6 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
         conn.execute("ALTER TABLE plays_new RENAME TO plays")
         conn.execute("CREATE INDEX IF NOT EXISTS plays_track ON plays(track_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS plays_at ON plays(played_at)")
-    if version < 4:
-        # Modèle tranché : la bibliothèque et les likes ne font qu'un. Tout ce qui est présent est aimé.
-        conn.execute("UPDATE tracks SET liked = 1, liked_at = COALESCE(liked_at, added_at) WHERE liked = 0")
 
 
 def _ensure_radar_playlist(conn: sqlite3.Connection) -> None:
