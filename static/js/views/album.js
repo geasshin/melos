@@ -39,6 +39,7 @@ export function AlbumView({ params }) {
     { icon: 'play-next', label: 'Lire ensuite', onClick: () => player.addNext(tracks) },
     { icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
     { icon: 'list-plus', label: 'Ajouter à une playlist…', onClick: () => setTimeout(() => openSheet('add-to-playlist', { tracks }), 0) },
+    { icon: 'file', label: 'Exporter en M3U', href: `/api/albums/${album.id}/export.m3u` },
     '-',
     { icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + album.artist_id) },
   ] });

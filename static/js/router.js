@@ -17,6 +17,13 @@ const ROUTES = [
   ['/bilan', 'recap'],
   ['/import-spotify', 'spotify'],
   ['/file', 'queue'],
+  ['/historique', 'history'],
+  ['/regles', 'smartList'],
+  ['/regles/nouvelle', 'smartEdit'],
+  ['/regles/:id', 'smart'],
+  ['/regles/:id/modifier', 'smartEdit'],
+  ['/sauvegarde', 'backup'],
+  ['/fichiers', 'files'],
 ];
 
 const compiled = ROUTES.map(([pattern, name]) => {

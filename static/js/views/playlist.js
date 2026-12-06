@@ -61,6 +61,8 @@ export function PlaylistView({ params }) {
   const isThis = ctx.c && ctx.c.type === context.type && ctx.c.id === playlist.id;
   const menu = () => openSheet('menu', { title: playlist.name, items: [
     { icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
+    { icon: 'file', label: 'Exporter en M3U', href: `/api/playlists/${playlist.id}/export.m3u` },
+    { icon: 'file', label: 'Exporter en CSV', href: `/api/playlists/${playlist.id}/export.csv` },
     ...(playlist.editable ? [
       { icon: 'edit', label: 'Renommer…', onClick: () => setTimeout(() => openSheet('rename-playlist', { id: playlist.id, name: playlist.name }), 0) },
       { icon: 'sort', label: 'Réordonner', onClick: () => setEditing(true) },
