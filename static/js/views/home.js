@@ -28,7 +28,7 @@ function MesMix() {
         } catch (err) { toastError(err); }
       }}>
         <div class="t">${m.name}</div>
-        <div class="s ellipsis">${(m.artists || []).map((a) => a.name).join(', ') || 'Sans artiste'} · ${plural(m.track_count || 0, 'titre', 'titres')}${m.fallback ? ' · repli sur tes écoutes' : ''}</div>
+        <div class="s ellipsis">${(m.artists || []).map((a) => a.name).join(', ') || 'Sans artiste'} · ${plural(m.track_count || 0, 'titre', 'titres')}</div>
       </button>`)}</div>`
       : html`<p class="muted small">Choisis des artistes, et le mix se refait chaque jour avec les titres que tu aimes chez eux.
         <button class="btn btn-sm btn-secondary" style=${{ marginLeft: '8px' }} onClick=${() => openSheet('new-custom-mix', {})}>Créer un mix</button></p>`}

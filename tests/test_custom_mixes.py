@@ -47,7 +47,6 @@ def test_mix_contains_only_liked_tracks_of_chosen_artists(app, tmp_path):
     assert mix["name"] == "Mes deux"
     assert {a["id"] for a in mix["artists"]} == {alpha_id, bravo_id}
     assert mix["track_count"] == 10 and mix["duration"] > 0
-    assert mix["fallback"] is False
 
     detail = custom_mixes.detail(app, mix["id"])
     ids = _track_ids(detail)
@@ -99,32 +98,28 @@ def test_same_day_same_order_another_day_another_order(app, tmp_path):
     assert same_day_a == same_day_b
 
 
-# ---------------------------------------------------------------- fallback
+# ---------------------------------------------------------------- likes seuls
 
-def test_fewer_than_five_likes_fall_back_on_played_tracks(app, tmp_path):
+def test_mix_holds_likes_only_never_played_tracks(app, tmp_path):
     liked = [_add(app, tmp_path, "Alpha", f"Alpha aimé {i}", liked=True) for i in range(2)]
     liked.append(_add(app, tmp_path, "Bravo", "Bravo aimé", liked=True))
-    played = [_add(app, tmp_path, "Alpha", f"Alpha écouté {i}", played=3) for i in range(3)]
-    played.append(_add(app, tmp_path, "Bravo", "Bravo écouté", played=1))
-    _add(app, tmp_path, "Alpha", "Alpha jamais écouté", played=0)
+    for i in range(3):
+        _add(app, tmp_path, "Alpha", f"Alpha écouté {i}", played=3)
+    _add(app, tmp_path, "Bravo", "Bravo écouté", played=1)
 
     mix = custom_mixes.create(app, "Peu de likes", [_artist_id(app, "Alpha"), _artist_id(app, "Bravo")])
     body = custom_mixes.tracks(app, mix["id"], "2026-12-06")
 
-    assert body["fallback"] is True
     ids = _track_ids(body)
-    assert len(ids) == 5 and len(set(ids)) == 5
-    assert set(liked) <= set(ids)
-    assert set(ids) - set(liked) <= set(played)
-    assert custom_mixes.detail(app, mix["id"], "2026-12-06")["mix"]["fallback"] is True
+    assert sorted(ids) == sorted(liked), "un morceau seulement écouté ne doit jamais entrer dans le mix"
+    assert all(track["liked"] for track in body["tracks"])
+    assert body["day"] == "2026-12-06"
 
 
-def test_five_likes_do_not_need_a_fallback(app, tmp_path):
-    for i in range(5):
-        _add(app, tmp_path, "Alpha", f"Alpha {i}", liked=True)
-    mix = custom_mixes.create(app, "Assez", [_artist_id(app, "Alpha")])
-    assert custom_mixes.tracks(app, mix["id"], "2026-12-06")["fallback"] is False
-    assert custom_mixes.detail(app, mix["id"], "2026-12-06")["mix"]["fallback"] is False
+def test_a_mix_without_any_like_is_empty_not_filled(app, tmp_path):
+    _add(app, tmp_path, "Alpha", "Alpha écouté", played=9)
+    mix = custom_mixes.create(app, "Rien aimé", [_artist_id(app, "Alpha")])
+    assert custom_mixes.tracks(app, mix["id"], "2026-12-06")["tracks"] == []
 
 
 # ---------------------------------------------------------------- rename, delete, validation
@@ -185,7 +180,7 @@ def test_custom_mix_routes(client, app, tmp_path):
     status, body = client.post("/api/custom-mixes", {"name": "Deux", "artist_ids": [alpha_id, bravo_id]})
     assert status == 200
     mix = body["mix"]
-    assert mix["track_count"] == 12 and mix["fallback"] is False
+    assert mix["track_count"] == 12
     mix_id = mix["id"]
 
     status, body = client.get("/api/custom-mixes")

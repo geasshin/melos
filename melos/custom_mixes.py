@@ -10,16 +10,16 @@ Contract:
     rename(app, mix_id, name) -> CustomMixSummary
     delete(app, mix_id) -> None
     detail(app, mix_id, day=None) -> {"mix": CustomMixSummary, "tracks": [Track]}
-    tracks(app, mix_id, day) -> {"day", "fallback", "tracks": [Track]}
+    tracks(app, mix_id, day) -> {"day", "tracks": [Track]}
 
     CustomMixSummary = {id, name, created_at, day, artists: [{id, name}], track_count, duration,
-                        covers: [≤4 cover urls], fallback}
+                        covers: [≤4 cover urls]}
 
 Rules:
 - Selection = every liked track of the chosen artists, shuffled with random.Random(f"{day}:{mix_id}").
   Same day and mix: same order. Another day: another order as soon as the library has two tracks.
-- A mix with fewer than five liked tracks is completed with played tracks of the same artists, up to
-  five, and fallback is true. fallback otherwise stays false.
+- A mix holds only liked tracks of the chosen artists, never played-but-unliked ones: a mix with two
+  likes has two tracks. The order is deterministic for a given day and reshuffles the next day.
 - No track appears twice, and no track ever leaves the library.
 """
 from __future__ import annotations
@@ -34,7 +34,6 @@ from .http import HttpError
 from .scheduler import local_day
 
 MAX_NAME = 60
-MIN_LIKED = 5
 
 
 # ---------------------------------------------------------------- helpers
@@ -87,31 +86,25 @@ def _artists(conn: sqlite3.Connection, mix_id: int) -> list[dict]:
     return [{"id": r["id"], "name": r["name"]} for r in rows]
 
 
-def _selection(conn: sqlite3.Connection, mix_id: int, day: str) -> tuple[list[int], bool]:
-    """Ids of the mix for this day, in a deterministic order, and whether played tracks completed it."""
+def _selection(conn: sqlite3.Connection, mix_id: int, day: str) -> list[int]:
+    """Ids of the liked tracks of the chosen artists, in a deterministic order for that day.
+
+    Only likes count: a track merely played is not part of the mix. A mix with two likes has two
+    tracks, even if the artist has many more.
+    """
     artist_ids = _artist_ids(conn, mix_id)
     if not artist_ids:
-        return [], False
+        return []
     marks = ",".join("?" for _ in artist_ids)
-    liked = [int(r[0]) for r in conn.execute(
+    picked = [int(r[0]) for r in conn.execute(
         f"SELECT id FROM tracks WHERE liked = 1 AND artist_id IN ({marks}) ORDER BY id", artist_ids).fetchall()]
-    fallback = len(liked) < MIN_LIKED
-    picked = list(liked)
-    rng = random.Random(f"{day}:{mix_id}")
-    if fallback:
-        chosen = set(picked)
-        played = [int(r[0]) for r in conn.execute(
-            f"SELECT id FROM tracks WHERE play_count > 0 AND artist_id IN ({marks}) ORDER BY id",
-            artist_ids).fetchall() if r[0] not in chosen]
-        rng.shuffle(played)
-        picked.extend(played[:max(0, MIN_LIKED - len(picked))])
-    rng.shuffle(picked)
-    return list(dict.fromkeys(picked)), fallback
+    random.Random(f"{day}:{mix_id}").shuffle(picked)
+    return list(dict.fromkeys(picked))
 
 
 # ---------------------------------------------------------------- serialisation
 
-def _summary(conn: sqlite3.Connection, row: sqlite3.Row, day: str, tracks: list[dict], fallback: bool) -> dict:
+def _summary(conn: sqlite3.Connection, row: sqlite3.Row, day: str, tracks: list[dict]) -> dict:
     covers: list[str] = []
     for track in tracks:
         cover = track.get("cover")
@@ -126,13 +119,12 @@ def _summary(conn: sqlite3.Connection, row: sqlite3.Row, day: str, tracks: list[
         "track_count": len(tracks),
         "duration": sum(track.get("duration") or 0 for track in tracks),
         "covers": covers[:4],
-        "fallback": fallback,
     }
 
 
 def _summary_for(app, conn: sqlite3.Connection, row: sqlite3.Row, day: str) -> dict:
-    ids, fallback = _selection(conn, row["id"], day)
-    return _summary(conn, row, day, models.get_tracks(conn, ids, app.music_dir()), fallback)
+    ids = _selection(conn, row["id"], day)
+    return _summary(conn, row, day, models.get_tracks(conn, ids, app.music_dir()))
 
 
 # ---------------------------------------------------------------- public API
@@ -178,8 +170,8 @@ def tracks(app, mix_id: int, day: str | None = None) -> dict:
     music_dir = app.music_dir()
     with app.db() as conn:
         row = _row(conn, mix_id)
-        ids, fallback = _selection(conn, row["id"], day)
-        return {"day": day, "fallback": fallback, "tracks": models.get_tracks(conn, ids, music_dir)}
+        ids = _selection(conn, row["id"], day)
+        return {"day": day, "tracks": models.get_tracks(conn, ids, music_dir)}
 
 
 def detail(app, mix_id: int, day: str | None = None) -> dict:
@@ -187,6 +179,6 @@ def detail(app, mix_id: int, day: str | None = None) -> dict:
     music_dir = app.music_dir()
     with app.db() as conn:
         row = _row(conn, mix_id)
-        ids, fallback = _selection(conn, row["id"], day)
+        ids = _selection(conn, row["id"], day)
         found = models.get_tracks(conn, ids, music_dir)
-        return {"mix": _summary(conn, row, day, found, fallback), "tracks": found}
+        return {"mix": _summary(conn, row, day, found), "tracks": found}

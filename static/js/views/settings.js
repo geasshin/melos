@@ -272,10 +272,6 @@ export function SettingsView() {
       <${Update} version=${s.version} />
       <${LoginItem} />
       <${Service} />
-      <div class="li"><div><div class="t">Garder le Mac éveillé</div>
-        <div class="s">Tant que le serveur tourne, le Mac ne s’endort plus tout seul : l’iPhone garde l’accès. Sur batterie, cela vide la batterie plus vite. ${s.keep_awake && !s.keep_awake_active ? 'Le système a refusé la demande.' : ''}</div></div>
-        <button class="switch" role="switch" aria-checked=${s.keep_awake ? 'true' : 'false'} aria-label="Garder le Mac éveillé"
-          onClick=${async () => { try { const r = await api.patch('/api/settings', { keep_awake: !s.keep_awake }); reload(); toast(r.keep_awake ? 'Le Mac restera éveillé' : 'Le Mac peut s’endormir'); } catch (err) { toastError(err); } }}></button></div>
       <div class="li"><div><div class="t">Fermer la fenêtre garde Melos actif</div><div class="s">Le Mac continue de servir l’iPhone. Seul ⌘Q arrête le serveur, après une confirmation.</div></div><span></span></div>
       <div class="li"><div><div class="t">Données</div><div class="s"><${Path} value=${s.data_dir} /></div></div><span></span></div>
     </${Group}>

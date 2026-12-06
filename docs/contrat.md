@@ -55,7 +55,7 @@ GET  /api/tracks/<id>/lyrics          → {track_id, synced: [{time, text}], pla
                                          503 offline | lyrics_rate_limited | 502 lyrics_unavailable
 GET  /api/custom-mixes                → {day, items: [MixSummary + artists]}
 POST /api/custom-mixes                {name, artist_ids} → {mix}
-GET  /api/custom-mixes/<id>           → {mix, tracks, fallback}
+GET  /api/custom-mixes/<id>           → {mix, tracks}
 PATCH /api/custom-mixes/<id>          {name?, artist_ids?} → {mix}
 DELETE /api/custom-mixes/<id>         → 204
 GET  /api/stats?period=year&year=      → {period, totals, top, shapes, discoveries, obsessions}
