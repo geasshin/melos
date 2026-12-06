@@ -13,6 +13,7 @@ export const playerStore = createStore({
   playing: false, buffering: false, position: 0, duration: 0, buffered: 0,
   volume: 1, canSetVolume: true,
   pending: null, ready: false,
+  sleep: { mode: 'off', endsAt: 0 },
 });
 const st = () => playerStore.get();
 const set = (patch) => playerStore.set(patch);
@@ -220,6 +221,23 @@ export function move(from, to) {
 export function jump(i) { if (i >= 0 && i < st().queue.length) load(i); }
 
 // Met à jour un morceau partout dans la file (like, retrait).
+// Minuteur de sommeil : la lecture s'arrête à l'heure dite, ou à la fin du morceau.
+export function setSleep(minutes) {
+  set({ sleep: { mode: 'timer', endsAt: Date.now() + Math.max(1, minutes) * 60000 } });
+  toast(`Arrêt dans ${minutes} min`);
+}
+export function setSleepTrack() {
+  set({ sleep: { mode: 'track', endsAt: 0 } });
+  toast('Arrêt à la fin de ce morceau');
+}
+export function cancelSleep() {
+  set({ sleep: { mode: 'off', endsAt: 0 } });
+}
+function sleepExpired() {
+  const sl = st().sleep;
+  return sl.mode === 'timer' && sl.endsAt > 0 && Date.now() >= sl.endsAt;
+}
+
 export function patchTrack(id, patch) {
   const s = st();
   const fix = (list) => list && list.map((t) => (t.id === id ? { ...t, ...patch } : t));
@@ -322,6 +340,12 @@ audio.addEventListener('loadedmetadata', () => {
 });
 audio.addEventListener('timeupdate', () => {
   if (primed) return;
+  if (sleepExpired()) {
+    pause();
+    cancelSleep();
+    toast('Minuteur terminé');
+    return;
+  }
   set({ position: audio.currentTime });
   updatePositionState();
   const t = current();
@@ -337,6 +361,12 @@ audio.addEventListener('progress', () => {
 });
 audio.addEventListener('ended', () => {
   if (primed) return;
+  if (st().sleep.mode === 'track') {
+    set({ playing: false, position: 0 });
+    cancelSleep();
+    toast('Fin du morceau, lecture arrêtée');
+    return;
+  }
   const t = current();
   if (t && !counted) {
     counted = true;

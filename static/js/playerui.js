@@ -11,7 +11,7 @@ import { link, navigate } from './router.js';
 
 const sel = (s) => ({
   track: s.queue[s.index] || null, playing: s.playing, buffering: s.buffering, context: s.context,
-  shuffle: s.shuffle, repeat: s.repeat, volume: s.volume, canSetVolume: s.canSetVolume, pending: s.pending,
+  shuffle: s.shuffle, repeat: s.repeat, volume: s.volume, canSetVolume: s.canSetVolume, pending: s.pending, sleep: s.sleep,
   index: s.index, count: s.queue.length,
 });
 
@@ -107,6 +107,8 @@ function Controls({ big = false }) {
     <button class="icon-btn" onClick=${player.prev} disabled=${disabled} aria-label="Précédent"><${Icon} name="prev" /></button>
     <button class="play-btn" onClick=${player.toggle} disabled=${disabled} aria-label=${s.playing ? 'Pause' : 'Lecture'}><${Icon} name=${s.playing ? 'pause' : 'play'} /></button>
     <button class="icon-btn" onClick=${() => player.next()} disabled=${disabled} aria-label="Suivant"><${Icon} name="next" /></button>
+    <button class=${'icon-btn' + (s.sleep.mode !== 'off' ? ' on' : '')} onClick=${() => actions.sleepMenu()}
+      aria-label=${s.sleep.mode === 'off' ? 'Minuteur de sommeil' : 'Minuteur actif'}><${Icon} name="clock" /></button>
     <button class=${'icon-btn' + (s.repeat !== 'off' ? ' on' : '')} onClick=${player.cycleRepeat}
       aria-label=${s.repeat === 'one' ? 'Répéter ce titre' : s.repeat === 'all' ? 'Répéter la file' : 'Répétition désactivée'}>
       <${Icon} name=${s.repeat === 'one' ? 'repeat-one' : 'repeat'} /></button>

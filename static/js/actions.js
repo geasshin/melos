@@ -3,6 +3,11 @@ import { api } from './api.js';
 import { ui, toast, toastError, bumpLibrary, openSheet, closeSheet } from './store.js';
 import * as player from './player.js';
 
+// Minuteur de sommeil : ouvert depuis le lecteur.
+export function sleepMenu() {
+  openSheet('sleep', {});
+}
+
 export async function refreshPlaylists() {
   try {
     const { items } = await api.get('/api/playlists');

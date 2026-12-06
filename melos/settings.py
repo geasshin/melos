@@ -65,6 +65,7 @@ RADAR_DAYS_MIN = 7
 RADAR_DAYS_MAX = 365
 LAST_UPDATE_SETTING = "ytdlp_last_update_at"
 AUTO_CHECK_SETTING = "auto_update_check"
+KEEP_AWAKE_SETTING = "keep_awake"
 
 PYPI_BASE = "https://pypi.org/pypi"
 USER_AGENT = "Melos (personal music library)"
@@ -415,6 +416,7 @@ def get_settings(app) -> dict:
         last_update = db.get_setting(conn, LAST_UPDATE_SETTING)
         lan_open = str(db.get_setting(conn, "lan_access", "0")) == "1"
         auto_check = auto_update_check(conn)
+        keep_awake = str(db.get_setting(conn, KEEP_AWAKE_SETTING, "0")) == "1"
     loaded = ytdlp_version()
     installed = installed_ytdlp_version(app)
     runtime = app.tools.get("js_runtime")
@@ -439,6 +441,8 @@ def get_settings(app) -> dict:
         "spotify": {"configured": bool(client_id and client_secret), "client_id": client_id or None},
         "lan_access": lan_open,
         "auto_update_check": auto_check,
+        "keep_awake": keep_awake,
+        "keep_awake_active": bool(getattr(app, "keep_awake", None) and app.keep_awake.active),
         "addresses": addresses(app, lan_open=lan_open),
     }
 
@@ -457,6 +461,8 @@ def update_settings(app, data: dict) -> dict:
     if "auto_update_check" in data:
         changes[AUTO_CHECK_SETTING] = ("1" if data["auto_update_check"] in (True, 1, "1", "true")
                                        else "0")
+    if "keep_awake" in data:
+        changes[KEEP_AWAKE_SETTING] = ("1" if data["keep_awake"] in (True, 1, "1", "true") else "0")
     music_dir = None
     if data.get("music_dir") is not None:
         music_dir = _valid_music_dir(data["music_dir"])
@@ -466,6 +472,8 @@ def update_settings(app, data: dict) -> dict:
         with app.db() as conn:
             for key, value in changes.items():
                 db.set_setting(conn, key, value)
+    if KEEP_AWAKE_SETTING in changes and getattr(app, "keep_awake", None) is not None:
+        app.keep_awake.ensure(changes[KEEP_AWAKE_SETTING] == "1")
     return get_settings(app)
 
 

@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 
 from . import __version__, access, db
 from .config import Config, find_avconvert, find_ffmpeg, find_js_runtime
+from .keepawake import KeepAwake
 from .http import (CHUNK, HttpError, Request, Response, as_response, error_response, file_response,
                    parse_query, router)
 
@@ -68,6 +69,7 @@ class MelosApp:
         self.version = __version__
         self.started_at = time.time()
         self.jobs = JobBoard()
+        self.keep_awake = KeepAwake()
         self.tools = {
             "ffmpeg": find_ffmpeg(),
             "avconvert": find_avconvert(),
@@ -132,6 +134,8 @@ class MelosApp:
             threading.Timer(0.3, server.shutdown).start()
 
     def stop(self) -> None:
+        if getattr(self, "keep_awake", None) is not None:
+            self.keep_awake.stop()
         if getattr(self, "version_stop", None) is not None:
             self.version_stop.set()
         for svc in (self.downloader, self.scheduler):
@@ -332,6 +336,9 @@ def serve(config: Config) -> int:
         return 2
     app.http_server = server
     app.start_background()
+    with app.db() as conn:
+        from . import db as _db
+        app.keep_awake.ensure(str(_db.get_setting(conn, "keep_awake", "0")) == "1")
     stop = threading.Event()
 
     def _terminate(signum: int, _frame: Any) -> None:

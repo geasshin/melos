@@ -678,3 +678,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .edit-row { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 8px; }
 .field { display: grid; gap: 4px; }
 .field span { font: 600 var(--t-xs)/1.2 var(--ui); color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; }
+
+/* ------------------------------------------------------------------ minuteur de sommeil */
+.sleep-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sleep-grid .btn { justify-content: center; }

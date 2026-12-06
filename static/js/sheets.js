@@ -92,6 +92,23 @@ function Lyrics({ track }) {
   </${Shell}>`;
 }
 
+function Sleep() {
+  const sleep = useStore(playerStore, (s) => s.sleep);
+  const minutes = sleep.mode === 'timer' ? Math.max(0, Math.ceil((sleep.endsAt - Date.now()) / 60000)) : 0;
+  const pick = (m) => { player.setSleep(m); closeSheet(); };
+  return html`<${Shell} label="Minuteur de sommeil">
+    <h2>Minuteur de sommeil</h2>
+    <p class="muted small">${sleep.mode === 'off' ? 'La lecture s’arrêtera toute seule.'
+      : sleep.mode === 'track' ? 'La lecture s’arrêtera à la fin de ce morceau.'
+      : `La lecture s’arrêtera dans ${minutes} minute${minutes > 1 ? 's' : ''}.`}</p>
+    <div class="sleep-grid">
+      ${[15, 30, 45, 60].map((m) => html`<button class="btn btn-secondary" key=${m} onClick=${() => pick(m)}>${m} min</button>`)}
+      <button class="btn btn-secondary" onClick=${() => { player.setSleepTrack(); closeSheet(); }}>Fin du morceau</button>
+      <button class="btn btn-secondary" onClick=${() => { player.cancelSleep(); closeSheet(); }} disabled=${sleep.mode === 'off'}>Désactiver</button>
+    </div>
+  </${Shell}>`;
+}
+
 function EditTrack({ track }) {
   const [form, setForm] = useState({
     title: track.title || '', artist: track.artist || '', album: track.album || '',
@@ -268,6 +285,7 @@ export function SheetHost() {
     case 'lyrics': return html`<${Lyrics} ...${p} />`;
     case 'new-custom-mix': return html`<${NewCustomMix} ...${p} />`;
     case 'edit-track': return html`<${EditTrack} ...${p} />`;
+    case 'sleep': return html`<${Sleep} ...${p} />`;
     case 'add-to-playlist': return html`<${AddToPlaylist} ...${p} />`;
     case 'new-playlist': return html`<${NameForm} title="Nouvelle playlist" submitLabel="Créer"
       onSubmit=${async (name) => { const pl = await actions.createPlaylist(name, p.tracks || []); if (pl && p.open !== false && !(p.tracks && p.tracks.length)) navigate('/playlist/' + pl.id); return !!pl; }} />`;
