@@ -25,9 +25,18 @@ def test_parse_version(text, expected):
     assert updates.parse_version(text) == expected
 
 
+def _next_patch(text: str) -> str:
+    """La version juste au-dessus, sans dépendre du numéro courant du projet."""
+    head = text.lstrip("v").split("-")[0]
+    parts = [int(p) for p in (head.split(".") + ["0", "0"])[:3]]
+    return ".".join(str(p) for p in (parts[0], parts[1], parts[2] + 1))
+
+
 def test_newer_version_wins():
     assert updates.parse_version("0.10.0") > updates.parse_version("0.9.9")
-    assert updates.parse_version("v0.2.0") > updates.parse_version(updates.current_version())
+    current = updates.current_version()
+    assert updates.parse_version(_next_patch(current)) > updates.parse_version(current)
+    assert updates.parse_version(current) == updates.parse_version(current)
 
 
 def test_state_relies_on_the_cache(app):
