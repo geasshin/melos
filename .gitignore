@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+dist/
+build/
+desktop/build/
+/data/
+.playwright-cli/
+*.log

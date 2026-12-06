@@ -1,0 +1,149 @@
+"""Playlists: create, rename, delete, add, remove, reorder. The Radar playlist is a system playlist."""
+from __future__ import annotations
+
+import sqlite3
+from typing import Any, Iterable
+
+from .db import now_iso
+from .http import HttpError
+from .models import cover_url, get_tracks
+
+MAX_NAME = 120
+
+
+def _clean_name(name: Any) -> str:
+    name = str(name or "").strip()
+    if not name:
+        raise HttpError(422, "Donne un nom à la playlist.", "name_required")
+    return name[:MAX_NAME]
+
+
+def playlist_json(conn: sqlite3.Connection, r: sqlite3.Row | dict) -> dict[str, Any]:
+    d = dict(r)
+    covers = [cover_url(c[0]) for c in conn.execute(
+        """SELECT COALESCE(t.cover, al.cover) AS cover
+           FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
+           LEFT JOIN albums al ON al.id = t.album_id
+           WHERE pt.playlist_id = ? AND COALESCE(t.cover, al.cover) IS NOT NULL
+           GROUP BY COALESCE(t.cover, al.cover)
+           ORDER BY MIN(pt.position) LIMIT 4""", (d["id"],)).fetchall()]
+    stats = conn.execute(
+        """SELECT COUNT(*), COALESCE(SUM(t.duration), 0) FROM playlist_tracks pt
+           JOIN tracks t ON t.id = pt.track_id WHERE pt.playlist_id = ?""", (d["id"],)).fetchone()
+    return {
+        "id": d["id"],
+        "name": d["name"],
+        "kind": d["kind"],
+        "description": d.get("description"),
+        "track_count": stats[0],
+        "duration": stats[1],
+        "covers": covers,
+        "created_at": d.get("created_at"),
+        "updated_at": d.get("updated_at"),
+        "editable": d["kind"] == "user",
+    }
+
+
+def get_row(conn: sqlite3.Connection, playlist_id: int) -> dict:
+    r = conn.execute("SELECT * FROM playlists WHERE id = ?", (playlist_id,)).fetchone()
+    if r is None:
+        raise HttpError(404, "Playlist introuvable.", "playlist_not_found")
+    return dict(r)
+
+
+def list_playlists(conn: sqlite3.Connection, include_radar: bool = True) -> list[dict]:
+    q = "SELECT * FROM playlists"
+    if not include_radar:
+        q += " WHERE kind = 'user'"
+    q += " ORDER BY CASE kind WHEN 'radar' THEN 1 ELSE 0 END, updated_at DESC"
+    return [playlist_json(conn, r) for r in conn.execute(q).fetchall()]
+
+
+def create(conn: sqlite3.Connection, name: str, track_ids: Iterable[int] = (), description: str | None = None) -> int:
+    ts = now_iso()
+    cur = conn.execute(
+        "INSERT INTO playlists (name, kind, description, created_at, updated_at) VALUES (?, 'user', ?, ?, ?)",
+        (_clean_name(name), description, ts, ts),
+    )
+    pid = int(cur.lastrowid)
+    if track_ids:
+        add_tracks(conn, pid, track_ids)
+    return pid
+
+
+def rename(conn: sqlite3.Connection, playlist_id: int, name: str) -> None:
+    row = get_row(conn, playlist_id)
+    if row["kind"] != "user":
+        raise HttpError(409, "Cette playlist est gérée par Melos.", "playlist_locked")
+    conn.execute("UPDATE playlists SET name = ?, updated_at = ? WHERE id = ?", (_clean_name(name), now_iso(), playlist_id))
+
+
+def delete(conn: sqlite3.Connection, playlist_id: int) -> None:
+    row = get_row(conn, playlist_id)
+    if row["kind"] != "user":
+        raise HttpError(409, "Cette playlist est gérée par Melos.", "playlist_locked")
+    conn.execute("DELETE FROM playlists WHERE id = ?", (playlist_id,))
+
+
+def add_tracks(conn: sqlite3.Connection, playlist_id: int, track_ids: Iterable[int]) -> int:
+    """Append tracks at the end, skipping those already present. Returns how many were added."""
+    get_row(conn, playlist_id)
+    pos = conn.execute("SELECT COALESCE(MAX(position), -1) FROM playlist_tracks WHERE playlist_id = ?",
+                       (playlist_id,)).fetchone()[0]
+    added = 0
+    ts = now_iso()
+    for tid in track_ids:
+        tid = int(tid)
+        if conn.execute("SELECT 1 FROM tracks WHERE id = ?", (tid,)).fetchone() is None:
+            continue
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position, added_at) VALUES (?, ?, ?, ?)",
+            (playlist_id, tid, pos + 1, ts),
+        )
+        if cur.rowcount:
+            pos += 1
+            added += 1
+    if added:
+        conn.execute("UPDATE playlists SET updated_at = ? WHERE id = ?", (ts, playlist_id))
+    return added
+
+
+def remove_track(conn: sqlite3.Connection, playlist_id: int, track_id: int) -> bool:
+    get_row(conn, playlist_id)
+    cur = conn.execute("DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?", (playlist_id, track_id))
+    if cur.rowcount:
+        _renumber(conn, playlist_id)
+        conn.execute("UPDATE playlists SET updated_at = ? WHERE id = ?", (now_iso(), playlist_id))
+    return bool(cur.rowcount)
+
+
+def reorder(conn: sqlite3.Connection, playlist_id: int, track_ids: list[int]) -> None:
+    """Set the full order. The list must be a permutation of the playlist's tracks."""
+    get_row(conn, playlist_id)
+    current = [r[0] for r in conn.execute(
+        "SELECT track_id FROM playlist_tracks WHERE playlist_id = ? ORDER BY position", (playlist_id,)).fetchall()]
+    wanted = [int(t) for t in track_ids]
+    if sorted(current) != sorted(wanted) or len(set(wanted)) != len(wanted):
+        raise HttpError(422, "L’ordre envoyé ne correspond pas aux morceaux de la playlist.", "order_mismatch")
+    for index, tid in enumerate(wanted):
+        conn.execute("UPDATE playlist_tracks SET position = ? WHERE playlist_id = ? AND track_id = ?",
+                     (index, playlist_id, tid))
+    conn.execute("UPDATE playlists SET updated_at = ? WHERE id = ?", (now_iso(), playlist_id))
+
+
+def _renumber(conn: sqlite3.Connection, playlist_id: int) -> None:
+    ids = [r[0] for r in conn.execute(
+        "SELECT track_id FROM playlist_tracks WHERE playlist_id = ? ORDER BY position", (playlist_id,)).fetchall()]
+    for index, tid in enumerate(ids):
+        conn.execute("UPDATE playlist_tracks SET position = ? WHERE playlist_id = ? AND track_id = ?",
+                     (index, playlist_id, tid))
+
+
+def track_ids(conn: sqlite3.Connection, playlist_id: int) -> list[int]:
+    return [r[0] for r in conn.execute(
+        "SELECT track_id FROM playlist_tracks WHERE playlist_id = ? ORDER BY position", (playlist_id,)).fetchall()]
+
+
+def detail(conn: sqlite3.Connection, playlist_id: int, music_dir) -> dict:
+    row = get_row(conn, playlist_id)
+    return {"playlist": playlist_json(conn, row), "tracks": get_tracks(conn, track_ids(conn, playlist_id), music_dir)}

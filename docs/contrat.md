@@ -1,0 +1,68 @@
+# Contrat technique de Melos
+
+Ce document fixe les interfaces que les modules doivent respecter. Il complète les docstrings des fichiers `melos/*.py`, qui donnent la signature exacte de chaque fonction. En cas de doute, la docstring du module fait foi pour sa fonction, ce document fait foi pour les formes JSON partagées.
+
+## Architecture
+
+Un seul processus Python 3.13 (`python -m melos`) :
+
+- serveur HTTP de la bibliothèque standard (`ThreadingHTTPServer`, HTTP/1.1), routeur maison dans `melos/http.py` ;
+- SQLite en WAL, une connexion courte par opération (`with app.db() as conn:`), jamais tenue pendant un appel réseau ;
+- un fil de téléchargement (`downloader.DownloadWorker`), un fil de tâches quotidiennes (`scheduler.Scheduler`) ;
+- l’interface est une PWA en fichiers statiques (`static/`), servie par le même processus au Mac (fenêtre de l’app macOS) et à l’iPhone (Wi-Fi ou Tailscale).
+
+Dépendances d’exécution : `yt-dlp[default]`, `ytmusicapi`, `mutagen`. Rien d’autre. Les appels HTTP sortants (Deezer, Spotify, images) passent par `urllib` de la bibliothèque standard.
+
+## Conventions
+
+- Identifiants et code en anglais, messages destinés à l’utilisateur en français (avec l’apostrophe ’).
+- Une route est une fonction `handler(req)` décorée par `@route("GET", "/api/...")` (`melos/http.py`). Elle rend un `dict` (JSON 200) ou lève `HttpError(status, message_fr, code)`.
+- Erreur JSON : `{"error": {"code": "snake_case", "message": "Phrase en français."}}`.
+- Horodatage : `db.now_iso()`, UTC, `YYYY-MM-DDTHH:MM:SSZ`.
+- Les chemins de fichiers ne sortent jamais vers le client, sauf dans les réglages (dossier musique, dossier de données) et le navigateur de dossiers d’import.
+- Toute image distante passe par `models.image_proxy_url(url)` → `/api/image?u=…`. Le client ne contacte jamais YouTube, Deezer ni Spotify.
+- `app.config.network` faux (tests, `--offline`) : aucun appel réseau, les clients rendent vide ou lèvent l’erreur prévue.
+- Un fichier importé ne se déplace, ne se renomme et ne se modifie jamais. Seuls les fichiers créés par Melos (`managed = 1`) ou situés dans le dossier musique peuvent être supprimés (`models.can_delete_file`).
+
+## Formes JSON partagées
+
+Produites uniquement par `melos/models.py`, `melos/playlists.py` et `melos/dlqueue.py`.
+
+```text
+Track    {id, title, artist, artist_id, artist_credit, album, album_id, track_no, disc_no, year,
+          duration (s), cover (url|null), liked, source, yt_id, play_count, added_at, last_played_at,
+          stream ("/api/stream/<id>"), deletable}
+Album    {id, title, artist, artist_id, year, cover, track_count, duration, added_at}
+Artist   {id, name, image, cover, track_count, album_count, followed, deezer_id}
+Playlist {id, name, kind ('user'|'radar'), description, track_count, duration, covers [≤4], created_at,
+          updated_at, editable}
+Download {id, status, source, title, artist, album, video_id, thumbnail, progress (0..1), error,
+          track_id, track (Track|null), playlist_id, candidates ([Candidate] si status 'choice'),
+          created_at, updated_at}
+Candidate {video_id, title, artists [str], artist, album, duration, video_type, thumbnail (proxy),
+           thumbnail_raw, is_explicit, year, score (0..100), reasons [str], flags [str],
+           in_library (track id|null), download ({id, status, progress}|null)}
+```
+
+Statuts d’un téléchargement : `queued` → `searching` → `downloading` → `processing` → `done`, ou `error`, `choice` (un humain doit choisir parmi `candidates`), `cancelled`. Sources : `search` (un humain attend : prioritaire), `spotify`, `radar`, `album`.
+
+## Les lots et leurs fichiers
+
+Chaque lot possède ses fichiers. Il n’en modifie aucun autre. S’il lui manque quelque chose dans un fichier qui ne lui appartient pas, il le signale dans son retour au lieu de l’écrire.
+
+| Lot | Fichiers possédés | Lit sans modifier |
+|---|---|---|
+| Socle (orchestrateur) | `melos/__init__.py`, `__main__.py`, `config.py`, `db.py`, `http.py`, `server.py`, `models.py`, `dlqueue.py`, `playlists.py`, `tags.py`, `audio.py`, `covers.py`, `scheduler.py`, `routes/__init__.py`, `routes/media.py`, `routes/player.py`, `routes/playlists.py`, `routes/home.py`, `tests/conftest.py`, `tests/test_core.py`, `static/` | tout |
+| Recherche | `melos/scoring.py`, `melos/ytmusic.py`, `melos/deezer.py`, `melos/search.py`, `melos/routes/search.py`, `tests/test_scoring.py`, `tests/test_search.py`, `tests/test_deezer.py` | socle |
+| Téléchargement | `melos/downloader.py`, `melos/routes/downloads.py`, `tests/test_downloader.py` | socle, `search.py` (appel de `resolve_track`, remplacé par un faux dans les tests) |
+| Bibliothèque | `melos/library.py`, `melos/routes/library.py`, `tests/test_library.py` | socle |
+| Mix et suivi | `melos/mixes.py`, `melos/follows.py`, `melos/routes/mixes.py`, `melos/routes/follows.py`, `tests/test_mixes.py`, `tests/test_follows.py` | socle, `deezer.py` (interface seulement, un faux client dans les tests) |
+| Spotify et réglages | `melos/spotify.py`, `melos/settings.py`, `melos/routes/spotify.py`, `melos/routes/settings.py`, `tests/test_spotify.py`, `tests/test_settings.py`, `tests/fixtures/spotify/` | socle |
+| App macOS | `desktop/` (tout le dossier) | socle, `static/icons/` |
+
+## Tests
+
+- `.venv/bin/python -m pytest` depuis la racine du dépôt (le `pytest.ini` ajoute `.` et `tests` au chemin).
+- Fixtures communes dans `tests/conftest.py` : `app` (données jetables, réseau et fils coupés), `client` (serveur réel sur un port libre, méthodes `get/post/put/patch/delete` qui rendent `(status, json)`), `audio_dir` (dossier d’import avec m4a, mp3, flac, opus), `add_track(app, path, title, artist, album)`.
+- Aucun test ne touche le réseau : Deezer, YouTube Music, Spotify et yt-dlp sont remplacés par des faux (`monkeypatch` ou attribut `app.deezer` / `app.ytm` réaffecté).
+- Un test ne lit ni n’écrit `~/Library/Application Support/Melos` ni `~/Music/Melos`.

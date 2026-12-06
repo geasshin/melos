@@ -1,0 +1,285 @@
+"""Shared data layer: keys, upserts, JSON shapes and track queries.
+
+Every module that returns tracks, albums or artists to the client goes through
+the serializers here, so the client sees one shape everywhere (see docs/contrat.md).
+"""
+from __future__ import annotations
+
+import os
+import re
+import sqlite3
+import unicodedata
+from pathlib import Path
+from typing import Any, Iterable
+
+from .db import now_iso
+
+UNKNOWN_ARTIST = "Artiste inconnu"
+
+
+def name_key(text: str | None) -> str:
+    """Stable identity key for artists and albums: casefold, no accents, single spaces."""
+    if not text:
+        return ""
+    s = unicodedata.normalize("NFKD", text)
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = s.casefold().replace("&", " and ")
+    s = re.sub(r"[^\w]+", " ", s, flags=re.UNICODE)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def cover_url(name: str | None) -> str | None:
+    return f"/media/covers/{name}" if name else None
+
+
+def image_proxy_url(url: str | None) -> str | None:
+    """Remote images always go through the Mac (/api/image), never straight from the client."""
+    if not url:
+        return None
+    from urllib.parse import quote
+    return "/api/image?u=" + quote(url, safe="")
+
+
+# ---------------------------------------------------------------- upserts
+
+def upsert_artist(conn: sqlite3.Connection, name: str | None) -> int:
+    name = (name or "").strip() or UNKNOWN_ARTIST
+    key = name_key(name) or name_key(UNKNOWN_ARTIST)
+    r = conn.execute("SELECT id FROM artists WHERE name_key = ?", (key,)).fetchone()
+    if r:
+        return int(r[0])
+    cur = conn.execute(
+        "INSERT INTO artists (name, name_key, created_at) VALUES (?, ?, ?)", (name, key, now_iso())
+    )
+    return int(cur.lastrowid)
+
+
+def upsert_album(conn: sqlite3.Connection, title: str | None, artist_id: int,
+                 year: int | None = None, cover: str | None = None) -> int | None:
+    title = (title or "").strip()
+    if not title:
+        return None
+    key = name_key(title)
+    r = conn.execute(
+        "SELECT id, year, cover FROM albums WHERE artist_id = ? AND title_key = ?", (artist_id, key)
+    ).fetchone()
+    if r:
+        album_id = int(r["id"])
+        if (year and not r["year"]) or (cover and not r["cover"]):
+            conn.execute(
+                "UPDATE albums SET year = COALESCE(year, ?), cover = COALESCE(cover, ?) WHERE id = ?",
+                (year, cover, album_id),
+            )
+        return album_id
+    cur = conn.execute(
+        "INSERT INTO albums (title, title_key, artist_id, year, cover, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (title, key, artist_id, year, cover, now_iso()),
+    )
+    return int(cur.lastrowid)
+
+
+TRACK_FIELDS = (
+    "title", "artist_id", "artist_credit", "album_id", "track_no", "disc_no", "year", "duration",
+    "path", "size", "mime", "cover", "source", "managed", "yt_id", "isrc", "deezer_id", "mtime",
+)
+
+
+def save_track(conn: sqlite3.Connection, fields: dict[str, Any]) -> tuple[int, bool]:
+    """Insert a track, or update the row that already owns this path. Returns (id, created)."""
+    data = {k: fields.get(k) for k in TRACK_FIELDS if k in fields}
+    if not data.get("path"):
+        raise ValueError("track path is required")
+    if not data.get("title"):
+        data["title"] = Path(data["path"]).stem
+    existing = conn.execute("SELECT id FROM tracks WHERE path = ?", (data["path"],)).fetchone()
+    if existing:
+        track_id = int(existing[0])
+        cols = [k for k in data if k != "path"]
+        if cols:
+            conn.execute(
+                f"UPDATE tracks SET {', '.join(f'{c} = ?' for c in cols)} WHERE id = ?",
+                [data[c] for c in cols] + [track_id],
+            )
+        return track_id, False
+    data.setdefault("source", "import")
+    data.setdefault("managed", 0)
+    data["added_at"] = fields.get("added_at") or now_iso()
+    cols = list(data)
+    cur = conn.execute(
+        f"INSERT INTO tracks ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",
+        [data[c] for c in cols],
+    )
+    return int(cur.lastrowid), True
+
+
+def prune_orphans(conn: sqlite3.Connection) -> None:
+    """Remove albums and artists left without any track (followed artists are kept)."""
+    conn.execute("DELETE FROM albums WHERE id NOT IN (SELECT DISTINCT album_id FROM tracks WHERE album_id IS NOT NULL)")
+    conn.execute(
+        "DELETE FROM artists WHERE id NOT IN (SELECT DISTINCT artist_id FROM tracks) "
+        "AND id NOT IN (SELECT artist_id FROM albums) "
+        "AND id NOT IN (SELECT artist_id FROM follows WHERE artist_id IS NOT NULL)"
+    )
+
+
+# ---------------------------------------------------------------- reading
+
+TRACK_SELECT = """
+SELECT t.id, t.title, t.artist_id, ar.name AS artist, t.artist_credit, t.album_id, al.title AS album,
+       t.track_no, t.disc_no, COALESCE(t.year, al.year) AS year, t.duration, t.path, t.size, t.mime,
+       COALESCE(t.cover, al.cover) AS cover, t.source, t.managed, t.yt_id, t.isrc, t.liked, t.liked_at,
+       t.play_count, t.last_played_at, t.added_at
+FROM tracks t
+JOIN artists ar ON ar.id = t.artist_id
+LEFT JOIN albums al ON al.id = t.album_id
+"""
+
+
+def track_json(r: sqlite3.Row | dict, music_dir: Path | str | None = None) -> dict[str, Any]:
+    d = dict(r)
+    deletable = bool(d.get("managed")) or (music_dir is not None and is_inside(d.get("path"), music_dir))
+    return {
+        "id": d["id"],
+        "title": d["title"],
+        "artist": d.get("artist"),
+        "artist_id": d.get("artist_id"),
+        "artist_credit": d.get("artist_credit") or d.get("artist"),
+        "album": d.get("album"),
+        "album_id": d.get("album_id"),
+        "track_no": d.get("track_no"),
+        "disc_no": d.get("disc_no"),
+        "year": d.get("year"),
+        "duration": d.get("duration"),
+        "cover": cover_url(d.get("cover")),
+        "liked": bool(d.get("liked")),
+        "source": d.get("source"),
+        "yt_id": d.get("yt_id"),
+        "play_count": d.get("play_count") or 0,
+        "added_at": d.get("added_at"),
+        "last_played_at": d.get("last_played_at"),
+        "stream": f"/api/stream/{d['id']}",
+        "deletable": deletable,
+    }
+
+
+def get_track(conn: sqlite3.Connection, track_id: int, music_dir: Path | str | None = None) -> dict | None:
+    r = conn.execute(TRACK_SELECT + " WHERE t.id = ?", (track_id,)).fetchone()
+    return track_json(r, music_dir) if r else None
+
+
+def get_tracks(conn: sqlite3.Connection, ids: Iterable[int], music_dir: Path | str | None = None) -> list[dict]:
+    """Tracks for these ids, in the given order. Missing ids are skipped silently."""
+    ids = [int(i) for i in ids]
+    if not ids:
+        return []
+    found: dict[int, dict] = {}
+    for start in range(0, len(ids), 500):
+        chunk = ids[start:start + 500]
+        q = TRACK_SELECT + f" WHERE t.id IN ({', '.join('?' for _ in chunk)})"
+        for r in conn.execute(q, chunk).fetchall():
+            found[r["id"]] = track_json(r, music_dir)
+    return [found[i] for i in ids if i in found]
+
+
+def query_tracks(conn: sqlite3.Connection, where: str = "", params: Iterable[Any] = (),
+                 order: str = "t.added_at DESC", limit: int | None = None, offset: int = 0,
+                 music_dir: Path | str | None = None) -> list[dict]:
+    q = TRACK_SELECT + (f" WHERE {where}" if where else "") + f" ORDER BY {order}"
+    params = list(params)
+    if limit is not None:
+        q += " LIMIT ? OFFSET ?"
+        params += [int(limit), int(offset)]
+    return [track_json(r, music_dir) for r in conn.execute(q, params).fetchall()]
+
+
+ALBUM_SELECT = """
+SELECT al.id, al.title, al.artist_id, ar.name AS artist, al.year, al.cover, al.created_at,
+       COUNT(t.id) AS track_count, COALESCE(SUM(t.duration), 0) AS duration,
+       MAX(t.added_at) AS last_added_at
+FROM albums al
+JOIN artists ar ON ar.id = al.artist_id
+JOIN tracks t ON t.album_id = al.id
+"""
+
+
+def album_json(r: sqlite3.Row | dict) -> dict[str, Any]:
+    d = dict(r)
+    return {
+        "id": d["id"],
+        "title": d["title"],
+        "artist": d.get("artist"),
+        "artist_id": d.get("artist_id"),
+        "year": d.get("year"),
+        "cover": cover_url(d.get("cover")),
+        "track_count": d.get("track_count") or 0,
+        "duration": d.get("duration") or 0,
+        "added_at": d.get("last_added_at") or d.get("created_at"),
+    }
+
+
+ARTIST_SELECT = """
+SELECT ar.id, ar.name, ar.image_url, ar.deezer_id,
+       COUNT(t.id) AS track_count, COUNT(DISTINCT t.album_id) AS album_count,
+       (SELECT COALESCE(al2.cover, t2.cover) FROM tracks t2 LEFT JOIN albums al2 ON al2.id = t2.album_id
+         WHERE t2.artist_id = ar.id AND COALESCE(al2.cover, t2.cover) IS NOT NULL
+         ORDER BY t2.added_at DESC LIMIT 1) AS cover,
+       EXISTS (SELECT 1 FROM follows f WHERE f.artist_id = ar.id) AS followed,
+       MAX(t.added_at) AS last_added_at
+FROM artists ar
+JOIN tracks t ON t.artist_id = ar.id
+"""
+
+
+def artist_json(r: sqlite3.Row | dict) -> dict[str, Any]:
+    d = dict(r)
+    image = image_proxy_url(d.get("image_url")) if d.get("image_url") else cover_url(d.get("cover"))
+    return {
+        "id": d["id"],
+        "name": d["name"],
+        "image": image,
+        "cover": cover_url(d.get("cover")),
+        "track_count": d.get("track_count") or 0,
+        "album_count": d.get("album_count") or 0,
+        "followed": bool(d.get("followed")),
+        "deezer_id": d.get("deezer_id"),
+    }
+
+
+# ---------------------------------------------------------------- files
+
+def is_inside(path: str | os.PathLike | None, root: str | os.PathLike | None) -> bool:
+    if not path or not root:
+        return False
+    try:
+        p = os.path.realpath(path)
+        r = os.path.realpath(root)
+    except OSError:
+        return False
+    return p == r or p.startswith(r.rstrip(os.sep) + os.sep)
+
+
+def can_delete_file(track: dict, music_dir: Path | str) -> bool:
+    """A file may be deleted only if Melos created it or it lives in the music folder."""
+    return bool(track.get("managed")) or is_inside(track.get("path"), music_dir)
+
+
+def delete_track(conn: sqlite3.Connection, track_id: int, music_dir: Path | str,
+                 delete_file: bool) -> dict[str, Any]:
+    """Remove a track from the library; delete its file only when allowed and asked."""
+    r = conn.execute("SELECT id, path, managed FROM tracks WHERE id = ?", (track_id,)).fetchone()
+    if r is None:
+        return {"deleted": False, "file_deleted": False}
+    track = dict(r)
+    file_deleted = False
+    if delete_file and can_delete_file(track, music_dir):
+        try:
+            os.unlink(track["path"])
+            file_deleted = True
+        except FileNotFoundError:
+            file_deleted = True
+        except OSError:
+            file_deleted = False
+    conn.execute("UPDATE downloads SET track_id = NULL WHERE track_id = ?", (track_id,))
+    conn.execute("DELETE FROM tracks WHERE id = ?", (track_id,))
+    prune_orphans(conn)
+    return {"deleted": True, "file_deleted": file_deleted}
