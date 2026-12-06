@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import shutil
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -375,6 +376,108 @@ def test_a_liked_track_lifts_an_opened_artist_into_the_library(app, client):
     status, body = client.get("/api/artists")
     assert status == 200 and [a["id"] for a in body["items"]] == [artist_id]
     assert body["items"][0]["track_count"] == 1
+
+
+class FakeTopDeezer:
+    """Le seul appel Deezer de la route /api/artists/<id>/top."""
+
+    enabled = True
+
+    def __init__(self, tracks=None, error=None):
+        self.tracks = list(tracks or [])
+        self.error = error
+        self.calls: list[tuple[int, int]] = []
+
+    def top_tracks(self, deezer_id, limit=10):
+        self.calls.append((int(deezer_id), int(limit)))
+        if self.error:
+            raise self.error
+        return [dict(track) for track in self.tracks][:limit]
+
+
+def _deezer_track(deezer_id: int, title: str, *, artist: str = "Daft Punk", album: str | None = None,
+                  duration: int = 320, cover: str | None = None) -> dict:
+    return {"id": deezer_id, "title": title, "artist": artist, "album": album,
+            "duration": duration, "cover": cover}
+
+
+def _artist_id(app, name: str) -> int:
+    with app.db() as conn:
+        return int(conn.execute("SELECT id FROM artists WHERE name_key = ?", (name,)).fetchone()[0])
+
+
+def test_artist_top_tracks_route(app, client, tmp_path):
+    first_id = add_track(app, tmp_path / "one.m4a", "One More Time", "Daft Punk", "Discovery", deezer_id=1001)
+    fallback_id = add_track(app, tmp_path / "two.m4a", "Around the World", "Daft Punk")
+    artist_id = _artist_id(app, "daft punk")
+    with app.db() as conn:
+        conn.execute("UPDATE artists SET deezer_id = 27 WHERE id = ?", (artist_id,))
+    app.deezer = FakeTopDeezer([
+        _deezer_track(1001, "One More Time", album="Discovery", cover="https://cdn/1.jpg"),
+        _deezer_track(1002, "Instant Crush", album="Random Access Memories"),
+        _deezer_track(1003, "Around the World"),
+    ])
+
+    status, body = client.get(f"/api/artists/{artist_id}/top")
+
+    assert status == 200 and app.deezer.calls == [(27, 10)]
+    first, second, third = body["items"]
+    assert set(first) == {"title", "artist", "album", "duration", "cover", "deezer_id", "in_library"}
+    assert first["title"] == "One More Time" and first["deezer_id"] == 1001
+    assert first["album"] == "Discovery" and first["duration"] == 320
+    assert first["cover"] == "/api/image?u=https%3A%2F%2Fcdn%2F1.jpg"
+    assert first["in_library"] == first_id
+    assert second["cover"] is None and second["in_library"] is None
+    assert third["in_library"] == fallback_id          # retrouvé par titre et artiste, sans deezer_id
+
+
+def test_artist_top_tracks_without_deezer_id_or_on_a_failure(app, client, tmp_path):
+    add_track(app, tmp_path / "one.m4a", "One More Time", "Daft Punk")
+    artist_id = _artist_id(app, "daft punk")
+
+    app.deezer = FakeTopDeezer([_deezer_track(1001, "One More Time")])
+    status, body = client.get(f"/api/artists/{artist_id}/top")
+    assert status == 200 and body == {"items": []}
+    assert app.deezer.calls == []
+
+    with app.db() as conn:
+        conn.execute("UPDATE artists SET deezer_id = 27 WHERE id = ?", (artist_id,))
+    app.deezer = FakeTopDeezer(error=RuntimeError("deezer down"))
+    status, body = client.get(f"/api/artists/{artist_id}/top")
+    assert status == 200 and body == {"items": []}
+
+    status, body = client.get("/api/artists/999999/top")
+    assert status == 404 and body["error"]["code"] == "artist_not_found"
+
+
+def test_artist_top_tracks_calls_deezer_without_an_open_database(app, client, tmp_path):
+    add_track(app, tmp_path / "one.m4a", "One More Time", "Daft Punk")
+    artist_id = _artist_id(app, "daft punk")
+    with app.db() as conn:
+        conn.execute("UPDATE artists SET deezer_id = 27 WHERE id = ?", (artist_id,))
+
+    active = {"count": 0}
+    real_db = app.db
+
+    @contextmanager
+    def tracked_db():
+        with real_db() as conn:
+            active["count"] += 1
+            try:
+                yield conn
+            finally:
+                active["count"] -= 1
+
+    class StrictDeezer(FakeTopDeezer):
+        def top_tracks(self, deezer_id, limit=10):
+            assert active["count"] == 0, "a SQLite connection is open during top_tracks"
+            return super().top_tracks(deezer_id, limit)
+
+    app.db = tracked_db
+    app.deezer = StrictDeezer([_deezer_track(1001, "One More Time")])
+
+    status, body = client.get(f"/api/artists/{artist_id}/top")
+    assert status == 200 and len(body["items"]) == 1
 
 
 def test_track_detail_route(app, client, audio_dir):

@@ -38,6 +38,10 @@ Contract (see docs/contrat.md § Bibliothèque):
     open_artist(app, deezer_id=None, name=None, picture=None) -> {"artist_id": int}
         The local artist with that deezer_id, else the one with that normalized name (completing
         deezer_id and image_url when they were missing), else a new row. No track is created.
+    artist_top_tracks(app, artist_id, limit=10) -> {"items": [{title, artist, album, duration, cover,
+                                                                deezer_id, in_library}]}
+        Deezer's popular tracks of that artist, `in_library` = the id of the row already present.
+        {"items": []} when the artist has no deezer_id or when Deezer fails.
     liked_tracks(app) -> {"items": [Track]}                                   # liked_at desc
     set_like(app, track_id, liked: bool) -> {"track": Track, "can_delete_file": bool}
         like: liked=1, liked_at=now. unlike: liked=0, liked_at KEPT (last positive signal, used by
@@ -560,6 +564,65 @@ def artist_detail(app, artist_id: int) -> dict:
             "track_count": track_count,
             "follow": dict(follow_row) if follow_row is not None else None,
         }
+
+
+def artist_top_tracks(app, artist_id: int, limit: int = 10) -> dict:
+    """Les titres populaires d'un artiste selon Deezer, chacun marqué présent ou non dans la base.
+
+    Un artiste sans deezer_id, ou un Deezer muet, rend {"items": []} : la fiche reste utilisable.
+    L'appel réseau se fait hors de toute connexion SQLite ; `in_library` se résout ensuite, par
+    deezer_id du morceau puis par titre et artiste normalisés.
+    """
+    artist_id = int(artist_id)
+    with app.db() as conn:
+        row = conn.execute("SELECT id, name, deezer_id FROM artists WHERE id = ?", (artist_id,)).fetchone()
+    if row is None:
+        raise HttpError(404, "Artiste introuvable.", "artist_not_found")
+    deezer_id = row["deezer_id"]
+    client = getattr(app, "deezer", None)
+    tracks: list[dict] = []
+    if deezer_id is not None and client is not None:
+        try:
+            tracks = client.top_tracks(int(deezer_id), limit=limit) or []
+        except Exception as exc:  # une panne Deezer ne casse jamais une fiche
+            log.info("deezer top tracks failed for artist %s: %s", artist_id, exc)
+            tracks = []
+    items: list[dict] = []
+    if tracks:
+        with app.db() as conn:
+            _register_keys(conn)
+            for track in tracks:
+                if not isinstance(track, dict):
+                    continue
+                items.append({
+                    "title": track.get("title"),
+                    "artist": track.get("artist") or row["name"],
+                    "album": track.get("album"),
+                    "duration": track.get("duration"),
+                    "cover": models.image_proxy_url(track.get("cover")),
+                    "deezer_id": track.get("id"),
+                    "in_library": _library_track_id(conn, track, row["name"]),
+                })
+    return {"items": items}
+
+
+def _library_track_id(conn, track: dict, artist_fallback: str | None) -> int | None:
+    """L'id du morceau déjà présent : par deezer_id, sinon par titre et artiste normalisés."""
+    deezer_id = track.get("id")
+    if deezer_id is not None:
+        found = conn.execute("SELECT id FROM tracks WHERE deezer_id = ? ORDER BY id LIMIT 1",
+                             (int(deezer_id),)).fetchone()
+        if found is not None:
+            return int(found[0])
+    title_key = models.name_key(track.get("title"))
+    artist_key = models.name_key(track.get("artist") or artist_fallback)
+    if not title_key or not artist_key:
+        return None
+    found = conn.execute(
+        "SELECT t.id FROM tracks t JOIN artists ar ON ar.id = t.artist_id "
+        "WHERE ar.name_key = ? AND melos_key(t.title) = ? ORDER BY t.liked DESC, t.id LIMIT 1",
+        (artist_key, title_key)).fetchone()
+    return int(found[0]) if found is not None else None
 
 
 def liked_tracks(app) -> dict:

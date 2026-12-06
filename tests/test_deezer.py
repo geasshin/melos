@@ -147,6 +147,31 @@ def test_album_without_positions_keeps_a_deterministic_order(dz):
     assert [t["id"] for t in dz.album_tracks(8)] == [20, 22, 21]
 
 
+def test_artist_top_tracks_shape_and_limit(dz):
+    seed(dz, {"/artist/27/top": {"data": [
+        {"id": 1, "title": "One More Time", "duration": 320,
+         "artist": {"id": 27, "name": "Daft Punk"},
+         "album": {"id": 302127, "title": "Discovery", "cover_xl": "https://cdn.example/d.jpg"}},
+        {"id": 2, "title": "Get Lucky", "duration": 369, "artist": {"id": 27, "name": "Daft Punk"}},
+    ]}})
+
+    rows = dz.top_tracks(27, limit=10)
+
+    assert [row["title"] for row in rows] == ["One More Time", "Get Lucky"]
+    assert set(rows[0]) == {"id", "title", "artist", "artist_id", "album", "album_id", "duration",
+                            "isrc", "track_position", "disk_number", "cover", "release_date"}
+    assert rows[0]["artist"] == "Daft Punk" and rows[0]["album"] == "Discovery"
+    assert rows[0]["cover"] == "https://cdn.example/d.jpg"
+    assert dz.calls[-1] == ("/artist/27/top", {"limit": 10})
+    assert [row["id"] for row in dz.top_tracks(27, limit=1)] == [1]
+
+
+def test_artist_top_tracks_failure_returns_empty(dz):
+    dz._get_json = lambda path, params=None: {"error": {"type": "DataException",
+                                                        "message": "no data", "code": 800}}
+    assert dz.top_tracks(27) == []
+
+
 def test_rate_limit_stops_at_fifty_per_window(dz):
     calls = []
 
@@ -229,6 +254,7 @@ def test_disabled_client_does_no_io(tmp_path):
     assert client.track_by_isrc("ABC") is None
     assert client.artist(1) is None
     assert client.artist_albums(1) == []
+    assert client.top_tracks(1) == []
     assert client.album(1) is None
     assert client.related_artists(1) == []
     assert client.reference_duration("Title", "Artist") is None
