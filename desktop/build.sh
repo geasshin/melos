@@ -72,12 +72,31 @@ if ! command -v uv >/dev/null 2>&1; then
   echo "Melos : uv est requis pour trouver le Python 3.13 (https://docs.astral.sh/uv/)." >&2
   exit 1
 fi
-PY_BIN="$(uv python find 3.13)"
-if [ ! -x "$PY_BIN" ]; then
-  echo "Melos : Python 3.13 introuvable via uv." >&2
+# uv python find, même avec --no-project, rend le .venv du projet quand on lance depuis
+# le dépôt : son bin/python pointe en absolu hors du bundle, et codesign refuse l’app.
+# On lit donc l’installation gérée de uv et on choisit nous-mêmes le 3.13, puis on vérifie
+# que c’est une installation autonome et relocalisable.
+PY_DIR="$(uv python dir 2>/dev/null || true)"
+PY_ROOT=""
+if [ -n "$PY_DIR" ] && [ -d "$PY_DIR" ]; then
+  for cand in $(ls -d "$PY_DIR"/cpython-3.13.*-*-none 2>/dev/null | sort -V -r); do
+    if [ -x "$cand/bin/python3.13" ] && [ -f "$cand/lib/python3.13/os.py" ] && [ ! -f "$cand/pyvenv.cfg" ]; then
+      PY_ROOT="$(cd "$cand" && pwd -P)"
+      break
+    fi
+  done
+fi
+if [ -z "$PY_ROOT" ]; then
+  PY_BIN="$(uv python find 3.13 2>/dev/null || true)"
+  if [ -n "$PY_BIN" ] && [ -x "$PY_BIN" ]; then
+    PY_ROOT="$(cd "$(dirname "$PY_BIN")/.." && pwd -P)"
+  fi
+fi
+if [ -z "$PY_ROOT" ] || [ -f "$PY_ROOT/pyvenv.cfg" ] || [ ! -f "$PY_ROOT/lib/python3.13/os.py" ]; then
+  echo "Melos : installation autonome de Python 3.13 introuvable." >&2
+  echo "        L’installer avec uv : uv python install 3.13" >&2
   exit 1
 fi
-PY_ROOT="$(cd "$(dirname "$PY_BIN")/.." && pwd -P)"
 echo "Python embarqué : $PY_ROOT"
 echo "  → $PY_DST"
 ditto "$PY_ROOT" "$PY_DST"
@@ -104,6 +123,26 @@ case "$EMB_PREFIX" in
     ;;
 esac
 echo "  Python relocalisé : $EMB_PREFIX"
+
+# Aucun lien symbolique ne doit pointer hors du bundle : codesign refuse alors l’app
+# (« invalid destination for symbolic link in bundle »).
+BAD_LINKS=""
+while IFS= read -r -d '' link; do
+  target="$(readlink "$link")"
+  case "$target" in
+    /*)
+      case "$target" in
+        "$PY_DST"/*) ;;
+        *) BAD_LINKS="$BAD_LINKS
+  $link -> $target" ;;
+      esac
+      ;;
+  esac
+done < <(find "$PY_DST" -type l -print0)
+if [ -n "$BAD_LINKS" ]; then
+  echo "Melos : des liens symboliques sortent du bundle :$BAD_LINKS" >&2
+  exit 1
+fi
 
 mkdir -p "$SP"
 echo "Dépendances Python…"

@@ -23,7 +23,7 @@ def home(req):
         from .. import mixes
         mix_items = (mixes.list_mixes(app) or {}).get("items", [])
     except Exception as exc:  # mixes must never break the first screen
-        log.warning("mixes unavailable on home: %s", exc)
+        log.warning("mixes unavailable on home (%s): %s", type(exc).__name__, exc)
         mix_items = []
     with app.db() as conn:
         track_count = conn.execute("SELECT COUNT(*) FROM tracks").fetchone()[0]
