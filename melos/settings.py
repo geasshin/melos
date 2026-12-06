@@ -8,6 +8,7 @@ Contract (see docs/contrat.md § Réglages):
         music_dir: absolute path (expanduser), created if missing, must be writable (else HttpError
         422 code 'music_dir_invalid'); app.set_music_dir(). Existing tracks are NOT moved.
         radar_days: int 7..365. spotify_client_id / spotify_client_secret: strings ('' clears).
+        lan_access / auto_update_check: booleans (LAN closed, version check on, by default).
     disk_usage(app) -> {"library_bytes", "managed_bytes", "track_count", "free_bytes", "total_bytes"}
     ytdlp_version() -> str | None                    # version of the yt_dlp module that is loaded
     installed_ytdlp_version(app) -> str | None       # version present in app.config.pylib_dir, if any
@@ -28,7 +29,12 @@ successful install is kept in the setting `ytdlp_last_update_at`.
                           "last_update_at"},
                 "tools": {"ffmpeg": path|None, "avconvert": path|None, "js_runtime": name|None},
                 "spotify": {"configured": bool, "client_id": str|None},  # never return the secret
+                "lan_access": bool, "auto_update_check": bool,
                 "addresses": addresses(app)}
+
+`auto_update_check` (on by default) gates the scheduler's daily version check; turning it off
+stops the check itself, not the manual button in Réglages › Version. Installing is always a
+click, never a scheduled task.
 """
 from __future__ import annotations
 
@@ -58,6 +64,7 @@ DEFAULT_RADAR_DAYS = 30
 RADAR_DAYS_MIN = 7
 RADAR_DAYS_MAX = 365
 LAST_UPDATE_SETTING = "ytdlp_last_update_at"
+AUTO_CHECK_SETTING = "auto_update_check"
 
 PYPI_BASE = "https://pypi.org/pypi"
 USER_AGENT = "Melos (personal music library)"
@@ -337,6 +344,11 @@ def disk_usage(app) -> dict[str, int]:
     }
 
 
+def auto_update_check(conn) -> bool:
+    """Daily version check enabled? On unless the setting was explicitly turned off."""
+    return str(db.get_setting(conn, AUTO_CHECK_SETTING, "1")) != "0"
+
+
 def _radar_days(conn) -> int:
     value = db.get_setting(conn, "radar_days", DEFAULT_RADAR_DAYS)
     try:
@@ -402,6 +414,7 @@ def get_settings(app) -> dict:
         client_secret = db.get_setting(conn, "spotify_client_secret") or ""
         last_update = db.get_setting(conn, LAST_UPDATE_SETTING)
         lan_open = str(db.get_setting(conn, "lan_access", "0")) == "1"
+        auto_check = auto_update_check(conn)
     loaded = ytdlp_version()
     installed = installed_ytdlp_version(app)
     runtime = app.tools.get("js_runtime")
@@ -425,6 +438,7 @@ def get_settings(app) -> dict:
         },
         "spotify": {"configured": bool(client_id and client_secret), "client_id": client_id or None},
         "lan_access": lan_open,
+        "auto_update_check": auto_check,
         "addresses": addresses(app, lan_open=lan_open),
     }
 
@@ -440,6 +454,9 @@ def update_settings(app, data: dict) -> dict:
             changes[key] = _valid_credential(data[key])
     if "lan_access" in data:
         changes["lan_access"] = "1" if data["lan_access"] in (True, 1, "1", "true") else "0"
+    if "auto_update_check" in data:
+        changes[AUTO_CHECK_SETTING] = ("1" if data["auto_update_check"] in (True, 1, "1", "true")
+                                       else "0")
     music_dir = None
     if data.get("music_dir") is not None:
         music_dir = _valid_music_dir(data["music_dir"])

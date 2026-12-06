@@ -1,4 +1,5 @@
-"""Daily background work, in the same process: mixes, radar, retention, covers, yt-dlp updates.
+"""Daily background work, in the same process: mixes, radar, retention, covers, yt-dlp and
+the Melos version check.
 
 One thread wakes every minute and runs what is due. Each task records its last run in
 the settings table, so a restart does not repeat the day's work. A failing task is
@@ -18,6 +19,10 @@ TICK_SECONDS = 60
 RADAR_EVERY = timedelta(hours=20)
 RADAR_EARLIEST_HOUR = 3  # local time: the "nightly" check
 YTDLP_EVERY = timedelta(days=7)
+UPDATE_EVERY = timedelta(hours=20)
+UPDATE_EARLIEST_HOUR = 11  # local time: the daily version check
+UPDATE_CHECK_SETTING = "sched:update_check_at"      # last attempt, successful or not
+UPDATE_OK_SETTING = "sched:update_check_ok_at"      # last attempt that came back clean
 
 
 def local_day() -> str:
@@ -31,6 +36,83 @@ def _parse(ts: str | None) -> datetime | None:
         return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     except ValueError:
         return None
+
+
+def _read_setting(app, key: str):
+    with app.db() as conn:
+        return db.get_setting(conn, key)
+
+
+def _write_setting(app, key: str, value) -> None:
+    with app.db() as conn:
+        db.set_setting(conn, key, value)
+
+
+def _local_time(now: datetime | None = None) -> datetime:
+    """The local clock; tests pass a fixed naive local time, production leaves it out."""
+    moment = now or datetime.now()
+    return moment.astimezone() if moment.tzinfo is None else moment
+
+
+def check_due(app, now: datetime | None = None) -> bool:
+    """Should the daily version check run now?
+
+    Network on, then `auto_update_check` on, then at most one check per day: the first one
+    runs at the next tick (a fresh install learns about releases at once), later ones wait
+    for 11 h local and 20 h since the last attempt. A failed attempt counts as an attempt,
+    so an offline Mac is not polled every minute. `now` is a local time, injected by tests;
+    the recorded timestamps stay UTC.
+    """
+    if not getattr(app.config, "network", True):
+        return False
+    from . import settings
+    with app.db() as conn:
+        if not settings.auto_update_check(conn):
+            return False
+        last = _parse(db.get_setting(conn, UPDATE_CHECK_SETTING))
+    if last is None:
+        return True
+    local = _local_time(now)
+    if local.hour < UPDATE_EARLIEST_HOUR:
+        return False
+    return local.astimezone(timezone.utc) - last >= UPDATE_EVERY
+
+
+def _remember_check(app, at: datetime, ok: bool) -> None:
+    """Record the attempt; the success stamp only moves when the check came back clean."""
+    stamp = at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with app.db() as conn:
+        db.set_setting(conn, UPDATE_CHECK_SETTING, stamp)
+        if ok:
+            db.set_setting(conn, UPDATE_OK_SETTING, stamp)
+
+
+def run_update_check(app, now: datetime | None = None) -> bool:
+    """Daily task body: ask GitHub once when due, never install, never raise.
+
+    Returns True when a check was attempted. A network error is logged at INFO and recorded
+    as an attempt only: `sched:update_check_ok_at` never moves on a failure, so an offline
+    day cannot pass for a successful check. Installing stays a click in Réglages › Version.
+    """
+    if not check_due(app, now=now):
+        return False
+    from . import updates
+    at = _local_time(now)
+    try:
+        result = updates.check(app, force=True)
+    except Exception as exc:  # noqa: BLE001 - a scheduled task never takes the server down
+        log.info("update check skipped: %s", exc)
+        _remember_check(app, at, ok=False)
+        return True
+    error = result.get("error") if isinstance(result, dict) else "réponse inattendue"
+    if error:
+        log.info("update check: %s", error)
+        _remember_check(app, at, ok=False)
+        return True
+    _remember_check(app, at, ok=True)
+    if result.get("available"):
+        log.info("Melos %s is available (current %s)", result.get("latest"), result.get("current"))
+    return True
 
 
 class Scheduler(threading.Thread):
@@ -53,19 +135,18 @@ class Scheduler(threading.Thread):
     # Each task is isolated: one failure never blocks the others.
     def tick(self) -> None:
         for name, fn in (("mixes", self._mixes), ("radar", self._radar), ("retention", self._retention),
-                         ("covers", self._covers), ("ytdlp", self._ytdlp)):
+                         ("covers", self._covers), ("ytdlp", self._ytdlp),
+                         ("update_check", self._update_check)):
             try:
                 fn()
             except Exception as exc:
                 log.warning("scheduled task %s failed: %s", name, exc, exc_info=True)
 
     def _get(self, key: str):
-        with self.app.db() as conn:
-            return db.get_setting(conn, key)
+        return _read_setting(self.app, key)
 
     def _set(self, key: str, value) -> None:
-        with self.app.db() as conn:
-            db.set_setting(conn, key, value)
+        _write_setting(self.app, key, value)
 
     def _mixes(self) -> None:
         from . import mixes
@@ -108,6 +189,10 @@ class Scheduler(threading.Thread):
         from . import settings
         settings.auto_update_ytdlp(self.app)
         self._set("sched:ytdlp_check_at", db.now_iso())
+
+    def _update_check(self) -> None:
+        """Daily version check: notice a release, never install it (see run_update_check)."""
+        run_update_check(self.app)
 
 
 def run_once(app) -> None:

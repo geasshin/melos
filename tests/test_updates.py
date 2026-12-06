@@ -7,11 +7,12 @@ import os
 import shutil
 import subprocess
 import zipfile
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from melos import updates
+from melos import db, scheduler, settings, updates
 
 
 # ---------------------------------------------------------------- versions
@@ -238,3 +239,141 @@ def test_install_route_refuses_outside_the_bundle(client):
     status, body = client.post("/api/update/install", {})
     assert status == 422
     assert body["error"]["code"] == "update_refused"
+
+
+# ---------------------------------------------------------------- contrôle quotidien
+
+# Heure locale fixe, après le créneau de 11 h : les tests ne dépendent pas de l'horloge.
+CHECK_TIME = datetime(2026, 12, 6, 11, 5)
+
+
+def _fake_check(calls, *, error=None, available=True):
+    def fake(app, force=False):
+        calls.append(force)
+        return {"current": "0.1.0", "latest": "v9.9.9" if available else None,
+                "available": available and error is None, "error": error}
+    return fake
+
+
+def _stamps(app) -> tuple:
+    with app.db() as conn:
+        return (db.get_setting(conn, scheduler.UPDATE_CHECK_SETTING),
+                db.get_setting(conn, scheduler.UPDATE_OK_SETTING))
+
+
+def test_check_due_once_then_twenty_hours(app, monkeypatch):
+    """Vrai au premier passage, faux pendant vingt heures, vrai le lendemain à 11 h."""
+    app.config.network = True
+    calls = []
+    monkeypatch.setattr(updates, "check", _fake_check(calls))
+    monkeypatch.setattr(updates, "install", lambda app: pytest.fail("aucune installation automatique"))
+
+    assert scheduler.check_due(app, now=CHECK_TIME) is True
+    assert scheduler.run_update_check(app, now=CHECK_TIME) is True
+    assert calls == [True]  # contrôle forcé : le cache de six heures ne décide pas
+    assert app.jobs.get("update") is None  # un téléchargement ne démarre jamais seul
+
+    assert scheduler.check_due(app, now=CHECK_TIME) is False
+    assert scheduler.check_due(app, now=CHECK_TIME + timedelta(hours=19)) is False
+    # 20 h après, il est 7 h : le contrôle attend le créneau de 11 h.
+    assert scheduler.check_due(app, now=datetime(2026, 12, 7, 7, 5)) is False
+    assert scheduler.check_due(app, now=datetime(2026, 12, 7, 11, 5)) is True
+
+    assert scheduler.run_update_check(app, now=CHECK_TIME) is False
+    assert len(calls) == 1
+
+
+def test_first_check_does_not_wait_for_eleven(app, monkeypatch):
+    """Une bibliothèque neuve sait tout de suite qu'une version existe."""
+    app.config.network = True
+    monkeypatch.setattr(updates, "check", _fake_check([]))
+    assert scheduler.check_due(app, now=datetime(2026, 12, 6, 8, 0)) is True
+
+
+def test_check_due_needs_the_network(app):
+    app.config.network = False
+    assert scheduler.check_due(app, now=CHECK_TIME) is False
+
+
+def test_scheduler_tick_includes_the_version_check(app, monkeypatch):
+    """La tâche est branchée dans le tick des tâches quotidiennes."""
+    calls = []
+    monkeypatch.setattr(scheduler, "run_update_check", lambda app, now=None: calls.append(app) or True)
+    scheduler.Scheduler(app, first_delay=0).tick()
+    assert calls == [app]
+
+
+def test_auto_update_check_defaults_on_and_stops_the_task(app, monkeypatch):
+    app.config.network = True
+    calls = []
+    monkeypatch.setattr(updates, "check", _fake_check(calls))
+
+    assert settings.get_settings(app)["auto_update_check"] is True
+    assert scheduler.check_due(app, now=CHECK_TIME) is True
+
+    state = settings.update_settings(app, {"auto_update_check": False})
+    assert state["auto_update_check"] is False
+    assert settings.get_settings(app)["auto_update_check"] is False
+    assert scheduler.check_due(app, now=CHECK_TIME) is False
+    assert scheduler.run_update_check(app, now=CHECK_TIME) is False
+    assert calls == []
+    assert _stamps(app) == (None, None)
+
+    assert settings.update_settings(app, {"auto_update_check": True})["auto_update_check"] is True
+    assert scheduler.check_due(app, now=CHECK_TIME) is True
+
+
+def test_auto_update_check_route(app, client):
+    assert client.get("/api/settings")[1]["auto_update_check"] is True
+    status, body = client.patch("/api/settings", {"auto_update_check": False})
+    assert status == 200 and body["auto_update_check"] is False
+    assert client.get("/api/settings")[1]["auto_update_check"] is False
+
+
+def test_last_check_survives_a_restart(app, monkeypatch):
+    """Le dernier contrôle vit en base : un redémarrage ne relance pas la vérification."""
+    app.config.network = True
+    monkeypatch.setattr(updates, "check", _fake_check([]))
+    assert scheduler.run_update_check(app, now=CHECK_TIME) is True
+    assert _stamps(app)[1] is not None
+
+    from melos.config import Config
+    from melos.server import MelosApp
+    restarted = MelosApp(Config(data_dir=app.config.data_dir, music_dir=app.config.music_dir,
+                                static_dir=app.config.static_dir, background=False,
+                                network=True, port=0))
+    assert scheduler.check_due(restarted, now=CHECK_TIME + timedelta(minutes=30)) is False
+    assert scheduler.check_due(restarted, now=datetime(2026, 12, 7, 11, 5)) is True
+
+
+def test_failed_check_is_an_attempt_not_a_success(app, monkeypatch):
+    """Réseau coupé : la journée n'est pas réessayée, et rien ne passe pour un succès."""
+    app.config.network = True
+
+    def offline(*args, **kwargs):
+        raise updates.UpdateError("GitHub ne répond pas. Vérifie la connexion et réessaie.")
+
+    monkeypatch.setattr(updates, "check", offline)
+    assert scheduler.run_update_check(app, now=CHECK_TIME) is True
+
+    attempt, success = _stamps(app)
+    assert attempt is not None and success is None
+    assert updates.state(app)["checked_at"] is None  # aucun état de contrôle écrit
+    assert scheduler.check_due(app, now=CHECK_TIME + timedelta(minutes=5)) is False
+    assert scheduler.run_update_check(app, now=CHECK_TIME + timedelta(minutes=5)) is False
+
+
+def test_network_error_writes_no_latest_version(app, monkeypatch):
+    """Le vrai `check` en échec garde une erreur, jamais une version ni un succès."""
+    app.config.network = True
+
+    def unreachable(url, timeout=8, headers=None):
+        raise updates.UpdateError("GitHub ne répond pas. Vérifie la connexion et réessaie.")
+
+    monkeypatch.setattr(updates, "_http", unreachable)
+    assert scheduler.run_update_check(app, now=CHECK_TIME) is True
+
+    status = updates.state(app)
+    assert status["available"] is False and status["latest"] is None
+    assert status["error"] and "GitHub" in status["error"]
+    assert _stamps(app)[1] is None
