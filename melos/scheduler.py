@@ -1,4 +1,4 @@
-"""Daily background work, in the same process: mixes, radar, retention, yt-dlp updates.
+"""Daily background work, in the same process: mixes, radar, retention, covers, yt-dlp updates.
 
 One thread wakes every minute and runs what is due. Each task records its last run in
 the settings table, so a restart does not repeat the day's work. A failing task is
@@ -53,7 +53,7 @@ class Scheduler(threading.Thread):
     # Each task is isolated: one failure never blocks the others.
     def tick(self) -> None:
         for name, fn in (("mixes", self._mixes), ("radar", self._radar), ("retention", self._retention),
-                         ("ytdlp", self._ytdlp)):
+                         ("covers", self._covers), ("ytdlp", self._ytdlp)):
             try:
                 fn()
             except Exception as exc:
@@ -90,6 +90,14 @@ class Scheduler(threading.Thread):
         from . import follows
         follows.apply_retention(self.app)
         self._set("sched:retention_day", day)
+
+    def _covers(self) -> None:
+        day = local_day()
+        if self._get("sched:covers_day") == day:
+            return
+        from . import covers
+        covers.prune_library_covers(self.app)
+        self._set("sched:covers_day", day)
 
     def _ytdlp(self) -> None:
         if not self.app.config.network:
