@@ -220,6 +220,7 @@ def test_catalog_lists_the_artist_the_query_names(app, client, tmp_path):
 
     assert status == 200
     assert body["artists"] == [{"deezer_id": 27, "name": "Daft Punk", "picture": image_proxy_url(picture),
+                                "picture_raw": picture,
                                 "library_artist_id": _local_artist_id(app, "daft punk")}]
 
 

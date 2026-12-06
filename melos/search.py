@@ -9,7 +9,7 @@
             "thumbnail_raw": the original big url (sent back by the client when downloading),
             "in_library": track id if this video_id (or same artist+title) is already in the library, else None,
             "download": the active download {id, status, progress} for this video_id, else None.
-        ArtistHit = {deezer_id, name, picture (proxied url), library_artist_id}: up to three Deezer
+        ArtistHit = {deezer_id, name, picture (proxied url), picture_raw, library_artist_id}: up to three Deezer
             artists whose normalized name contains the query or is contained in it, so a long query
             still finds the artist it names. A Deezer outage leaves `artists` empty without failing
             the search, and the cached answer carries them too.
@@ -145,6 +145,7 @@ def _matching_artists(app, query: str) -> list[dict]:
             "deezer_id": int(row["id"]),
             "name": str(row["name"]),
             "picture": image_proxy_url(row.get("picture")),
+            "picture_raw": str(row.get("picture") or "") or None,
         })
         if len(artists) >= MAX_SEARCH_ARTISTS:
             break

@@ -162,7 +162,7 @@ export function SearchView({ query }) {
 
   const openArtist = async (a) => {
     try {
-      const id = a.library_artist_id || (await api.post('/api/artists/open', { deezer_id: a.deezer_id, name: a.name, picture: a.picture })).artist_id;
+      const id = a.library_artist_id || (await api.post('/api/artists/open', { deezer_id: a.deezer_id, name: a.name, picture: a.picture_raw || a.picture })).artist_id;
       navigate('/artiste/' + id);
     } catch (err) { toastError(err); }
   };

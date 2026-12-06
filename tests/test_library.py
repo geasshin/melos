@@ -12,6 +12,7 @@ import pytest
 from conftest import FIXTURES, add_track
 
 from melos import db as _db_module, models
+from melos.models import image_proxy_url
 from melos import library
 from melos.http import HttpError
 from melos.tags import write_m4a_tags
@@ -685,3 +686,12 @@ def test_an_imported_file_enters_the_library_liked_and_dated(app):
                                             "path": "/tmp/importe.m4a", "source": "import"})[0]
         row = dict(conn.execute("SELECT liked, liked_at FROM tracks WHERE id = ?", (track_id,)).fetchone())
     assert row["liked"] == 1 and row["liked_at"]
+
+
+def test_opening_an_artist_stores_the_raw_picture_once(app, client, audio_dir):
+    """L'image est proxifiée au rendu : stocker une adresse déjà proxifiée cassait la photo."""
+    status, body = client.post("/api/artists/open", {"deezer_id": 27, "name": "PNL",
+                                                     "picture": image_proxy_url("https://cdn-images.deezer.com/a.jpg")})
+    assert status == 200
+    status, artist = client.get(f"/api/artists/{body['artist_id']}")
+    assert status == 200 and artist["artist"]["image"] == image_proxy_url("https://cdn-images.deezer.com/a.jpg")

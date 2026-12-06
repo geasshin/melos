@@ -40,6 +40,23 @@ def image_proxy_url(url: str | None) -> str | None:
     return "/api/image?u=" + quote(url, safe="")
 
 
+def image_raw_url(url: str | None) -> str | None:
+    """L'adresse d'origine d'une image, que le client la renvoie nue ou déjà passée par le proxy.
+
+    Les adresses d'image sont proxifiées au rendu (artist_json applique image_proxy_url) : stocker
+    une adresse proxifiée la ferait proxifier deux fois, et l'image ne s'afficherait plus.
+    """
+    value = str(url or "").strip()
+    if not value:
+        return None
+    if value.startswith("/api/image?u="):
+        from urllib.parse import parse_qs, unquote, urlparse
+        query = parse_qs(urlparse(value).query)
+        inner = (query.get("u") or [""])[0]
+        return unquote(inner) or None
+    return value
+
+
 # ---------------------------------------------------------------- upserts
 
 def upsert_artist(conn: sqlite3.Connection, name: str | None) -> int:
