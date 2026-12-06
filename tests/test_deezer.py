@@ -103,6 +103,50 @@ def test_artist_and_album_shapes(dz):
     assert track["isrc"] == "GBDUW0000059" and track["track_position"] == 1
 
 
+def _album_row(track_id, title, position=None, disc=None):
+    row = {"id": track_id, "title": title, "duration": 200}
+    if position is not None:
+        row["track_position"] = position
+    if disc is not None:
+        row["disk_number"] = disc
+    return row
+
+
+def test_album_tracks_come_out_in_tracklist_order(dz):
+    """The API sometimes lists the tracks out of order: disc then position decides."""
+    seed(dz, {"/album/7": {"id": 7, "title": "Double disque", "tracks": {"data": [
+        _album_row(16, "Épilogue", 2, 2),
+        _album_row(13, "Troisième", 3, 1),
+        _album_row(15, "Rappel", 1, 2),
+        _album_row(11, "Première", 1, 1),
+        _album_row(14, "Quatrième", 4, 1),
+        _album_row(12, "Deuxième", 2, 1),
+    ]}}})
+
+    album = dz.album(7)
+    assert [t["title"] for t in album["tracks"]] == [
+        "Première", "Deuxième", "Troisième", "Quatrième", "Rappel", "Épilogue"]
+    assert [(t["disk_number"], t["track_position"]) for t in album["tracks"]] == [
+        (1, 1), (1, 2), (1, 3), (1, 4), (2, 1), (2, 2)]
+    assert [t["id"] for t in dz.album_tracks(7)] == [11, 12, 13, 14, 15, 16]
+
+
+def test_album_without_positions_keeps_a_deterministic_order(dz):
+    """No position anywhere: the title key then the Deezer id decide, junk rows are dropped."""
+    seed(dz, {"/album/8": {"id": 8, "title": "Sans pistes", "tracks": {"data": [
+        _album_row(21, "Zéphyr"),
+        _album_row(20, "Aube"),
+        "junk",
+        _album_row(22, "Été"),
+    ]}}})
+
+    tracks = dz.album(8)["tracks"]
+    assert [t["title"] for t in tracks] == ["Aube", "Été", "Zéphyr"]
+    assert [t["track_position"] for t in tracks] == [None, None, None]
+    assert [t["id"] for t in tracks] == [20, 22, 21]
+    assert [t["id"] for t in dz.album_tracks(8)] == [20, 22, 21]
+
+
 def test_rate_limit_stops_at_fifty_per_window(dz):
     calls = []
 

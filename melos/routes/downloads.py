@@ -12,13 +12,15 @@ POST   /api/downloads/<id>/choose     {video_id} → resolves a 'choice' job →
 POST   /api/downloads/<id>/retry      → error|cancelled → queued
 DELETE /api/downloads/<id>            → cancels a queued/choice job, or forgets a finished one
 POST   /api/downloads/clear           → forgets done/error/cancelled rows
-POST   /api/albums/download           {deezer_album_id, playlist_name?} → batch of the Deezer album tracks (source 'album')
+POST   /api/albums/download           {deezer_album_id, playlist_name?} → batch of the Deezer album tracks
+                                      in tracklist order (source 'album')
 """
 from __future__ import annotations
 
 import json
 
 from .. import dlqueue, playlists
+from ..deezer import sort_tracks
 from ..http import HttpError, route
 
 MAX_BATCH = 2000
@@ -273,6 +275,11 @@ def album_download(req):
         raise HttpError(502, "Deezer ne répond pas. Réessaie plus tard.", "deezer_unavailable")
     tracks = album.get("tracks") or []
     if not isinstance(tracks, list) or not tracks:
+        raise HttpError(422, "Cet album ne contient aucun morceau.", "album_empty")
+    # Deezer does not always list the tracks in tracklist order, and another client may hand us
+    # its raw order: sort before queueing so job ids, file names and the album view all agree.
+    tracks = sort_tracks(tracks)
+    if not tracks:
         raise HttpError(422, "Cet album ne contient aucun morceau.", "album_empty")
     release = str(album.get("release_date") or "")
     year = int(release[:4]) if release[:4].isdigit() else None

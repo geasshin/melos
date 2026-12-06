@@ -3,28 +3,47 @@ from __future__ import annotations
 
 import shutil
 
+import pytest
+
 from conftest import FIXTURES
 from melos import downloader
 
-
-class FakeDeezer:
-    def album(self, album_id):
-        return {
-            "id": album_id, "title": "Courant alternatif", "artist": "Ocelot Club", "release_date": "2025-03-14",
-            "cover": "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg",
-            "tracks": [
-                {"title": "Pixel", "artist": "Ocelot Club", "duration": 3, "isrc": "FRX0000001", "track_position": 2, "disk_number": 1},
-                {"title": "Haute fréquence", "artist": "Ocelot Club", "duration": 3, "isrc": "FRX0000002", "track_position": 1, "disk_number": 1},
-            ],
-        }
+COVER = "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg"
 
 
-def test_album_download_keeps_track_order_and_year(app, client, monkeypatch):
-    app.deezer = FakeDeezer()
-    resolved = {}
+def _album(tracks, album_id=42, title="Courant alternatif"):
+    """A canned `/album/{id}` payload, exactly what DeezerClient normalizes."""
+    return {
+        "id": album_id, "title": title, "artist": {"id": 7, "name": "Ocelot Club"},
+        "release_date": "2025-03-14", "record_type": "album", "cover_xl": COVER,
+        "nb_tracks": len(tracks), "tracks": {"data": tracks},
+    }
 
+
+def _track(track_id, title, position=None, disc=None):
+    row = {"id": track_id, "title": title, "duration": 3, "isrc": f"FRX{track_id:07d}"}
+    if position is not None:
+        row["track_position"] = position
+    if disc is not None:
+        row["disk_number"] = disc
+    return row
+
+
+def _use_album_deezer(app, payload):
+    app.deezer.enabled = True
+    app.deezer._get_json = lambda path, params=None: payload
+
+
+def _queued_titles(app, download_ids):
+    with app.db() as conn:
+        return [conn.execute("SELECT title FROM downloads WHERE id = ?", (job_id,)).fetchone()[0]
+                for job_id in download_ids]
+
+
+@pytest.fixture
+def fake_download(monkeypatch):
+    """Keep the real queue and storage, replace only the network steps."""
     def fake_resolve(app_, title, artist, album, duration, isrc):
-        resolved[title] = isrc
         return {"best": {"video_id": f"vid-{isrc}", "thumbnail_raw": "https://i.ytimg.com/vi/x/hqdefault.jpg"},
                 "needs_choice": False, "candidates": []}
 
@@ -37,8 +56,26 @@ def test_album_download_keeps_track_order_and_year(app, client, monkeypatch):
     monkeypatch.setattr("melos.downloader.download_audio", fake_audio)
     monkeypatch.setattr("melos.covers.save_remote_cover", lambda covers_dir, url: (None, None))
 
+
+# Deezer order for this album: disc 2 first, then disc 1 backwards. The tracklist is neither.
+SHUFFLED = [
+    _track(16, "Épilogue", 2, 2),
+    _track(13, "Troisième", 3, 1),
+    _track(15, "Rappel", 1, 2),
+    _track(11, "Première", 1, 1),
+    _track(14, "Quatrième", 4, 1),
+    _track(12, "Deuxième", 2, 1),
+]
+TRACKLIST = ["Première", "Deuxième", "Troisième", "Quatrième", "Rappel", "Épilogue"]
+
+
+def test_album_download_follows_the_deezer_tracklist(app, client, fake_download):
+    _use_album_deezer(app, _album(SHUFFLED))
+
     status, body = client.post("/api/albums/download", {"deezer_album_id": 42})
-    assert status == 200 and body["queued"] == 2
+    assert status == 200 and body["queued"] == 6
+    assert _queued_titles(app, body["download_ids"]) == TRACKLIST
+
     for job_id in body["download_ids"]:
         downloader.process(app, job_id)
 
@@ -46,13 +83,61 @@ def test_album_download_keeps_track_order_and_year(app, client, monkeypatch):
     album = [a for a in albums["items"] if a["title"] == "Courant alternatif"][0]
     assert album["year"] == 2025
     status, detail = client.get(f"/api/albums/{album['id']}")
-    assert [t["title"] for t in detail["tracks"]] == ["Haute fréquence", "Pixel"]
-    assert [t["track_no"] for t in detail["tracks"]] == [1, 2]
-    names = sorted(p.name for p in (app.music_dir() / "Ocelot Club" / "Courant alternatif").iterdir())
-    assert names == ["01 - Haute fréquence.m4a", "02 - Pixel.m4a"]
+    assert [t["title"] for t in detail["tracks"]] == TRACKLIST
+    assert [t["track_no"] for t in detail["tracks"]] == [1, 2, 3, 4, 1, 2]
+    assert [t["disc_no"] for t in detail["tracks"]] == [1, 1, 1, 1, 2, 2]
+    names = {p.name for p in (app.music_dir() / "Ocelot Club" / "Courant alternatif").iterdir()}
+    assert names == {"01 - Première.m4a", "02 - Deuxième.m4a", "03 - Troisième.m4a",
+                     "04 - Quatrième.m4a", "01 - Rappel.m4a", "02 - Épilogue.m4a"}
     with app.db() as conn:
         thumbs = {r[0] for r in conn.execute("SELECT thumbnail FROM downloads").fetchall()}
-    assert thumbs == {"https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg"}  # one cover for the album
+    assert thumbs == {COVER}  # one cover for the album
+
+
+def test_album_download_without_positions_stays_deterministic(app, client, fake_download):
+    """No position on any track: the queue and the album view both fall back to the title key."""
+    _use_album_deezer(app, _album([
+        _track(21, "Zéphyr"),
+        _track(20, "Aube"),
+        _track(22, "Été"),
+    ], album_id=43, title="Sans pistes"))
+
+    status, body = client.post("/api/albums/download", {"deezer_album_id": 43})
+    assert status == 200 and body["queued"] == 3
+    assert _queued_titles(app, body["download_ids"]) == ["Aube", "Été", "Zéphyr"]
+
+    for job_id in body["download_ids"]:
+        downloader.process(app, job_id)
+
+    status, albums = client.get("/api/albums")
+    album = [a for a in albums["items"] if a["title"] == "Sans pistes"][0]
+    status, detail = client.get(f"/api/albums/{album['id']}")
+    assert [t["title"] for t in detail["tracks"]] == ["Aube", "Été", "Zéphyr"]
+    assert [t["track_no"] for t in detail["tracks"]] == [None, None, None]
+
+
+def test_album_download_mixed_positions_matches_the_album_view(app, client, fake_download):
+    """One track without any position: the queue and the view must not drift apart."""
+    _use_album_deezer(app, _album([
+        _track(33, "Troisième", 3, 1),
+        _track(30, "Bonus"),
+        _track(31, "Première", 1, 1),
+        _track(32, "Deuxième", 2, 1),
+    ], album_id=44, title="Avec bonus"))
+
+    status, body = client.post("/api/albums/download", {"deezer_album_id": 44})
+    assert status == 200 and body["queued"] == 4
+    queued = _queued_titles(app, body["download_ids"])
+
+    for job_id in body["download_ids"]:
+        downloader.process(app, job_id)
+
+    status, albums = client.get("/api/albums")
+    album = [a for a in albums["items"] if a["title"] == "Avec bonus"][0]
+    status, detail = client.get(f"/api/albums/{album['id']}")
+    viewed = [t["title"] for t in detail["tracks"]]
+    assert queued == viewed
+    assert [title for title in viewed if title != "Bonus"] == ["Première", "Deuxième", "Troisième"]
 
 
 def test_home_aggregate(app, client, tmp_path):
