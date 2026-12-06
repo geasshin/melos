@@ -33,3 +33,524 @@ Contract (see docs/contrat.md § Bibliothèque):
         Folder browser for the import dialog: directories only, hidden ones excluded, defaults to ~.
 """
 from __future__ import annotations
+
+import logging
+import os
+import re
+import threading
+from pathlib import Path
+from typing import Any, Callable
+
+from . import audio, covers, models, tags
+from .db import now_iso
+from .http import HttpError
+from .playlists import playlist_json
+
+log = logging.getLogger("melos.library")
+
+IMPORT_JOB = "import"
+BATCH_SIZE = 50
+MAX_ERRORS = 50
+
+# "01 - ", "02. ", "3 " at the start of a file name.
+_TRACK_NO_RE = re.compile(r"^\s*\d{1,3}(?:\s*[-._)\]]+\s*|\s+)")
+# "feat.", "ft.", "featuring" and ";" separate the main artist. Never "&" or ",".
+_FEAT_RE = re.compile(r"\s*;\s*|\s+(?:feat\.?|ft\.?|featuring)\s*", re.IGNORECASE)
+
+
+# ---------------------------------------------------------------- import
+
+def _validated_folder(path: Any) -> Path:
+    if not isinstance(path, (str, os.PathLike)) or not str(path).strip():
+        raise HttpError(422, "Choisis un dossier à importer.", "path_invalid")
+    folder = Path(os.path.expanduser(str(path)))
+    if not folder.is_dir():
+        raise HttpError(422, f"Dossier introuvable : {path}.", "path_invalid")
+    return folder
+
+
+def _walk_audio(folder: Path) -> tuple[list[Path], int]:
+    """Supported audio files (recursive) and how many unsupported ones were skipped."""
+    supported: list[Path] = []
+    unsupported = 0
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        for name in sorted(files):
+            if name.startswith("."):
+                continue
+            ext = os.path.splitext(name)[1].lower()
+            if ext in audio.PLAYABLE_EXTS:
+                supported.append(Path(root) / name)
+            elif ext in audio.UNSUPPORTED_EXTS:
+                unsupported += 1
+    return supported, unsupported
+
+
+def _known_tracks(app) -> dict[str, tuple[Any, Any]]:
+    with app.db() as conn:
+        return {r["path"]: (r["size"], r["mtime"]) for r in conn.execute("SELECT path, size, mtime FROM tracks")}
+
+
+def _filename_parts(stem: str) -> tuple[str | None, str]:
+    """('Artiste', 'Titre') for "01 Artiste - Titre.ext", (None, name) otherwise."""
+    name = _TRACK_NO_RE.sub("", stem, count=1).strip() or stem.strip()
+    if " - " in name:
+        left, right = name.split(" - ", 1)
+        left, right = left.strip(), right.strip()
+        if left and right:
+            return left, right
+    return None, name
+
+
+def _main_artist(credit: str) -> str:
+    name = _FEAT_RE.split(credit, maxsplit=1)[0].strip()
+    return name or models.UNKNOWN_ARTIST
+
+
+def _add_error(errors: list[dict], path: Path | str, message: str) -> None:
+    if len(errors) < MAX_ERRORS:
+        errors.append({"path": str(path), "message": message})
+
+
+def _folder_cover(app, folder: Path, cache: dict[str, str | None]) -> str | None:
+    key = str(folder)
+    if key not in cache:
+        cover_path = covers.find_folder_cover(folder)
+        name = None
+        if cover_path is not None:
+            try:
+                name = covers.save_cover(app.config.covers_dir, cover_path.read_bytes())
+            except OSError as exc:
+                log.info("folder cover unreadable for %s: %s", folder, exc)
+        cache[key] = name
+    return cache[key]
+
+
+def _read_record(app, file: Path, stat: os.stat_result, cover_cache: dict[str, str | None]) -> dict:
+    """Read the tags and the cover of one file; no SQLite connection is open here."""
+    data = tags.read_tags(file)
+    file_artist, file_title = _filename_parts(file.stem)
+    title = (data.get("title") or "").strip() or file_title or file.stem
+    credit = (data.get("artist") or "").strip() or file_artist or models.UNKNOWN_ARTIST
+    album = (data.get("album") or "").strip() or None
+    album_artist = (data.get("album_artist") or "").strip() or _main_artist(credit)
+    cover = None
+    embedded = tags.extract_cover(file)
+    if embedded:
+        cover = covers.save_cover(app.config.covers_dir, embedded[0], embedded[1])
+    else:
+        cover = _folder_cover(app, file.parent, cover_cache)
+    return {
+        "title": title,
+        "artist": _main_artist(credit),
+        "artist_credit": credit,
+        "album": album,
+        "album_artist": album_artist,
+        "track_no": data.get("track_no"),
+        "disc_no": data.get("disc_no"),
+        "year": data.get("year"),
+        "duration": data.get("duration"),
+        "isrc": data.get("isrc"),
+        "path": str(file),
+        "size": stat.st_size,
+        "mtime": stat.st_mtime,
+        "mime": audio.PLAYABLE_EXTS[file.suffix.lower()],
+        "cover": cover,
+    }
+
+
+def _write_batch(app, records: list[dict]) -> tuple[int, int]:
+    """One short transaction for a batch of already-read records."""
+    imported = updated = 0
+    with app.db() as conn:
+        for rec in records:
+            artist_id = models.upsert_artist(conn, rec["artist"])
+            album_id = None
+            if rec["album"]:
+                album_artist_id = models.upsert_artist(conn, rec["album_artist"])
+                album_id = models.upsert_album(conn, rec["album"], album_artist_id, rec["year"], rec["cover"])
+            fields = {
+                "title": rec["title"],
+                "artist_id": artist_id,
+                "artist_credit": rec["artist_credit"],
+                "album_id": album_id,
+                "track_no": rec["track_no"],
+                "disc_no": rec["disc_no"],
+                "year": rec["year"],
+                "duration": rec["duration"],
+                "isrc": rec["isrc"],
+                "path": rec["path"],
+                "size": rec["size"],
+                "mtime": rec["mtime"],
+                "mime": rec["mime"],
+                "cover": rec["cover"],
+            }
+            if rec["new"]:
+                fields["source"] = "import"
+                fields["managed"] = 0
+            _, created = models.save_track(conn, fields)
+            if created:
+                imported += 1
+            else:
+                updated += 1
+    return imported, updated
+
+
+def import_folder(app, path: str, progress: Callable[..., None] | None = None) -> dict:
+    """Scan a folder, read tags outside SQLite, write tracks in short batches."""
+    folder = _validated_folder(path)
+    emit = progress or (lambda **_: None)
+    supported, unsupported = _walk_audio(folder)
+    counters = {
+        "scanned": len(supported) + unsupported,
+        "imported": 0,
+        "updated": 0,
+        "unchanged": 0,
+        "skipped_unsupported": unsupported,
+    }
+    errors: list[dict] = []
+    emit(path=str(folder), **counters, errors=list(errors))
+
+    known = _known_tracks(app)
+    cover_cache: dict[str, str | None] = {}
+    batch: list[dict] = []
+    for file in supported:
+        emit(current=file.name)
+        try:
+            stat = file.stat()
+        except OSError as exc:
+            _add_error(errors, file, str(exc))
+            emit(**counters, errors=list(errors))
+            continue
+        previous = known.get(str(file))
+        if (previous is not None and previous[0] == stat.st_size and previous[1] is not None
+                and abs(float(previous[1]) - stat.st_mtime) < 1e-6):
+            counters["unchanged"] += 1
+            emit(**counters, errors=list(errors))
+            continue
+        try:
+            record = _read_record(app, file, stat, cover_cache)
+        except (ValueError, OSError) as exc:
+            _add_error(errors, file, str(exc))
+            emit(**counters, errors=list(errors))
+            continue
+        record["new"] = previous is None
+        batch.append(record)
+        if len(batch) >= BATCH_SIZE:
+            imported, updated = _write_batch(app, batch)
+            counters["imported"] += imported
+            counters["updated"] += updated
+            batch = []
+            emit(**counters, errors=list(errors))
+    if batch:
+        imported, updated = _write_batch(app, batch)
+        counters["imported"] += imported
+        counters["updated"] += updated
+        emit(**counters, errors=list(errors))
+
+    with app.db() as conn:
+        models.prune_orphans(conn)
+
+    emit(current=None, **counters, errors=list(errors))
+    return {"status": "done", "path": str(folder), **counters, "errors": errors}
+
+
+def start_import(app, path: str) -> dict:
+    """Validate, put the job on the board and scan in a daemon thread."""
+    if app.jobs.running(IMPORT_JOB):
+        raise HttpError(409, "Un import est déjà en cours.", "import_running")
+    folder = _validated_folder(path)
+    state = {
+        "status": "running",
+        "path": str(folder),
+        "scanned": 0,
+        "imported": 0,
+        "updated": 0,
+        "unchanged": 0,
+        "skipped_unsupported": 0,
+        "errors": [],
+        "current": None,
+        "started_at": now_iso(),
+        "finished_at": None,
+    }
+    app.jobs.set(IMPORT_JOB, state)
+
+    def report(**fields: Any) -> None:
+        app.jobs.update(IMPORT_JOB, **fields)
+
+    def worker() -> None:
+        try:
+            result = import_folder(app, str(folder), progress=report)
+        except Exception as exc:  # a broken import must leave the job readable, not crash the app
+            log.exception("import failed for %s", folder)
+            current = app.jobs.get(IMPORT_JOB) or {}
+            errors = list(current.get("errors") or [])
+            _add_error(errors, folder, str(exc))
+            app.jobs.update(IMPORT_JOB, status="error", current=None, errors=errors,
+                            finished_at=now_iso())
+            return
+        app.jobs.update(
+            IMPORT_JOB,
+            status="done",
+            current=None,
+            scanned=result["scanned"],
+            imported=result["imported"],
+            updated=result["updated"],
+            unchanged=result["unchanged"],
+            skipped_unsupported=result["skipped_unsupported"],
+            errors=result["errors"],
+            finished_at=now_iso(),
+        )
+
+    threading.Thread(target=worker, name="melos-import", daemon=True).start()
+    return app.jobs.get(IMPORT_JOB) or dict(state)
+
+
+# ---------------------------------------------------------------- queries
+
+def _register_keys(conn) -> None:
+    conn.create_function("melos_key", 1, models.name_key, deterministic=True)
+
+
+def _direction(order: str | None, sort: str) -> str:
+    if str(order or "").lower() == "desc":
+        return "DESC"
+    if str(order or "").lower() == "asc":
+        return "ASC"
+    return "DESC" if sort in ("added", "plays") else "ASC"
+
+
+def list_tracks(app, sort: str = "title", order: str | None = None, q: str | None = None,
+                limit: int | None = None, offset: int = 0) -> dict:
+    sort = sort if sort in ("title", "artist", "album", "added", "plays") else "title"
+    direction = _direction(order, sort)
+    where = ""
+    params: list[Any] = []
+    if q is not None and str(q).strip():
+        key = models.name_key(str(q))
+        if not key:
+            return {"items": [], "total": 0}
+        like = f"%{key}%"
+        where = "(melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ?)"
+        params = [like, like, like]
+    orders = {
+        "title": f"melos_key(t.title) {direction}, ar.name_key {direction}, t.id {direction}",
+        "artist": (f"ar.name_key {direction}, COALESCE(al.title_key, '') {direction}, "
+                   f"COALESCE(t.disc_no, 0) {direction}, COALESCE(t.track_no, 0) {direction}, "
+                   f"melos_key(t.title) {direction}, t.id {direction}"),
+        "album": (f"COALESCE(al.title_key, '') {direction}, COALESCE(t.disc_no, 0) {direction}, "
+                  f"COALESCE(t.track_no, 0) {direction}, melos_key(t.title) {direction}, t.id {direction}"),
+        "added": f"t.added_at {direction}, t.id {direction}",
+        "plays": f"t.play_count {direction}, t.id {direction}",
+    }
+    limit = max(0, int(limit)) if limit is not None else None
+    offset = max(0, int(offset or 0))
+    with app.db() as conn:
+        _register_keys(conn)
+        base = ("FROM tracks t JOIN artists ar ON ar.id = t.artist_id "
+                "LEFT JOIN albums al ON al.id = t.album_id")
+        total = conn.execute("SELECT COUNT(*) " + base + (f" WHERE {where}" if where else ""),
+                             params).fetchone()[0]
+        items = models.query_tracks(conn, where, params, orders[sort], limit=limit, offset=offset,
+                                    music_dir=app.music_dir())
+    return {"items": items, "total": int(total)}
+
+
+def list_albums(app, sort: str = "title") -> dict:
+    orders = {
+        "title": "al.title_key ASC, ar.name_key ASC",
+        "artist": "ar.name_key ASC, al.title_key ASC",
+        "year": "(al.year IS NULL) ASC, al.year DESC, al.title_key ASC",
+        "added": "last_added_at DESC, al.title_key ASC",
+    }
+    order = orders.get(sort, orders["title"])
+    with app.db() as conn:
+        rows = conn.execute(models.ALBUM_SELECT + f" GROUP BY al.id ORDER BY {order}").fetchall()
+        return {"items": [models.album_json(r) for r in rows]}
+
+
+def list_artists(app, sort: str = "name") -> dict:
+    orders = {
+        "name": "ar.name_key ASC",
+        "tracks": "track_count DESC, ar.name_key ASC",
+        "added": "last_added_at DESC, ar.name_key ASC",
+    }
+    order = orders.get(sort, orders["name"])
+    with app.db() as conn:
+        rows = conn.execute(models.ARTIST_SELECT + f" GROUP BY ar.id ORDER BY {order}").fetchall()
+        return {"items": [models.artist_json(r) for r in rows]}
+
+
+def album_detail(app, album_id: int) -> dict:
+    with app.db() as conn:
+        _register_keys(conn)
+        row = conn.execute(models.ALBUM_SELECT + " WHERE al.id = ? GROUP BY al.id",
+                           (int(album_id),)).fetchone()
+        if row is None:
+            raise HttpError(404, "Album introuvable.", "album_not_found")
+        tracks = models.query_tracks(
+            conn, "t.album_id = ?", [int(album_id)],
+            "COALESCE(t.disc_no, 0) ASC, COALESCE(t.track_no, 0) ASC, melos_key(t.title) ASC, t.id ASC",
+            music_dir=app.music_dir())
+        return {"album": models.album_json(row), "tracks": tracks}
+
+
+def artist_detail(app, artist_id: int) -> dict:
+    artist_id = int(artist_id)
+    with app.db() as conn:
+        _register_keys(conn)
+        row = conn.execute(models.ARTIST_SELECT + " WHERE ar.id = ? GROUP BY ar.id",
+                           (artist_id,)).fetchone()
+        if row is None:
+            raise HttpError(404, "Artiste introuvable.", "artist_not_found")
+        track_count = int(row["track_count"] or 0)
+        top_tracks = models.query_tracks(
+            conn, "t.artist_id = ?", [artist_id],
+            "t.play_count DESC, t.liked DESC, t.added_at DESC, t.id DESC", limit=10,
+            music_dir=app.music_dir())
+        album_rows = conn.execute(
+            models.ALBUM_SELECT + " WHERE al.artist_id = ? GROUP BY al.id "
+            "ORDER BY (al.year IS NULL) ASC, al.year DESC, al.title_key ASC",
+            (artist_id,)).fetchall()
+        singles = models.query_tracks(
+            conn, "t.artist_id = ? AND t.album_id IS NULL", [artist_id],
+            "t.added_at DESC, t.id DESC", music_dir=app.music_dir())
+        follow_row = conn.execute(
+            "SELECT id, deezer_id, last_release_date FROM follows WHERE artist_id = ? ORDER BY id LIMIT 1",
+            (artist_id,)).fetchone()
+        return {
+            "artist": models.artist_json(row),
+            "top_tracks": top_tracks,
+            "albums": [models.album_json(r) for r in album_rows],
+            "singles": singles,
+            "track_count": track_count,
+            "follow": dict(follow_row) if follow_row is not None else None,
+        }
+
+
+def liked_tracks(app) -> dict:
+    with app.db() as conn:
+        items = models.query_tracks(conn, "t.liked = 1", [], "t.liked_at DESC, t.id DESC",
+                                    music_dir=app.music_dir())
+    return {"items": items}
+
+
+def set_like(app, track_id: int, liked: bool) -> dict:
+    music_dir = app.music_dir()
+    with app.db() as conn:
+        row = conn.execute("SELECT id, path, managed FROM tracks WHERE id = ?",
+                           (int(track_id),)).fetchone()
+        if row is None:
+            raise HttpError(404, "Morceau introuvable.", "track_not_found")
+        if liked:
+            conn.execute("UPDATE tracks SET liked = 1, liked_at = ? WHERE id = ?",
+                         (now_iso(), int(track_id)))
+        else:
+            # liked_at is kept: the radar uses the last positive signal for retention.
+            conn.execute("UPDATE tracks SET liked = 0 WHERE id = ?", (int(track_id),))
+        track = models.get_track(conn, int(track_id), music_dir)
+        return {"track": track, "can_delete_file": models.can_delete_file(dict(row), music_dir)}
+
+
+def remove_track(app, track_id: int, delete_file: bool = False) -> dict:
+    with app.db() as conn:
+        result = models.delete_track(conn, int(track_id), app.music_dir(), bool(delete_file))
+    if not result["deleted"]:
+        raise HttpError(404, "Morceau introuvable.", "track_not_found")
+    return result
+
+
+def local_search(app, q: str | None) -> dict:
+    empty = {"tracks": [], "albums": [], "artists": [], "playlists": []}
+    key = models.name_key(q)
+    if not key:
+        return empty
+    like = f"%{key}%"
+    prefix = f"{key}%"
+    with app.db() as conn:
+        _register_keys(conn)
+        # Params follow the SQL text order: where clause first, then ORDER BY (LIMIT/OFFSET are appended).
+        tracks = models.query_tracks(
+            conn,
+            "(melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ?)",
+            [like, like, like, prefix, prefix],
+            "CASE WHEN melos_key(t.title) LIKE ? THEN 0 WHEN ar.name_key LIKE ? THEN 1 ELSE 2 END ASC, "
+            "melos_key(t.title) ASC, t.id ASC",
+            limit=20, music_dir=app.music_dir())
+        album_rows = conn.execute(
+            models.ALBUM_SELECT + " WHERE (al.title_key LIKE ? OR ar.name_key LIKE ?) GROUP BY al.id "
+            "ORDER BY CASE WHEN al.title_key LIKE ? THEN 0 ELSE 1 END ASC, al.title_key ASC LIMIT 8",
+            [like, like, prefix]).fetchall()
+        artist_rows = conn.execute(
+            models.ARTIST_SELECT + " WHERE ar.name_key LIKE ? GROUP BY ar.id "
+            "ORDER BY CASE WHEN ar.name_key LIKE ? THEN 0 ELSE 1 END ASC, ar.name_key ASC LIMIT 8",
+            [like, prefix]).fetchall()
+        playlist_rows = conn.execute(
+            "SELECT * FROM playlists WHERE melos_key(name) LIKE ? "
+            "ORDER BY CASE WHEN melos_key(name) LIKE ? THEN 0 ELSE 1 END ASC, melos_key(name) ASC LIMIT 8",
+            [like, prefix]).fetchall()
+        return {
+            "tracks": tracks,
+            "albums": [models.album_json(r) for r in album_rows],
+            "artists": [models.artist_json(r) for r in artist_rows],
+            "playlists": [playlist_json(conn, r) for r in playlist_rows],
+        }
+
+
+# ---------------------------------------------------------------- folders
+
+def _count_audio(folder: str) -> int:
+    count = 0
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.name.startswith("."):
+                    continue
+                try:
+                    if not entry.is_file():
+                        continue
+                except OSError:
+                    continue
+                if os.path.splitext(entry.name)[1].lower() in audio.PLAYABLE_EXTS:
+                    count += 1
+                    if count >= 999:
+                        break
+    except OSError:
+        return 0
+    return count
+
+
+def fs_list(path: str | None = None) -> dict:
+    home = Path.home()
+    if path is None or not str(path).strip():
+        target = home
+    else:
+        target = Path(os.path.expanduser(str(path)))
+        if not target.is_absolute():
+            target = Path.cwd() / target
+    target = Path(os.path.normpath(str(target)))
+    if not target.is_dir():
+        raise HttpError(422, f"Dossier introuvable : {target}.", "path_invalid")
+    entries: list[dict] = []
+    try:
+        with os.scandir(target) as listing:
+            for entry in listing:
+                if entry.name.startswith("."):
+                    continue
+                try:
+                    if not entry.is_dir():
+                        continue
+                except OSError:
+                    continue
+                entries.append({"name": entry.name, "path": entry.path,
+                                "audio_files": _count_audio(entry.path)})
+    except OSError:
+        raise HttpError(422, f"Dossier illisible : {target}.", "path_invalid")
+    entries.sort(key=lambda e: e["name"].casefold())
+    parent = target.parent
+    return {
+        "path": str(target),
+        "parent": None if parent == target else str(parent),
+        "home": str(home),
+        "entries": entries,
+    }
