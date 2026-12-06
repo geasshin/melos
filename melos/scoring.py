@@ -315,6 +315,44 @@ def rank(candidates: list[dict], query: str, title: str | None = None, artist: s
     return ranked
 
 
+def looks_like(candidate: dict, title: str | None, artist: str | None,
+               ref_duration: float | None, tolerance: float = 10.0) -> bool:
+    """Le candidat est-il vraiment le morceau demandé ?
+
+    Le fichier téléchargé porte les métadonnées *demandées*, pas celles de la vidéo : une mauvaise
+    vidéo donne donc un titre juste sur un audio faux, et rien ne le signale ensuite. On refuse
+    d'accepter un candidat dont le titre ne contient pas le titre demandé, dont l'artiste n'apparaît
+    nulle part, ou dont la durée s'écarte de plus de `tolerance` secondes de la référence.
+
+    Un candidat sans durée connue reste acceptable si son titre et son artiste concordent.
+    """
+    if not candidate:
+        return False
+    cand_title = candidate.get("title") or ""
+    key_title = normalize(title)
+    key_cand = normalize(cand_title)
+    if not key_title or not key_cand:
+        return False
+    if key_title not in key_cand and key_cand not in key_title:
+        # tolère un mot de plus ou de moins dans le titre de la vidéo (« … (clip officiel) »)
+        wanted = set(key_title.split())
+        got = set(key_cand.split())
+        if not wanted or len(wanted & got) / len(wanted) < 0.8:
+            return False
+    if artist:
+        key_artist = normalize(artist)
+        haystack = " ".join([key_cand, normalize(candidate.get("artist")),
+                             normalize(" ".join(candidate.get("artists") or []))])
+        tokens = [t for t in key_artist.split() if len(t) > 1]
+        if tokens and not any(t in haystack for t in tokens):
+            return False
+    cand_duration = candidate.get("duration")
+    if ref_duration and cand_duration:
+        if abs(float(cand_duration) - float(ref_duration)) > max(tolerance, float(ref_duration) * 0.06):
+            return False
+    return True
+
+
 def needs_choice(ranked: list[dict]) -> bool:
     """True when a human should pick: weak top, or a near-tie between different recordings."""
     if not ranked:

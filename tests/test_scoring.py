@@ -168,3 +168,30 @@ def test_needs_choice_thresholds():
     same_video = [{"score": 80, "title": "Song", "video_id": "1"},
                   {"score": 79, "title": "Song", "video_id": "1"}]
     assert scoring.needs_choice(same_video) is False
+
+
+# ---------------------------------------------------------------- cohérence du candidat retenu
+
+def test_a_different_song_is_refused():
+    cand = {"title": "Le monde ou rien", "artist": "PNL", "artists": ["PNL"], "duration": 256}
+    assert scoring.looks_like(cand, "Autre monde", "PNL", 256) is False
+
+
+def test_the_same_song_is_accepted():
+    cand = {"title": "DA", "artist": "PNL", "artists": ["PNL"], "duration": 230}
+    assert scoring.looks_like(cand, "DA", "PNL", 230) is True
+
+
+def test_a_contradicting_duration_is_refused():
+    cand = {"title": "Get Lucky", "artist": "Daft Punk", "duration": 249}
+    assert scoring.looks_like(cand, "Get Lucky", "Daft Punk", 320) is False
+
+
+def test_a_video_without_duration_stays_acceptable():
+    cand = {"title": "La bandite", "artist": "JuL", "duration": None}
+    assert scoring.looks_like(cand, "La bandite", "JuL", 178) is True
+
+
+def test_another_artist_is_refused():
+    cand = {"title": "DA", "artist": "Reprises en stock", "artists": [], "duration": 230}
+    assert scoring.looks_like(cand, "DA", "PNL", 230) is False

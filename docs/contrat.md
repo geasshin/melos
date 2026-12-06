@@ -92,6 +92,14 @@ GET  /api/albums/<id>/export.m3u      → pièce jointe audio/x-mpegurl
 `/api/tracks?q=` passe par l’index plein texte dès deux caractères : l’ordre est alors pertinence puis
 titre, et `sort` est ignoré. Réglage `auto_update_check` (vrai par défaut) dans `/api/settings`.
 
+```
+GET  /api/library/verify?limit=100   → {checked, errors, mismatches: [{track_id, title, artist,
+                                        duration, yt_id, video: {title, author, duration}}]}
+```
+
+Un candidat dont la vidéo ne ressemble pas au morceau demandé (titre, artiste ou durée) ne part plus
+tout seul au téléchargement : la recherche le marque `unsure` et impose le choix manuel.
+
 Règles des playlists à règles : `artists`, `decade`, `year_min`, `year_max`, `liked`, `min_plays`,
 `not_played_days`, `max_duration`. Une règle inconnue est refusée en 422.
 

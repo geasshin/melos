@@ -182,8 +182,14 @@ def resolve_track(app, title: str, artist: str | None, album: str | None = None,
     ranked = scoring.rank(raw, query, title or None, artist, ref_duration, ref_album=album)
     candidates = ranked[:5]
     _attach_client_fields(app, candidates)
+    needs = scoring.needs_choice(candidates)
+    if candidates and not scoring.looks_like(candidates[0], title or None, artist, ref_duration):
+        # Un candidat qui ne ressemble pas au morceau ne part jamais tout seul : on le montre, mais
+        # l'utilisateur tranche. C'est ce qui évite d'étiqueter « Autre monde » sur un autre titre.
+        needs = True
+        candidates[0] = {**candidates[0], "unsure": True}
     return {
         "best": candidates[0] if candidates else None,
-        "needs_choice": scoring.needs_choice(candidates),
+        "needs_choice": needs,
         "candidates": candidates,
     }

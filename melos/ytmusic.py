@@ -207,6 +207,19 @@ class YTMusicClient:
                         raise CatalogUnavailable(UNAVAILABLE) from exc
         return self._client
 
+    def video(self, video_id: str) -> dict:
+        """Titre, auteur et durée réels d'une vidéo : sert à vérifier un fichier déjà téléchargé."""
+        if not video_id:
+            raise CatalogUnavailable("Pas d’identifiant vidéo.")
+        info = self._instance().get_song(video_id) or {}
+        details = info.get("videoDetails") or {}
+        return {
+            "video_id": video_id,
+            "title": details.get("title"),
+            "author": details.get("author"),
+            "duration": int(details["lengthSeconds"]) if str(details.get("lengthSeconds") or "").isdigit() else None,
+        }
+
     def _shelf(self, client, query: str, limit: int, filter_: str | None = None) -> list[dict] | None:
         """One shelf; None when the request itself failed (the caller decides what to do)."""
         try:

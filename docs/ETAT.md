@@ -57,7 +57,9 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 | 37 | Export M3U et CSV | playlists et albums en pièce jointe, titres à virgule intacts, morceau sans fichier sauté, 15 tests |
 | 38 | Correction des informations | feuille dans le menu d’un titre ; titre changé de « Après minuit » à « Titre corrigé », chemin du fichier identique, index plein texte à jour |
 
-Autres preuves transverses : **474 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+| 39 | Fichiers qui ne sont pas le bon morceau | garde de cohérence avant téléchargement (titre, artiste, durée) et contrôle `GET /api/library/verify` ; sur la bibliothèque réelle, 2 morceaux sur 21 pointés : « Autre monde » (vidéo « Le monde ou rien ») et « Cœurs » (vidéo « Recherche du bonheur ») |
+
+Autres preuves transverses : **482 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
