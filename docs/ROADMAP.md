@@ -21,9 +21,9 @@ launchd, surveillance de version du bundle. 237 tests.
 
 Ces défauts ont été vus à l’usage, pas devinés. Chacun dit sa cause avant son correctif.
 
-### 1.1 Le bon enregistrement n’est pas proposé parmi les trois candidats — M
+### 1.1 Le bon enregistrement n’est pas proposé parmi les trois candidats (M)
 
-**Mesuré, pas supposé.** Un banc de mesure existe : `scripts/qa_search_bench.py`, avec
+**Ce qui suit est mesuré.** Un banc de mesure existe : `scripts/qa_search_bench.py`, avec
 `scripts/qa_search_tracks.json` (vingt-sept morceaux réels, dont du rap français difficile). Il fait
 exactement ce que fait l’application, puis juge le premier candidat sur le titre, l’artiste et la
 durée à trois secondes près.
@@ -70,7 +70,7 @@ reporté ici.
 **À fournir.** Le morceau exact de la capture, pour l’ajouter au jeu. Ce n’est pas bloquant : la
 classe d’échec est déjà reproduite avec quatre cas réels.
 
-### 1.2 L’ordre d’un album n’est pas respecté au téléchargement — S
+### 1.2 L’ordre d’un album n’est pas respecté au téléchargement (S)
 
 **Constat.** Un album téléchargé arrive dans le désordre, et la vue album ne respecte pas la
 tracklist.
@@ -85,7 +85,7 @@ sans position quand l’album en fournit, et vérifier que `album_detail` garde 
 **Preuve.** Un album avec introduction et interludes, dont la charge utile Deezer est mélangée
 volontairement dans le test : la file et la vue sortent dans l’ordre de la tracklist.
 
-### 1.3 L’import Spotify échoue sans dire pourquoi — S
+### 1.3 L’import Spotify échoue sans dire pourquoi (S)
 
 **Constat.** « Spotify a renvoyé une réponse inattendue » sur
 `0yVJPqWDFUbq71AWicfNPM`. Vérifié : la page publique répond **404** et l’endpoint oEmbed aussi, donc
@@ -99,7 +99,7 @@ qui lit les playlists du compte, privées comprises.
 **Preuve.** Trois tests : lien privé, lien public, lien mort. Chacun rend son message propre, et le
 lien public importe.
 
-### 1.4 Pas de retour ni d’avance, et pas de raccourci de recherche — S
+### 1.4 Pas de retour ni d’avance, et pas de raccourci de recherche (S)
 
 **Constat.** Les flèches manquent, notamment sur ordinateur ; le retour n’existe que sur certains
 écrans et seulement en mobile.
@@ -112,7 +112,7 @@ ouvre la recherche. Le routeur est déjà un routeur d’historique : il suffit 
 **Preuve.** Trois allers-retours accueil → album → morceau → artiste, avec retour puis avance, et
 l’état de lecture conservé. Capture iPhone et Mac.
 
-### 1.5 Ce qui casse sans le dire — S
+### 1.5 Ce qui casse sans le dire (S)
 
 Un téléchargement qui échoue laisse une ligne muette ; un disque plein n’a pas de message dédié ; une
 pochette absente n’a pas de repli visuel. Chaque cas reçoit son message en français, prêt à afficher.
@@ -145,58 +145,115 @@ C’est un bon départ. Le budget à tenir :
 
 **Chantiers.**
 
-- **2.1 Audit des réveils — S.** Recenser chaque minuterie et chaque fil : planificateur, file de
+- **2.1 Audit des réveils (S).** Recenser chaque minuterie et chaque fil : planificateur, file de
   téléchargements, veille de version, SSE du lecteur. Toute boucle à moins de 30 s doit se justifier,
   sinon elle s’allonge ou devient événementielle.
-- **2.2 SQLite sous contrôle — S.** `wal_autocheckpoint`, taille maximale du WAL, `PRAGMA
+- **2.2 SQLite sous contrôle (S).** `wal_autocheckpoint`, taille maximale du WAL, `PRAGMA
   quick_check` au démarrage, purge des `plays` au-delà de deux ans, index vérifiés par `EXPLAIN
   QUERY PLAN` sur les cinq requêtes les plus fréquentes.
-- **2.3 Caches bornés — S.** Pochettes et images distantes : plafond de taille et éviction LRU, sinon
+- **2.3 Caches bornés (S).** Pochettes et images distantes : plafond de taille et éviction LRU, sinon
   les 245 Mo deviennent 2 Go en un an.
-- **2.4 Journaux tournants — S.** Rotation à 5 Mo avec trois fichiers, pour que le journal d’un
+- **2.4 Journaux tournants (S).** Rotation à 5 Mo avec trois fichiers, pour que le journal d’un
   serveur permanent ne grossisse pas sans fin.
-- **2.5 Test de soak 72 h — M.** Un script échantillonne mémoire, CPU, fils, taille du WAL et
+- **2.5 Test de soak 72 h (M).** Un script échantillonne mémoire, CPU, fils, taille du WAL et
   connexions toutes les cinq minutes, et rend un rapport. C’est la preuve du budget, pas une
   intuition.
-- **2.6 Coût des imports lourds — S.** `ytmusicapi`, `yt_dlp` et `mutagen` pèsent lourd au démarrage ;
+- **2.6 Coût des imports lourds (S).** `ytmusicapi`, `yt_dlp` et `mutagen` pèsent lourd au démarrage ;
   mesurer et charger à la demande si le gain dépasse 200 ms.
 
 ---
 
 ## 3. Ce que les plateformes font et qu’on peut reprendre
 
-Recherche en cours sur Spotify, Apple Music et Deezer. La règle : rien de payant, rien qui dépende
-d’une API fermée, et une source officielle par ligne.
+Trois listes ramenées par la recherche du 6 décembre (Spotify, Apple Music et Deezer), puis
+recoupées. Rien de payant, rien qui dépende d’une API fermée, une source officielle par ligne. Les
+doublons entre plateformes sont fusionnés, et le tri est fait par ce que ça change à l’usage.
 
-| Fonctionnalité | Plateforme | Faisable ici | Effort |
+### 3.1 Écoute
+
+| Fonctionnalité | Ce que ça donne dans Melos | Effort | Source |
 |---|---|---|---|
-| Récapitulatif annuel (type Wrapped) | Spotify | oui, la table `plays` existe déjà | M |
-| Mix personnalisés renouvelés | Spotify, Apple | oui, les mix quotidiens existent | S |
-| Paroles synchronisées | Spotify, Apple, Deezer | à confirmer par la recherche | M |
-| File d’attente éditable, glisser-déposer | toutes | partiellement fait | S |
-| Enchaînement sans blanc (gapless) | Apple, Spotify | oui, un seul élément audio | M |
-| Fondu enchaîné (crossfade) | Spotify, Apple | oui, mais deux éléments audio à gérer | L |
-| Normalisation de volume | Spotify, Apple | oui, calcul local à l’import | M |
-| Égaliseur | Spotify, Deezer | oui, Web Audio, mais écran verrouillé impossible | L |
-| Minuteur de sommeil | Spotify, Deezer | oui, côté serveur | S |
-| Paroles, crédits, biographies | Deezer, Apple | biographies par Deezer, crédits à vérifier | S |
-| Radio d’un morceau ou d’un artiste | Spotify, Deezer | oui, avec Deezer et YouTube Music | M |
-| Historique et statistiques d’écoute | Spotify, Apple | oui, `plays` le permet déjà | S |
-| Listes collaboratives | Spotify | non, un seul utilisateur | hors périmètre |
-| Diffusion sur enceinte (AirPlay, Chromecast) | Apple, Spotify | AirPlay possible depuis iOS, Chromecast non | L |
+| Radio à partir d’un titre | une station qui enchaîne des morceaux proches et se recharge par cinq, sans jamais s’arrêter | S | [Spotify Radio](https://support.spotify.com/us/article/spotify-radio) |
+| Flow, file infinie | même idée, mais pilotée par les likes et les skips : ce qu’on aime revient, ce qu’on saute disparaît | M | [Deezer Flow](https://www.deezer.com/explore/en-us/features/flow) |
+| Mélange intelligent | toutes les trois ou quatre pistes, un titre voisin s’insère, marqué comme proposition et retirable | M | [Smart Shuffle](https://support.spotify.com/us/article/shuffle-play) |
+| Enchaînement sans blanc | le titre suivant est préchargé avant la fin du courant : plus de silence entre deux pistes d’un album | M | [Transitions](https://support.spotify.com/us/article/tracks-transitions) |
+| Fondu enchaîné | chevauchement réglable entre deux titres. Deux éléments audio, donc conflit avec l’invariant du lecteur unique et risque sur l’écran verrouillé | L | [Apple, fondu](https://support.apple.com/en-us/105067) |
+| Normalisation du volume | un morceau calme et un morceau fort au même niveau ; gain mesuré à l’import, appliqué à la lecture quand ffmpeg est là | M | [Normalisation Spotify](https://support.spotify.com/us/article/volume-normalization) |
+| Minuteur de sommeil | arrêt après une durée choisie, sans laisser la musique tourner toute la nuit | S | [Deezer, minuteur](https://support.deezer.com/hc/en-gb/articles/360015502157-Deezer-Sleep-Timer) |
+| File persistante et éditable | la file survit à la fermeture, se réordonne, et accepte « ajouter ensuite » | S | [File Spotify](https://support.spotify.com/us/article/play-queue) |
 
-Le tableau sera complété et corrigé dès le retour de la recherche, avec les sources.
+### 3.2 Découverte
+
+| Fonctionnalité | Ce que ça donne dans Melos | Effort | Source |
+|---|---|---|---|
+| Mix quotidiens | **déjà là** : à généraliser par artiste, par décennie et par humeur | S | [Spotify Mixes](https://support.spotify.com/us/article/spotify-mixes) |
+| Découvertes de la semaine | une sélection hebdomadaire de titres jamais écoutés, calculée sur les artistes voisins | M | [Playlists Spotify](https://support.spotify.com/us/article/find-playlists) |
+| En boucle | deux listes : les titres les plus écoutés des trente derniers jours, et ceux qu’on écoutait avant | S | [Playlists Spotify](https://support.spotify.com/us/article/find-playlists) |
+| Daylist | un mix qui change dans la journée, dont le titre décrit le moment, calculé sur les mêmes heures des semaines passées | M | [Playlists Spotify](https://support.spotify.com/us/article/find-playlists) |
+| Radar des sorties | **presque là** : `follows.py` et le radar existent, il reste à y ajouter « dans le genre de » | S | [Suivre un artiste](https://support.spotify.com/us/article/follow-artists-podcasts-and-shows) |
+| Quiz musical | dix extraits de dix secondes, quatre propositions, score local. Amusant, sans aucun enjeu de réseau | M | [Deezer, quiz](https://www.deezer.com/explore/en-us/features/music-quiz/) |
+
+### 3.3 Bibliothèque et classement
+
+| Fonctionnalité | Ce que ça donne dans Melos | Effort | Source |
+|---|---|---|---|
+| Playlists intelligentes | une playlist définie par des règles (genre, année, like, nombre d’écoutes) qui se remplit seule et reste juste | M | [Smart playlists Apple](https://support.apple.com/guide/music/create-edit-and-delete-smart-playlists-mus1712973f4/mac) |
+| Recherche par champs | `artiste:`, `album:`, `année:` dans la barre de recherche, combinables | S | [Recherche Spotify](https://support.spotify.com/us/article/search) |
+| Recherche par paroles | trois mots suffisent à retrouver un titre ; fonctionne hors ligne sur les paroles déjà en cache | M | [Recherche Spotify](https://support.spotify.com/us/article/search) |
+| Dossiers de playlists | rangement imbriqué des playlists, avec fil d’Ariane | S | [Dossiers Spotify](https://support.spotify.com/us/article/playlist-folders) |
+| Albums favoris | un cœur sur la page album et une section Albums dans la bibliothèque | S | [Bibliothèque Deezer](https://support.deezer.com/hc/en-gb/articles/115004269049-Library-on-Deezer) |
+| Historique d’écoute | **déjà là** : la table `plays` existe, il manque la vue et le bouton « en faire une playlist » | S | [Historique Deezer](https://support.deezer.com/hc/en-gb/articles/115004523129-Access-Your-Deezer-Listening-History) |
+| Récapitulatif mensuel et annuel | le Wrapped, en version Melos : minutes, artistes, titres, découvertes, image exportable | M | [Spotify Wrapped](https://support.spotify.com/fr/article/spotify-wrapped) et [récap Deezer](https://www.deezer.com/explore/en-us/features/my-deezer-year-and-music-recap) |
+| Session privée | une écoute qui ne compte ni dans les statistiques ni dans les mix, expirée seule au bout de six heures | S | [Session privée](https://support.spotify.com/us/article/private-listening) |
+
+### 3.4 Contenu et appareil
+
+| Fonctionnalité | Ce que ça donne dans Melos | Effort | Source |
+|---|---|---|---|
+| Paroles synchronisées | les paroles défilent avec le morceau, récupérées chez LRCLIB et mises en cache | M | [Paroles Spotify](https://support.spotify.com/us/article/lyrics) et [paroles Deezer](https://support.deezer.com/hc/en-gb/articles/115004271149-Play-Share-And-Translate-Lyrics-with-Deezer) |
+| Crédits du morceau | auteurs, compositeurs, producteurs, via MusicBrainz et Wikidata ; couverture partielle assumée | M | [Crédits Apple Music](https://support.apple.com/guide/music-web/view-song-credits-apdm3b93fb16/web) |
+| Import Deezer | étendre l’import existant à un lien Deezer public, même file de téléchargement | M | [Transfert Deezer](https://www.deezer.com/explore/en-us/features/transfer-playlist/) |
+| Mini-lecteur | une fenêtre compacte avec pochette, commandes et file, taille mémorisée | S | [Mini-lecteur Apple](https://support.apple.com/guide/music/use-music-miniplayer-mus71d7dcfce/mac) |
+
+### 3.5 Refusé, et pourquoi
+
+- **Égaliseur** : sur iPhone, il exige Web Audio, qui ne joue pas écran verrouillé. La seule voie
+  serait un égaliseur natif dans la coque macOS, donc pas dans la PWA. Écarté tant que l’écran
+  verrouillé reste un invariant.
+- **Canvas** (boucle vidéo sur l’écran de lecture) : Spotify ne publie pas ces boucles, Deezer ne les
+  expose pas. Faisable seulement si l’utilisateur dépose sa propre vidéo à côté du fichier.
+- **Blend** et **Jam** : ils supposent plusieurs auditeurs. Melos n’a qu’une bibliothèque et qu’un
+  propriétaire. Hors périmètre, comme les listes collaboratives.
 
 ---
 
 ## 4. Sources de données gratuites
 
-Même règle : gratuit, documenté, utilisable pour un usage personnel. La recherche vérifie les
-conditions (clé obligatoire, quota, attribution). Pistes à confirmer : paroles non synchronisées et
-synchronisées, métadonnées ouvertes, identification audio, pochettes et fanart, historique d’écoute
-public, recommandations.
+Vérifié le 6 décembre, documentations ouvertes. La contrainte qui compte est dans la colonne
+conditions, pas dans la promesse.
 
----
+| Source | Ce qu’elle fournit | Conditions | Verdict |
+|---|---|---|---|
+| [LRCLIB](https://lrclib.net/docs) | paroles brutes et synchronisées (LRC), indicateur instrumental, recherche par titre, artiste et durée | aucune clé ; `User-Agent` descriptif obligatoire ; ≈45 req/min anonyme, 90 en s’identifiant, 180 en enregistrant l’application ; CORS ouvert | utilisable |
+| [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API) | artistes, sorties, dates, relations, genres, ISRC, identifiants stables | sans clé ; `User-Agent` avec contact ; **1 requête/s**, sinon 503 ; cœur des données en CC0 | utilisable, à espacer |
+| [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive/API) | pochettes avant, arrière, intérieures, en 250, 500 et 1200 px | même politesse que MusicBrainz ; droits conservés par les labels | utilisable |
+| [AcoustID](https://acoustid.org/webservice) | identification d’un fichier par empreinte audio, pour taguer une bibliothèque existante | clé d’application gratuite ; non commercial ; 3 req/s ; clé utilisateur obligatoire à partir de 2027 | utilisable |
+| [ListenBrainz](https://listenbrainz.readthedocs.io/en/latest/users/api/index.html) | historique, statistiques, popularité, recommandations | jeton utilisateur ; 1 appel/s ; `User-Agent` ; HTTPS seulement | utilisable |
+| [Last.fm](https://www.last.fm/api) | artistes similaires, tags, biographies, titres populaires | clé gratuite après compte ; attribution ; pas de paroles ni de fichiers | utilisable |
+| [TheAudioDB](https://www.theaudiodb.com/free_music_api) | biographies, fanart, logos, pochettes, genres | clé publique « 123 » en gratuit ; API v1 seulement ; 30 req/min | utilisable |
+| [Wikidata](https://www.wikidata.org/wiki/Wikidata:Data_access) | biographies, genres, dates, sites officiels, identifiants croisés | sans clé ; `User-Agent` ; CC0, Wikipédia en CC BY-SA avec attribution | utilisable |
+| [Discogs](https://www.discogs.com/developers) | crédits, labels, formats, dates, versions | clé et secret, ou jeton ; 60 req/min ; images derrière authentification | utilisable, plus lourd |
+| [Deezer](https://developers.deezer.com/termsofuse) | recherche, métadonnées, ISRC, pochettes, extraits | **aucune clé sur les endpoints publics** (vérifié aujourd’hui), mais conditions durcies depuis octobre 2026 et documentation derrière une connexion | utilisable, appoint fragile |
+| [Genius](https://docs.genius.com/) | annotations et pages, pas le texte des paroles | OAuth2 ; l’API ne rend pas les paroles, les extraire contredit les conditions | écartée |
+| [iTunes Search](https://performance-partners.apple.com/search-api) | métadonnées et pochettes du catalogue Apple | contenu promotionnel seulement, pas de cache, pas d’usage autonome | écartée |
+| [Musixmatch](https://developer.musixmatch.com/) | paroles et traductions | clé ; offre gratuite invérifiable sans compte | à vérifier |
+| [fanart.tv](https://fanart.tv/api-docs/api-v3/) | fonds, logos, bannières | clé par compte ; page documentée surtout pour films et séries | à vérifier |
+
+Deux conséquences pour la suite. Les paroles viennent de **LRCLIB**, gratuit et sans clé, et restent
+un usage privé : une API qui répond ne donne pas le droit de publier des paroles. Et **Deezer reste un
+appoint** : l’API publique fonctionne aujourd’hui sans clé, mais ses conditions ont changé et rien ne
+garantit qu’elles ne ferment pas. Aucune fonctionnalité ne doit en dépendre seule : MusicBrainz,
+TheAudioDB et Wikidata couvrent le repli.
 
 ## 5. Vers la 1.0
 
@@ -204,56 +261,56 @@ La 1.0 n’est pas une liste de fonctionnalités, c’est le moment où l’appl
 
 ### Robustesse
 
-- **5.1 Reprise après coupure — S.** Le Mac dort, le Wi-Fi tombe, le téléphone change de réseau :
+- **5.1 Reprise après coupure (S).** Le Mac dort, le Wi-Fi tombe, le téléphone change de réseau :
   l’interface dit ce qui se passe et reprend seule, sans rechargement manuel.
-- **5.2 Téléchargements interrompus — S.** Un fichier partiel est repris ou supprimé, jamais laissé
+- **5.2 Téléchargements interrompus (S).** Un fichier partiel est repris ou supprimé, jamais laissé
   dans la bibliothèque.
-- **5.3 Disque plein et fichiers corrompus — S.** Message clair, refus propre, aucune écriture
+- **5.3 Disque plein et fichiers corrompus (S).** Message clair, refus propre, aucune écriture
   partielle.
-- **5.4 Migration de schéma versionnée — M.** `PRAGMA user_version` et migrations ordonnées, pour
+- **5.4 Migration de schéma versionnée (M).** `PRAGMA user_version` et migrations ordonnées, pour
   qu’une mise à jour ne casse jamais une bibliothèque existante.
 
 ### Bibliothèque
 
-- **5.5 Recherche locale en plein texte — S.** FTS5 sur titres, artistes et albums, insensible aux
+- **5.5 Recherche locale en plein texte (S).** FTS5 sur titres, artistes et albums, insensible aux
   accents.
-- **5.6 Doublons et fusion d’artistes — M.** Le même artiste écrit de deux façons crée deux pages ;
+- **5.6 Doublons et fusion d’artistes (M).** Le même artiste écrit de deux façons crée deux pages ;
   proposer la fusion, avec aperçu avant application.
-- **5.7 Métadonnées éditables — M.** Titre, artiste, album, année, numéro de piste, pochette, pour
+- **5.7 Métadonnées éditables (M).** Titre, artiste, album, année, numéro de piste, pochette, pour
   rattraper un mauvais import sans toucher aux fichiers.
-- **5.8 Import par glisser-déposer — S.** Un dossier sur la fenêtre, et l’import se lance.
+- **5.8 Import par glisser-déposer (S).** Un dossier sur la fenêtre, et l’import se lance.
 
 ### Écoute
 
-- **5.9 Reprise et continuité — S.** Reprendre exactement où on s’est arrêté, y compris après une
+- **5.9 Reprise et continuité (S).** Reprendre exactement où on s’est arrêté, y compris après une
   coupure, et retrouver le bon morceau au déverrouillage.
-- **5.10 File d’attente éditable — S.** Réordonner, retirer, insérer ensuite, avec l’état conservé
+- **5.10 File d’attente éditable (S).** Réordonner, retirer, insérer ensuite, avec l’état conservé
   après rechargement.
 
 ### Application macOS
 
-- **5.11 Menu complet et raccourcis — S.** Lecture, pause, suivant, précédent, volume, recherche.
-- **5.12 Notifications de fin de téléchargement — S.** Une notification système discrète.
-- **5.13 Mise à jour silencieuse contrôlée — S.** Contrôle quotidien, installation sur clic, jamais
+- **5.11 Menu complet et raccourcis (S).** Lecture, pause, suivant, précédent, volume, recherche.
+- **5.12 Notifications de fin de téléchargement (S).** Une notification système discrète.
+- **5.13 Mise à jour silencieuse contrôlée (S).** Contrôle quotidien, installation sur clic, jamais
   sans accord.
 
 ### PWA iPhone
 
-- **5.14 Coque hors ligne irréprochable — S.** Le Mac dort : l’application s’ouvre, dit pourquoi elle
+- **5.14 Coque hors ligne irréprochable (S).** Le Mac dort : l’application s’ouvre, dit pourquoi elle
   ne peut pas jouer, et se rétablit seule au retour du serveur.
-- **5.15 Écran verrouillé — S.** Vérifier les commandes, la pochette, la progression, et la reprise
+- **5.15 Écran verrouillé (S).** Vérifier les commandes, la pochette, la progression, et la reprise
   après appel entrant.
 
 ### Qualité
 
-- **5.16 Accessibilité — M.** Contrastes mesurés, focus visible, zones tactiles de 44 px, libellés
+- **5.16 Accessibilité (M).** Contrastes mesurés, focus visible, zones tactiles de 44 px, libellés
   pour lecteur d’écran sur les commandes du lecteur.
-- **5.17 QA visuelle automatisée — S.** Les captures des treize routes passent un contrôle de
+- **5.17 QA visuelle automatisée (S).** Les captures des treize routes passent un contrôle de
   débordement et d’erreur JavaScript à chaque modification d’interface, avec comparaison à une
   référence.
-- **5.18 Couverture des routes — M.** Un test par route et par code d’erreur, et une mutation qui
+- **5.18 Couverture des routes (M).** Un test par route et par code d’erreur, et une mutation qui
   tombe quand on retire un contrôle.
-- **5.19 Sauvegarde et restauration — S.** Export de la base et des réglages, restauration guidée,
+- **5.19 Sauvegarde et restauration (S).** Export de la base et des réglages, restauration guidée,
   vérification d’intégrité avant.
 
 ---
@@ -261,10 +318,18 @@ La 1.0 n’est pas une liste de fonctionnalités, c’est le moment où l’appl
 ## 6. Ordre proposé
 
 1. **Lot A, corrections** : 1.1 à 1.4. C’est ce qui se voit à l’usage, donc d’abord.
-2. **Lot B, performances** : 2.1 à 2.4, puis le soak 2.5 comme preuve.
-3. **Lot C, récapitulatif annuel** : la fonctionnalité la plus attendue, et la moins risquée.
-4. **Lot D, paroles et crédits** : dépend du choix de source.
-5. **Lot E, 1.0** : robustesse, bibliothèque, accessibilité, couverture.
+2. **Lot B, performances** : 2.1 à 2.4, puis le soak 2.5 comme preuve. Le serveur permanent tourne
+   désormais en continu : ce lot n’est pas un luxe.
+3. **Lot C, écoute** : radio, file persistante et éditable, enchaînement sans blanc, minuteur. Des
+   gestes du quotidien, à faible risque.
+4. **Lot D, souvenirs** : récapitulatif annuel et mensuel, historique, « en boucle ». La table
+   `plays` existe déjà, c’est le meilleur rapport valeur/risque.
+5. **Lot E, découverte** : découvertes de la semaine, daylist, mélange intelligent. À faire une fois
+   que les statistiques existent, puisqu’ils s’appuient dessus.
+6. **Lot F, contenu** : paroles synchronisées et recherche par paroles via LRCLIB, crédits par
+   MusicBrainz. Dépend d’un choix de source, et d’un cache local.
+7. **Lot G, bibliothèque** : playlists intelligentes, recherche par champs, dossiers, albums favoris.
+8. **Lot H, 1.0** : robustesse, accessibilité, couverture, QA visuelle.
 
 ---
 
@@ -278,7 +343,8 @@ abonnement.
 
 ## 8. Décisions à prendre
 
-- **Paroles** : quelle source, sachant qu’une source gratuite peut fermer. Faut-il un repli local ?
+- **Paroles** : LRCLIB est vérifié, sans clé, avec paroles synchronisées. Reste à décider du repli :
+  uniquement du cache local, ou aussi une saisie manuelle pour les morceaux absents ?
 - **Spotify authentifié** : garder l’import par page publique et CSV, ou ajouter des identifiants
   d’application pour lire aussi les playlists privées ?
 - **Récapitulatif annuel** : local seulement, ou partageable en image depuis l’application ?
