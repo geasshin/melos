@@ -30,3 +30,11 @@ def test_history_still_opens_after_a_deletion(app, client):
     status, body = client.get("/api/history")
     assert status == 200
     assert isinstance(body.get("items", body.get("groups", [])), list)
+
+
+def test_home_still_opens_after_a_played_track_is_deleted(app, client):
+    """Le 500 vu sur l'Accueil : une écoute détachée ne doit jamais casser une page."""
+    track_id = _played_track(app, client, "Au DD")
+    client.post("/api/tracks/delete", {"ids": [track_id], "delete_file": False})
+    status, body = client.get("/api/home")
+    assert status == 200, body

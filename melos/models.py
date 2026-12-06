@@ -172,8 +172,11 @@ def get_track(conn: sqlite3.Connection, track_id: int, music_dir: Path | str | N
 
 
 def get_tracks(conn: sqlite3.Connection, ids: Iterable[int], music_dir: Path | str | None = None) -> list[dict]:
-    """Tracks for these ids, in the given order. Missing ids are skipped silently."""
-    ids = [int(i) for i in ids]
+    """Tracks for these ids, in the given order. Missing ids are skipped silently.
+
+    A play whose track was deleted keeps a NULL track_id (its listen survives for the yearly
+    recap): such ids are skipped here, once, instead of in every caller."""
+    ids = [int(i) for i in ids if i is not None]
     if not ids:
         return []
     found: dict[int, dict] = {}

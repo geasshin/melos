@@ -28,7 +28,7 @@ def home(req):
     with app.db() as conn:
         track_count = conn.execute("SELECT COUNT(*) FROM tracks").fetchone()[0]
         recent_ids = [r[0] for r in conn.execute(
-            "SELECT track_id FROM plays GROUP BY track_id ORDER BY MAX(played_at) DESC LIMIT 8").fetchall()]
+            "SELECT track_id FROM plays WHERE track_id IS NOT NULL GROUP BY track_id ORDER BY MAX(played_at) DESC LIMIT 8").fetchall()]
         recent = get_tracks(conn, recent_ids, music_dir)
         added = query_tracks(conn, order="t.added_at DESC, t.id DESC", limit=12, music_dir=music_dir)
         user_playlists = [p for p in playlists.list_playlists(conn) if p["kind"] == "user"][:12]
