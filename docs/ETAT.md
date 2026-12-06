@@ -23,7 +23,9 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 
 | 13 | Distribution : dépôt GitHub, release construite par Actions, installation depuis la page des releases, mise à jour depuis l’app | Workflow `.github/workflows/release.yml` (tests, DMG, zip, SHA256, release) ; Réglages › Version contrôle l’API GitHub, télécharge le zip, vérifie la somme et remplace le bundle (`tests/test_updates.py`, 18 tests dont un vrai remplacement de dossier) |
 
-Autres preuves transverses : **219 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+| 14 | Sécurité : barrière réseau, Wi-Fi local fermé par défaut, interrupteur explicite | Le serveur refuse tout client hors boucle locale et tailnet (403 `network_denied`) ; l’interrupteur Réglages › Sécurité ouvre ou ferme le Wi-Fi local, et l’adresse Wi-Fi n’apparaît dans les réglages que lorsqu’il est ouvert (`tests/test_access.py`, 9 tests) |
+
+Autres preuves transverses : **228 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 

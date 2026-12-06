@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import __version__, db
+from . import __version__, access, db
 from .config import Config, find_avconvert, find_ffmpeg, find_js_runtime
 from .http import (CHUNK, HttpError, Request, Response, as_response, error_response, file_response,
                    parse_query, router)
@@ -179,6 +179,9 @@ class Handler(BaseHTTPRequestHandler):
             self._write(error_response(HttpError(413, "Requête trop volumineuse.", "too_large")), method)
             return
         body = self.rfile.read(length) if length else b""
+        if not access.client_allowed(self.app, self.client_address[0]):
+            self._write(error_response(HttpError(403, access.MESSAGE, "network_denied")), method)
+            return
         req = Request(method=method, path=path, query=parse_query(parts.query), headers=self.headers,
                       body=body, app=self.app)
         try:

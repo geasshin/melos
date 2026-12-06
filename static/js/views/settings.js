@@ -219,6 +219,12 @@ export function SettingsView() {
         </div></div>
     </${Group}>
     <${Group} title="Spotify"><${SpotifyCreds} s=${s.spotify} onSaved=${reload} /></${Group}>
+    <${Group} title="Sécurité">
+      <div class="li"><div><div class="t">Accès depuis le Wi-Fi local</div><div class="s">Fermé, seuls le Mac et les appareils Tailscale peuvent ouvrir Melos. L’ouvrir permet de s’en servir sur le Wi-Fi de la maison sans Tailscale, mais n’importe qui sur ce réseau pourra alors y entrer.</div></div>
+        <button class="switch" role="switch" aria-checked=${s.lan_access ? 'true' : 'false'} aria-label="Accès depuis le Wi-Fi local"
+          onClick=${async () => { try { const r = await api.patch('/api/settings', { lan_access: !s.lan_access }); reload(); toast(r.lan_access ? 'Wi-Fi local autorisé' : 'Wi-Fi local fermé : Tailscale seulement'); } catch (err) { toastError(err); } }}></button></div>
+      <div class="li"><div><div class="t">Mot de passe</div><div class="s">Melos n’en a pas. L’accès repose sur Tailscale, qui n’ouvre rien sur Internet : seuls tes appareils connectés à ton compte peuvent entrer.</div></div><span></span></div>
+    </${Group}>
     <${Group} title="Sur l’iPhone">
       <div class="li col">
         <div class="t">Ouvre cette adresse dans Safari, puis Partager › Sur l’écran d’accueil</div>

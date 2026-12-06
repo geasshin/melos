@@ -401,6 +401,7 @@ def get_settings(app) -> dict:
         client_id = db.get_setting(conn, "spotify_client_id") or ""
         client_secret = db.get_setting(conn, "spotify_client_secret") or ""
         last_update = db.get_setting(conn, LAST_UPDATE_SETTING)
+        lan_open = str(db.get_setting(conn, "lan_access", "0")) == "1"
     loaded = ytdlp_version()
     installed = installed_ytdlp_version(app)
     runtime = app.tools.get("js_runtime")
@@ -423,7 +424,8 @@ def get_settings(app) -> dict:
             "js_runtime": runtime[0] if isinstance(runtime, (tuple, list)) and runtime else None,
         },
         "spotify": {"configured": bool(client_id and client_secret), "client_id": client_id or None},
-        "addresses": addresses(app),
+        "lan_access": lan_open,
+        "addresses": addresses(app, lan_open=lan_open),
     }
 
 
@@ -436,6 +438,8 @@ def update_settings(app, data: dict) -> dict:
     for key in ("spotify_client_id", "spotify_client_secret"):
         if key in data:
             changes[key] = _valid_credential(data[key])
+    if "lan_access" in data:
+        changes["lan_access"] = "1" if data["lan_access"] in (True, 1, "1", "true") else "0"
     music_dir = None
     if data.get("music_dir") is not None:
         music_dir = _valid_music_dir(data["music_dir"])
@@ -487,7 +491,8 @@ def _address_label(interface: str, address: ipaddress.IPv4Address) -> str:
     return f"Réseau local ({interface})"
 
 
-def addresses(app) -> list[dict[str, str]]:
+def addresses(app, lan_open: bool = True) -> list[dict[str, str]]:
+    """Adresses affichées dans les réglages. Le Wi-Fi local disparaît quand l'accès est fermé."""
     port = app.config.port
     result = [{"label": "Ce Mac", "url": f"http://127.0.0.1:{port}"}]
     try:
@@ -505,5 +510,8 @@ def addresses(app) -> list[dict[str, str]]:
         if address.is_loopback or address.is_link_local or raw in seen:
             continue
         seen.add(raw)
-        result.append({"label": _address_label(interface, address), "url": f"http://{raw}:{port}"})
+        label = _address_label(interface, address)
+        if not lan_open and not label.startswith("Tailscale"):
+            continue
+        result.append({"label": label, "url": f"http://{raw}:{port}"})
     return result

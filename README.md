@@ -39,6 +39,8 @@ Sur le même Wi-Fi que le Mac : dans Melos, Réglages › « Sur l’iPhone » a
 
 Hors de chez soi : installer Tailscale sur le Mac et sur l’iPhone, avec le même compte. L’adresse Tailscale du Mac apparaît alors dans les mêmes réglages ; l’installer sur l’écran d’accueil de la même façon. Tout est détaillé dans `docs/TAILSCALE.md`.
 
+Melos n’a pas de mot de passe et n’accepte que le Mac et les appareils Tailscale : l’accès par le Wi-Fi local est fermé par défaut (Réglages › Sécurité). Sur un Wi-Fi public, personne d’autre ne peut ouvrir la bibliothèque.
+
 Le Mac doit rester allumé et éveillé. Sur secteur, il ne se met pas en veille ; capot fermé, il dort, et Melos se tait.
 
 ## Utiliser Melos

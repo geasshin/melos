@@ -55,7 +55,7 @@ Données : `~/Library/Application Support/Melos` (base, pochettes, caches, journ
 - Le client ne parle qu’au Mac : pochettes distantes par `/api/image` (liste d’hôtes), audio par `/api/stream/<id>`.
 - Une connexion SQLite par opération, jamais tenue pendant un appel réseau.
 - Écritures refusées si l’en-tête Origin désigne un autre site.
-- Aucune authentification par choix : Wi-Fi privé ou Tailscale, port jamais exposé sur Internet.
+- Aucune authentification par choix, mais une barrière réseau (`melos/access.py`) : la boucle locale et le tailnet (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) passent, le Wi-Fi local seulement si le réglage `lan_access` est ouvert (fermé par défaut), le reste reçoit un 403 `network_denied`. Toute nouvelle route passe par cette barrière sans exception.
 - Données de QA et données réelles ne se mélangent jamais.
 - Le lecteur est un seul `<audio>` (index.html), avec l’API Media Session ; jamais Web Audio (il ne joue pas écran verrouillé sur iPhone).
 - Une mise à jour ne s’installe jamais sans clic : le contrôle est automatique, le remplacement du bundle ne l’est pas. Le remplacement vérifie la somme SHA-256 publiée par la release, décompresse avec `ditto` (jamais `zipfile`, qui détruit les liens symboliques du Python embarqué) et restaure l’ancien bundle en cas d’échec.

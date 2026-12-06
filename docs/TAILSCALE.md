@@ -34,24 +34,47 @@ Dans Melos, Réglages › « Sur l’iPhone » : une ligne **Tailscale** appara�
 
 L’adresse `100.x.y.z` ne change pas, tu peux l’enregistrer une fois pour toutes. Tu peux aussi lui donner un nom lisible : dans l’administration Tailscale, active **MagicDNS** (onglet DNS) ; le Mac devient joignable à `http://nom-du-mac.<ton-réseau>.ts.net:8642`, plus simple à retenir.
 
-## 5. Facultatif : HTTPS et Melos hors ligne
+## 5. Qui peut entrer dans Melos
 
-Un service worker, ce qui permet à une PWA de s’ouvrir sans le Mac, exige HTTPS. Tailscale sait fournir ce certificat :
+Melos n’a pas de mot de passe. Trois portes, et une seule est ouverte :
 
-```bash
-tailscale serve --bg 8642
-```
+| Porte | Qui passe |
+|---|---|
+| `127.0.0.1:8642` | le Mac lui-même, et `tailscale serve` qui relaie depuis la boucle locale |
+| `100.x.y.z:8642` | uniquement les appareils connectés à ton compte Tailscale |
+| `192.168.x.x:8642` | fermée par défaut ; Réglages › Sécurité › « Accès depuis le Wi-Fi local » |
+| Internet | rien : aucun port ouvert, aucune redirection |
 
-Melos devient accessible à `https://nom-du-mac.<ton-réseau>.ts.net` (MagicDNS et HTTPS activés dans l’administration Tailscale). Sur l’iPhone, cette adresse s’ajoute à l’écran d’accueil comme les autres, et la coque de l’app s’ouvre même quand le Mac dort.
+Le Wi-Fi local est fermé par défaut parce que sur un réseau partagé (hôtel, café, coworking) n’importe qui pourrait ouvrir la bibliothèque et supprimer des fichiers. L’ouvrir est un choix explicite, et l’adresse Wi-Fi n’apparaît alors dans les réglages que lorsque l’interrupteur est actif.
 
-Pour l’arrêter : `tailscale serve reset`.
+Côté Tailscale, trois règles suffisent : la double authentification sur le compte qui porte le tailnet, l’expiration des clés laissée à 180 jours, et la révocation immédiate d’un appareil perdu (https://login.tailscale.com/admin/machines › Remove). Ne jamais activer **Funnel**, qui publie sur Internet, ni partager l’appareil.
 
-## 6. Le Mac doit rester éveillé
+## 6. Facultatif : HTTPS, et Melos qui s’ouvre même sans le Mac
+
+Sans HTTPS, le navigateur de l’iPhone refuse le service worker : chaque ouverture de la PWA redemande toute l’interface au Mac, et quand le Mac dort on n’a qu’une page d’erreur. Avec HTTPS, la coque de l’app est mise en cache et s’ouvre instantanément, avec ou sans le Mac.
+
+1. Dans https://login.tailscale.com/admin/dns, section **HTTPS Certificates**, clique sur **Enable HTTPS**. C’est ce qui autorise Tailscale à délivrer un certificat pour ton nom `…ts.net`. MagicDNS doit déjà être activé, il l’est.
+2. Sur le Mac, dans le Terminal :
+
+   ```bash
+   tailscale serve --bg 8642
+   tailscale serve status
+   ```
+
+   La première commande met en place un relais HTTPS de `https://<nom-du-mac>.<réseau>.ts.net` (port 443) vers `127.0.0.1:8642`. La seconde doit afficher une ligne avec cette adresse.
+3. Sur l’iPhone, ouvre cette adresse **sans port** dans Safari. Melos doit se charger. C’est une origine différente de l’ancienne : supprime l’icône de l’écran d’accueil et réinstalle-la depuis cette adresse.
+4. Vérifie la coque hors ligne : quitte Melos sur le Mac, rouvre l’icône sur l’iPhone. L’interface doit apparaître avec le bandeau « Le Mac ne répond pas », au lieu d’une page blanche.
+
+Retour en arrière : `tailscale serve reset`. Le relais ne publie rien sur Internet, il reste dans le tailnet. Pour le vérifier : depuis un appareil qui n’est pas dans ton réseau Tailscale, l’adresse ne répond pas.
+
+Ce qui ne change pas : la musique ne se joue pas sans le Mac. Le HTTPS supprime l’attente et la page blanche, il ne remplace pas le serveur.
+
+## 7. Le Mac doit rester éveillé
 
 - Sur secteur, Réglages Système › Batterie › **Empêcher la mise en veille automatique lorsque l’écran est éteint**.
 - Capot fermé, un MacBook dort quoi qu’il arrive : Melos s’arrête de répondre.
 
-## 7. Si ça ne marche pas
+## 8. Si ça ne marche pas
 
 | Symptôme | Cause probable |
 |---|---|
