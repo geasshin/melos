@@ -20,9 +20,12 @@ Contract (see docs/contrat.md § Suivi et radar):
         advance last_release_date and last_checked_at.
     start_check(app) -> dict          # same in a thread, returns JobBoard 'radar' state
     apply_retention(app, days: int | None = None) -> {"deleted": int, "kept_liked": int}
-        Deletes (file + row, via models.delete_track with delete_file=True) radar tracks with
-        liked = 0 and COALESCE(liked_at, added_at) older than `days` (setting 'radar_days', default 30).
-        Only source='radar' tracks; the file guard of models.can_delete_file applies.
+        Deletes (file + row, via models.delete_track with delete_file=True) every passing listen older
+        than `days` (setting 'radar_days', default 30): liked = 0, source <> 'import', in no playlist
+        of kind 'user', and a freshness MAX(liked_at, added_at, last_played_at) older than the delay.
+        A like, an import or a place in a user playlist keeps the track; a recent listen restarts the
+        delay. kept_liked counts the liked radar tracks the rule spares. The file guard of
+        models.can_delete_file still decides whether the file goes with the row.
     radar_view(app) -> {"playlist_id", "retention_days", "last_check_at", "job": JobBoard state|None,
                         "tracks": [Track + {"days_left": int}], "releases": [Release] (latest 30)}
     discography(app, artist_id) -> {"artist_id", "deezer_id", "items": [Album + {"in_library": bool,
@@ -45,6 +48,12 @@ MAX_TRACKS_PER_RELEASE = 12
 DEFAULT_RETENTION_DAYS = 30
 RADAR_JOB = "radar"
 RADAR_RELEASES_SHOWN = 30
+
+# Fraîcheur d'un morceau : le plus récent de son like, de son ajout et de sa dernière écoute.
+FRESHNESS_SQL = "MAX(COALESCE(t.liked_at, ''), t.added_at, COALESCE(t.last_played_at, ''))"
+# Une place dans une playlist à soi garde un morceau, même très vieux et jamais aimé.
+USER_PLAYLIST_SQL = ("SELECT pt.track_id FROM playlist_tracks pt "
+                     "JOIN playlists p ON p.id = pt.playlist_id WHERE p.kind = 'user'")
 
 
 # ---------------------------------------------------------------- helpers
@@ -400,16 +409,19 @@ def apply_retention(app, days: int | None = None) -> dict:
     with app.db() as conn:
         retention = _retention_days(conn, days)
         cutoff = (datetime.now(timezone.utc) - timedelta(days=retention)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        # Une écoute de passage n'a rien à faire dans la bibliothèque au bout du délai : elle n'est
+        # ni aimée, ni importée, ni rangée dans une playlist, et rien ne l'a rafraîchie.
         rows = db.rows(conn.execute(
-            "SELECT id, liked FROM tracks WHERE source = 'radar' AND COALESCE(liked_at, added_at) < ?",
+            f"SELECT t.id FROM tracks t "
+            f"WHERE COALESCE(t.liked, 0) = 0 AND t.source <> 'import' "
+            f"AND {FRESHNESS_SQL} < ? AND t.id NOT IN ({USER_PLAYLIST_SQL})",
             (cutoff,)))
         liked_rows = db.rows(conn.execute(
-            "SELECT id FROM tracks WHERE source = 'radar' AND liked = 1 AND COALESCE(liked_at, added_at) < ?",
+            f"SELECT t.id FROM tracks t WHERE t.source = 'radar' AND t.liked = 1 "
+            f"AND {FRESHNESS_SQL} < ?",
             (cutoff,)))
         deleted = 0
         for track in rows:
-            if track["liked"]:
-                continue
             result = models.delete_track(conn, int(track["id"]), music_dir, delete_file=True)
             if result.get("deleted"):
                 deleted += 1
