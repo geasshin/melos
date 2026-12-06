@@ -94,8 +94,9 @@ def test_album_download_follows_the_deezer_tracklist(app, client, fake_download)
     assert thumbs == {COVER}  # one cover for the album
 
 
-def test_album_download_without_positions_stays_deterministic(app, client, fake_download):
-    """No position on any track: the queue and the album view both fall back to the title key."""
+def test_album_download_without_positions_follows_the_deezer_order(app, client, fake_download):
+    """No position on any track, which is what /album/{id} actually sends: the order Deezer gives is
+    the tracklist, numbers the tracks, and the queue and the album view stay identical."""
     _use_album_deezer(app, _album([
         _track(21, "Zéphyr"),
         _track(20, "Aube"),
@@ -104,7 +105,7 @@ def test_album_download_without_positions_stays_deterministic(app, client, fake_
 
     status, body = client.post("/api/albums/download", {"deezer_album_id": 43})
     assert status == 200 and body["queued"] == 3
-    assert _queued_titles(app, body["download_ids"]) == ["Aube", "Été", "Zéphyr"]
+    assert _queued_titles(app, body["download_ids"]) == ["Zéphyr", "Aube", "Été"]
 
     for job_id in body["download_ids"]:
         downloader.process(app, job_id)
@@ -112,8 +113,8 @@ def test_album_download_without_positions_stays_deterministic(app, client, fake_
     status, albums = client.get("/api/albums")
     album = [a for a in albums["items"] if a["title"] == "Sans pistes"][0]
     status, detail = client.get(f"/api/albums/{album['id']}")
-    assert [t["title"] for t in detail["tracks"]] == ["Aube", "Été", "Zéphyr"]
-    assert [t["track_no"] for t in detail["tracks"]] == [None, None, None]
+    assert [t["title"] for t in detail["tracks"]] == ["Zéphyr", "Aube", "Été"]
+    assert [t["track_no"] for t in detail["tracks"]] == [1, 2, 3]
 
 
 def test_album_download_mixed_positions_matches_the_album_view(app, client, fake_download):

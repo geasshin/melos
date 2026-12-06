@@ -27,21 +27,23 @@ def test_album_without_any_track_in_the_library(app, client):
     status, body = client.get("/api/deezer/albums/900")
     assert status == 200 and body["album"]["in_library"] is False and body["missing"] == 3
     assert [t["title"] for t in body["tracks"]] == ["Le monde ou rien", "Autre monde", "Hasta la vista"]
-    assert all(t["in_library"] is False for t in body["tracks"])
+    assert not any(t["in_library"] for t in body["tracks"])
 
 
 def test_partially_downloaded_album_says_which_tracks_are_present(app, client):
+    """Conditions réelles : le téléchargement n'enregistre aucun identifiant Deezer, ni sur l'album
+    ni sur le titre. La présence se reconnaît au titre et à l'artiste, comme dans la file."""
     app.deezer = FakeDeezer(ALBUM)
     with app.db() as conn:
         artist = models.upsert_artist(conn, "PNL")
         album = models.upsert_album(conn, "Le Monde Chico", artist, 2015)
-        conn.execute("UPDATE albums SET deezer_id = 900 WHERE id = ?", (album,))
-        models.save_track(conn, {"title": "Autre monde", "artist_id": artist, "album_id": album,
-                                 "path": "/tmp/autre.m4a", "deezer_id": 2, "duration": 256})
+        track_id, _ = models.save_track(conn, {"title": "Autre Monde", "artist_id": artist, "album_id": album,
+                                               "path": "/tmp/autre.m4a", "duration": 256})
     status, body = client.get("/api/deezer/albums/900")
-    assert body["album"]["in_library"] is True and body["missing"] == 2
-    present = [t["title"] for t in body["tracks"] if t["in_library"]]
-    assert present == ["Autre monde"]
+    assert status == 200 and body["album"]["in_library"] is True and body["missing"] == 2
+    assert body["album"]["library_album_id"] == album
+    present = [(t["title"], t["in_library"]) for t in body["tracks"] if t["in_library"]]
+    assert present == [("Autre monde", track_id)]
 
 
 def test_unknown_deezer_album_is_a_french_404(app, client):

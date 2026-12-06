@@ -355,6 +355,14 @@ class DeezerClient:
         result = self._album(payload)
         rows = self._data(payload.get("tracks")) if isinstance(payload.get("tracks"), dict) else []
         tracks = [self._track(row, payload) for row in rows if isinstance(row, dict)]
+        # Mesuré sur la vraie API : les pistes intégrées à /album/{id} arrivent dans l'ordre de
+        # l'album mais sans `track_position` ni `disk_number`. Les trier tomberait sur le repli
+        # alphabétique : on numérote d'après l'ordre reçu, ce qui donne aussi le bon numéro de
+        # piste aux fichiers téléchargés.
+        if tracks and not any(t.get("track_position") for t in tracks):
+            for index, track in enumerate(tracks, start=1):
+                track["track_position"] = index
+                track["disk_number"] = track.get("disk_number") or 1
         result["tracks"] = sort_tracks(tracks)
         return result
 

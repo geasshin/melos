@@ -1,27 +1,35 @@
 """Un album Deezer, même absent de la bibliothèque : il faut pouvoir en voir la tracklist avant d'en
 télécharger un seul titre."""
-from ..http import HttpError, Request, Response, route
+from .. import dlqueue
+from ..http import HttpError, Request, route
 
 
 @route("GET", "/api/deezer/albums/<int:deezer_id>")
-def deezer_album(req: Request) -> Response:
+def deezer_album(req: Request) -> dict:
     app = req.app
+    # Appel réseau hors de toute connexion SQLite.
     data = app.deezer.album(req.params["deezer_id"])
     if not data:
         raise HttpError(404, "Deezer ne connaît pas cet album.", "album_not_found")
-    with app.db() as conn:
-        row = conn.execute("SELECT id FROM albums WHERE deezer_id = ?", (data["id"],)).fetchone()
-        present: set[int] = set()
-        if row is not None:
-            present = {int(r[0]) for r in conn.execute(
-                "SELECT deezer_id FROM tracks WHERE album_id = ? AND deezer_id IS NOT NULL",
-                (row["id"],)).fetchall() if r[0] is not None}
+    # Un titre est « présent » selon la même règle que le téléchargement d'album
+    # (dlqueue.find_existing_track : ISRC, puis titre et artiste normalisés). Le téléchargement
+    # n'enregistre pas l'identifiant Deezer des titres : chercher par lui ne trouvait jamais rien.
     tracks = []
-    for track in data.get("tracks") or []:
-        tracks.append({**track, "in_library": bool(row is not None and track.get("id") in present)})
+    album_ids: list[int] = []
+    with app.db() as conn:
+        for track in data.get("tracks") or []:
+            found = dlqueue.find_existing_track(conn, isrc=track.get("isrc"), title=track.get("title"),
+                                                artist=track.get("artist") or data.get("artist"))
+            if found:
+                row = conn.execute("SELECT album_id FROM tracks WHERE id = ?", (found,)).fetchone()
+                if row is not None and row[0] is not None:
+                    album_ids.append(int(row[0]))
+            tracks.append({**track, "in_library": found})
+    # L'album de la bibliothèque est celui qui porte le plus de ces titres.
+    library_album_id = max(sorted(set(album_ids)), key=album_ids.count) if album_ids else None
     return {
-        "album": {**data, "tracks": None, "in_library": row is not None,
-                  "library_album_id": int(row["id"]) if row is not None else None},
+        "album": {**data, "tracks": None, "in_library": library_album_id is not None,
+                  "library_album_id": library_album_id},
         "tracks": tracks,
         "missing": sum(1 for t in tracks if not t["in_library"]),
     }

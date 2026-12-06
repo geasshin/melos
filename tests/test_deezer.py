@@ -131,8 +131,10 @@ def test_album_tracks_come_out_in_tracklist_order(dz):
     assert [t["id"] for t in dz.album_tracks(7)] == [11, 12, 13, 14, 15, 16]
 
 
-def test_album_without_positions_keeps_a_deterministic_order(dz):
-    """No position anywhere: the title key then the Deezer id decide, junk rows are dropped."""
+def test_album_without_positions_keeps_the_order_deezer_sends(dz):
+    """Mesuré le 6 décembre sur « Le monde Chico » : /album/{id} rend ses 17 pistes dans l'ordre de
+    l'album, sans `track_position` ni `disk_number`. Ce test exigeait avant un tri alphabétique,
+    qui mélangeait toute tracklist réelle : l'ordre reçu fait foi, et il numérote les pistes."""
     seed(dz, {"/album/8": {"id": 8, "title": "Sans pistes", "tracks": {"data": [
         _album_row(21, "Zéphyr"),
         _album_row(20, "Aube"),
@@ -141,10 +143,9 @@ def test_album_without_positions_keeps_a_deterministic_order(dz):
     ]}}})
 
     tracks = dz.album(8)["tracks"]
-    assert [t["title"] for t in tracks] == ["Aube", "Été", "Zéphyr"]
-    assert [t["track_position"] for t in tracks] == [None, None, None]
-    assert [t["id"] for t in tracks] == [20, 22, 21]
-    assert [t["id"] for t in dz.album_tracks(8)] == [20, 22, 21]
+    assert [t["title"] for t in tracks] == ["Zéphyr", "Aube", "Été"]
+    assert [(t["disk_number"], t["track_position"]) for t in tracks] == [(1, 1), (1, 2), (1, 3)]
+    assert [t["id"] for t in dz.album_tracks(8)] == [21, 20, 22]
 
 
 def test_rate_limit_stops_at_fifty_per_window(dz):

@@ -99,8 +99,11 @@ GET  /api/library/verify?limit=100   → {checked, errors, mismatches: [{track_i
 ```
 
 ```
-GET  /api/deezer/albums/<deezer_id>   → {album: Album Deezer + {in_library, library_album_id},
-                                         tracks: [Track Deezer + in_library], missing}
+GET  /api/deezer/albums/<deezer_id>   → {album: Album Deezer + {in_library: bool, library_album_id},
+                                         tracks: [Track Deezer + in_library: track_id|null], missing}
+                                         présence reconnue comme au téléchargement d’album (ISRC, puis
+                                         titre et artiste normalisés) ; pistes dans l’ordre de Deezer,
+                                         numérotées d’après lui quand il ne donne pas de position
 POST /api/albums/download             {deezer_album_id} → {playlist_id, queued, already_in_library,
                                          already_queued, download_ids}
 POST /api/downloads/batch             même réponse
