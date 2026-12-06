@@ -1,0 +1,4 @@
+Track URI,Track Name,Artist URI(s),Artist Name(s),Album URI,Album Name,Album Artist URI(s),Album Artist Name(s),Album Release Date,Album Image URL,Disc Number,Track Number,Track Duration (ms),Track Preview URL,Explicit,Popularity,ISRC,Added By,Added At
+spotify:track:qa1,Sneaky Snitch,spotify:artist:qa,Kevin MacLeod,spotify:album:qa,Sneaky Snitch,spotify:artist:qa,Kevin MacLeod,2012-01-01,,1,1,138000,,false,0,,qa,2026-12-06T12:00:00Z
+spotify:track:qa2,Carefree,spotify:artist:qa,Kevin MacLeod,spotify:album:qa,Carefree,spotify:artist:qa,Kevin MacLeod,2014-01-01,,1,1,212000,,false,0,,qa,2026-12-06T12:00:00Z
+spotify:track:qa3,Local Forecast - Elevator,spotify:artist:qa,Kevin MacLeod,spotify:album:qa,Local Forecast,spotify:artist:qa,Kevin MacLeod,2013-01-01,,1,1,182000,,false,0,,qa,2026-12-06T12:00:00Z

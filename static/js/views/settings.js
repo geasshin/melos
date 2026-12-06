@@ -5,7 +5,11 @@ import { api } from '../api.js';
 import { toast, toastError, openSheet, closeSheet } from '../store.js';
 import { useApi, Loader, ErrorNotice } from '../ui.js';
 import { openImport } from './library.js';
-import { fmtBytes, plural, relDays } from '../fmt.js';
+import { fmtBytes, plural, relDays, pathParts } from '../fmt.js';
+
+function Path({ value, style }) {
+  return html`<span class="path" style=${style}>${pathParts(value).map((part) => html`${part}<wbr />`)}</span>`;
+}
 
 function QR({ text }) {
   const [svg, setSvg] = useState('');
@@ -59,7 +63,8 @@ function Disk({ disk }) {
       <i style=${{ width: `${Math.max(0.5, (lib / total) * 100)}%`, background: 'var(--soleil)' }}></i>
       <i style=${{ width: `${Math.max(0, ((used - lib) / total) * 100)}%`, background: 'var(--line-2)' }}></i>
     </div>
-    <div class="s">${fmtBytes(disk.free_bytes)} libres sur ${fmtBytes(total)}${disk.managed_bytes ? ` · ${fmtBytes(disk.managed_bytes)} téléchargés par Melos` : ''}</div>
+    <div class="legend"><span><i style=${{ background: 'var(--soleil)' }}></i>Musique de Melos</span><span><i style=${{ background: 'var(--line-2)' }}></i>Autres fichiers</span><span><i style=${{ background: 'var(--raised-2)' }}></i>Libre : ${fmtBytes(disk.free_bytes)}</span></div>
+    ${disk.managed_bytes ? html`<div class="s" style=${{ marginTop: '6px' }}>Dont ${fmtBytes(disk.managed_bytes)} téléchargés par Melos, le reste importé de tes dossiers.</div>` : ''}
   </div>`;
 }
 
@@ -130,7 +135,7 @@ export function SettingsView() {
       <h1 class="page-title" style=${{ flex: 1 }}>Réglages</h1>
     </header>
     <${Group} title="Musique">
-      <div class="li"><div style=${{ minWidth: 0 }}><div class="t">Dossier musique</div><div class="s path">${s.music_dir}</div></div>
+      <div class="li"><div style=${{ minWidth: 0 }}><div class="t">Dossier musique</div><div class="s"><${Path} value=${s.music_dir} /></div></div>
         <button class="btn btn-sm btn-secondary" onClick=${() => openSheet('custom', { label: 'Dossier musique', render: () => html`<${MusicDirSheet} current=${s.music_dir} onSaved=${reload} />` })}>Changer</button></div>
       <${Disk} disk=${s.disk} />
       <div class="li"><div><div class="t">Importer un dossier</div><div class="s">Ajoute la musique déjà présente sur le Mac, sans la déplacer.</div></div>
@@ -156,14 +161,14 @@ export function SettingsView() {
         <div style=${{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap', marginTop: '10px' }}>
           ${phoneUrl && html`<${QR} text=${phoneUrl} />`}
           <div style=${{ display: 'grid', gap: '6px', minWidth: 0 }}>
-            ${(s.addresses || []).map((a) => html`<div><div class="s">${a.label}</div><div class="path" style=${{ color: 'var(--ink)', fontSize: '15px' }}>${a.url}</div></div>`)}
+            ${(s.addresses || []).map((a) => html`<div><div class="s">${a.label}</div><div style=${{ color: 'var(--ink)', fontSize: '15px', fontWeight: 600 }}>${a.url}</div></div>`)}
             <p class="hint" style=${{ maxWidth: '44ch' }}>Hors de chez toi, installe Tailscale sur le Mac et l’iPhone : l’adresse Tailscale apparaîtra ici.</p>
           </div>
         </div>
       </div>
     </${Group}>
     <${Group} title="À propos">
-      <div class="li"><div><div class="t">Melos ${s.version}</div><div class="s path">${s.data_dir}</div></div><span></span></div>
+      <div class="li"><div><div class="t">Melos ${s.version}</div><div class="s">Données : <${Path} value=${s.data_dir} /></div></div><span></span></div>
     </${Group}>
   `;
 }

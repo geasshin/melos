@@ -32,10 +32,16 @@ export function useStore(store, selector = (s) => s) {
   const value = selector(store.get());
   const last = useRef(value);
   last.current = value;
-  useEffect(() => store.subscribe((s) => {
-    const v = sel.current(s);
-    if (!shallowEqual(v, last.current)) force();
-  }), [store]);
+  useEffect(() => {
+    const check = (s) => {
+      const v = sel.current(s);
+      if (!shallowEqual(v, last.current)) force();
+    };
+    const unsubscribe = store.subscribe(check);
+    // A change between the render and this subscription (a fast fetch on reload) would be lost otherwise.
+    check(store.get());
+    return unsubscribe;
+  }, [store]);
   return value;
 }
 

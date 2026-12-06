@@ -7,7 +7,7 @@ import { useApi, Cover, TrackList, Tile, Section, Loader, ErrorNotice, PlayButto
 import * as player from '../player.js';
 import * as actions from '../actions.js';
 import { link } from '../router.js';
-import { plural } from '../fmt.js';
+import { plural, fmtDay } from '../fmt.js';
 
 const KIND = { album: 'Album', single: 'Single', ep: 'EP', compile: 'Compilation' };
 
@@ -72,7 +72,7 @@ export function ArtistView({ params }) {
           <button class="btn btn-secondary follow-btn" aria-pressed=${follow ? 'true' : 'false'} disabled=${followBusy} onClick=${toggleFollow}>
             <${Icon} name=${follow ? 'bell-on' : 'bell'} />${follow ? 'Suivi' : 'Suivre'}</button>
         </div>
-        ${follow && html`<p class="hint">Ses nouvelles sorties arrivent dans Radar${follow.last_release_date ? ` (dernière connue : ${follow.last_release_date})` : ''}.</p>`}
+        ${follow && html`<p class="hint">Ses nouvelles sorties arrivent dans Radar${follow.last_release_date ? ` (dernière connue : ${fmtDay(follow.last_release_date)})` : ''}.</p>`}
       </div>
     </div>
     ${top.length > 0 && html`<section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>

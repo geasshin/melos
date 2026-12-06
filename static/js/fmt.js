@@ -65,6 +65,12 @@ export function relDays(iso) {
   return fmtDay(iso);
 }
 
+// /Users/nom/Music/Melos → ~/Music/Melos, coupable seulement après une barre oblique.
+export function pathParts(p) {
+  const short = String(p || '').replace(/^\/Users\/[^/]+/, '~');
+  return short.split('/').map((part, i, all) => (i < all.length - 1 ? part + '/' : part));
+}
+
 export function absoluteUrl(path) {
   if (!path) return null;
   try { return new URL(path, location.origin).href; } catch { return path; }
