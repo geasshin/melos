@@ -771,6 +771,11 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .artist-pill:active .cover { transform: scale(.96); }
 @media (hover: hover) and (pointer: fine) { .artist-pill:hover .cover { transform: scale(1.03); } }
 
+/* Introuvable sur la route de téléchargement : la ligne se grise, sans action */
+.trow.unavailable, .dz-row.unavailable { opacity: .5; }
+.trow.unavailable .t, .dz-row.unavailable .t { color: var(--ink-2); font-weight: 500; }
+.dz-row .heart-slot { width: 34px; height: 34px; }
+
 /* Album : pistes absentes de la bibliothèque, cœur de ligne */
 .trow.missing .t { color: var(--ink-2); font-weight: 500; }
 .trow.missing .idx { color: var(--ink-3); }

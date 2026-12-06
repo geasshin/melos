@@ -48,31 +48,37 @@ function DeezerTop({ artistId, artistName }) {
   const { data } = useApi(`/api/artists/${artistId}/top`);
   const [busy, setBusy] = useState(null);
   const [liked, setLiked] = useState(() => new Set());
+  // Un morceau que la route ne sait pas servir ne se propose plus : il se grise, sur place d'abord,
+  // puis pour de bon puisque le serveur retient le constat.
+  const [absent, setAbsent] = useState(() => new Set());
   const items = (data && data.items) || [];
+  const gone = (t) => t.available === false || absent.has(t.title);
   if (!items.length) return null;
   const play = async (t) => {
     setBusy(t.title);
     try { await player.downloadAndPlay({ ...t, artist: t.artist || artistName, thumbnail_raw: t.cover_raw || t.cover || null, like: false }); }
-    catch (err) { toastError(err); }
+    catch (err) { toastError(err); if (/Version introuvable/.test(err.message || '')) setAbsent((p) => new Set(p).add(t.title)); }
     finally { setBusy(null); }
   };
   const like = async (t) => {
     if (t.in_library) { await api.post(`/api/tracks/${t.in_library}/like`, { liked: true }); bumpLibrary(); }
-    else { setBusy(t.title); try { await player.downloadAndPlay({ ...t, artist: t.artist || artistName, thumbnail_raw: t.cover_raw || t.cover || null, like: true }); } catch (err) { toastError(err); } finally { setBusy(null); } }
+    else { setBusy(t.title); try { await player.downloadAndPlay({ ...t, artist: t.artist || artistName, thumbnail_raw: t.cover_raw || t.cover || null, like: true }); } catch (err) { toastError(err); if (/Version introuvable/.test(err.message || '')) setAbsent((p) => new Set(p).add(t.title)); } finally { setBusy(null); } }
     setLiked((prev) => new Set(prev).add(t.title));
   };
   return html`<section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>
     <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">Populaires</h2>
       <span class="muted" style=${{ fontSize: '12px' }}>d’après Deezer</span></div>
-    <div class="tracks">${items.map((t, i) => html`<div class="dz-row" key=${t.title + i}>
+    <div class="tracks">${items.map((t, i) => html`<div class=${'dz-row' + (gone(t) ? ' unavailable' : '')} key=${t.title + i}>
       <span class="idx">${i + 1}</span>
-      <button class="dz-play" aria-label=${`Écouter ${t.title}`} disabled=${busy === t.title} onClick=${() => play(t)}>
-        ${busy === t.title ? html`<${Ring} size=${18} indeterminate />` : html`<${Icon} name="play" />`}</button>
-      <div class="txt"><div class="t">${t.title}</div><div class="s">${t.album || artistName}</div></div>
+      ${gone(t)
+        ? html`<span class="dz-play" aria-hidden="true"><${Icon} name="close" /></span>`
+        : html`<button class="dz-play" aria-label=${`Écouter ${t.title}`} disabled=${busy === t.title} onClick=${() => play(t)}>
+            ${busy === t.title ? html`<${Ring} size=${18} indeterminate />` : html`<${Icon} name="play" />`}</button>`}
+      <div class="txt"><div class="t">${t.title}</div><div class="s">${gone(t) ? 'Introuvable sur YouTube Music' : (t.album || artistName)}</div></div>
       <span class="dur">${t.duration ? Math.floor(t.duration / 60) + ':' + String(Math.round(t.duration % 60)).padStart(2, '0') : ''}</span>
-      <button class=${'icon-btn' + (liked.has(t.title) ? ' liked' : '')} aria-pressed=${liked.has(t.title) ? 'true' : 'false'}
+      ${gone(t) ? html`<span class="heart-slot"></span>` : html`<button class=${'icon-btn' + (liked.has(t.title) ? ' liked' : '')} aria-pressed=${liked.has(t.title) ? 'true' : 'false'}
         aria-label=${liked.has(t.title) ? `${t.title} est dans ta bibliothèque` : `Aimer ${t.title} et le garder`}
-        onClick=${() => like(t)}><${Icon} name=${liked.has(t.title) ? 'heart-fill' : 'heart'} /></button>
+        onClick=${() => like(t)}><${Icon} name=${liked.has(t.title) ? 'heart-fill' : 'heart'} /></button>`}
     </div>`)}</div>
   </section>`;
 }

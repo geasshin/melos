@@ -42,7 +42,7 @@ import unicodedata
 import urllib.error
 from pathlib import Path
 
-from . import audio, covers, dlqueue, models, playlists, search, tags
+from . import audio, availability, covers, dlqueue, models, playlists, search, tags
 from .db import now_iso
 
 log = logging.getLogger("melos.downloads")
@@ -309,7 +309,11 @@ def _resolve(app, job: dict) -> dict | None:
     if result.get("needs_choice") and candidates:
         if not result.get("verifiable", True):
             # Aucune version ne peut être certifiée (durée absente ou trop loin, remix, reprise).
-            # Faire choisir entre des inconnues serait une fausse question : on refuse, sans rien garder.
+            # Faire choisir entre des inconnues serait une fausse question : on refuse, sans rien
+            # garder, et on retient le constat pour griser la ligne aux visites suivantes.
+            with app.db() as conn:
+                availability.remember(conn, job.get("title") or job.get("query"), job.get("artist"),
+                                      result.get("reference_duration"))
             raise ProcessError(_unavailable_message(result.get("reference_duration")))
         _update(app, download_id, status="choice", candidates=candidates, progress=0.0)
         return None

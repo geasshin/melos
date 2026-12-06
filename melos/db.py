@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -143,6 +143,15 @@ CREATE TABLE IF NOT EXISTS downloads (
     updated_at    TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS downloads_status ON downloads(status);
+
+-- Les morceaux dont on sait qu'aucune version vérifiable n'existe sur la route de téléchargement.
+CREATE TABLE IF NOT EXISTS unavailable_tracks (
+  title_key TEXT NOT NULL,
+  artist_key TEXT NOT NULL,
+  reference_duration REAL,
+  checked_at TEXT NOT NULL,
+  PRIMARY KEY (title_key, artist_key)
+);
 
 CREATE TABLE IF NOT EXISTS follows (
     id                 INTEGER PRIMARY KEY,
@@ -361,6 +370,9 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
     # la date de son dernier like : on ne ressuscite que les premiers.
     conn.execute("UPDATE tracks SET liked = 1, liked_at = COALESCE(liked_at, added_at) "
                  "WHERE source = 'import' AND COALESCE(liked, 0) = 0 AND liked_at IS NULL")
+    conn.execute("CREATE TABLE IF NOT EXISTS unavailable_tracks (title_key TEXT NOT NULL, "
+                 "artist_key TEXT NOT NULL, reference_duration REAL, checked_at TEXT NOT NULL, "
+                 "PRIMARY KEY (title_key, artist_key))")
     if version < 5:
         # Supprimer un titre ne doit pas effacer son écoute : le bilan annuel et l'historique
         # s'appuient dessus. La trace garde le titre et l'artiste au moment de l'écoute.

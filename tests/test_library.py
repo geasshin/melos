@@ -426,7 +426,8 @@ def test_artist_top_tracks_route(app, client, tmp_path):
     assert status == 200 and app.deezer.calls == [(27, 10)]
     first, second, third = body["items"]
     assert set(first) == {"title", "artist", "album", "duration", "cover", "cover_raw", "isrc", "deezer_id",
-                          "in_library"}
+                          "in_library", "available"}
+    assert third["available"] is None  # rien de constaté : la lecture reste proposée
     assert first["title"] == "One More Time" and first["deezer_id"] == 1001
     assert first["album"] == "Discovery" and first["duration"] == 320
     assert first["cover"] == "/api/image?u=https%3A%2F%2Fcdn%2F1.jpg"
@@ -789,3 +790,21 @@ def test_the_album_page_falls_back_to_the_library_when_deezer_is_down(app, clien
     assert status == 200
     assert [row["title"] for row in body["rows"]] == ["Menace"]
     assert body["source"] == "library" and body["missing"] == 0
+
+
+def test_a_track_known_unavailable_is_flagged_in_the_tracklist(app, client, tmp_path):
+    """Une fois constaté introuvable, le morceau s'affiche grisé : on ne propose plus de le lire."""
+    add_track(app, tmp_path / "menace.m4a", "Menace", "PNL", "Deux frères")
+    album_id = _album_id(app, "Deux frères")
+    with app.db() as conn:
+        library.availability.remember(conn, "Autre temps", "PNL", 200)
+    app.deezer = FakeAlbumDeezer(
+        matches=[{"id": 11524812, "title": "Deux frères", "artist": {"name": "PNL"}}],
+        album=_deezer_album_payload())
+
+    status, body = client.get(f"/api/albums/{album_id}/tracklist")
+
+    assert status == 200
+    by_title = {row["title"]: row for row in body["rows"]}
+    assert by_title["Autre temps"]["available"] is False
+    assert by_title["Fin"]["available"] is None

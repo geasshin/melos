@@ -62,7 +62,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from . import audio, covers, models, tags
+from . import audio, availability, covers, models, tags
 from .db import now_iso
 from .http import HttpError
 from .playlists import playlist_json
@@ -568,6 +568,10 @@ def album_tracklist(app, album_id: int) -> dict[str, Any]:
                          "deezer_id": track.get("deezer_id"), "isrc": track.get("isrc"),
                          "track": track, "liked": bool(track.get("liked"))})
 
+    with app.db() as conn:
+        for row in rows:
+            if row["track"] is None:
+                row["available"] = availability.known(conn, row["title"], album.get("artist"))
     missing = sum(1 for r in rows if r["track"] is None)
     return {
         "album": album,
@@ -739,6 +743,8 @@ def artist_top_tracks(app, artist_id: int, limit: int = 10) -> dict:
                     "isrc": track.get("isrc"),
                     "deezer_id": track.get("id"),
                     "in_library": _library_track_id(conn, track, row["name"]),
+                    "available": availability.known(conn, track.get("title"),
+                                                    track.get("artist") or row["name"]),
                 })
     return {"items": items}
 
