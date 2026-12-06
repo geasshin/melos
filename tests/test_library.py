@@ -696,3 +696,96 @@ def test_opening_an_artist_stores_the_raw_picture_once(app, client, audio_dir):
     assert status == 200
     status, artist = client.get(f"/api/artists/{body['artist_id']}")
     assert status == 200 and artist["artist"]["image"] == image_proxy_url("https://cdn-images.deezer.com/a.jpg")
+
+
+class FakeAlbumDeezer:
+    """search_album + album, les deux appels de la tracklist complète."""
+
+    enabled = True
+
+    def __init__(self, matches=None, album=None, error=None):
+        self.matches = list(matches or [])
+        self.payload = album
+        self.error = error
+        self.searches: list[str] = []
+        self.albums: list[int] = []
+
+    def search_album(self, query, limit=5):
+        self.searches.append(query)
+        if self.error:
+            raise self.error
+        return [dict(m) for m in self.matches][:limit]
+
+    def album(self, deezer_id):
+        self.albums.append(int(deezer_id))
+        if self.error:
+            raise self.error
+        return self.payload
+
+
+def _album_id(app, title: str) -> int:
+    with app.db() as conn:
+        from melos.models import name_key
+        return int(conn.execute("SELECT id FROM albums WHERE title_key = ?", (name_key(title),)).fetchone()[0])
+
+
+def _deezer_album_payload(deezer_id=11524812, cover="https://cdn/deux-freres.jpg"):
+    # Même forme que DeezerClient.album() : l’album à la racine, ses pistes dans `tracks`.
+    return {
+        "id": deezer_id, "title": "Deux frères", "artist": "PNL", "cover": cover,
+        "tracks": [
+            {"id": 1, "title": "Menace", "duration": 188, "track_position": 1, "disk_number": 1, "isrc": "FR1"},
+            {"id": 2, "title": "Autre temps", "duration": 200, "track_position": 2, "disk_number": 1,
+             "isrc": "FR2"},
+            {"id": 3, "title": "Fin", "duration": 210, "track_position": 3, "disk_number": 1, "isrc": "FR3"},
+        ],
+    }
+
+
+def test_the_album_page_keeps_the_whole_tracklist_of_a_single_downloaded_track(app, client, tmp_path,
+                                                                              monkeypatch):
+    # La pochette distante est ramenée sur le Mac : albums.cover garde un nom de fichier local,
+    # jamais une adresse (le client demanderait /media/covers/https://…).
+    monkeypatch.setattr(library.covers, "save_remote_cover",
+                        lambda covers_dir, url: ("dz-cover.jpg", b"jpeg"))
+    monkeypatch.setattr(library.covers, "bigger_thumbnail", lambda url, size=544: url)
+    """Mesuré en vrai : « Menace » téléchargé depuis une fiche d’artiste créait un album d’un seul
+    titre, dont la page remplaçait la tracklist entière de Deezer. La fiche Deezer fait foi."""
+    track_id = add_track(app, tmp_path / "menace.m4a", "Menace", "PNL", "Deux frères", isrc="FR1")
+    album_id = _album_id(app, "Deux frères")
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET liked = 0 WHERE id = ?", (track_id,))
+    app.deezer = FakeAlbumDeezer(
+        matches=[{"id": 11524812, "title": "Deux frères", "artist": {"name": "PNL"}}],
+        album=_deezer_album_payload())
+
+    status, body = client.get(f"/api/albums/{album_id}/tracklist")
+
+    assert status == 200
+    assert [row["title"] for row in body["rows"]] == ["Menace", "Autre temps", "Fin"]
+    assert [row["position"] for row in body["rows"]] == [1, 2, 3]
+    first = body["rows"][0]
+    assert first["track"]["id"] == track_id and first["liked"] is False
+    assert body["rows"][1]["track"] is None and body["rows"][1]["liked"] is False
+    assert (body["missing"], body["present"], body["source"]) == (2, 1, "deezer")
+    assert body["album"]["cover"] == "/media/covers/dz-cover.jpg"  # la pochette Deezer remplace celle de la vidéo
+
+    with app.db() as conn:
+        stored = conn.execute("SELECT deezer_id, cover FROM albums WHERE id = ?", (album_id,)).fetchone()
+    assert stored["deezer_id"] == 11524812 and stored["cover"] == "dz-cover.jpg"
+
+    # Deuxième visite : plus de recherche, l’identifiant est retenu.
+    client.get(f"/api/albums/{album_id}/tracklist")
+    assert app.deezer.searches == ["PNL Deux frères"]
+
+
+def test_the_album_page_falls_back_to_the_library_when_deezer_is_down(app, client, tmp_path):
+    add_track(app, tmp_path / "menace.m4a", "Menace", "PNL", "Deux frères")
+    album_id = _album_id(app, "Deux frères")
+    app.deezer = FakeAlbumDeezer(error=RuntimeError("Deezer indisponible"))
+
+    status, body = client.get(f"/api/albums/{album_id}/tracklist")
+
+    assert status == 200
+    assert [row["title"] for row in body["rows"]] == ["Menace"]
+    assert body["source"] == "library" and body["missing"] == 0

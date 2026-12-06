@@ -6,6 +6,7 @@ DELETE /api/tracks/<id>?delete_file=0|1             → library.remove_track
 POST   /api/tracks/<id>/like   {liked: bool}        → library.set_like
 GET    /api/albums?sort=                            → library.list_albums
 GET    /api/albums/<id>                             → library.album_detail
+GET    /api/albums/<id>/tracklist                   → library.album_tracklist (Deezer, possédées ou non)
 GET    /api/artists?sort=                           → library.list_artists
 GET    /api/artists/<id>                            → library.artist_detail (200 même sans morceau)
 POST   /api/artists/open  {deezer_id, name, picture} → {"artist_id"} (library.open_artist)
@@ -89,6 +90,11 @@ def delete_album(req):
 @route("GET", "/api/albums")
 def list_albums(req):
     return library.list_albums(req.app, sort=req.q("sort", "title"))
+
+
+@route("GET", "/api/albums/<int:album_id>/tracklist")
+def album_tracklist(req):
+    return library.album_tracklist(req.app, req.params["album_id"])
 
 
 @route("GET", "/api/albums/<int:album_id>")

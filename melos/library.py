@@ -487,6 +487,141 @@ def album_detail(app, album_id: int) -> dict:
         return {"album": models.album_json(row), "tracks": tracks}
 
 
+def album_tracklist(app, album_id: int) -> dict[str, Any]:
+    """La tracklist entière de l’album : les pistes Deezer dans l’ordre, possédées ou non.
+
+    Un album local réduit à un seul titre téléchargé depuis une fiche d’artiste ne doit pas faire
+    disparaître les autres : quand Deezer connaît l’album, sa tracklist fait foi. Les pistes
+    possédées gardent leur objet Track, pour être lues et aimées depuis la même liste.
+    """
+    with app.db() as conn:
+        _register_keys(conn)
+        row = conn.execute(models.ALBUM_SELECT + " WHERE al.id = ? GROUP BY al.id",
+                           (int(album_id),)).fetchone()
+        if row is None:
+            raise HttpError(404, "Album introuvable.", "album_not_found")
+        album = models.album_json(row)
+        known = conn.execute("SELECT deezer_id FROM albums WHERE id = ?", (int(album_id),)).fetchone()
+        deezer_id = known["deezer_id"] if known else None
+        local = models.query_tracks(
+            conn, "t.album_id = ?", [int(album_id)],
+            "COALESCE(t.disc_no, 0) ASC, COALESCE(t.track_no, 0) ASC, melos_key(t.title) ASC, t.id ASC",
+            music_dir=app.music_dir())
+
+    data = None
+    client = getattr(app, "deezer", None)
+    if client is not None and getattr(client, "enabled", True):
+        try:
+            if deezer_id:
+                data = client.album(int(deezer_id))
+            else:
+                found_id, data = _match_deezer_album(client, album)
+                if found_id:
+                    deezer_id = found_id
+                    name = _remember_album(app, int(album_id), found_id, data)
+                    album["cover"] = models.cover_url(name)
+                    album["cover_raw"] = data.get("cover")
+                    album["deezer_id"] = found_id
+        except Exception as exc:  # une panne Deezer laisse la page de la bibliothèque intacte
+            log.info("deezer album failed for album %s: %s", album_id, exc)
+            data = None
+
+    rows: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    if data and data.get("tracks"):
+        by_isrc: dict[str, dict] = {}
+        by_key: dict[str, dict] = {}
+        for track in local:
+            if track.get("isrc"):
+                by_isrc[str(track["isrc"]).upper()] = track
+            by_key.setdefault(models.name_key(track.get("title")), track)
+        for index, item in enumerate(data["tracks"], 1):
+            isrc = str(item.get("isrc") or "").upper()
+            hit = by_isrc.get(isrc) if isrc else None
+            if hit is None:
+                hit = by_key.get(models.name_key(item.get("title")))
+            if hit is not None and hit["id"] in seen:
+                hit = None
+            if hit is not None:
+                seen.add(hit["id"])
+            rows.append({
+                "position": item.get("track_position") or index,
+                "disc": item.get("disk_number") or 1,
+                "title": hit["title"] if hit else item.get("title"),
+                "duration": hit["duration"] if hit else item.get("duration"),
+                "deezer_id": item.get("id"),
+                "isrc": item.get("isrc"),
+                "track": hit,
+                "liked": bool(hit and hit.get("liked")),
+            })
+        for track in local:  # une piste du disque absent de la fiche Deezer garde sa place
+            if track["id"] in seen:
+                continue
+            rows.append({"position": track.get("track_no"), "disc": track.get("disc_no") or 1,
+                         "title": track["title"], "duration": track.get("duration"),
+                         "deezer_id": None, "isrc": track.get("isrc"), "track": track,
+                         "liked": bool(track.get("liked"))})
+    else:
+        for index, track in enumerate(local, 1):
+            rows.append({"position": track.get("track_no") or index, "disc": track.get("disc_no") or 1,
+                         "title": track["title"], "duration": track.get("duration"),
+                         "deezer_id": track.get("deezer_id"), "isrc": track.get("isrc"),
+                         "track": track, "liked": bool(track.get("liked"))})
+
+    missing = sum(1 for r in rows if r["track"] is None)
+    return {
+        "album": album,
+        "rows": rows,
+        "missing": missing,
+        "present": len(rows) - missing,
+        "source": "deezer" if data else "library",
+        "deezer_id": deezer_id,
+    }
+
+
+def _match_deezer_album(client, album: dict) -> tuple[int | None, dict | None]:
+    """L’album Deezer qui porte le même titre et le même artiste, sinon rien."""
+    results = client.search_album(f"{album.get('artist') or ''} {album.get('title') or ''}".strip(), limit=8)
+    wanted_title = models.name_key(album.get("title"))
+    wanted_artist = models.name_key(album.get("artist"))
+    for row in results:
+        if models.name_key(row.get("title")) != wanted_title:
+            continue
+        artist = models.name_key(((row.get("artist") or {}).get("name")) if isinstance(row.get("artist"), dict) else row.get("artist"))
+        if wanted_artist and artist and wanted_artist not in artist and artist not in wanted_artist:
+            continue
+        try:
+            return int(row["id"]), client.album(int(row["id"]))
+        except Exception as exc:
+            log.info("deezer album %s unreadable: %s", row.get("id"), exc)
+            continue
+    return None, None
+
+
+def _remember_album(app, album_id: int, deezer_id: int, data: dict) -> str | None:
+    """Retient la fiche Deezer de l’album et sa pochette, pour ne plus la rechercher à chaque visite.
+
+    La pochette est ramenée sur le Mac : `albums.cover` contient un nom de fichier local, comme
+    pour un album téléchargé, jamais une adresse distante (le client demanderait /media/covers/https…).
+    """
+    with app.db() as conn:
+        known = conn.execute("SELECT cover FROM albums WHERE id = ?", (int(album_id),)).fetchone()
+        has_cover = bool(known and known["cover"])
+    name = None
+    if not has_cover:
+        try:
+            name, _ = covers.save_remote_cover(app.config.covers_dir,
+                                               covers.bigger_thumbnail(data.get("cover")))
+        except Exception as exc:  # une pochette manquante ne bloque pas la tracklist
+            log.info("album cover download failed for %s: %s", album_id, exc)
+    with app.db() as conn:
+        conn.execute("UPDATE albums SET deezer_id = ?, cover = COALESCE(?, cover) WHERE id = ?",
+                     (int(deezer_id), name, int(album_id)))
+        conn.commit()
+        stored = conn.execute("SELECT cover FROM albums WHERE id = ?", (int(album_id),)).fetchone()
+        return stored["cover"] if stored else name
+
+
 def open_artist(app, deezer_id: int | str | None = None, name: str | None = None,
                 picture: str | None = None) -> dict:
     """Ouvre la fiche d'un artiste venu du catalogue : la ligne locale existante, sinon une nouvelle.

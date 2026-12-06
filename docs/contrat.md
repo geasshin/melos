@@ -119,6 +119,17 @@ GET  /api/playlists/<id>/export.csv   → pièce jointe text/csv
 GET  /api/albums/<id>/export.m3u      → pièce jointe audio/x-mpegurl
 ```
 
+```
+GET /api/albums/<id>/tracklist → {album, rows, missing, present, source, deezer_id}
+  source : "deezer" (l’album est connu du catalogue) ou "library" (Deezer muet, la bibliothèque seule)
+  rows[] : {position, disc, title, duration, deezer_id, isrc, track, liked}
+           track = le Track local quand la piste est possédée, sinon null ; liked suit le like du jour
+```
+
+La tracklist est celle de Deezer, dans l’ordre, possédée ou non : un album réduit à un seul titre
+téléchargé depuis une fiche d’artiste ne cache plus les autres. L’album retient alors son `deezer_id`
+et sa pochette, ramenée sur le Mac (`albums.cover` porte un nom de fichier, jamais une URL).
+
 `/api/search/catalog` porte `cached: true` quand la réponse vient du cache de dix minutes.
 `/api/tracks?q=` passe par l’index plein texte dès deux caractères : l’ordre est alors pertinence puis
 titre, et `sort` est ignoré. Réglage `auto_update_check` (vrai par défaut) dans `/api/settings`.

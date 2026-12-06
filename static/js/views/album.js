@@ -1,55 +1,105 @@
-// Page d’un album : en-tête, lecture de l’album entier, liste numérotée, autres albums de l’artiste.
+// Page d’un album : en-tête, tracklist entière (celle de Deezer quand il connaît l’album), autres albums.
+// Une piste possédée porte un cœur ; une piste manquante porte une flèche de téléchargement.
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { bumpLibrary, openSheet, toast, toastError } from '../store.js';
 import { api } from '../api.js';
-import { useApi, Cover, TrackList, Tile, Section, Loader, ErrorNotice, PlayButton, Ring } from '../ui.js';
+import { useApi, Cover, Tile, Section, Loader, ErrorNotice, PlayButton, Ring } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
 import { link, navigate } from '../router.js';
-import { fmtTotal, plural } from '../fmt.js';
-import { useDeezerAlbum, downloadAlbum } from './deezer-album.js';
+import { fmtTime, fmtTotal, plural } from '../fmt.js';
+import { setLike, trackMenu } from '../actions.js';
+import { downloadAlbum } from './deezer-album.js';
 
-// L’album Deezer qui correspond à cet album de la bibliothèque, d’après la discographie de l’artiste.
-// Sans réponse de Deezer, rien ne s’affiche : la page reste celle de la bibliothèque.
-function useMissing(album) {
-  const disco = useApi(album && album.artist_id ? `/api/artists/${album.artist_id}/discography` : null, { watchLibrary: false });
-  const match = disco.data && (disco.data.items || []).find((a) => a.album_id === album.id);
-  return useDeezerAlbum(match ? match.id : null);
-}
-
-function MissingActions({ album }) {
-  const dz = useMissing(album);
+// Une ligne : possédée, elle se joue et s’aime ; manquante, elle se télécharge.
+function AlbumRow({ row, present, index, context, current, playing, onDownload }) {
   const [busy, setBusy] = useState(false);
-  if (!dz.data || !(dz.missing > 0 || dz.pending > 0)) return null;
-  const deezerId = dz.data.album.id;
-  const run = async () => { setBusy(true); await downloadAlbum(deezerId); setBusy(false); };
-  return html`<div class="album-missing">
-    ${dz.missing > 0
-      ? html`<button class="btn btn-sm btn-secondary" disabled=${busy} onClick=${run}><${Icon} name="download" />${busy ? 'Envoi…'
-        : dz.missing === 1 ? 'Télécharger le titre manquant' : `Télécharger les ${dz.missing} manquants`}</button>`
-      : html`<span class="dz-status" role="status"><${Ring} size=${20} indeterminate />${plural(dz.pending, 'titre', 'titres')} en téléchargement</span>`}
-    <a class="btn btn-sm btn-ghost" href=${link(`/disque/${deezerId}?artiste=${album.artist_id}`)}>Tracklist complète</a>
+  if (row.track) {
+    const track = row.track;
+    const isCurrent = current && current.id === track.id;
+    return html`<div class=${'trow no-cover' + (isCurrent ? ' playing' : '')} role="button" tabindex="0"
+        key=${'t' + track.id}
+        onClick=${() => (isCurrent ? player.toggle() : player.playList(present, index, context))}
+        onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context }); }}>
+      <span class="idx">${isCurrent ? html`<${Icon} name=${playing ? 'pause' : 'play'} />` : row.position}</span>
+      <div class="txt">
+        <div class="t">${row.title}</div>
+        <div class="s"><span class="ellipsis">${row.artist || ''}</span></div>
+      </div>
+      <div class="end">
+        <button class=${'icon-btn heart' + (row.liked ? ' on' : '')}
+          aria-label=${row.liked ? 'Retirer de la bibliothèque' : 'Garder dans la bibliothèque'} aria-pressed=${row.liked}
+          onClick=${(e) => { e.stopPropagation(); setLike(track, !row.liked); }}>
+          <${Icon} name=${row.liked ? 'heart-fill' : 'heart'} />
+        </button>
+        <span class="dur">${fmtTime(track.duration || row.duration)}</span>
+        <button class="icon-btn more" aria-label=${'Options pour ' + row.title}
+          onClick=${(e) => { e.stopPropagation(); trackMenu(track, { context }); }}><${Icon} name="more" /></button>
+      </div>
+    </div>`;
+  }
+  const run = async () => { setBusy(true); await onDownload(row); setBusy(false); };
+  return html`<div class="trow no-cover missing" key=${'m' + row.position + row.title}>
+    <span class="idx">${row.position}</span>
+    <div class="txt">
+      <div class="t">${row.title}</div>
+      <div class="s"><span class="ellipsis">Absent de ta bibliothèque</span></div>
+    </div>
+    <div class="end">
+      <button class="icon-btn get" aria-label=${'Télécharger ' + row.title} disabled=${busy} onClick=${run}>
+        ${busy ? html`<${Ring} size=${16} indeterminate />` : html`<${Icon} name="download" />`}
+      </button>
+      <span class="dur">${row.duration ? fmtTime(row.duration) : ''}</span>
+      <span class="more-slot"></span>
+    </div>
   </div>`;
 }
 
 export function AlbumView({ params }) {
-  const { data, error, loading, reload } = useApi(`/api/albums/${params.id}`);
+  const { data, error, loading, reload } = useApi(`/api/albums/${params.id}/tracklist`);
   const artistId = data && data.album && data.album.artist_id;
   const more = useApi(artistId ? `/api/artists/${artistId}` : null);
-  const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing }));
+  const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing, current: s.current }));
+  const [busy, setBusy] = useState(false);
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
-  const { album, tracks } = data;
+  const { album, rows } = data;
+  const present = rows.filter((r) => r.track).map((r) => r.track);
   const context = { type: 'album', id: album.id, name: album.title };
   const isThis = ctx.c && ctx.c.type === 'album' && ctx.c.id === album.id;
   const others = more.data ? (more.data.albums || []).filter((a) => a.id !== album.id) : [];
+  const missing = data.missing || 0;
+
+  const downloadOne = async (row) => {
+    try {
+      await api.post('/api/downloads/batch', {
+        source: 'album',
+        items: [{
+          title: row.title, artist: album.artist, album: album.title,
+          duration: row.duration, isrc: row.isrc || null, thumbnail: album.cover_raw || null,
+          track_no: row.position, disc_no: row.disc || 1,
+        }],
+      });
+      bumpLibrary();
+      toast(`« ${row.title} » part en téléchargement`);
+      setTimeout(reload, 2500);
+    } catch (err) { toastError(err); }
+  };
+
+  const batch = async () => {
+    setBusy(true);
+    try { await downloadAlbum(data.deezer_id); toast('Téléchargement lancé'); setTimeout(reload, 3000); }
+    catch (err) { toastError(err); }
+    setBusy(false);
+  };
+
   const menu = () => openSheet('menu', { title: album.title, items: [
-    { icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(tracks, context) },
+    { icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(present, context) },
     { icon: 'trash', label: 'Supprimer l’album…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
       title: 'Supprimer l’album ?',
-      text: `${album.title} et ses ${tracks.length} morceau${tracks.length > 1 ? 'x' : ''} quittent la bibliothèque. Les fichiers téléchargés par Melos sont effacés du disque ; un fichier importé ailleurs est seulement retiré de la liste.`,
+      text: `${album.title} et ses ${present.length} morceau${present.length > 1 ? 'x' : ''} quittent la bibliothèque. Les fichiers téléchargés par Melos sont effacés du disque ; un fichier importé ailleurs est seulement retiré de la liste.`,
       confirmLabel: 'Supprimer',
       onConfirm: async () => {
         try {
@@ -60,30 +110,41 @@ export function AlbumView({ params }) {
         } catch (err) { toastError(err); }
       },
     }), 0) },
-    { icon: 'play-next', label: 'Lire ensuite', onClick: () => player.addNext(tracks) },
-    { icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
-    { icon: 'list-plus', label: 'Ajouter à une playlist…', onClick: () => setTimeout(() => openSheet('add-to-playlist', { tracks }), 0) },
+    { icon: 'play-next', label: 'Lire ensuite', onClick: () => player.addNext(present) },
+    { icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(present) },
+    { icon: 'list-plus', label: 'Ajouter à une playlist…', onClick: () => setTimeout(() => openSheet('add-to-playlist', { tracks: present }), 0) },
     { icon: 'file', label: 'Exporter en M3U', href: `/api/albums/${album.id}/export.m3u` },
     '-',
     { icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + album.artist_id) },
   ] });
+
+  let seen = -1;
   return html`
     <div class="hero">
       <${Cover} src=${album.cover} title=${album.title} seed=${album.title} eager />
       <div class="info">
         <div class="kind">Album${album.year ? ' · ' + album.year : ''}</div>
         <h1>${album.title}</h1>
-        <div class="meta"><a href=${link('/artiste/' + album.artist_id)}>${album.artist}</a> · ${plural(album.track_count, 'titre', 'titres')}${album.duration ? ' · ' + fmtTotal(album.duration) : ''}</div>
+        <div class="meta"><a href=${link('/artiste/' + album.artist_id)}>${album.artist}</a> · ${plural(rows.length, 'titre', 'titres')}${album.duration ? ' · ' + fmtTotal(album.duration) : ''}</div>
         <div class="actions">
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire l’album'}
-            onClick=${() => (isThis ? player.toggle() : player.playList(tracks, 0, context))} />
-          <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(tracks, context)}><${Icon} name="shuffle" /></button>
+            onClick=${() => (isThis ? player.toggle() : player.playList(present, 0, context))} />
+          <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(present, context)}><${Icon} name="shuffle" /></button>
           <button class="icon-btn" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
         </div>
-        <${MissingActions} album=${album} />
+        ${missing > 0 && data.deezer_id && html`<div class="album-missing">
+          <button class="btn btn-sm btn-secondary" disabled=${busy} onClick=${batch}>
+            <${Icon} name="download" />${busy ? 'Envoi…' : missing === 1 ? 'Télécharger le titre manquant' : `Télécharger les ${missing} manquants`}
+          </button>
+        </div>`}
       </div>
     </div>
-    <${TrackList} tracks=${tracks} context=${context} numbered showCover=${false} showAlbum=${false} />
+    <div class="tracks">${rows.map((row, i) => {
+      const at = row.track ? ++seen : 0;
+      return html`<${AlbumRow} key=${row.track ? 't' + row.track.id : 'm' + row.position + row.title}
+        row=${{ ...row, artist: album.artist }} present=${present} index=${at} context=${context}
+        current=${ctx.current} playing=${isThis && ctx.playing} onDownload=${downloadOne} />`;
+    })}</div>
     ${others.length > 0 && html`<div style=${{ height: '32px' }}></div><${Section} title=${'Plus de ' + album.artist}>
       <div class="rail">${others.map((a) => html`<${Tile} key=${a.id} href=${link('/album/' + a.id)} cover=${a.cover} title=${a.title} subtitle=${a.year ? String(a.year) : 'Album'} />`)}</div>
     </${Section}>`}

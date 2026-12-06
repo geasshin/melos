@@ -771,6 +771,15 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .artist-pill:active .cover { transform: scale(.96); }
 @media (hover: hover) and (pointer: fine) { .artist-pill:hover .cover { transform: scale(1.03); } }
 
+/* Album : pistes absentes de la bibliothèque, cœur de ligne */
+.trow.missing .t { color: var(--ink-2); font-weight: 500; }
+.trow.missing .idx { color: var(--ink-3); }
+.trow .idx svg { width: 14px; height: 14px; display: block; margin: 0 auto; }
+.trow .end .heart { color: var(--ink-3); }
+.trow .end .heart.on { color: var(--like); }
+.trow .end .get { color: var(--ink-2); }
+.trow.missing .more-slot { width: 34px; }
+
 /* ------------------------------------------------------------------ artiste : populaires venus de Deezer */
 .dz-row { display: grid; grid-template-columns: 28px 34px minmax(0, 1fr) auto 34px; align-items: center;
   gap: var(--s-5); min-height: 56px; padding: var(--s-3) var(--gutter); }
