@@ -70,6 +70,33 @@ def _cover(*candidates) -> str | None:
     return None
 
 
+def _position(value) -> int:
+    """Disc or track position as a sortable int; unknown, zero or negative positions count as 0."""
+    number = _int_or_none(value)
+    return number if number is not None and number > 0 else 0
+
+
+def track_order_key(track: dict, index: int = 0) -> tuple:
+    """Sort key of the album view (disc, track, title key, id), so a queue built from Deezer
+    comes out in the same order as `album_detail`. `index` keeps the sort stable and covers
+    tracks that share every other field."""
+    return (_position(track.get("disk_number")), _position(track.get("track_position")),
+            name_key(track.get("title")), _int_or_none(track.get("id")) or 0, index)
+
+
+def sort_tracks(tracks) -> list[dict]:
+    """Tracks in tracklist order, silently dropping entries that are not objects.
+
+    Albums whose tracks carry no position fall back to the title key then the Deezer id,
+    the very fallback the album view applies when `track_no` is NULL: the queue order and
+    the album page stay identical, and odd payloads never raise."""
+    if not isinstance(tracks, list):
+        return []
+    rows = [(index, track) for index, track in enumerate(tracks) if isinstance(track, dict)]
+    rows.sort(key=lambda row: track_order_key(row[1], row[0]))
+    return [track for _, track in rows]
+
+
 class DeezerClient:
     BASE = "https://api.deezer.com"
 
@@ -318,24 +345,30 @@ class DeezerClient:
         return albums[:max(1, int(limit))]
 
     def album(self, album_id: int) -> dict | None:
-        """GET /album/{id} → Album with an extra key `tracks: list[Track]`, or None."""
+        """GET /album/{id} → Album with an extra key `tracks: list[Track]`, or None.
+
+        Tracks always come out in tracklist order (disc, then position), never in the order
+        the API happened to paginate them; `sort_tracks` documents the fallback."""
         payload = self._request(f"/album/{int(album_id)}", None, ttl=ALBUM_TTL, default=None)
         if not payload or not payload.get("id"):
             return None
         result = self._album(payload)
         rows = self._data(payload.get("tracks")) if isinstance(payload.get("tracks"), dict) else []
-        result["tracks"] = [self._track(row, payload) for row in rows if isinstance(row, dict)]
+        tracks = [self._track(row, payload) for row in rows if isinstance(row, dict)]
+        result["tracks"] = sort_tracks(tracks)
         return result
 
     def album_tracks(self, album_id: int) -> list[dict]:
-        """GET /album/{id}/tracks?limit=200 → list of Track (album fields filled from the album)."""
+        """GET /album/{id}/tracks?limit=200 → list of Track in tracklist order (album fields filled
+        from the album)."""
         meta = self.album(album_id)
         if meta and meta.get("tracks"):
             return meta["tracks"]
         payload = self._request(f"/album/{int(album_id)}/tracks", {"limit": 200},
                                 ttl=ALBUM_TTL, default=None)
         context = meta or {"id": _int_or_none(album_id)}
-        return [self._track(row, context) for row in self._data(payload) if isinstance(row, dict)]
+        rows = [self._track(row, context) for row in self._data(payload) if isinstance(row, dict)]
+        return sort_tracks(rows)
 
     def related_artists(self, deezer_id: int, limit: int = 10) -> list[dict]:
         """GET /artist/{id}/related → list of Artist."""
