@@ -27,18 +27,419 @@ Rules:
 """
 from __future__ import annotations
 
+import hashlib
+import json
+import math
+import random
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+from . import models
+from .db import now_iso
+from .http import HttpError
+from .scheduler import local_day
+
+MIN_TRACKS = 20
+MAX_TRACKS = 40
+SEED_SHARE = 0.40
+RELATED_SHARE = 0.25
+LIKE_SHARE = 0.15
+
+HALF_LIFE_DAYS = 14.0
+LIKE_WEIGHT = 2.0
+ADDED_WEIGHT = 0.5
+BASE_PER_TRACK = 0.05
+AFFINITY_DAYS = 30
+
+RECENT_DAYS = 21
+RECENT_MIN = 5
+RECENT_SLOT = 4
+RECENT_HUE = 35
+
+REDISCOVER_DAYS = 30
+REDISCOVER_MIN = 8
+REDISCOVER_SLOT = 5
+REDISCOVER_HUE = 190
+
+DAILY_SLOTS = (1, 2, 3)
+
+
+# ---------------------------------------------------------------- helpers
+
+def _parse_iso(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.strptime(str(value), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _iso(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _artist_hue(name_key: str | None) -> int:
+    digest = hashlib.sha1((name_key or "").encode("utf-8")).hexdigest()
+    return int(digest[:12], 16) % 360
+
+
+def _track_ids(row: sqlite3.Row | dict) -> list[int]:
+    raw = row["track_ids"]
+    try:
+        ids = json.loads(raw) if isinstance(raw, str) else list(raw)
+    except (TypeError, ValueError):
+        return []
+    return [int(i) for i in ids]
+
+
+# ---------------------------------------------------------------- snapshot
+
+def _snapshot(app, day: str) -> dict:
+    """Read everything the mixes need in one short connection, then close it."""
+    now = datetime.now(timezone.utc)
+    since_added = _iso(now - timedelta(days=AFFINITY_DAYS))
+    with app.db() as conn:
+        tracks = models.query_tracks(conn, order="t.id")
+        liked_at = {r["id"]: r["liked_at"] for r in conn.execute("SELECT id, liked_at FROM tracks").fetchall()}
+        artists = {r["id"]: dict(r) for r in conn.execute(
+            "SELECT id, name, name_key, deezer_id FROM artists").fetchall()}
+        play_rows = conn.execute(
+            "SELECT t.artist_id AS artist_id, p.played_at AS played_at FROM plays p JOIN tracks t ON t.id = p.track_id"
+        ).fetchall()
+        like_counts = {r[0]: r[1] for r in conn.execute(
+            "SELECT artist_id, COUNT(*) FROM tracks WHERE liked = 1 GROUP BY artist_id").fetchall()}
+        add_counts = {r[0]: r[1] for r in conn.execute(
+            "SELECT artist_id, COUNT(*) FROM tracks WHERE added_at >= ? GROUP BY artist_id", (since_added,)).fetchall()}
+
+    for track in tracks:
+        track["liked_at"] = liked_at.get(track["id"])
+
+    per_artist: dict[int, int] = {}
+    for track in tracks:
+        per_artist[track["artist_id"]] = per_artist.get(track["artist_id"], 0) + 1
+
+    affinity = {
+        artist_id: BASE_PER_TRACK * count
+        + LIKE_WEIGHT * like_counts.get(artist_id, 0)
+        + ADDED_WEIGHT * add_counts.get(artist_id, 0)
+        for artist_id, count in per_artist.items()
+    }
+    for row in play_rows:
+        played = _parse_iso(row["played_at"])
+        artist_id = row["artist_id"]
+        if played is None or artist_id not in per_artist:
+            continue
+        age_days = max(0.0, (now - played).total_seconds() / 86400.0)
+        affinity[artist_id] = affinity.get(artist_id, 0.0) + math.exp(-age_days / HALF_LIFE_DAYS)
+
+    ranked = [artists[i] for i in per_artist if i in artists]
+    for artist in ranked:
+        artist["affinity"] = round(affinity.get(artist["id"], 0.0), 6)
+    ranked.sort(key=lambda a: (-a["affinity"], a["name_key"]))
+
+    recent_cut = _iso(now - timedelta(days=RECENT_DAYS))
+    recent = sorted((t for t in tracks if (t.get("added_at") or "") >= recent_cut),
+                    key=lambda t: (t["added_at"], t["id"]), reverse=True)
+
+    rediscover_cut = _iso(now - timedelta(days=REDISCOVER_DAYS))
+    rediscover = [
+        t for t in tracks
+        if (t.get("liked") or (t.get("play_count") or 0) > 0)
+        and (not t.get("last_played_at") or t["last_played_at"] < rediscover_cut)
+    ]
+    rediscover.sort(key=lambda t: (t.get("last_played_at") or "", t["added_at"], t["id"]))
+
+    return {
+        "day": day,
+        "tracks": tracks,
+        "ranked": ranked,
+        "by_key": {a["name_key"]: a for a in ranked},
+        "recent": recent,
+        "rediscover": rediscover,
+    }
+
+
+def _related_artists(app, seeds: list[dict], by_key: dict[str, dict]) -> dict[int, set[int]]:
+    """Deezer related artists that exist in the library. Called outside any open connection."""
+    client = getattr(app, "deezer", None)
+    related: dict[int, set[int]] = {}
+    if client is None:
+        return related
+    for seed in seeds:
+        deezer_id = seed.get("deezer_id")
+        if not deezer_id:
+            continue
+        try:
+            found = client.related_artists(int(deezer_id), limit=10) or []
+        except Exception:  # a broken client must never break a mix
+            found = []
+        ids: set[int] = set()
+        for artist in found:
+            local = by_key.get(models.name_key(artist.get("name")))
+            if local and local["id"] != seed["id"]:
+                ids.add(local["id"])
+        related[seed["id"]] = ids
+    return related
+
+
+# ---------------------------------------------------------------- selection
+
+def _subtitle(tracks: list[dict]) -> str:
+    names: list[str] = []
+    for track in tracks:
+        name = (track.get("artist") or "").strip()
+        if name and name not in names:
+            names.append(name)
+    if not names:
+        return ""
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return f"{names[0]} et {names[1]}"
+    return f"{names[0]}, {names[1]} et plus"
+
+
+def _interleave(tracks: list[dict], rng: random.Random, first_artist: int | None = None) -> list[dict]:
+    """Round-robin by artist, most remaining first, so no artist repeats back to back."""
+    groups: dict[int, list[dict]] = {}
+    order: list[int] = []
+    for track in tracks:
+        key = track["artist_id"]
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(track)
+    out: list[dict] = []
+    last: int | None = None
+    first = True
+    while any(groups.values()):
+        keys = [k for k in order if groups[k] and k != last]
+        if not keys:
+            keys = [k for k in order if groups[k]]
+        if first and first_artist in keys:
+            key = first_artist
+        else:
+            most = max(len(groups[k]) for k in keys)
+            best = [k for k in keys if len(groups[k]) == most]
+            key = best[0] if len(best) == 1 else best[rng.randrange(len(best))]
+        out.append(groups[key].pop(0))
+        last = key
+        first = False
+    return out
+
+
+def _seeded_tracks(snap: dict, seed: dict, related_ids: set[int], rng: random.Random) -> list[dict]:
+    tracks = snap["tracks"]
+    target = min(len(tracks), rng.randint(MIN_TRACKS, MAX_TRACKS))
+    picked: list[dict] = []
+    seen: set[int] = set()
+
+    def take(pool: list[dict], count: int) -> None:
+        added = 0
+        for track in pool:
+            if added >= count or len(picked) >= target:
+                return
+            if track["id"] in seen:
+                continue
+            picked.append(track)
+            seen.add(track["id"])
+            added += 1
+
+    seed_pool = [t for t in tracks if t["artist_id"] == seed["id"]]
+    rng.shuffle(seed_pool)
+    take(seed_pool, max(1, round(target * SEED_SHARE)))
+
+    if related_ids:
+        related_pool = [t for t in tracks if t["artist_id"] in related_ids]
+        rng.shuffle(related_pool)
+        take(related_pool, max(1, round(target * RELATED_SHARE)))
+
+    likes = sorted((t for t in tracks if t.get("liked")), key=lambda t: (t.get("liked_at") or "", t["id"]),
+                   reverse=True)
+    take(likes, max(2, round(target * LIKE_SHARE)))
+
+    fill: list[dict] = []
+    queues: list[list[dict]] = []
+    for artist in snap["ranked"]:
+        if artist["id"] == seed["id"]:
+            continue
+        group = [t for t in tracks if t["artist_id"] == artist["id"]]
+        rng.shuffle(group)
+        if group:
+            queues.append(group)
+    # Round-robin across the other artists: draining the top-affinity artist first would
+    # flood the mix with one name and make the "no artist twice in a row" rule impossible.
+    while any(queues):
+        for queue in queues:
+            if queue:
+                fill.append(queue.pop(0))
+    take(fill, target)
+
+    if len(picked) < target:
+        rest = [t for t in tracks if t["id"] not in seen]
+        rng.shuffle(rest)
+        take(rest, target)
+
+    return _interleave(picked, rng, seed["id"])
+
+
+def _recent_tracks(snap: dict, rng: random.Random) -> list[dict]:
+    target = min(len(snap["tracks"]), rng.randint(MIN_TRACKS, MAX_TRACKS))
+    if snap["recent"]:
+        picked = snap["recent"][:target]
+    else:
+        picked = sorted(snap["tracks"], key=lambda t: (t["added_at"], t["id"]), reverse=True)[:target]
+    return _interleave(picked, rng)
+
+
+def _shuffled_tracks(snap: dict, rng: random.Random) -> list[dict]:
+    target = min(len(snap["tracks"]), rng.randint(MIN_TRACKS, MAX_TRACKS))
+    pool = list(snap["tracks"])
+    rng.shuffle(pool)
+    return _interleave(pool[:target], rng)
+
+
+def _plan_row(slot: int, kind: str, name: str, subtitle: str, seed_artist_id: int | None,
+              tracks: list[dict]) -> dict:
+    return {
+        "slot": slot,
+        "kind": kind,
+        "name": name,
+        "subtitle": subtitle,
+        "seed_artist_id": seed_artist_id,
+        "track_ids": [t["id"] for t in tracks],
+    }
+
+
+def _plan(snap: dict, related: dict[int, set[int]]) -> list[dict]:
+    tracks = snap["tracks"]
+    if not tracks:
+        return []
+    ranked = snap["ranked"]
+    plans: list[dict] = []
+    for slot in DAILY_SLOTS:
+        rng = random.Random(f"{snap['day']}:{slot}")
+        seed = None
+        if len(ranked) >= 3:
+            seed = ranked[slot - 1]
+            selected = _seeded_tracks(snap, seed, related.get(seed["id"], set()), rng)
+        elif slot == 1 and ranked:
+            seed = ranked[0]
+            selected = _seeded_tracks(snap, seed, related.get(seed["id"], set()), rng)
+        elif slot == 2:
+            selected = _recent_tracks(snap, rng)
+        else:
+            selected = _shuffled_tracks(snap, rng)
+        plans.append(_plan_row(slot, "daily", f"Mix quotidien {slot}", _subtitle(selected),
+                               seed["id"] if seed else None, selected))
+
+    if len(snap["recent"]) >= RECENT_MIN:
+        selected = snap["recent"]
+        plans.append(_plan_row(RECENT_SLOT, "recent", "Nouveautés",
+                               "Ajoutés ces vingt et un derniers jours", None, selected))
+
+    if len(snap["rediscover"]) >= REDISCOVER_MIN:
+        selected = snap["rediscover"]
+        plans.append(_plan_row(REDISCOVER_SLOT, "rediscover", "Redécouvertes",
+                               "Pas écoutés depuis trente jours", None, selected))
+    return plans
+
+
+# ---------------------------------------------------------------- serialisation
+
+def _row_hue(conn: sqlite3.Connection, row: sqlite3.Row | dict) -> int:
+    if row["kind"] == "recent":
+        return RECENT_HUE
+    if row["kind"] == "rediscover":
+        return REDISCOVER_HUE
+    if row["seed_artist_id"]:
+        found = conn.execute("SELECT name_key FROM artists WHERE id = ?", (row["seed_artist_id"],)).fetchone()
+        if found:
+            return _artist_hue(found[0])
+    return _artist_hue(f"slot:{row['slot']}")
+
+
+def _summary_from_tracks(conn: sqlite3.Connection, row: sqlite3.Row | dict, tracks: list[dict]) -> dict:
+    covers: list[str] = []
+    for track in tracks:
+        cover = track.get("cover")
+        if cover and cover not in covers:
+            covers.append(cover)
+    return {
+        "id": row["id"],
+        "slot": row["slot"],
+        "kind": row["kind"],
+        "name": row["name"],
+        "subtitle": row["subtitle"],
+        "day": row["day"],
+        "track_count": len(tracks),
+        "duration": sum(track.get("duration") or 0 for track in tracks),
+        "covers": covers[:4],
+        "seed_artist_id": row["seed_artist_id"],
+        "hue": _row_hue(conn, row),
+    }
+
+
+def _summary(conn: sqlite3.Connection, row: sqlite3.Row | dict, music_dir) -> dict:
+    return _summary_from_tracks(conn, row, models.get_tracks(conn, _track_ids(row), music_dir))
+
+
+def _summaries(app, day: str) -> list[dict]:
+    music_dir = app.music_dir()
+    with app.db() as conn:
+        rows = conn.execute("SELECT * FROM mixes WHERE day = ? ORDER BY slot", (day,)).fetchall()
+        return [_summary(conn, row, music_dir) for row in rows]
+
+
+# ---------------------------------------------------------------- public API
 
 def ensure_today(app) -> list[dict]:
-    return []
+    day = local_day()
+    existing = _summaries(app, day)
+    if existing:
+        return existing
+    return generate(app, day)
 
 
 def generate(app, day: str, force: bool = False) -> list[dict]:
-    raise NotImplementedError
+    day = str(day)
+    music_dir = app.music_dir()
+    if not force:
+        with app.db() as conn:
+            rows = conn.execute("SELECT * FROM mixes WHERE day = ? ORDER BY slot", (day,)).fetchall()
+            if rows:
+                return [_summary(conn, row, music_dir) for row in rows]
+
+    snap = _snapshot(app, day)
+    related = _related_artists(app, snap["ranked"][:3], snap["by_key"])
+    plans = _plan(snap, related)
+
+    with app.db() as conn:
+        conn.execute("DELETE FROM mixes WHERE day < ?", (day,))
+        conn.execute("DELETE FROM mixes WHERE day = ?", (day,))
+        created = now_iso()
+        for plan in plans:
+            conn.execute(
+                "INSERT OR REPLACE INTO mixes (day, slot, kind, name, subtitle, seed_artist_id, track_ids, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (day, plan["slot"], plan["kind"], plan["name"], plan["subtitle"], plan["seed_artist_id"],
+                 json.dumps(plan["track_ids"]), created),
+            )
+        rows = conn.execute("SELECT * FROM mixes WHERE day = ? ORDER BY slot", (day,)).fetchall()
+        return [_summary(conn, row, music_dir) for row in rows]
 
 
 def list_mixes(app) -> dict:
-    raise NotImplementedError
+    day = local_day()
+    return {"day": day, "items": ensure_today(app)}
 
 
 def mix_detail(app, mix_id: int) -> dict:
-    raise NotImplementedError
+    music_dir = app.music_dir()
+    with app.db() as conn:
+        row = conn.execute("SELECT * FROM mixes WHERE id = ?", (int(mix_id),)).fetchone()
+        if row is None:
+            raise HttpError(404, "Mix introuvable.", "mix_not_found")
+        tracks = models.get_tracks(conn, _track_ids(row), music_dir)
+        return {"mix": _summary_from_tracks(conn, row, tracks), "tracks": tracks}
