@@ -64,12 +64,12 @@ function DeezerTop({ artistId, artistName }) {
   return html`<section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>
     <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">Populaires</h2>
       <span class="muted" style=${{ fontSize: '12px' }}>d’après Deezer</span></div>
-    <div class="tracks">${items.map((t, i) => html`<div class="trow dz-row" key=${t.title + i}>
-      <span class="num">${i + 1}</span>
+    <div class="tracks">${items.map((t, i) => html`<div class="dz-row" key=${t.title + i}>
+      <span class="idx">${i + 1}</span>
       <button class="dz-play" aria-label=${`Écouter ${t.title}`} disabled=${busy === t.title} onClick=${() => play(t)}>
         ${busy === t.title ? html`<${Ring} size=${18} indeterminate />` : html`<${Icon} name="play" />`}</button>
-      <div class="grow"><div class="t">${t.title}</div><div class="s">${t.album || artistName}</div></div>
-      <span class="num">${t.duration ? Math.floor(t.duration / 60) + ':' + String(Math.round(t.duration % 60)).padStart(2, '0') : ''}</span>
+      <div class="txt"><div class="t">${t.title}</div><div class="s">${t.album || artistName}</div></div>
+      <span class="dur">${t.duration ? Math.floor(t.duration / 60) + ':' + String(Math.round(t.duration % 60)).padStart(2, '0') : ''}</span>
       <button class=${'icon-btn' + (liked.has(t.title) ? ' liked' : '')} aria-pressed=${liked.has(t.title) ? 'true' : 'false'}
         aria-label=${liked.has(t.title) ? `${t.title} est dans ta bibliothèque` : `Aimer ${t.title} et le garder`}
         onClick=${() => like(t)}><${Icon} name=${liked.has(t.title) ? 'heart-fill' : 'heart'} /></button>

@@ -51,10 +51,6 @@ export function fmtDay(iso) {
   return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export function todayLabel() {
-  return new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' });
-}
-
 export function relDays(iso) {
   if (!iso) return '';
   const d = new Date(iso);

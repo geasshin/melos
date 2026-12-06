@@ -8,7 +8,7 @@ import { useApi, Section, MixCard, Tile, Cover, Loader, ErrorNotice, Empty } fro
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { link } from '../router.js';
-import { todayLabel, plural } from '../fmt.js';
+import { plural } from '../fmt.js';
 
 // Mes mix : des artistes choisis, retissés chaque jour par le serveur.
 function MesMix() {
@@ -40,7 +40,7 @@ function Header() {
   const pending = (dl.active || 0) + (dl.choice || 0);
   return html`<header class="topbar">
     <a class="wordmark" href=${link('/')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Melos</a>
-    <h1 class="page-title hide-mobile" style=${{ flex: 1 }}>${todayLabel()}</h1>
+    <span class="hide-mobile" style=${{ flex: 1 }}></span>
     <div style=${{ display: 'flex', gap: '6px' }} class="hide-desktop">
       <a class="icon-btn solid" href=${link('/telechargements')} aria-label=${pending ? `Téléchargements, ${pending} en cours` : 'Téléchargements'}>
         <${Icon} name="download" />${pending ? html`<span class="tab-badge" style=${{ position: 'absolute', top: '-2px', right: '-2px', minWidth: '16px', height: '16px', borderRadius: '8px', background: 'var(--soleil)', color: 'var(--ink-inv)', font: '700 10px/16px var(--ui)', textAlign: 'center', padding: '0 4px' }}>${pending}</span>` : ''}</a>

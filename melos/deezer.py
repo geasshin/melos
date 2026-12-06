@@ -321,6 +321,15 @@ class DeezerClient:
             return float(hit["duration"])
         return None
 
+    def search_album(self, query: str, limit: int = 5) -> list[dict]:
+        """GET /search/album?q=... → list of Album (flat rows, not wrapped in `album`)."""
+        query = (query or "").strip()
+        if not query:
+            return []
+        payload = self._request("/search/album", {"q": query, "limit": max(1, int(limit))},
+                                ttl=SEARCH_TTL, default=None)
+        return [self._album(row) for row in self._data(payload) if isinstance(row, dict) and row.get("id")]
+
     def search_artist(self, name: str, limit: int = 5) -> list[dict]:
         """GET /search/artist?q=... → list of Artist."""
         name = (name or "").strip()
