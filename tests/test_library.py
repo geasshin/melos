@@ -808,3 +808,62 @@ def test_a_track_known_unavailable_is_flagged_in_the_tracklist(app, client, tmp_
     by_title = {row["title"]: row for row in body["rows"]}
     assert by_title["Autre temps"]["available"] is False
     assert by_title["Fin"]["available"] is None
+
+
+def test_a_wide_cover_is_replaced_by_the_catalogue_cover(app, client, tmp_path, monkeypatch):
+    """Une vignette de clip enregistrée comme pochette est remplacée dès la première visite.
+
+    Mesuré sur la vraie bibliothèque : « Deux frères » gardait une image 400 × 225 tirée d’une vidéo
+    « Menace (Paroles) », choisie au téléchargement. La fiche ramène désormais la pochette carrée.
+    """
+    from test_covers import _png
+
+    add_track(app, tmp_path / "menace.m4a", "Menace", "PNL", "Deux frères")
+    album_id = _album_id(app, "Deux frères")
+    app.config.covers_dir.mkdir(parents=True, exist_ok=True)
+    (app.config.covers_dir / "vignette.png").write_bytes(_png(400, 225))
+    with app.db() as conn:
+        conn.execute("UPDATE albums SET cover = 'vignette.png', deezer_id = 11524812 WHERE id = ?",
+                     (album_id,))
+
+    asked = {}
+
+    def fake_save(covers_dir, url):
+        asked["url"] = url
+        name = "vraie-pochette.png"
+        (covers_dir / name).write_bytes(_png(640, 640))
+        return name, b"png"
+
+    monkeypatch.setattr(library.covers, "save_remote_cover", fake_save)
+    monkeypatch.setattr(library.covers, "bigger_thumbnail", lambda url, size=544: url)
+    app.deezer = FakeAlbumDeezer(album=_deezer_album_payload())
+
+    status, body = client.get(f"/api/albums/{album_id}/tracklist")
+
+    assert status == 200
+    assert asked["url"] == "https://cdn/deux-freres.jpg"
+    assert body["album"]["cover"] == "/media/covers/vraie-pochette.png"
+    with app.db() as conn:
+        stored = conn.execute("SELECT cover FROM albums WHERE id = ?", (album_id,)).fetchone()
+    assert stored["cover"] == "vraie-pochette.png"
+
+    # Deuxième visite : la pochette carrée est gardée, aucune requête d’image de plus.
+    asked.clear()
+    client.get(f"/api/albums/{album_id}/tracklist")
+    assert asked == {}
+
+
+def test_the_tracklist_duration_is_the_whole_album_not_only_owned_tracks(app, client, tmp_path,
+                                                                        monkeypatch):
+    """« 8 min » pour un album de 22 titres : la durée ne comptait que les titres possédés."""
+    add_track(app, tmp_path / "menace.m4a", "Menace", "PNL", "Deux frères", isrc="FR1")
+    album_id = _album_id(app, "Deux frères")
+    with app.db() as conn:
+        conn.execute("UPDATE albums SET deezer_id = 11524812 WHERE id = ?", (album_id,))
+    monkeypatch.setattr(library.covers, "save_remote_cover", lambda covers_dir, url: (None, None))
+    app.deezer = FakeAlbumDeezer(album=_deezer_album_payload())
+
+    status, body = client.get(f"/api/albums/{album_id}/tracklist")
+
+    assert status == 200
+    assert body["duration"] == 188 + 200 + 210

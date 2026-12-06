@@ -115,6 +115,56 @@ def _downscale(data: bytes, mime: str) -> tuple[bytes, str]:
     return data, mime
 
 
+def image_size(data: bytes) -> tuple[int, int] | None:
+    """Largeur et hauteur d’un JPEG ou d’un PNG, sans dépendance : le serveur n’a pas d’imageur.
+
+    Sert à refuser une vignette de clip 16:9 comme pochette d’album : une vraie pochette est carrée.
+    """
+    if not data or len(data) < 24:
+        return None
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    if data[:2] != b"\xff\xd8":
+        return None
+    i = 2
+    while i + 9 < len(data):
+        if data[i] != 0xFF:
+            i += 1
+            continue
+        marker = data[i + 1]
+        if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
+            i += 2
+            continue
+        length = int.from_bytes(data[i + 2:i + 4], "big")
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            height = int.from_bytes(data[i + 5:i + 7], "big")
+            width = int.from_bytes(data[i + 7:i + 9], "big")
+            return width, height
+        i += 2 + length
+    return None
+
+
+def is_square_image(data: bytes, tolerance: float = 0.06) -> bool:
+    """Vrai si l’image est carrée à la tolérance près (une pochette, pas une vignette de clip)."""
+    size = image_size(data)
+    if not size or not size[0] or not size[1]:
+        return False
+    short, long = sorted(size)
+    return (short / long) >= 1.0 - tolerance
+
+
+def cover_is_square(covers_dir: str | Path, name: str | None) -> bool:
+    """Vérifie une pochette déjà stockée à partir de son nom de fichier."""
+    if not name:
+        return False
+    path = Path(covers_dir) / name
+    try:
+        with open(path, "rb") as f:
+            return is_square_image(f.read(200_000))
+    except OSError:
+        return False
+
+
 def save_cover(covers_dir: str | Path, data: bytes, mime: str | None = None) -> str | None:
     """Store cover bytes, return the file name (content hash). Same bytes, same name."""
     if not data:

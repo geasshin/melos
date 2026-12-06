@@ -176,9 +176,8 @@ export function DeezerAlbumView({ params, query }) {
     <div class="hero">
       <${Cover} src=${proxied(album.cover)} title=${album.title} seed=${album.title} eager />
       <div class="info">
-        <div class="kind">${KIND[album.record_type] || 'Album'}${year ? ' · ' + year : ''}</div>
         <h1>${album.title}</h1>
-        <div class="meta">${artistId ? html`<a href=${link('/artiste/' + artistId)}>${album.artist}</a>` : html`<b class="dz-artist">${album.artist}</b>`}
+        <div class="meta">${artistId ? html`<a href=${link('/artiste/' + artistId)}>${album.artist}</a>` : html`<b class="dz-artist">${album.artist}</b>`}${year ? ' · ' + year : ''}
           · ${plural(rows.length, 'titre', 'titres')}${total ? ' · ' + fmtTotal(total) : ''}${state.present ? ` · ${state.present} dans ta bibliothèque` : ''}</div>
         <div class="actions">
           ${main}

@@ -34,7 +34,7 @@ function AlbumRow({ row, present, index, context, current, playing, onDownload }
           onClick=${(e) => { e.stopPropagation(); setLike(track, !row.liked); }}>
           <${Icon} name=${row.liked ? 'heart-fill' : 'heart'} />
         </button>
-        <span class="dur">${fmtTime(track.duration || row.duration)}</span>
+        <span class="dur">${fmtTime(row.duration || track.duration)}</span>
         <button class="icon-btn more" aria-label=${'Options pour ' + row.title}
           onClick=${(e) => { e.stopPropagation(); trackMenu(track, { context }); }}><${Icon} name="more" /></button>
       </div>
@@ -141,9 +141,8 @@ export function AlbumView({ params }) {
     <div class="hero">
       <${Cover} src=${album.cover} title=${album.title} seed=${album.title} eager />
       <div class="info">
-        <div class="kind">Album${album.year ? ' · ' + album.year : ''}</div>
         <h1>${album.title}</h1>
-        <div class="meta"><a href=${link('/artiste/' + album.artist_id)}>${album.artist}</a> · ${plural(rows.length, 'titre', 'titres')}${album.duration ? ' · ' + fmtTotal(album.duration) : ''}</div>
+        <div class="meta"><a href=${link('/artiste/' + album.artist_id)}>${album.artist}</a>${album.year ? ' · ' + album.year : ''} · ${plural(rows.length, 'titre', 'titres')}${data.duration ? ' · ' + fmtTotal(data.duration) : ''}</div>
         <div class="actions">
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire l’album'}
             onClick=${() => (isThis ? player.toggle() : player.playList(present, 0, context))} />

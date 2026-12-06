@@ -426,7 +426,10 @@ def _fetch_and_store(app, job: dict, video_id: str, thumbnail: str | None) -> in
         size = target.stat().st_size
         with app.db() as conn:
             artist_id = models.upsert_artist(conn, artist)
-            album_id = models.upsert_album(conn, album, artist_id, year, cover_name) if album else None
+            # Une vignette de clip (16:9) n’est jamais une pochette d’album : seule une image carrée
+            # est retenue. Sinon la fiche album ramènera la vraie pochette du catalogue.
+            album_cover = cover_name if cover_bytes and covers.is_square_image(cover_bytes) else None
+            album_id = models.upsert_album(conn, album, artist_id, year, album_cover) if album else None
             track_id, _created = models.save_track(conn, {
                 "title": title,
                 "artist_id": artist_id,

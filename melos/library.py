@@ -514,6 +514,12 @@ def album_tracklist(app, album_id: int) -> dict[str, Any]:
         try:
             if deezer_id:
                 data = client.album(int(deezer_id))
+                if data:
+                    name = _remember_album(app, int(album_id), int(deezer_id), data)
+                    if name:
+                        album["cover"] = models.cover_url(name)
+                    album["cover_raw"] = data.get("cover")
+                    album["deezer_id"] = int(deezer_id)
             else:
                 found_id, data = _match_deezer_album(client, album)
                 if found_id:
@@ -548,7 +554,9 @@ def album_tracklist(app, album_id: int) -> dict[str, Any]:
                 "position": item.get("track_position") or index,
                 "disc": item.get("disk_number") or 1,
                 "title": hit["title"] if hit else item.get("title"),
-                "duration": hit["duration"] if hit else item.get("duration"),
+                # La durée affichée est celle de la tracklist publiée : un fichier possédé plus court
+                # (envoi tronqué) ne réécrit pas la longueur officielle du morceau.
+                "duration": item.get("duration") or (hit["duration"] if hit else None),
                 "deezer_id": item.get("id"),
                 "isrc": item.get("isrc"),
                 "track": hit,
@@ -576,6 +584,8 @@ def album_tracklist(app, album_id: int) -> dict[str, Any]:
     return {
         "album": album,
         "rows": rows,
+        # La durée de la fiche est celle de la tracklist entière, pas celle des seuls titres possédés.
+        "duration": sum(int(r.get("duration") or 0) for r in rows),
         "missing": missing,
         "present": len(rows) - missing,
         "source": "deezer" if data else "library",
@@ -610,9 +620,11 @@ def _remember_album(app, album_id: int, deezer_id: int, data: dict) -> str | Non
     """
     with app.db() as conn:
         known = conn.execute("SELECT cover FROM albums WHERE id = ?", (int(album_id),)).fetchone()
-        has_cover = bool(known and known["cover"])
+    stored_cover = known["cover"] if known else None
+    # Une pochette absente se ramène ; une pochette qui n’est pas carrée est une vignette de clip
+    # arrivée par un téléchargement, elle aussi remplacée par la vraie pochette du catalogue.
     name = None
-    if not has_cover:
+    if not stored_cover or not covers.cover_is_square(app.config.covers_dir, stored_cover):
         try:
             name, _ = covers.save_remote_cover(app.config.covers_dir,
                                                covers.bigger_thumbnail(data.get("cover")))
