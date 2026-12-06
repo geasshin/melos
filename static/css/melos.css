@@ -660,3 +660,15 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   transition: color var(--d-base) var(--ease); }
 .lyr-line.on { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .lyr-line { transition: none; } }
+
+/* ------------------------------------------------------------------ mix personnels */
+.mix-perso { display: grid; gap: var(--s-3); }
+.mix-perso-item { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: var(--r-md);
+  background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
+.mix-perso-item .t { font: 650 var(--t-base)/1.2 var(--ui); }
+.mix-perso-item .s { color: var(--ink-3); font: 500 var(--t-sm)/1.3 var(--ui); }
+.mix-perso-item:active { background: var(--raised); }
+.pick-list { max-height: min(46vh, 320px); overflow-y: auto; display: grid; gap: 2px; padding: 4px 0; }
+.pick { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-sm); color: var(--ink-2); }
+.pick.on { background: var(--raised); color: var(--ink); }
+.pick input { accent-color: var(--active); }

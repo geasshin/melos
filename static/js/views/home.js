@@ -1,12 +1,39 @@
 // Accueil : reprendre, mix du jour, radar, ajouts récents, playlists.
 import { html } from '../h.js';
 import { Icon } from '../icons.js';
-import { ui, useStore } from '../store.js';
+import { ui, useStore, openSheet } from '../store.js';
+import { api } from '../api.js';
+import { toast, toastError } from '../store.js';
 import { useApi, Section, MixCard, Tile, Cover, Loader, ErrorNotice, Empty } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { link } from '../router.js';
 import { todayLabel, plural } from '../fmt.js';
+
+// Mes mix : des artistes choisis, retissés chaque jour par le serveur.
+function MesMix() {
+  const { data } = useApi('/api/custom-mixes');
+  const items = (data && data.items) || [];
+  return html`<div class="section">
+    <div class="section-head">
+      <h2>Mes mix</h2>
+      <button class="icon-btn" aria-label="Nouveau mix" onClick=${() => openSheet('new-custom-mix', {})}><${Icon} name="plus" /></button>
+    </div>
+    ${items.length ? html`<div class="mix-perso">${items.map((m) => html`
+      <button class="mix-perso-item" key=${m.id} onClick=${async () => {
+        try {
+          const d = await api.get(`/api/custom-mixes/${m.id}`);
+          if (!d.tracks || !d.tracks.length) { toast('Ce mix est vide pour l’instant'); return; }
+          player.playList(d.tracks, 0, { type: 'custom-mix', id: m.id, name: m.name });
+        } catch (err) { toastError(err); }
+      }}>
+        <div class="t">${m.name}</div>
+        <div class="s ellipsis">${(m.artists || []).map((a) => a.name).join(', ') || 'Sans artiste'} · ${plural(m.track_count || 0, 'titre', 'titres')}${m.fallback ? ' · repli sur tes écoutes' : ''}</div>
+      </button>`)}</div>`
+      : html`<p class="muted small">Choisis des artistes, et le mix se refait chaque jour avec les titres que tu aimes chez eux.
+        <button class="btn btn-sm btn-secondary" style=${{ marginLeft: '8px' }} onClick=${() => openSheet('new-custom-mix', {})}>Créer un mix</button></p>`}
+  </div>`;
+}
 
 function Header() {
   const dl = useStore(ui, (s) => s.downloads);
@@ -48,6 +75,7 @@ export function HomeView() {
     ${d.recent && d.recent.length > 0 && html`<${Section} title="Reprendre"><${Quick} tracks=${d.recent} /></${Section}>`}
     ${d.mixes && d.mixes.length > 0 && html`<${Section} title="Mix du jour">
       <div class="mixes">${d.mixes.map((m) => html`<${MixCard} key=${m.id} mix=${m} />`)}</div></${Section}>`}
+    <${MesMix} />
     ${radar.tracks && radar.tracks.length > 0 && html`<${Section} title="Radar" more=${plural(radar.count, 'sortie', 'sorties')} href=${link('/radar')}>
       <div class="rail">${radar.tracks.map((t, i) => html`<${Tile} key=${t.id} href=${link('/radar')} cover=${t.cover} title=${t.title} subtitle=${t.artist}
         seed=${t.album || t.artist} extra=${html`<div class="new">Nouveau</div>`} onPlay=${() => player.playList(radar.tracks, i, { type: 'radar', name: 'Radar' })} />`)}</div></${Section}>`}

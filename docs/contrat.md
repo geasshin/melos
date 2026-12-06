@@ -61,7 +61,21 @@ DELETE /api/custom-mixes/<id>         → 204
 GET  /api/stats?period=year&year=      → {period, totals, top, shapes, discoveries, obsessions}
 GET  /api/stats?period=month&month=    → même forme
 POST /api/stats/playlist              {year} → {playlist_id, created, tracks?}
+GET  /api/radio?track_id=&limit=&exclude= → {seed, tracks, source: "deezer"|"library"}
+GET  /api/smart-playlists             → {items}
+POST /api/smart-playlists             {name, rules} → {playlist}
+GET  /api/smart-playlists/<id>        → {playlist, tracks}
+PATCH /api/smart-playlists/<id>       {name?, rules?} → {playlist}
+DELETE /api/smart-playlists/<id>      → 204
+GET  /api/history?limit=&before=      → {items, next_before}
+POST /api/history/playlist            {days} → {playlist_id, created, tracks}
+POST /api/backup                      → {archive, size, created_at}
+GET  /api/backup                      → {items}
+POST /api/backup/inspect              {path} → {manifest}
 ```
+
+Règles des playlists à règles : `artists`, `decade`, `year_min`, `year_max`, `liked`, `min_plays`,
+`not_played_days`, `max_duration`. Une règle inconnue est refusée en 422.
 
 ## Les lots et leurs fichiers
 

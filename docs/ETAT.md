@@ -40,7 +40,14 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 | 23 | Mix personnels (backend) | `melos/custom_mixes.py` + 4 routes + schéma ; 10 titres likés de deux artistes seulement, jour identique = même liste, jour suivant = autre ordre, repli signalé, 8 tests |
 | 24 | Navigation précédent, suivant, recherche | voir ligne 18 |
 
-Autres preuves transverses : **298 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+| 25 | Hygiène du serveur permanent | PRAGMA vérifiés, WAL borné à 16 Mo puis remis à 0, pochettes plafonnées avec éviction, journal tournant à 5 Mo × 3, 5 tests |
+| 26 | Radio à partir d’un titre | `GET /api/radio` + entrée de menu, repli bibliothèque, 13 tests, mutations vérifiées, lecture réelle depuis l’interface |
+| 27 | Playlists à règles | module + 5 routes, règles artistes, décennie, années, likés, écoutes, inactivité, durée, 25 tests |
+| 28 | Historique d’écoute | pagination sans doublon, playlist depuis l’historique idempotente, 8 tests |
+| 29 | Sauvegarde | archive datée avec manifeste, copie sans corruption avec écrivain ouvert, 5 archives gardées, 14 tests |
+| 30 | Mix personnels à l’écran | création par artistes filtrés, apparition sur l’accueil, lecture mesurée en WebKit |
+
+Autres preuves transverses : **363 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 

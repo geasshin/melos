@@ -201,7 +201,7 @@ doublons entre plateformes sont fusionnés, et le tri est fait par ce que ça ch
 
 | Fonctionnalité | Ce que ça donne dans Melos | Effort | Source |
 |---|---|---|---|
-| Radio à partir d’un titre | une station qui enchaîne des morceaux proches et se recharge par cinq, sans jamais s’arrêter | S | [Spotify Radio](https://support.spotify.com/us/article/spotify-radio) |
+| Radio à partir d’un titre | **livré** : route + entrée « Lancer une radio » dans le menu d’un titre, repli sur la bibliothèque quand Deezer manque, 13 tests | S | [Spotify Radio](https://support.spotify.com/us/article/spotify-radio) |
 | Flow, file infinie | même idée, mais pilotée par les likes et les skips : ce qu’on aime revient, ce qu’on saute disparaît | M | [Deezer Flow](https://www.deezer.com/explore/en-us/features/flow) |
 | Mélange intelligent | toutes les trois ou quatre pistes, un titre voisin s’insère, marqué comme proposition et retirable | M | [Smart Shuffle](https://support.spotify.com/us/article/shuffle-play) |
 | Enchaînement sans blanc | le titre suivant est préchargé avant la fin du courant : plus de silence entre deux pistes d’un album | M | [Transitions](https://support.spotify.com/us/article/tracks-transitions) |
@@ -229,7 +229,7 @@ doublons entre plateformes sont fusionnés, et le tri est fait par ce que ça ch
 | Recherche par paroles | trois mots suffisent à retrouver un titre ; fonctionne hors ligne sur les paroles déjà en cache | M | [Recherche Spotify](https://support.spotify.com/us/article/search) |
 | Dossiers de playlists | rangement imbriqué des playlists, avec fil d’Ariane | S | [Dossiers Spotify](https://support.spotify.com/us/article/playlist-folders) |
 | Albums favoris | un cœur sur la page album et une section Albums dans la bibliothèque | S | [Bibliothèque Deezer](https://support.deezer.com/hc/en-gb/articles/115004269049-Library-on-Deezer) |
-| Historique d’écoute | **déjà là** : la table `plays` existe, il manque la vue et le bouton « en faire une playlist » | S | [Historique Deezer](https://support.deezer.com/hc/en-gb/articles/115004523129-Access-Your-Deezer-Listening-History) |
+| Historique d’écoute | **backend livré** : `GET /api/history` paginé et `POST /api/history/playlist` ; la vue reste à faire | S | [Historique Deezer](https://support.deezer.com/hc/en-gb/articles/115004523129-Access-Your-Deezer-Listening-History) |
 | Récapitulatif mensuel et annuel | **première version livrée et arbitrée** (`melos/stats.py`, `static/js/views/recap.js`, `docs/WRAPPED.md`) : huit cartes, partage PNG en prototype, 12 tests. Reste la version mensuelle à exposer, et l’image de partage à redessiner sur un modèle plus fort | M | [Spotify Wrapped](https://support.spotify.com/fr/article/spotify-wrapped) et [récap Deezer](https://www.deezer.com/explore/en-us/features/my-deezer-year-and-music-recap) |
 | Session privée | une écoute qui ne compte ni dans les statistiques ni dans les mix, expirée seule au bout de six heures | S | [Session privée](https://support.spotify.com/us/article/private-listening) |
 
