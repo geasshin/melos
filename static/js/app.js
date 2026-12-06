@@ -143,10 +143,27 @@ function registerServiceWorker() {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 
+// Une mise à jour remplace le serveur sous la coquille déjà chargée : sans ce contrôle, l’application
+// garde les anciens écrans jusqu’à un redémarrage complet, et les nouveautés semblent absentes.
+async function reloadOnceAfterUpdate() {
+  try {
+    const { version } = await api.get('/api/health');
+    const seen = localStorage.getItem('melos-version');
+    localStorage.setItem('melos-version', version || '');
+    if (seen && version && seen !== version) {
+      if (!sessionStorage.getItem('melos-reloaded')) {
+        sessionStorage.setItem('melos-reloaded', version);
+        location.reload();
+      }
+    }
+  } catch { /* serveur muet : rien à comparer */ }
+}
+
 if (window.melosNative && window.melosNative.platform === 'macos') document.documentElement.classList.add('in-mac-app');
 
 startRouter();
 render(html`<${App} />`, document.getElementById('app'));
+reloadOnceAfterUpdate();
 refreshPlaylists();
 player.restore();
 pollDownloads();

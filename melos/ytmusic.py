@@ -165,6 +165,15 @@ def _title_tokens(text: str | None) -> set[str]:
     return {token for token in name_key(_BRACKETS_RE.sub(" ", text or "")).split() if token}
 
 
+def _artist_tokens(cand: dict) -> set[str]:
+    """Mots du ou des artistes d'un candidat, pour reconnaître celui que la requête nomme."""
+    names = [cand.get("artist") or "", *(cand.get("artists") or [])]
+    tokens: set[str] = set()
+    for name in names:
+        tokens |= _title_tokens(name)
+    return tokens
+
+
 def _query_tokens(text: str | None) -> set[str]:
     return {token for token in name_key(text or "").split() if token}
 
@@ -277,8 +286,11 @@ class YTMusicClient:
         # or album copy (duration, album) replaces the bare video copy, whichever came first.
         # On-titled candidates come first, then the ones whose duration and album can be
         # checked: a bare video must not push the labelled track out of the limit.
+        # Le nom de l'artiste de la requête doit passer avant la richesse de la fiche : sans ça une
+        # reprise homonyme mieux documentée (album, durée) passe devant l'enregistrement demandé.
         candidates.sort(key=lambda cand: (
             -len(_title_tokens(cand.get("title")) & query_tokens),
+            -len(_artist_tokens(cand) & query_tokens),
             0 if cand.get("duration") is not None else 1,
             0 if cand.get("album") else 1,
         ))

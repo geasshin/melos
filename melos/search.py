@@ -178,7 +178,7 @@ def resolve_track(app, title: str, artist: str | None, album: str | None = None,
         except Exception as exc:  # never fail a resolution on Deezer
             log.info("deezer reference failed for %r: %s", query, exc)
             ref_duration = None
-    raw = app.ytm.search_songs(query, limit=10)
+    raw = app.ytm.search_songs(query, limit=20)
     ranked = scoring.rank(raw, query, title or None, artist, ref_duration, ref_album=album)
     candidates = ranked[:5]
     _attach_client_fields(app, candidates)
