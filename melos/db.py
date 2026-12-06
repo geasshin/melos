@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -201,6 +201,68 @@ CREATE TABLE IF NOT EXISTS player_state (
     state       TEXT NOT NULL,
     updated_at  TEXT NOT NULL
 );
+
+-- Full-text search over the library. One row per track, keyed by tracks.id.
+-- remove_diacritics 2 is what makes "angele" find "Angèle": both the indexed text
+-- and the query are reduced to their unaccented letters.
+CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5(
+    title,
+    artist,
+    album,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+
+-- Triggers keep the index in step with the three tables that feed it. They are
+-- IF NOT EXISTS so init() can replay this script on every start.
+CREATE TRIGGER IF NOT EXISTS tracks_fts_insert AFTER INSERT ON tracks BEGIN
+    INSERT INTO tracks_fts (rowid, title, artist, album)
+    SELECT new.id, new.title,
+           COALESCE((SELECT name FROM artists WHERE id = new.artist_id), ''),
+           COALESCE((SELECT title FROM albums WHERE id = new.album_id), '');
+END;
+
+CREATE TRIGGER IF NOT EXISTS tracks_fts_update AFTER UPDATE OF title, artist_id, album_id ON tracks BEGIN
+    DELETE FROM tracks_fts WHERE rowid = old.id;
+    INSERT INTO tracks_fts (rowid, title, artist, album)
+    SELECT new.id, new.title,
+           COALESCE((SELECT name FROM artists WHERE id = new.artist_id), ''),
+           COALESCE((SELECT title FROM albums WHERE id = new.album_id), '');
+END;
+
+CREATE TRIGGER IF NOT EXISTS tracks_fts_delete AFTER DELETE ON tracks BEGIN
+    DELETE FROM tracks_fts WHERE rowid = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS tracks_fts_artist AFTER UPDATE OF name ON artists BEGIN
+    DELETE FROM tracks_fts WHERE rowid IN (SELECT id FROM tracks WHERE artist_id = new.id);
+    INSERT INTO tracks_fts (rowid, title, artist, album)
+    SELECT t.id, t.title, new.name,
+           COALESCE((SELECT title FROM albums WHERE id = t.album_id), '')
+    FROM tracks t WHERE t.artist_id = new.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS tracks_fts_album AFTER UPDATE OF title ON albums BEGIN
+    DELETE FROM tracks_fts WHERE rowid IN (SELECT id FROM tracks WHERE album_id = new.id);
+    INSERT INTO tracks_fts (rowid, title, artist, album)
+    SELECT t.id, t.title,
+           COALESCE((SELECT name FROM artists WHERE id = t.artist_id), ''),
+           new.title
+    FROM tracks t WHERE t.album_id = new.id;
+END;
+"""
+
+# Rows written before the index existed, and rows left behind by a restored or
+# hand-edited database: fill the gaps once per start. Idempotent and cheap.
+FTS_SYNC = """
+INSERT INTO tracks_fts (rowid, title, artist, album)
+SELECT t.id, t.title, ar.name, COALESCE(al.title, '')
+FROM tracks t
+JOIN artists ar ON ar.id = t.artist_id
+LEFT JOIN albums al ON al.id = t.album_id
+LEFT JOIN tracks_fts f ON f.rowid = t.id
+WHERE f.rowid IS NULL;
+
+DELETE FROM tracks_fts WHERE rowid NOT IN (SELECT id FROM tracks);
 """
 
 
@@ -241,6 +303,7 @@ def init(path: Path | str) -> None:
         conn.executescript(SCHEMA)
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         _migrate(conn, version)
+        conn.executescript(FTS_SYNC)
         if version < SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         _ensure_radar_playlist(conn)
