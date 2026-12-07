@@ -2,6 +2,8 @@
 
 La musique d’Aurélien, servie par son Mac. On cherche un titre, le Mac le télécharge en AAC depuis YouTube Music, le range dans la bibliothèque et le joue aussitôt, sur le Mac comme sur l’iPhone. Aucun compte, aucun abonnement, aucune publicité, rien dans le cloud.
 
+La feuille de route et les corrections en cours vivent dans [`docs/ROADMAP.md`](docs/ROADMAP.md) ; l’état réel du projet, avec ses preuves, dans [`docs/ETAT.md`](docs/ETAT.md).
+
 ## Installer
 
 1. Télécharger `Melos-X.Y.Z.dmg` sur la page des releases : https://github.com/geasshin/melos/releases/latest

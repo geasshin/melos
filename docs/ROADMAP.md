@@ -745,15 +745,17 @@ document qu’on lit avant de dire qu’une version est stable, pas le nombre de
 
 ---
 
-## 13. Décisions à prendre, et ce qui reste à trancher
+## 13. Décisions prises, et ce qui reste à trancher
 
-Trois choix commandent plusieurs chantiers. Ils sont écrits ici pour qu’une session ne les improvise pas.
+Trois choix commandaient plusieurs chantiers. Ils sont tranchés, avec leur conséquence.
 
-| # | Question | Options | Ce que ça engage |
-|---|---|---|---|
-| D1 | Que faire des playlists à règles ? | **a)** supprimer le code, la table et les règles enregistrées (migration 9) · **b)** les garder mais les cacher de l’interface | a : plus simple, données des règles perdues. b : code mort qui traîne. C-28 suppose a |
-| D2 | Supprimer un fichier : direct ou récupérable ? | **a)** mettre à la corbeille macOS (récupérable) · **b)** effacer (comportement actuel) | Une suppression ratée est aujourd’hui **définitive**. La corbeille coûte peu et évite la perte. Aucun chantier n’existe encore pour ça |
-| D3 | Le libellé de contexte dans la barre (C-27) | **a)** l’album dans le bloc de gauche, le libellé disparaît · **b)** le libellé reste, sans bandeau à rayures · **c)** le libellé seulement quand le morceau vient d’ailleurs | a : le plus simple, cohérent avec la pochette déjà à gauche |
+Tranchées par Aurélien le 7 décembre.
+
+| # | Décision | Ce qui en découle |
+|---|---|---|
+| D1 | **Les playlists à règles disparaissent totalement** | C-28 s’applique tel qu’écrit : code, table `smart_playlists`, routes `/api/smart`, tests et entrées de navigation partent. Migration 9, qui supprime la table et se dit à l’écran |
+| D2 | **Supprimer un fichier le met à la corbeille macOS** | A5 change de nature : `unlink` devient un déplacement vers la corbeille (récupérable dans le Finder). Question ouverte, à trancher à l’implémentation : faut-il une vue « récemment supprimés » **dans l’app** ? Sans elle, la restauration se fait dans le Finder, ce qui est acceptable mais moins évident |
+| D3 | **Le libellé de contexte (C-27) est un travail de design** | L’agent chargé du design propose la meilleure solution, la justifie par une mesure et une capture, et l’inscrit ici. Aucune des trois options n’est retenue d’avance : le bloc de gauche, le libellé sans rayures et le libellé conditionnel restent des pistes |
 
 ### Ce que j’ajouterais, et qui manquait
 
@@ -767,6 +769,13 @@ Trouvé en relisant le code, pas en imaginant : ces cinq points ne sont dans auc
 | A8 | La discographie s’arrête à 100 albums | `artist_albums` demande `limit=100`, sans pagination | Lire les pages suivantes : un artiste à 200 sorties reste complet | S |
 | A9 | Réparer le serveur permanent | Si le LaunchAgent casse (mise à jour de macOS, dossier déplacé), aucun écran ne propose de le réinstaller | Un bouton « Réparer le serveur » dans les réglages, qui réécrit le LaunchAgent et le recharge | S |
 
-Et deux points hors périmètre, à dire une fois pour ne pas les redécouvrir : **CarPlay** et **Siri**
-ne sont pas atteignables par une PWA ; **VoiceOver** fonctionne sur les pages (labels `aria`) mais n’a
-jamais été essayé à la voix. Si le second compte, il devient un chantier d’accessibilité à part entière.
+| A10 | Le volume change d’un morceau à l’autre | Aucune normalisation : un titre venu de YouTube et un fichier importé n’ont pas le même niveau, il faut régler le volume à chaque lecture | Normalisation au moment du téléchargement, ou au rendu (gain calculé une fois, stocké par titre), avec un interrupteur dans les réglages. À mesurer : le gain réel entre deux titres de la bibliothèque | M |
+| A11 | Adopter un fichier déjà présent | La page « Fichiers sans fiche » ne propose que « Importer un dossier » ; un fichier isolé ne peut pas entrer seul | Un bouton par fichier, ou une adoption de la sélection, qui crée la fiche sans déplacer le fichier | S |
+| A12 | Corriger un album | Un titre s’édite (titre, artiste, album, année), un album non : un nom d’album faux se corrige titre par titre | La même feuille au niveau de l’album : titre, artiste, année, pochette (rejoint C4) | S |
+| A13 | Une file par appareil, ou une seule pour tout le monde ? | La file et la position vivent côté serveur : lancer un morceau sur l’iPhone déplace la lecture du Mac | À trancher : file commune assumée (on reprend sur l’autre appareil) ou file par appareil. Aujourd’hui c’est commun, et ce n’est écrit nulle part | M, dépend d’une décision |
+
+Et trois points hors périmètre, à dire une fois pour ne pas les redécouvrir : **CarPlay** et **Siri**
+ne sont pas atteignables par une PWA ; **la musique n’est pas disponible hors ligne** (le service
+worker ne met jamais en cache `/api/` ni `/media/` : sans le Mac, l’app s’ouvre, affiche ses pages
+et ne joue rien) ; **VoiceOver** fonctionne sur les pages mais n’a jamais été essayé à la voix. Si l’un
+des trois compte un jour, il devient un chantier à part entière.

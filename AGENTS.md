@@ -8,6 +8,25 @@ Application musicale personnelle d’Aurélien : un seul processus Python sert u
 
 Version 0.1.0, publiée le 6 décembre 2026 sur https://github.com/geasshin/melos (dépôt public) : les douze points de `PROMPT.md` sont construits et testés, détail et limites dans `docs/ETAT.md`. La bibliothèque réelle est vide : aucune donnée de QA n’est dans `~/Library/Application Support/Melos` ni dans `~/Music/Melos`. Les releases sont construites par GitHub Actions et installées par l’utilisateur depuis la page des releases ; l’app macOS sait se mettre à jour elle-même (Réglages › Version).
 
+## Tenir la feuille de route
+
+`docs/ROADMAP.md` est le document de travail du projet, pas une archive. Toute session qui touche au
+code le lit d’abord et le met à jour ensuite, sans qu’on ait à le demander.
+
+- **Commencer par §13** (décisions), puis **§9** (chantiers), puis **§10** (carnet de corrections). Les
+  sections 1 à 8 sont le plan d’origine du 6 décembre : plusieurs de leurs entrées sont terminées, ce
+  n’est pas une liste de tâches.
+- **Un chantier terminé se marque fait** dans sa ligne, avec la version, la date et la preuve (test,
+  mesure, capture). Sans preuve, l’entrée reste ouverte.
+- **Une correction faite sort du carnet §10.** Sa ligne est supprimée, et le résultat s’inscrit dans
+  `docs/ETAT.md` avec sa preuve. Le carnet se nettoie, il ne s’empile pas : une liste de 200 lignes dont
+  150 sont faites ne dit plus rien.
+- **Rien n’entre dans la feuille de route sans une observation réelle** : un défaut constaté, une
+  mesure, une décision d’Aurélien. Une idée qui ne répond à rien se dit en conversation.
+- **Une décision ne reste pas une option** : elle s’écrit dans §13 avec sa date et ce qu’elle engage,
+  et les entrées qui en dépendaient sont ajustées dans la même passe.
+- Une entrée devenue fausse ou sans objet se supprime, et le commit dit pourquoi.
+
 ## Commandes
 
 | But | Commande |
