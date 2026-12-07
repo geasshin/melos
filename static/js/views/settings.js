@@ -1,14 +1,75 @@
-// Réglages : dossier musique, espace utilisé, yt-dlp, radar, Spotify, adresses pour l’iPhone.
+// Réglages : une page d’entrée qui liste cinq sections, et une page par section (#/reglages?s=…).
+// Règles d’écriture : une ligne dit ce que le réglage change pour toi, jamais comment il marche ;
+// un bloc qui ne se règle pas n’a pas sa place ; une erreur s’affiche sous le geste qui l’a causée.
 import { html, useState, useEffect } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
-import { toast, toastError, openSheet, closeSheet } from '../store.js';
+import { toast, openSheet, closeSheet } from '../store.js';
 import { useApi, Loader, ErrorNotice, BusyLabel } from '../ui.js';
+import { link } from '../router.js';
 import { openImport } from './library.js';
 import { fmtBytes, plural, relDays, pathParts } from '../fmt.js';
 
-function Path({ value, style }) {
-  return html`<span class="path" style=${style}>${pathParts(value).map((part) => html`${part}<wbr />`)}</span>`;
+const SECTIONS = [
+  { key: 'musique', title: 'Musique' },
+  { key: 'lecture', title: 'Lecture' },
+  { key: 'reseau', title: 'Réseau et appareils' },
+  { key: 'application', title: 'Application' },
+  { key: 'avance', title: 'Avancé' },
+];
+
+// ------------------------------------------------------------------ briques locales
+// Un geste qui appelle le serveur : occupé pendant l’appel, message du serveur gardé pour la ligne.
+function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const run = async (fn) => {
+    setBusy(true); setError('');
+    try { return await fn(); }
+    catch (err) { setError((err && err.message) || 'Une erreur est survenue.'); return undefined; }
+    finally { setBusy(false); }
+  };
+  return { busy, error, run };
+}
+
+function Err({ text }) {
+  return text ? html`<div class="set-err" role="alert">${text}</div>` : null;
+}
+
+function Path({ value }) {
+  return html`<span class="path">${pathParts(value).map((part) => html`${part}<wbr />`)}</span>`;
+}
+
+function Group({ title, note, children }) {
+  return html`<section class="section flush set-group">
+    ${title && html`<h2 class="sec-title pad group-title">${title}</h2>`}
+    <div class="list">${children}</div>
+    ${note && html`<p class="hint pad set-note">${note}</p>`}
+  </section>`;
+}
+
+// Une ligne de réglage : libellé, conséquence, erreur éventuelle, et la commande à droite.
+// `stack` passe la commande sous le texte sur iPhone quand elle est trop large pour la colonne.
+function Row({ title, sub, error, stack = false, children }) {
+  return html`<div class=${'li' + (stack ? ' set-stack' : '')}>
+    <div class="li-main"><div class="t">${title}</div>${sub && html`<div class="s">${sub}</div>`}<${Err} text=${error} /></div>
+    ${children}
+  </div>`;
+}
+
+function SwitchRow({ title, sub, on, onToggle }) {
+  const act = useAction();
+  return html`<${Row} title=${title} sub=${sub} error=${act.error}>
+    <button class="switch" role="switch" aria-checked=${on ? 'true' : 'false'} aria-label=${title} aria-busy=${act.busy ? 'true' : 'false'}
+      onClick=${() => { if (!act.busy) act.run(onToggle); }}></button>
+  </${Row}>`;
+}
+
+function LinkRow({ href, title, sub }) {
+  return html`<a class="li li-link" href=${href}>
+    <div class="li-main"><div class="t">${title}</div>${sub && html`<div class="s">${sub}</div>`}</div>
+    <${Icon} name="chevron-right" />
+  </a>`;
 }
 
 function QR({ text }) {
@@ -24,30 +85,25 @@ function QR({ text }) {
   return html`<div class="qr" aria-label=${`Code QR de ${text}`} role="img" dangerouslySetInnerHTML=${{ __html: svg }}></div>`;
 }
 
-function Group({ title, children }) {
-  return html`<section class="section" style=${{ padding: 0 }}><h2 class="sec-title" style=${{ padding: '0 var(--gutter)', marginBottom: '12px' }}>${title}</h2>
-    <div class="list">${children}</div></section>`;
-}
-
+// ------------------------------------------------------------------ Musique
 function MusicDirSheet({ current, onSaved }) {
   const [path, setPath] = useState(current || '');
-  const [busy, setBusy] = useState(false);
+  const act = useAction();
   const save = async (e) => {
-    e && e.preventDefault();
-    setBusy(true);
-    try { const s = await api.patch('/api/settings', { music_dir: path }); toast('Dossier musique enregistré'); onSaved(s); closeSheet(); }
-    catch (err) { toastError(err); }
-    setBusy(false);
+    if (e) e.preventDefault();
+    const s = await act.run(() => api.patch('/api/settings', { music_dir: path }));
+    if (s) { toast('Dossier musique enregistré'); onSaved(s); closeSheet(); }
   };
   const native = window.melosNative && window.melosNative.pickFolder;
   return html`<h2>Dossier musique</h2>
     <form class="body" onSubmit=${save}>
-      <p>Les titres téléchargés arrivent ici, rangés par artiste et album. Les morceaux déjà présents restent où ils sont.</p>
+      <p>Les prochains téléchargements arriveront ici. Les titres déjà là ne bougent pas.</p>
       ${native && html`<button type="button" class="btn btn-secondary" onClick=${async () => { const p = await window.melosNative.pickFolder(); if (p) setPath(p); }}><${Icon} name="folder" />Choisir sur le Mac…</button>`}
       <input class="input" value=${path} onInput=${(e) => setPath(e.target.value)} aria-label="Chemin du dossier musique" autocapitalize="none" autocorrect="off" spellcheck=${false} />
-      <div class="actions-row" style=${{ padding: 0 }}>
+      <${Err} text=${act.error} />
+      <div class="actions-row">
         <button type="button" class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
-        <button type="submit" class="btn btn-primary" disabled=${!path || busy}>Enregistrer</button>
+        <button type="submit" class="btn btn-primary" disabled=${!path || act.busy}>Enregistrer</button>
       </div>
     </form>`;
 }
@@ -59,109 +115,103 @@ function Disk({ disk }) {
   const lib = disk.library_bytes || 0;
   return html`<div class="li col">
     <div class="t">${fmtBytes(lib)} de musique · ${plural(disk.track_count || 0, 'titre', 'titres')}</div>
-    <div class="meter" style=${{ margin: '10px 0 6px' }} aria-hidden="true">
+    <div class="meter set-meter" aria-hidden="true">
       <i style=${{ width: `${Math.max(0.5, (lib / total) * 100)}%`, background: 'var(--soleil)' }}></i>
       <i style=${{ width: `${Math.max(0, ((used - lib) / total) * 100)}%`, background: 'var(--line-2)' }}></i>
     </div>
     <div class="legend"><span><i style=${{ background: 'var(--soleil)' }}></i>Musique de Melos</span><span><i style=${{ background: 'var(--line-2)' }}></i>Autres fichiers</span><span><i style=${{ background: 'var(--raised-2)' }}></i>Libre : ${fmtBytes(disk.free_bytes)}</span></div>
-    ${disk.managed_bytes ? html`<div class="s" style=${{ marginTop: '6px' }}>Dont ${fmtBytes(disk.managed_bytes)} téléchargés par Melos, le reste importé de tes dossiers.</div>` : ''}
+    ${disk.managed_bytes ? html`<div class="s">Dont ${fmtBytes(disk.managed_bytes)} téléchargés par Melos.</div>` : ''}
   </div>`;
 }
 
-function YtDlp({ y, reload }) {
-  const [busy, setBusy] = useState(false);
-  const job = y.job;
-  const running = job && job.status === 'running';
-  useEffect(() => {
-    if (!running) return undefined;
-    const t = setInterval(reload, 1500);
-    return () => clearInterval(t);
-  }, [running]);
-  const update = async () => { setBusy(true); try { await api.post('/api/settings/ytdlp/update'); reload(); } catch (err) { toastError(err); } setBusy(false); };
-  const restart = async () => {
-    try { await api.post('/api/settings/restart'); toast('Melos redémarre…'); setTimeout(() => location.reload(), 4000); }
-    catch (err) { toastError(err); }
-  };
-  return html`<div class="li">
-    <div><div class="t">yt-dlp ${y.version || ''}</div>
-      <div class="s">${running ? 'Mise à jour en cours…'
-        : job && job.message ? job.message
-        : y.last_update_at ? `Dernière vérification ${relDays(y.last_update_at)}. Une vérification automatique a lieu chaque semaine.`
-        : 'L’outil qui télécharge l’audio. YouTube change souvent : une mise à jour règle la plupart des échecs.'}</div></div>
-    ${y.restart_required ? html`<button class="btn btn-sm btn-primary" onClick=${restart}><${Icon} name="refresh" />Relancer Melos</button>`
-      : html`<button class="btn btn-sm btn-secondary" disabled=${busy || running} onClick=${update}><${BusyLabel} busy=${running} idle="Mettre à jour" active="En cours…" /></button>`}
-  </div>`;
+function MusicPage({ s, reload }) {
+  return html`
+    <${Group}>
+      <${Row} title="Dossier musique" sub=${html`<${Path} value=${s.music_dir} />`}>
+        <button class="btn btn-sm btn-secondary" onClick=${() => openSheet('custom', { label: 'Dossier musique', render: () => html`<${MusicDirSheet} current=${s.music_dir} onSaved=${reload} />` })}>Changer</button>
+      </${Row}>
+      <${Disk} disk=${s.disk} />
+      <${Row} title="Importer un dossier" sub="Ta musique déjà sur le Mac, sans la déplacer.">
+        <button class="btn btn-sm btn-secondary" onClick=${openImport}>Importer</button>
+      </${Row}>
+    </${Group}>
+    <${Group} title="Entretien">
+      <${LinkRow} href=${link('/sauvegarde')} title="Sauvegarde" />
+      <${LinkRow} href=${link('/fichiers')} title="État des fichiers" sub="Titres introuvables, fichiers sans fiche." />
+    </${Group}>`;
 }
 
-function SpotifyCreds({ s, onSaved }) {
-  const [id, setId] = useState((s && s.client_id) || '');
-  const [secret, setSecret] = useState('');
-  const [busy, setBusy] = useState(false);
+// ------------------------------------------------------------------ Lecture
+// La règle réelle (melos/follows.py, apply_retention) : un titre ni liké (ni son album), ni importé,
+// ni rangé dans une de tes playlists, que rien n’a touché (like, ajout, écoute) depuis ce délai, part
+// à la corbeille du Mac. Elle vaut pour toute écoute, pas seulement pour le Radar.
+// La ligne se remonte quand la durée enregistrée change (key) : pas d’effet qui réécrirait la saisie.
+function Retention({ days, onSaved }) {
+  const [value, setValue] = useState(String(days));
+  const act = useAction();
+  const dirty = value !== String(days);
   const save = async (e) => {
-    e.preventDefault(); setBusy(true);
-    try { const res = await api.patch('/api/settings', { spotify_client_id: id, spotify_client_secret: secret }); setSecret(''); toast('Identifiants Spotify enregistrés'); onSaved(res); }
-    catch (err) { toastError(err); }
-    setBusy(false);
+    e.preventDefault();
+    const r = await act.run(() => api.patch('/api/settings', { radar_days: Number(value) }));
+    if (r) { toast('Durée enregistrée'); onSaved(); }
   };
-  return html`<form class="li col" onSubmit=${save}>
-    <div class="t">Identifiants de l’API Spotify (facultatif)</div>
-    <div class="s">Sans eux, le lien d’une playlist publique donne ses 100 premiers titres, et un export CSV donne tout. Avec eux, le lien donne la playlist entière, ISRC compris.
-      ${s && s.configured ? ' Identifiants enregistrés.' : ''}</div>
-    <div style=${{ display: 'grid', gap: '8px', marginTop: '10px' }}>
-      <input class="input" placeholder="Client ID" value=${id} onInput=${(e) => setId(e.target.value)} autocapitalize="none" autocorrect="off" spellcheck=${false} aria-label="Client ID Spotify" />
-      <input class="input" type="password" placeholder=${s && s.configured ? 'Secret enregistré (laisser vide pour le garder)' : 'Client secret'} value=${secret}
-        onInput=${(e) => setSecret(e.target.value)} autocomplete="off" aria-label="Client secret Spotify" />
-      <div><button class="btn btn-sm btn-secondary" type="submit" disabled=${busy}>Enregistrer</button></div>
-    </div>
-  </form>`;
+  return html`<${Row} stack title="Écoutes de passage"
+      sub="Sans like ni playlist, un titre écouté part à la corbeille du Mac après ce délai sans nouvelle écoute. Ta musique importée reste."
+      error=${act.error}>
+    <form class="set-days" noValidate onSubmit=${save}>
+      <input class="input num" type="number" min="7" max="365" inputmode="numeric" value=${value}
+        onInput=${(e) => setValue(e.target.value)} aria-label="Nombre de jours" />
+      <span class="muted">jours</span>
+      ${dirty && html`<button class="btn btn-sm btn-primary" type="submit" disabled=${act.busy}>OK</button>`}
+    </form>
+  </${Row}>`;
 }
 
-function Service() {
-  const [st, setSt] = useState(null);
-  const load = async () => { try { setSt(await api.get('/api/service')); } catch (err) { setSt(null); } };
-  useEffect(() => { load(); }, []);
-  if (!st || !st.available) return null;
-  const toggle = async () => {
-    try {
-      const r = st.enabled ? await api.post('/api/service/uninstall') : await api.post('/api/service/install');
-      setSt(r);
-      toast(r.enabled ? 'Le serveur tournera même application fermée' : 'Serveur permanent désactivé');
-    } catch (err) { toastError(err); }
-  };
-  const pending = st.enabled && !st.running;
-  return html`<div class="li"><div><div class="t">Serveur permanent</div>
-    <div class="s">Melos reste en marche même application fermée, et redémarre seul après un plantage ou un redémarrage du Mac. ${pending ? 'Il prendra la main dès que l’application se ferme.' : ''}</div></div>
-    <button class="switch" role="switch" aria-checked=${st.enabled ? 'true' : 'false'} aria-label="Serveur permanent" onClick=${toggle}></button></div>`;
+function PlaybackPage({ s, reload }) {
+  return html`<${Group} note="Ta file d’attente est la même sur tous tes appareils.">
+    <${Retention} key=${s.radar_days} days=${s.radar_days} onSaved=${reload} />
+    <${LinkRow} href=${link('/historique')} title="Historique d’écoute" />
+  </${Group}>`;
 }
 
-function LoginItem() {
-  const native = window.melosNative && window.melosNative.loginItem;
-  const [on, setOn] = useState(null);
-  useEffect(() => { if (native) window.melosNative.loginItem().then(setOn).catch(() => {}); }, []);
-  if (!native) return null;
-  return html`<div class="li"><div><div class="t">Ouvrir à la connexion</div><div class="s">Melos démarre tout seul à l’ouverture de session : après un redémarrage du Mac, l’iPhone retrouve l’accès sans rien faire.</div></div>
-    <button class="switch" role="switch" aria-checked=${on === true ? 'true' : 'false'} aria-label="Ouvrir à la connexion"
-      onClick=${async () => { try { const v = await window.melosNative.setLoginItem(!on); setOn(v); toast(v ? 'Melos s’ouvrira à la connexion' : 'Ouverture à la connexion désactivée'); } catch (err) { toastError(err); } }}></button></div>`;
+// ------------------------------------------------------------------ Réseau et appareils
+function NetworkPage({ s, reload }) {
+  const all = s.addresses || [];
+  const remote = all.filter((a) => !/127\.0\.0\.1|localhost/.test(a.url));
+  const shown = remote.length ? remote : all;
+  const tailnet = all.some((a) => /Tailscale/i.test(a.label));
+  const phoneUrl = (remote.find((a) => /Tailscale/i.test(a.label)) || remote[0] || {}).url;
+  return html`
+    <${Group}>
+      <${SwitchRow} title="Accès depuis le Wi-Fi local" on=${s.lan_access}
+        sub=${s.lan_access ? 'Tout appareil connecté à ce Wi-Fi peut ouvrir Melos.' : 'Seuls ce Mac et tes appareils Tailscale ouvrent Melos.'}
+        onToggle=${async () => { await api.patch('/api/settings', { lan_access: !s.lan_access }); reload(); }} />
+    </${Group}>
+    <${Group} title="Sur l’iPhone">
+      <div class="li col">
+        <div class="s set-lead">Ouvre une de ces adresses dans Safari, puis Partager › Sur l’écran d’accueil.</div>
+        <div class="set-phone">
+          ${phoneUrl && html`<${QR} text=${phoneUrl} />`}
+          <div class="set-addr">
+            ${shown.map((a) => html`<div><div class="s">${a.label}</div><div class="set-url">${a.url}</div></div>`)}
+            ${!tailnet && html`<p class="hint">Hors de chez toi, installe Tailscale sur le Mac et l’iPhone : son adresse apparaîtra ici.</p>`}
+          </div>
+        </div>
+      </div>
+    </${Group}>`;
 }
 
+// ------------------------------------------------------------------ Application
 function Update({ version }) {
   const [state, setState] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const load = async () => { try { const s = await api.get('/api/update'); setState(s); return s; } catch (err) { return null; } };
-  const check = async (silent) => {
-    setBusy(true);
-    try {
-      const s = await api.post('/api/update/check');
-      setState(s);
-      if (!silent) toast(s.available ? `Melos ${s.latest} est disponible` : s.error || 'Melos est à jour');
-    } catch (err) { if (!silent) toastError(err); }
-    setBusy(false);
-  };
+  const chk = useAction();
+  const inst = useAction();
+  const load = async () => { try { const s = await api.get('/api/update'); setState(s); return s; } catch { return null; } };
   useEffect(() => {
     load().then((s) => {
       if (!s) return;
       const age = s.checked_at ? Date.now() - new Date(s.checked_at).getTime() : Infinity;
-      if (s.bundled && age > 3600 * 1000) check(true);
+      if (s.bundled && age > 3600 * 1000) api.post('/api/update/check').then(setState).catch(() => {});
     });
   }, []);
   const job = state && state.job;
@@ -171,21 +221,19 @@ function Update({ version }) {
     const t = setInterval(load, 1200);
     return () => clearInterval(t);
   }, [running]);
-  const install = async () => {
-    try { const r = await api.post('/api/update/install'); setState((s) => ({ ...s, job: r.job })); }
-    catch (err) { toastError(err); }
-  };
+  const check = () => chk.run(async () => setState(await api.post('/api/update/check')));
+  const install = () => inst.run(async () => { const r = await api.post('/api/update/install'); setState((s) => ({ ...s, job: r.job })); });
   const available = state && state.available;
-  const done = job && job.status === 'done';
+  const line = running ? ''
+    : available ? ''
+    : state && state.error ? state.error
+    : state && state.checked_at ? `À jour, vérifié le ${new Date(state.checked_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}.`
+    : '';
   return html`<div class="li col">
-    <div style=${{ display: 'flex', alignItems: 'center', gap: '12px', width: '100%' }}>
-      <div style=${{ minWidth: 0, flex: 1 }}>
-        <div class="t">Melos ${version}</div>
-        <div class="s">${state && state.bundled ? 'Application macOS' : 'Ligne de commande ou navigateur'}</div>
-      </div>
-      <button class="btn btn-sm btn-secondary" title="Vérifier les mises à jour" aria-label="Vérifier les mises à jour"
-        disabled=${busy || running} onClick=${() => check(false)}>
-        <${BusyLabel} busy=${busy && !running} idle="Vérifier" active="Vérification…" />
+    <div class="set-line">
+      <div class="li-main"><div class="t">Melos ${version}</div>${line && html`<div class="s">${line}</div>`}<${Err} text=${chk.error} /></div>
+      <button class="btn btn-sm btn-secondary" aria-label="Vérifier les mises à jour" disabled=${chk.busy || running} onClick=${check}>
+        <${BusyLabel} busy=${chk.busy} idle="Vérifier" active="Vérification…" />
       </button>
     </div>
     ${available && html`<div class="update-box">
@@ -193,86 +241,156 @@ function Update({ version }) {
       ${state.published_at && html`<div class="s">Publiée le ${new Date(state.published_at).toLocaleDateString('fr-FR')}
         · <a href=${state.url} target="_blank" rel="noreferrer">notes de version</a></div>`}
       ${state.bundled
-        ? html`<button class="btn btn-primary" style=${{ marginTop: '10px' }} disabled=${running} onClick=${install}>Installer et relancer Melos</button>`
-        : html`<p class="hint">La mise à jour automatique se fait depuis l’application macOS. Ici, récupère la version sur la page des releases.</p>`}
+        ? html`<button class="btn btn-primary set-install" disabled=${running || inst.busy} onClick=${install}>Installer et relancer Melos</button>`
+        : html`<p class="hint">Elle s’installe depuis l’application Mac.</p>`}
+      <${Err} text=${inst.error} />
     </div>`}
-    ${running && html`<div style=${{ marginTop: '10px', width: '100%' }}>
+    ${running && html`<div class="set-progress">
       <div class="meter" aria-hidden="true"><i style=${{ width: `${Math.round((job.progress || 0) * 100)}%`, background: 'var(--soleil)' }}></i></div>
-      <div class="s" style=${{ marginTop: '6px' }}>${job.message}</div>
+      <div class="s">${job.message}</div>
     </div>`}
-    ${done && html`<div class="s" style=${{ marginTop: '8px', color: 'var(--menthe)' }}>${job.message}</div>`}
-    ${job && job.status === 'error' && html`<div class="s" style=${{ marginTop: '8px', color: 'var(--danger)' }}>${job.message}</div>`}
-    ${state && !available && !running && state.checked_at && !state.error && html`
-      <div class="s" style=${{ marginTop: '8px' }}>À jour. Dernière vérification le ${new Date(state.checked_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}.</div>`}
-    ${state && state.error && !available && html`<div class="s" style=${{ marginTop: '8px', color: 'var(--ink-3)' }}>${state.error}</div>`}
+    ${job && job.status === 'done' && html`<div class="s set-ok">${job.message}</div>`}
+    ${job && job.status === 'error' && html`<${Err} text=${job.message} />`}
   </div>`;
 }
 
-export function SettingsView() {
+function LoginItem() {
+  const native = window.melosNative && window.melosNative.loginItem;
+  const [on, setOn] = useState(null);
+  useEffect(() => { if (native) window.melosNative.loginItem().then(setOn).catch(() => {}); }, []);
+  if (!native) return null;
+  return html`<${SwitchRow} title="Ouvrir à la connexion" sub="Melos se lance avec ta session sur le Mac." on=${on === true}
+    onToggle=${async () => { setOn(await window.melosNative.setLoginItem(!on)); }} />`;
+}
+
+// Serveur permanent (melos/service.py) : l’interrupteur l’installe ou le retire ; « Réparer le
+// serveur » (POST /api/service/repair, A9) n’apparaît que s’il est installé sans tourner, le seul
+// cas où il y a quelque chose à réparer. Un refus du serveur (409 hors de l’application) s’affiche
+// sous le bouton, avec son message.
+function Service() {
+  const [st, setSt] = useState(null);
+  const toggle = useAction();
+  const repair = useAction();
+  useEffect(() => { api.get('/api/service').then(setSt).catch(() => setSt(null)); }, []);
+  if (!st || !st.available) return null;
+  const flip = () => toggle.run(async () => {
+    setSt(st.enabled ? await api.post('/api/service/uninstall') : await api.post('/api/service/install'));
+  });
+  const fix = async () => {
+    const r = await repair.run(() => api.post('/api/service/repair'));
+    if (r) { setSt(r); toast(r.running ? 'Le serveur est reparti' : 'Serveur réinstallé'); }
+  };
+  const stopped = st.enabled && !st.running;
+  return html`<div class="li set-service">
+    <div class="li-main">
+      <div class="t">Serveur permanent</div>
+      <div class="s">L’iPhone garde l’accès quand l’application est fermée, et après un redémarrage du Mac.</div>
+      <${Err} text=${toggle.error} />
+      ${stopped && html`<div class="set-repair">
+        <span class="s set-warn">Pas en marche pour l’instant.</span>
+        <button class="btn btn-sm btn-secondary" disabled=${repair.busy} onClick=${fix}>
+          <${BusyLabel} busy=${repair.busy} idle="Réparer le serveur" active="Réparation…" /></button>
+      </div>`}
+      <${Err} text=${repair.error} />
+    </div>
+    <button class="switch" role="switch" aria-checked=${st.enabled ? 'true' : 'false'} aria-label="Serveur permanent"
+      aria-busy=${toggle.busy ? 'true' : 'false'} onClick=${() => { if (!toggle.busy) flip(); }}></button>
+  </div>`;
+}
+
+function ApplicationPage({ s, reload }) {
+  return html`<${Group}>
+    <${Update} version=${s.version} />
+    <${SwitchRow} title="Vérifier chaque jour" sub="Rien ne s’installe sans ton clic." on=${s.auto_update_check}
+      onToggle=${async () => { await api.patch('/api/settings', { auto_update_check: !s.auto_update_check }); reload(); }} />
+    <${LoginItem} />
+    <${Service} />
+  </${Group}>`;
+}
+
+// ------------------------------------------------------------------ Avancé
+function YtDlp({ y, reload }) {
+  const act = useAction();
+  const job = y.job;
+  const running = job && job.status === 'running';
+  useEffect(() => {
+    if (!running) return undefined;
+    const t = setInterval(reload, 1500);
+    return () => clearInterval(t);
+  }, [running]);
+  const update = () => act.run(async () => { await api.post('/api/settings/ytdlp/update'); reload(); });
+  const restart = () => act.run(async () => { await api.post('/api/settings/restart'); toast('Melos redémarre…'); setTimeout(() => location.reload(), 4000); });
+  const sub = running ? 'Mise à jour en cours…'
+    : job && job.message ? job.message
+    : y.last_update_at ? `Mis à jour ${/^\d/.test(relDays(y.last_update_at)) ? 'le ' : ''}${relDays(y.last_update_at)}.`
+    : '';
+  return html`<${Row} title=${`yt-dlp ${y.version || ''}`} sub=${sub} error=${act.error}>
+    ${y.restart_required
+      ? html`<button class="btn btn-sm btn-primary" disabled=${act.busy} onClick=${restart}><${Icon} name="refresh" />Relancer Melos</button>`
+      : html`<button class="btn btn-sm btn-secondary" disabled=${act.busy || running} onClick=${update}><${BusyLabel} busy=${act.busy || running} idle="Mettre à jour" active="En cours…" /></button>`}
+  </${Row}>`;
+}
+
+function SpotifyCreds({ sp, onSaved }) {
+  const [id, setId] = useState((sp && sp.client_id) || '');
+  const [secret, setSecret] = useState('');
+  const act = useAction();
+  const save = async (e) => {
+    e.preventDefault();
+    const r = await act.run(() => api.patch('/api/settings', { spotify_client_id: id, spotify_client_secret: secret }));
+    if (r) { setSecret(''); toast('Identifiants Spotify enregistrés'); onSaved(); }
+  };
+  return html`<form class="li col" onSubmit=${save}>
+    <div class="t">Identifiants Spotify</div>
+    <div class="s">Avec eux, un lien de playlist importe tous ses titres, même au-delà de 100.${sp && sp.configured ? ' Enregistrés.' : ''}</div>
+    <div class="set-fields">
+      <input class="input" placeholder="Client ID" value=${id} onInput=${(e) => setId(e.target.value)} autocapitalize="none" autocorrect="off" spellcheck=${false} aria-label="Client ID Spotify" />
+      <input class="input" type="password" placeholder=${sp && sp.configured ? 'Secret enregistré (laisser vide pour le garder)' : 'Client secret'} value=${secret}
+        onInput=${(e) => setSecret(e.target.value)} autocomplete="off" aria-label="Client secret Spotify" />
+      <${Err} text=${act.error} />
+      <div class="form-actions"><button class="btn btn-sm btn-secondary" type="submit" disabled=${act.busy}>Enregistrer</button></div>
+    </div>
+  </form>`;
+}
+
+function AdvancedPage({ s, reload }) {
+  const tools = s.tools || {};
+  return html`<${Group}>
+    <${YtDlp} y=${s.ytdlp || {}} reload=${reload} />
+    ${!tools.ffmpeg && !tools.avconvert && html`<${Row} title="Conversion audio introuvable" sub="Les téléchargements peuvent échouer." />`}
+    <${SpotifyCreds} sp=${s.spotify} onSaved=${reload} />
+  </${Group}>`;
+}
+
+// ------------------------------------------------------------------ page d’entrée
+function Index({ s }) {
+  const [upd, setUpd] = useState(null);
+  useEffect(() => { api.get('/api/update').then(setUpd).catch(() => {}); }, []);
+  const disk = s.disk || {};
+  const y = s.ytdlp || {};
+  const summary = {
+    musique: `${fmtBytes(disk.library_bytes || 0)} · ${plural(disk.track_count || 0, 'titre', 'titres')}`,
+    lecture: `Écoutes de passage gardées ${s.radar_days} jours`,
+    reseau: s.lan_access ? 'Wi-Fi local ouvert' : 'Wi-Fi local fermé',
+    application: html`Melos ${s.version}${upd && upd.available ? html` · <span class="set-new">${upd.latest} disponible</span>` : ''}`,
+    avance: `yt-dlp ${y.version || ''}${y.restart_required ? ' · relance nécessaire' : ''}`,
+  };
+  return html`<${Group}>
+    ${SECTIONS.map((sec) => html`<${LinkRow} key=${sec.key} href=${link('/reglages?s=' + sec.key)} title=${sec.title} sub=${summary[sec.key]} />`)}
+  </${Group}>`;
+}
+
+const PAGES = { musique: MusicPage, lecture: PlaybackPage, reseau: NetworkPage, application: ApplicationPage, avance: AdvancedPage };
+
+export function SettingsView({ query }) {
   const { data, error, loading, reload } = useApi('/api/settings', { watchLibrary: false });
-  const [days, setDays] = useState(null);
+  const key = query && query.get ? query.get('s') : null;
+  const section = SECTIONS.find((sec) => sec.key === key);
+  const Page = section ? PAGES[section.key] : null;
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
-  const s = data;
-  const lan = (s.addresses || []).filter((a) => !/127\.0\.0\.1/.test(a.url));
-  const phoneUrl = (lan.find((a) => /Tailscale/i.test(a.label)) || lan[0] || {}).url;
-  const saveDays = async () => {
-    const n = parseInt(days, 10);
-    if (!n) return;
-    try { await api.patch('/api/settings', { radar_days: n }); toast('Durée du radar enregistrée'); setDays(null); reload(); } catch (err) { toastError(err); }
-  };
-  return html`
-    <header class="topbar">
-      <h1 class="page-title" style=${{ flex: 1 }}>Réglages</h1>
-    </header>
-    <${Group} title="Musique">
-      <div class="li"><div style=${{ minWidth: 0 }}><div class="t">Dossier musique</div><div class="s"><${Path} value=${s.music_dir} /></div></div>
-        <button class="btn btn-sm btn-secondary" onClick=${() => openSheet('custom', { label: 'Dossier musique', render: () => html`<${MusicDirSheet} current=${s.music_dir} onSaved=${reload} />` })}>Changer</button></div>
-      <${Disk} disk=${s.disk} />
-      <div class="li"><div><div class="t">Importer un dossier</div><div class="s">Ajoute la musique déjà présente sur le Mac, sans la déplacer.</div></div>
-        <button class="btn btn-sm btn-secondary" onClick=${openImport}>Importer</button></div>
-    </${Group}>
-    <${Group} title="Téléchargement">
-      <${YtDlp} y=${s.ytdlp || {}} reload=${reload} />
-      <div class="li"><div><div class="t">Conversion audio</div><div class="s">${s.tools && s.tools.ffmpeg ? 'ffmpeg trouvé : la remise au format iPhone est instantanée.' : s.tools && s.tools.avconvert ? 'avconvert de macOS remet les fichiers au format iPhone, sans réencodage.' : 'Aucun outil de conversion trouvé.'}</div></div><span></span></div>
-    </${Group}>
-    <${Group} title="Radar">
-      <div class="li"><div><div class="t">Garder un titre sans like</div><div class="s">Au-delà, un titre du radar que tu n’as pas liké part dans la corbeille.</div></div>
-        <div style=${{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-          <input class="input num" style=${{ width: '74px', height: '36px', textAlign: 'right' }} type="number" min="7" max="365" inputmode="numeric"
-            value=${days !== null ? days : s.radar_days} onInput=${(e) => setDays(e.target.value)} aria-label="Nombre de jours" />
-          <span class="muted">jours</span>
-          ${days !== null && html`<button class="btn btn-sm btn-primary" onClick=${saveDays}>OK</button>`}
-        </div></div>
-    </${Group}>
-    <${Group} title="Spotify"><${SpotifyCreds} s=${s.spotify} onSaved=${reload} /></${Group}>
-    <${Group} title="Sécurité">
-      <div class="li"><div><div class="t">Accès depuis le Wi-Fi local</div><div class="s">Fermé, seuls le Mac et les appareils Tailscale peuvent ouvrir Melos. L’ouvrir permet de s’en servir sur le Wi-Fi de la maison sans Tailscale, mais n’importe qui sur ce réseau pourra alors y entrer.</div></div>
-        <button class="switch" role="switch" aria-checked=${s.lan_access ? 'true' : 'false'} aria-label="Accès depuis le Wi-Fi local"
-          onClick=${async () => { try { const r = await api.patch('/api/settings', { lan_access: !s.lan_access }); reload(); toast(r.lan_access ? 'Wi-Fi local autorisé' : 'Wi-Fi local fermé : Tailscale seulement'); } catch (err) { toastError(err); } }}></button></div>
-      <div class="li"><div><div class="t">Chercher les mises à jour</div><div class="s">Une fois par jour, Melos regarde s’il existe une nouvelle version. Il ne l’installe jamais sans ton clic.</div></div>
-        <button class="switch" role="switch" aria-checked=${s.auto_update_check ? 'true' : 'false'} aria-label="Chercher les mises à jour"
-          onClick=${async () => { try { const r = await api.patch('/api/settings', { auto_update_check: !s.auto_update_check }); reload(); toast(r.auto_update_check ? 'Recherche quotidienne activée' : 'Recherche quotidienne coupée'); } catch (err) { toastError(err); } }}></button></div>
-      <div class="li"><div><div class="t">Mot de passe</div><div class="s">Melos n’en a pas. L’accès repose sur Tailscale, qui n’ouvre rien sur Internet : seuls tes appareils connectés à ton compte peuvent entrer.</div></div><span></span></div>
-    </${Group}>
-    <${Group} title="Sur l’iPhone">
-      <div class="li col">
-        <div class="t">Ouvre cette adresse dans Safari, puis Partager › Sur l’écran d’accueil</div>
-        <div style=${{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap', marginTop: '10px' }}>
-          ${phoneUrl && html`<${QR} text=${phoneUrl} />`}
-          <div style=${{ display: 'grid', gap: '6px', minWidth: 0 }}>
-            ${(s.addresses || []).map((a) => html`<div><div class="s">${a.label}</div><div style=${{ color: 'var(--ink)', fontSize: '15px', fontWeight: 600 }}>${a.url}</div></div>`)}
-            <p class="hint" style=${{ maxWidth: '44ch' }}>Hors de chez toi, installe Tailscale sur le Mac et l’iPhone : l’adresse Tailscale apparaîtra ici.</p>
-          </div>
-        </div>
-      </div>
-    </${Group}>
-    <${Group} title="Application">
-      <${Update} version=${s.version} />
-      <${LoginItem} />
-      <${Service} />
-      <div class="li"><div><div class="t">Fermer la fenêtre garde Melos actif</div><div class="s">Le Mac continue de servir l’iPhone. Seul ⌘Q arrête le serveur, après une confirmation.</div></div><span></span></div>
-      <div class="li"><div><div class="t">Données</div><div class="s"><${Path} value=${s.data_dir} /></div></div><span></span></div>
-    </${Group}>
-  `;
+  return html`<div class="set-col" key=${section ? section.key : 'index'}>
+    <header class="topbar"><h1 class="page-title">${section ? section.title : 'Réglages'}</h1></header>
+    ${Page ? html`<${Page} s=${data} reload=${reload} />` : html`<${Index} s=${data} />`}
+  </div>`;
 }

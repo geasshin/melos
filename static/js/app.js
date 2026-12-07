@@ -29,7 +29,7 @@ import { SpotifyView } from './views/spotify.js';
 import { RecapView } from './views/recap.js';
 import { QueueView } from './views/queue.js';
 import { HistoryView } from './views/history.js';
-import { BackupView, MaintenanceGroup } from './views/backup.js';
+import { BackupView } from './views/backup.js';
 import { FilesView } from './views/files.js';
 
 // Feuille des écrans ajoutés au cinquième lot, chargée ici pour laisser index.html et melos.css intacts.
@@ -120,7 +120,7 @@ function App() {
     <main class=${'main' + (hasPlayer ? '' : ' no-player')} id="main">
       <${NavBar} />
       <${ServerBanner} />
-      <div class="view" key=${route.path}><${View} params=${route.params} query=${route.query} />${route.name === 'settings' && html`<${MaintenanceGroup} />`}</div>
+      <div class="view" key=${route.path}><${View} params=${route.params} query=${route.query} /></div>
     </main>
     <${Panel} />
     <${MiniPlayer} />
