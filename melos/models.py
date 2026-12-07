@@ -171,12 +171,51 @@ def prune_orphans(conn: sqlite3.Connection) -> None:
     )
 
 
+_ALBUM_CHOICES = "SELECT liked, liked_at, cover, cover_locked, year, deezer_id FROM albums WHERE id = ?"
+
+
+def absorb_album(conn: sqlite3.Connection, source_id: int, target_id: int) -> None:
+    """Avant que la fiche `source_id` disparaisse dans `target_id`, `target_id` prend ce qui lui manque.
+
+    Le like de l’une ou l’autre reste, avec sa date ; une pochette choisie à la main
+    (`cover_locked`) l’emporte sur une pochette automatique ; l’année et l’identifiant du catalogue
+    complètent ceux qui manquent. Ce que `target_id` avait déjà ne change pas. Les titres et la
+    ligne `source_id` restent à la charge de l’appelant.
+    """
+    if int(source_id) == int(target_id):
+        return
+    src = conn.execute(_ALBUM_CHOICES, (int(source_id),)).fetchone()
+    dst = conn.execute(_ALBUM_CHOICES, (int(target_id),)).fetchone()
+    if src is None or dst is None:
+        return
+    values: dict[str, Any] = {}
+    if src["liked"] and not dst["liked"]:
+        values["liked"] = 1
+        values["liked_at"] = src["liked_at"] or dst["liked_at"]
+    if src["cover"] and (not dst["cover"] or (src["cover_locked"] and not dst["cover_locked"])):
+        values["cover"] = src["cover"]
+        values["cover_locked"] = int(bool(src["cover_locked"]))
+    if dst["year"] is None and src["year"] is not None:
+        values["year"] = src["year"]
+    if dst["deezer_id"] is None and src["deezer_id"] is not None:
+        values["deezer_id"] = src["deezer_id"]
+    if values:
+        conn.execute(f"UPDATE albums SET {', '.join(f'{col} = ?' for col in values)} WHERE id = ?",
+                     [*values.values(), int(target_id)])
+
+
 # ---------------------------------------------------------------- reading
+
+# La pochette d’un titre : la sienne, sinon celle de son album ; mais une pochette choisie à la main
+# pour l’album (`cover_locked`) l’emporte, sinon un titre arrivé après le choix (import, téléchargement)
+# garderait sa propre image. Requiert les alias `t` (tracks) et `al` (albums, LEFT JOIN).
+TRACK_COVER_SQL = ("CASE WHEN al.cover_locked = 1 AND al.cover IS NOT NULL THEN al.cover "
+                   "ELSE COALESCE(t.cover, al.cover) END")
 
 TRACK_SELECT = """
 SELECT t.id, t.title, t.artist_id, ar.name AS artist, t.artist_credit, t.album_id, al.title AS album,
        t.track_no, t.disc_no, COALESCE(t.year, al.year) AS year, t.duration, t.path, t.size, t.mime,
-       COALESCE(t.cover, al.cover) AS cover, t.source, t.managed, t.yt_id, t.isrc, t.liked, t.liked_at,
+       """ + TRACK_COVER_SQL + """ AS cover, t.source, t.managed, t.yt_id, t.isrc, t.liked, t.liked_at,
        t.play_count, t.last_played_at, t.added_at, t.loudness
 FROM tracks t
 JOIN artists ar ON ar.id = t.artist_id

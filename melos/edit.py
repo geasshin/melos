@@ -35,7 +35,9 @@ Rules:
 - Only the fields present in the request are compared and written; a value identical to the
   stored one is a no-op. Orphan album and artist rows left by a move are pruned.
 - A merge is one transaction: either every row moves or none does. Two artists with the same
-  normalized album title share one album afterwards (the tracks keep their own title).
+  normalized album title share one album afterwards (the tracks keep their own title); the
+  absorbed album hands over its like, its hand-picked cover, its year and its catalogue id when
+  the kept one has none (models.absorb_album).
 - The file behind a track is never opened, moved, renamed, deleted or retagged: an imported
   file keeps its path for life. This module imports no filesystem helper; only SQLite is
   written, and each change is journalled in the "melos.edit" logger.
@@ -399,6 +401,8 @@ def merge_artists(app, artist_id: Any, into_id: Any) -> dict:
                 target_albums[album["title_key"]] = int(album["id"])
                 moved_albums += 1
             else:
+                # La fiche qui s’efface emportait son like, sa pochette choisie et son année.
+                models.absorb_album(conn, int(album["id"]), other)
                 conn.execute("UPDATE tracks SET album_id = ? WHERE album_id = ?",
                              (other, int(album["id"])))
                 conn.execute("DELETE FROM albums WHERE id = ?", (int(album["id"]),))

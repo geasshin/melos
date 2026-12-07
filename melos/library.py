@@ -707,12 +707,17 @@ def _apply_catalogue_album(app, album_id: int, data: dict, cover_name: str | Non
             (deezer_id, int(album_id))).fetchone()
         if target is not None:
             # Une fiche du même album existe déjà (créée par un téléchargement, sous un titre un peu
-            # différent) : les pistes importées la rejoignent, et la ligne de l'import s'efface vide.
+            # différent) : les pistes importées la rejoignent, et la ligne de l'import s'efface vide,
+            # après avoir passé à l'autre son like et sa pochette choisie.
             target_id = int(target["id"])
+            models.absorb_album(conn, int(album_id), target_id)
             conn.execute("UPDATE tracks SET album_id = ? WHERE album_id = ?", (target_id, int(album_id)))
             album_id = target_id
+        # Une pochette choisie à la main (`cover_locked`) ne se remplace jamais, même non carrée :
+        # la condition est lue dans la même écriture, après l'appel réseau.
         conn.execute(
-            "UPDATE albums SET deezer_id = COALESCE(deezer_id, ?), cover = COALESCE(?, cover), "
+            "UPDATE albums SET deezer_id = COALESCE(deezer_id, ?), "
+            "cover = CASE WHEN cover_locked = 1 THEN cover ELSE COALESCE(?, cover) END, "
             "year = COALESCE(year, ?), liked = 1, liked_at = COALESCE(liked_at, ?) WHERE id = ?",
             (deezer_id, cover_name, year, now_iso(), int(album_id)))
         for record in records:
@@ -1325,7 +1330,7 @@ def remove_album(app, album_id: int, delete_file: bool = False) -> dict:
     hors du dossier musique survit toujours, seule sa ligne disparaît. Une corbeille qui refuse un
     fichier garde sa ligne, et l'album n'est pas supprimé tant qu'un morceau reste.
     """
-    deleted = files = 0
+    deleted = files = refused_count = 0
     refused: trash.TrashError | None = None
     with app.db() as conn:
         row = conn.execute("SELECT id, title FROM albums WHERE id = ?", (int(album_id),)).fetchone()
@@ -1338,12 +1343,23 @@ def remove_album(app, album_id: int, delete_file: bool = False) -> dict:
                 result = models.delete_track(conn, track_id, app.music_dir(), bool(delete_file))
             except trash.TrashError as exc:
                 refused = exc  # la ligne reste, les autres morceaux continuent leur chemin
+                refused_count += 1
                 continue
             deleted += int(bool(result["deleted"]))
             files += int(bool(result["file_deleted"]))
         if refused is None:
             conn.execute("DELETE FROM albums WHERE id = ?", (int(album_id),))
     if refused is not None:
+        if deleted:
+            # Les autres morceaux sont déjà partis : « rien n’a été supprimé » serait faux.
+            gone = ("1 morceau a été supprimé" if deleted == 1
+                    else f"{deleted} morceaux ont été supprimés")
+            kept = ("1 fichier n’a pas pu aller à la corbeille : son morceau reste dans l’album."
+                    if refused_count == 1 else
+                    f"{refused_count} fichiers n’ont pas pu aller à la corbeille : "
+                    "leurs morceaux restent dans l’album.")
+            raise HttpError(500, f"{gone}. {kept}", "trash_failed",
+                            extra={"deleted": deleted, "files": files}) from refused
         raise HttpError(500, str(refused), "trash_failed")
     return {"deleted": deleted, "files": files, "album": row["title"]}
 

@@ -255,9 +255,17 @@ def _check_duration(known: Any, read: float | None) -> None:
 
 
 def _write_relink(conn, track_id: int, path: str, music_dir) -> None:
-    """Écrit le nouveau chemin et la taille ; `managed = 0` hors du dossier musique."""
+    """Écrit le nouveau chemin et la taille ; `managed = 0` hors du dossier musique.
+
+    Un autre fichier (taille ou date différentes, comme pour l’import) n’a pas le niveau sonore de
+    l’ancien : la mesure repart, sinon le gain resterait celui d’un fichier qui n’est plus lu.
+    """
     stat = os.stat(path)
     managed_sql = "" if models.is_inside(path, music_dir) else ", managed = 0"
+    existing = conn.execute("SELECT size, mtime FROM tracks WHERE id = ?", (int(track_id),)).fetchone()
+    if existing is not None and models._file_changed(existing, {"size": stat.st_size,
+                                                                "mtime": stat.st_mtime}):
+        managed_sql += ", loudness = NULL, loudness_at = NULL"
     conn.execute(
         f"UPDATE tracks SET path = ?, size = ?, mtime = ?{managed_sql} WHERE id = ?",
         (path, stat.st_size, stat.st_mtime, int(track_id)))

@@ -263,6 +263,11 @@ def verify(archive: str | Path) -> dict[str, Any]:
                           if name.startswith("covers/") and not name.endswith("/"))
             if isinstance(announced, int) and present < announced:
                 raise BackupError("Des pochettes annoncées par le manifeste manquent dans cette archive.")
+            # Un chemin de pochette refusé au moment d’écrire les pochettes arriverait trop tard :
+            # la base serait déjà remplacée. Il se refuse ici, avant toute écriture.
+            for name in archive_file.namelist():
+                if name.startswith("covers/") and not name.endswith("/"):
+                    _cover_relative(name)
             with tempfile.TemporaryDirectory(prefix="melos-verify-") as folder:
                 database = _extract_database(archive_file, Path(folder))
                 tracks, albums, playlists = _archived_counts(database)
@@ -366,6 +371,15 @@ def _replace_database(app, source: Path) -> None:
         origin.backup(live)
 
 
+def _cover_relative(name: str) -> Path:
+    """Le chemin d’une pochette sous `covers/`, ou un refus s’il sortirait du dossier des pochettes."""
+    relative = Path(name[len("covers/"):])
+    if relative.is_absolute() or not relative.parts or ".." in relative.parts:
+        raise BackupError("Cette archive contient un chemin de pochette invalide : "
+                          "restauration refusée.")
+    return relative
+
+
 def _restore_covers(app, archive: zipfile.ZipFile) -> None:
     """Write the archive's covers back, overwriting homonyms and keeping the others."""
     root = Path(app.config.covers_dir)
@@ -374,11 +388,7 @@ def _restore_covers(app, archive: zipfile.ZipFile) -> None:
         name = info.filename
         if not name.startswith("covers/") or name.endswith("/") or info.is_dir():
             continue
-        relative = Path(name[len("covers/"):])
-        if relative.is_absolute() or not relative.parts or ".." in relative.parts:
-            raise BackupError("Cette archive contient un chemin de pochette invalide : "
-                              "restauration refusée.")
-        target = root / relative
+        target = root / _cover_relative(name)
         target.parent.mkdir(parents=True, exist_ok=True)
         with archive.open(info) as source, open(target, "wb") as destination:
             shutil.copyfileobj(source, destination)
