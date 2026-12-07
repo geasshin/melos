@@ -82,12 +82,12 @@ Chaque point a été exercé sur une bibliothèque jetable ou sur une copie de l
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
-- **iPhone réel** : rien n’a été testé sur un appareil. Le moteur de rendu (WebKit) et la PWA sont vérifiés sur cette machine ; l’installation sur l’écran d’accueil, le verrouillage d’écran et les commandes de l’écran verrouillé restent à confirmer sur le téléphone.
-- **Tailscale** : non installé sur le Mac. L’accès hors du domicile n’est pas vérifié ; l’adresse Tailscale apparaîtra seule dans les réglages une fois installé.
+- **iPhone réel** : la PWA est **installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet** et, au 7 décembre, elle s’ouvre sans le Mac (constat d’Aurélien, pas une mesure de cette machine). Restent à confirmer sur l’appareil : les commandes de l’écran verrouillé, la reprise après un appel entrant, et le comportement en 4G hors du domicile.
+- **Tailscale** : installé et appairé sur le Mac et l’iPhone (vérifié le 7 décembre : `serve status` publie `https://macbook-pro-de-aurlien-1.tail9cb260.ts.net` vers `127.0.0.1:8642`, et `/api/health` répond 200 à travers cette adresse).
 - **API Spotify** : sans identifiants, seul le chemin page publique et CSV a été exercé. Le chemin API (liste complète, ISRC) est écrit et testé avec un faux serveur, jamais contre le vrai Spotify. Les applications Spotify récentes se voient parfois refuser des endpoints : à vérifier le jour où des identifiants sont enregistrés.
 - **Page publique Spotify** : plafonnée à 100 titres, sans album ni ISRC. Au-delà, il faut un CSV ou des identifiants.
 - **Discographie Deezer** : première page seulement (jusqu’à 100 albums par artiste).
-- **Hors ligne sur iPhone** : un service worker exige localhost ou HTTPS. En HTTP sur le Wi-Fi ou Tailscale, la PWA s’installe et joue, mais ne s’ouvre pas hors ligne. `tailscale serve` (HTTPS) l’activerait.
+- **Hors ligne sur iPhone** : un service worker exige localhost ou HTTPS. L’installation se fait donc par l’adresse HTTPS du tailnet, et non par l’IP locale ; en HTTP, la PWA joue mais ne s’ouvre pas hors ligne.
 - **Dépendance à YouTube** : un changement côté YouTube peut casser les téléchargements jusqu’à la mise à jour de yt-dlp (bouton dans les réglages, vérification automatique chaque semaine).
 - **Signature** : ad hoc, sans notarisation. macOS demande une confirmation au premier lancement (clic droit › Ouvrir). App arm64 seulement, macOS 13 ou plus.
 - **Doublons d’import** : un même fichier atteint par deux chemins différents (lien symbolique) peut entrer deux fois.
@@ -97,7 +97,7 @@ Chaque point a été exercé sur une bibliothèque jetable ou sur une copie de l
 
 1. **Installer l’application** : télécharger le DMG de la dernière version sur https://github.com/geasshin/melos/releases/latest, ouvrir le DMG, glisser Melos dans Applications. Premier lancement : clic droit sur Melos › Ouvrir (app non notarisée). Ensuite, Réglages › Version installe les suivantes.
 2. **Installer sur l’iPhone** : même Wi-Fi que le Mac, ouvrir dans Melos › Réglages › « Sur l’iPhone » l’adresse affichée (ou flasher le code QR), puis Partager › Sur l’écran d’accueil.
-3. **Hors du domicile** : installer Tailscale sur le Mac et sur l’iPhone avec le même compte ; l’adresse Tailscale apparaît ensuite dans les réglages.
+3. **Hors du domicile** : fait. Tailscale est installé des deux côtés et `tailscale serve` publie l’app en HTTPS ; c’est cette adresse qu’il faut installer sur l’écran d’accueil pour avoir le hors ligne.
 4. **Arbitrer la direction artistique** : l’app tourne sur la direction A « Bande » ; les deux autres sont en maquettes dans `docs/design/` (B « Label », C « Ligne »). Choisir ne demande pas de tout refaire, voir la fin de `DESIGN.md`.
 5. **Facultatif, pour les playlists Spotify de plus de 100 titres** : créer une application Spotify gratuite et coller son Client ID et son secret dans les réglages (ou passer par un export CSV).
 6. **Les mises à jour suivantes se font dans l’app** : Réglages › Version › Installer et relancer Melos. Aucun téléchargement manuel ensuite.
