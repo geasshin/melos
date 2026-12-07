@@ -5,6 +5,7 @@ import os
 import shutil
 import time
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ from conftest import FIXTURES, add_track
 
 from melos import db as _db_module, models
 from melos.models import image_proxy_url
-from melos import library
+from melos import availability, library
 from melos.http import HttpError
 from melos.tags import write_m4a_tags
 
@@ -36,6 +37,19 @@ def _artist_names(app) -> set[str]:
 
 def _album_titles(app) -> set[str]:
     return {r["title"] for r in _rows(app, "SELECT title FROM albums")}
+
+
+def _wait_import(client, timeout: float = 20.0) -> dict | None:
+    """Attend la fin du job d'import et rend son état."""
+    deadline = time.time() + timeout
+    job = None
+    while time.time() < deadline:
+        _, body = client.get("/api/library/import")
+        job = body["job"]
+        if job and job["status"] in ("done", "error"):
+            return job
+        time.sleep(0.02)
+    raise AssertionError(f"import did not finish: {job}")
 
 
 # ---------------------------------------------------------------- import
@@ -602,35 +616,30 @@ def test_import_job_routes(app, client, audio_dir, monkeypatch):
     status, body = client.post("/api/library/import", {"path": "/nonexistent/melos-test"})
     assert status == 422 and body["error"]["code"] == "path_invalid"
 
-    real = library.import_folder
+    real = library.import_sources
 
-    def slow_import(app_, path_, progress=None):
+    def slow_import(app_, sources, progress=None):
         time.sleep(0.5)
-        return real(app_, path_, progress=progress)
+        return real(app_, sources, progress=progress)
 
-    monkeypatch.setattr(library, "import_folder", slow_import)
+    monkeypatch.setattr(library, "import_sources", slow_import)
 
     status, body = client.post("/api/library/import", {"path": str(audio_dir)})
     assert status == 200
     job = body["job"]
     assert job["status"] == "running" and job["path"] == str(audio_dir)
+    assert job["paths"] == [str(audio_dir)]
     assert job["started_at"] and job["current"] is None
-    assert job["errors"] == [] and job["finished_at"] is None
+    assert job["errors"] == [] and job["finished_at"] is None and job["matched"] == 0
 
     status, body = client.post("/api/library/import", {"path": str(audio_dir)})
     assert status == 409 and body["error"]["code"] == "import_running"
 
-    deadline = time.time() + 15
-    job = None
-    while time.time() < deadline:
-        status, body = client.get("/api/library/import")
-        job = body["job"]
-        if job and job["status"] in ("done", "error"):
-            break
-        time.sleep(0.05)
+    job = _wait_import(client)
     assert job is not None and job["status"] == "done", job
     assert job["scanned"] == 4 and job["imported"] == 3
     assert job["skipped_unsupported"] == 1 and job["unchanged"] == 0
+    assert job["matched"] == 0          # réseau coupé : aucun album relié
     assert job["finished_at"] and job["current"] is None
 
 
@@ -819,6 +828,31 @@ def test_a_track_known_unavailable_is_flagged_in_the_tracklist(app, client, tmp_
     by_title = {row["title"]: row for row in body["rows"]}
     assert by_title["Autre temps"]["available"] is False
     assert by_title["Fin"]["available"] is None
+
+
+def test_a_track_whose_verdict_expired_is_proposed_again(app, client, tmp_path):
+    """Le constat d’absence n’est pas éternel : passé le délai, le morceau redevient proposable.
+
+    C’est la seconde moitié de la règle : un titre qui revient dans le catalogue ne doit pas rester
+    grisé pour toujours à cause d’une recherche malchanceuse.
+    """
+    add_track(app, tmp_path / "menace.m4a", "Menace", "PNL", "Deux frères")
+    album_id = _album_id(app, "Deux frères")
+    old = (datetime.now(timezone.utc)
+           - timedelta(days=availability.TTL_DAYS + 1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with app.db() as conn:
+        availability.remember(conn, "Autre temps", "PNL", 200)
+        conn.execute("UPDATE unavailable_tracks SET checked_at = ?", (old,))
+        conn.commit()
+    app.deezer = FakeAlbumDeezer(
+        matches=[{"id": 11524812, "title": "Deux frères", "artist": {"name": "PNL"}}],
+        album=_deezer_album_payload())
+
+    status, body = client.get(f"/api/albums/{album_id}/tracklist")
+
+    assert status == 200
+    by_title = {row["title"]: row for row in body["rows"]}
+    assert by_title["Autre temps"]["available"] is None
 
 
 def test_a_wide_cover_is_replaced_by_the_catalogue_cover(app, client, tmp_path, monkeypatch):
@@ -1099,3 +1133,346 @@ def test_adopt_route_rejects_a_bad_paths_field(client):
     assert status == 422 and body["error"]["code"] == "paths_required"
     status, body = client.post("/api/library/adopt", {"paths": []})
     assert status == 422 and body["error"]["code"] == "paths_required"
+
+
+# ---------------------------------------------------------------- import : un dossier ou des fichiers (J1)
+
+class FakeCatalogue:
+    """Même forme que `DeezerClient` (voir melos/deezer.py), pas une forme inventée pour le test.
+
+    `search_album` rend des lignes d'Album (`artist` en chaîne, `cover`, `nb_tracks`), `album` rend
+    la fiche complète avec ses `tracks` numérotées (`track_position`, `disk_number`).
+    """
+
+    enabled = True
+
+    def __init__(self, albums=None, error=None):
+        self.albums = list(albums or [])
+        self.error = error
+        self.searches: list[str] = []
+        self.reads: list[int] = []
+
+    def search_album(self, query, limit=5):
+        self.searches.append(query)
+        if self.error:
+            raise self.error
+        keys = ("id", "title", "artist", "artist_id", "release_date", "record_type", "cover", "nb_tracks")
+        return [{key: album.get(key) for key in keys} for album in self.albums][:limit]
+
+    def album(self, deezer_id):
+        self.reads.append(int(deezer_id))
+        if self.error:
+            raise self.error
+        for album in self.albums:
+            if int(album["id"]) == int(deezer_id):
+                return {**album, "tracks": [dict(track) for track in album.get("tracks") or []]}
+        return None
+
+
+def _catalogue_payload(deezer_id: int = 11524812, title: str = "Deux frères", artist: str = "PNL",
+                       release_date: str = "2019-04-05",
+                       cover: str = "https://cdn/deux-freres.jpg", tracks=()) -> dict:
+    rows = [
+        {"id": deezer_id * 10 + index, "title": name, "artist": artist, "artist_id": 27,
+         "album": title, "album_id": deezer_id, "duration": 180, "isrc": f"FR{index:03d}",
+         "track_position": index, "disk_number": 1, "cover": cover, "release_date": release_date}
+        for index, name in enumerate(tracks, 1)
+    ]
+    return {"id": deezer_id, "title": title, "artist": artist, "artist_id": 27,
+            "release_date": release_date, "record_type": "album", "cover": cover,
+            "nb_tracks": len(rows), "tracks": rows}
+
+
+def _tagged_folder(directory: Path, titles, *, album=None, artist="PNL", album_artist=None,
+                   track_numbers=None, loose=False, cover=False, year=None) -> Path:
+    """Un dossier de fichiers m4a tagués, sans numéro de piste ni année sauf demande.
+
+    Chaque fichier part de `tone-frag.m4a`, qui n'a aucun tag : ce qu'on écrit est exactement ce que
+    l'import lira. `loose` n'écrit rien du tout, comme un dossier de musique en vrac.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    for index, title in enumerate(titles, 1):
+        path = directory / f"{index:02d} {title}.m4a"
+        shutil.copy(FIXTURES / "tone-frag.m4a", path)
+        if not loose:
+            write_m4a_tags(path, title=title, artist=artist, album=album,
+                           album_artist=album_artist or artist,
+                           track_no=(track_numbers or {}).get(title), year=year)
+    if cover:
+        shutil.copy(FIXTURES / "cover.jpg", directory / "cover.jpg")
+    return directory
+
+
+def test_import_takes_a_lone_file_through_path(app, client, tmp_path):
+    """{path} accepte un fichier seul, avec les mêmes règles qu'un fichier de dossier."""
+    path = _tagged_folder(tmp_path / "ailleurs", ["Seul"], album="Disque") / "01 Seul.m4a"
+    before = path.stat()
+
+    status, body = client.post("/api/library/import", {"path": str(path)})
+
+    assert status == 200 and body["job"]["path"] == str(path)
+    job = _wait_import(client)
+    assert job["status"] == "done" and job["scanned"] == 1 and job["imported"] == 1
+    assert job["skipped_unsupported"] == 0 and job["errors"] == []
+    row = _rows(app, "SELECT * FROM tracks")[0]
+    assert row["path"] == str(path) and row["title"] == "Seul"
+    assert row["source"] == "import" and row["managed"] == 0 and row["liked"] == 1
+    assert row["album_id"] is not None and _album_titles(app) == {"Disque"}
+    after = path.stat()
+    assert (after.st_size, after.st_mtime) == (before.st_size, before.st_mtime)
+
+
+def test_import_takes_files_and_folders_mixed_in_one_job(app, client, tmp_path):
+    folder = _tagged_folder(tmp_path / "dossier", ["Un", "Deux"], album="Dossier")
+    lone = _tagged_folder(tmp_path / "seuls", ["Trois"], album="Isole") / "01 Trois.m4a"
+
+    status, body = client.post("/api/library/import", {"paths": [str(folder), str(lone)]})
+
+    assert status == 200
+    job = body["job"]
+    assert job["paths"] == [str(folder), str(lone)]
+    assert job["path"] == f"{folder} et 1 autre"
+    job = _wait_import(client)
+    assert job["status"] == "done" and job["scanned"] == 3 and job["imported"] == 3
+    assert {r["title"] for r in _rows(app, "SELECT title FROM tracks")} == {"Un", "Deux", "Trois"}
+    assert _album_titles(app) == {"Dossier", "Isole"}
+    assert (folder / "01 Un.m4a").exists() and lone.exists()
+
+
+def test_a_folder_that_is_an_album_is_linked_to_the_catalogue(app, monkeypatch, tmp_path):
+    """Trois pistes du même album : identifiant, pochette, année et numéros viennent du catalogue."""
+    app.config.network = True
+    app.deezer = FakeCatalogue([_catalogue_payload(tracks=["Menace", "Autre temps", "Fin"])])
+    asked: list[str] = []
+
+    def fake_cover(covers_dir, url):
+        asked.append(url)
+        return "catalogue.jpg", b"jpg"
+
+    monkeypatch.setattr(library.covers, "save_remote_cover", fake_cover)
+    folder = _tagged_folder(tmp_path / "album", ["Menace", "Autre temps", "Fin"],
+                            album="Deux frères", cover=True)
+
+    result = library.import_folder(app, str(folder))
+
+    assert result["matched"] == 1 and result["imported"] == 3
+    assert app.deezer.searches == ["PNL Deux frères"]
+    assert app.deezer.reads == [11524812]
+    album = _rows(app, "SELECT * FROM albums")
+    assert len(album) == 1
+    assert album[0]["deezer_id"] == 11524812
+    assert album[0]["cover"] == "catalogue.jpg" and album[0]["year"] == 2019
+    assert asked == ["https://cdn/deux-freres.jpg"]
+    numbers = {r["title"]: (r["track_no"], r["disc_no"]) for r in _rows(
+        app, "SELECT title, track_no, disc_no FROM tracks")}
+    assert numbers == {"Menace": (1, 1), "Autre temps": (2, 1), "Fin": (3, 1)}
+
+
+def test_an_album_already_linked_is_not_searched_again(app, tmp_path):
+    folder = _tagged_folder(tmp_path / "album", ["Menace", "Autre temps", "Fin"], album="Deux frères")
+    app.config.network = False
+    library.import_folder(app, str(folder))                      # l'import, sans catalogue
+    with app.db() as conn:
+        conn.execute("UPDATE albums SET deezer_id = 11524812")
+    for path in sorted(folder.glob("*.m4a")):                   # force une relecture des tags
+        stat = path.stat()
+        os.utime(path, (stat.st_atime + 5, stat.st_mtime + 5))
+
+    app.config.network = True
+    app.deezer = FakeCatalogue([_catalogue_payload(tracks=["Menace", "Autre temps", "Fin"])])
+    result = library.import_folder(app, str(folder))
+
+    assert result["updated"] == 3 and result["matched"] == 0
+    assert app.deezer.searches == [] and app.deezer.reads == []
+
+
+def test_two_tracks_are_not_an_album_and_ask_nothing_to_the_catalogue(app, tmp_path):
+    app.config.network = True
+    app.deezer = FakeCatalogue([_catalogue_payload(tracks=["Menace", "Autre temps"])])
+    folder = _tagged_folder(tmp_path / "duo", ["Menace", "Autre temps"], album="Deux frères")
+
+    result = library.import_folder(app, str(folder))
+
+    assert result["imported"] == 2 and result["matched"] == 0
+    assert app.deezer.searches == [] and app.deezer.reads == []
+    album = _rows(app, "SELECT deezer_id, cover FROM albums")[0]
+    assert album["deezer_id"] is None
+
+
+def test_a_cut_network_imports_everything_without_asking_the_catalogue(app, tmp_path):
+    app.config.network = False                       # --offline
+    app.deezer = FakeCatalogue([_catalogue_payload(tracks=["Menace", "Autre temps", "Fin"])])
+    folder = _tagged_folder(tmp_path / "album", ["Menace", "Autre temps", "Fin"], album="Deux frères")
+
+    result = library.import_folder(app, str(folder))
+
+    assert result["status"] == "done" and result["imported"] == 3 and result["matched"] == 0
+    assert app.deezer.searches == [] and app.deezer.reads == []
+    assert _rows(app, "SELECT deezer_id FROM albums")[0]["deezer_id"] is None
+
+
+def test_a_catalogue_failure_leaves_the_import_complete_and_the_album_untouched(app, tmp_path):
+    app.config.network = True
+    app.deezer = FakeCatalogue(error=RuntimeError("catalogue muet"))
+    folder = _tagged_folder(tmp_path / "album", ["Menace", "Autre temps", "Fin"], album="Deux frères")
+
+    result = library.import_folder(app, str(folder))
+
+    assert result["status"] == "done" and result["imported"] == 3
+    assert result["matched"] == 0 and result["errors"] == []
+    album = _rows(app, "SELECT deezer_id, year FROM albums")[0]
+    assert album["deezer_id"] is None
+    assert len(_rows(app, "SELECT id FROM tracks")) == 3
+
+
+def test_the_album_artist_must_match_the_catalogue(app, tmp_path):
+    """Même titre, autre artiste : ce n'est pas le même album, et rien ne se relie."""
+    app.config.network = True
+    app.deezer = FakeCatalogue([_catalogue_payload(title="Deux frères", artist="Un Homme Et Une Femme",
+                                                   tracks=["Menace", "Autre temps", "Fin"])])
+    folder = _tagged_folder(tmp_path / "album", ["Menace", "Autre temps", "Fin"], album="Deux frères")
+
+    result = library.import_folder(app, str(folder))
+
+    assert result["matched"] == 0 and len(app.deezer.searches) == 1
+    assert app.deezer.reads == []                    # la fiche n'a même pas été lue
+    assert _rows(app, "SELECT deezer_id FROM albums")[0]["deezer_id"] is None
+
+
+def test_an_imported_album_joins_the_sheet_that_already_carries_the_catalogue_id(app, monkeypatch, tmp_path):
+    """Une fiche du même album existe déjà (téléchargement, sous un autre titre) : les pistes la rejoignent."""
+    app.config.network = True
+    downloaded = app.music_dir() / "menace.m4a"
+    shutil.copy(FIXTURES / "tone-a.m4a", downloaded)
+    add_track(app, downloaded, "Menace", "PNL", "Deux frères (Deluxe)")
+    with app.db() as conn:
+        conn.execute("UPDATE albums SET deezer_id = 11524812, cover = 'deja-la.jpg'")
+    album_id = _album_id(app, "Deux frères (Deluxe)")
+    monkeypatch.setattr(library.covers, "save_remote_cover", lambda covers_dir, url: ("neuve.jpg", b"jpg"))
+    app.deezer = FakeCatalogue([_catalogue_payload(tracks=["Menace", "Autre temps", "Fin"])])
+    folder = _tagged_folder(tmp_path / "album", ["Menace", "Autre temps", "Fin"], album="Deux frères")
+
+    result = library.import_folder(app, str(folder))
+
+    assert result["matched"] == 1 and result["imported"] == 3
+    albums = _rows(app, "SELECT id, title, deezer_id, cover, liked FROM albums")
+    assert len(albums) == 1                                   # pas de seconde fiche
+    assert albums[0]["id"] == album_id and albums[0]["title"] == "Deux frères (Deluxe)"
+    assert albums[0]["deezer_id"] == 11524812 and albums[0]["liked"] == 1
+    rows = _rows(app, "SELECT album_id, track_no FROM tracks ORDER BY title")
+    assert {r["album_id"] for r in rows} == {album_id} and len(rows) == 4
+    assert sorted(r["track_no"] for r in rows if r["track_no"]) == [1, 2, 3]
+
+
+def test_the_catalogue_is_asked_without_any_open_database(app, monkeypatch, tmp_path):
+    """Le réseau ne s'appelle jamais sous une connexion SQLite ouverte."""
+    app.config.network = True
+    active = {"count": 0}
+    real_db = app.db
+
+    @contextmanager
+    def tracked_db():
+        with real_db() as conn:
+            active["count"] += 1
+            try:
+                yield conn
+            finally:
+                active["count"] -= 1
+
+    class StrictCatalogue(FakeCatalogue):
+        def search_album(self, query, limit=5):
+            assert active["count"] == 0, "une connexion SQLite est ouverte pendant le réseau"
+            return super().search_album(query, limit)
+
+        def album(self, deezer_id):
+            assert active["count"] == 0, "une connexion SQLite est ouverte pendant le réseau"
+            return super().album(deezer_id)
+
+    app.db = tracked_db
+    app.deezer = StrictCatalogue([_catalogue_payload(tracks=["Menace", "Autre temps", "Fin"])])
+    monkeypatch.setattr(library.covers, "save_remote_cover", lambda covers_dir, url: (None, None))
+    folder = _tagged_folder(tmp_path / "album", ["Menace", "Autre temps", "Fin"], album="Deux frères")
+
+    result = library.import_folder(app, str(folder))
+
+    assert result["matched"] == 1 and len(app.deezer.searches) == 1
+
+
+def test_a_loose_folder_imports_as_tracks_without_inventing_an_album(app, tmp_path):
+    """J3 : ni le nom du dossier, ni un titre d'album par fichier ne créent un album."""
+    app.config.network = True
+    app.deezer = FakeCatalogue([_catalogue_payload(tracks=["Un", "Deux", "Trois"])])
+    folder = tmp_path / "Vrac"
+    folder.mkdir()
+    for name in ("Un", "Deux", "Trois"):
+        shutil.copy(FIXTURES / "tone-frag.m4a", folder / f"{name}.m4a")
+
+    result = library.import_folder(app, str(folder))
+
+    assert result["imported"] == 3 and result["matched"] == 0
+    assert _album_titles(app) == set()
+    assert all(r["album_id"] is None for r in _rows(app, "SELECT album_id FROM tracks"))
+    assert app.deezer.searches == []
+
+
+def test_three_tracks_with_three_album_titles_are_not_an_album(app, tmp_path):
+    app.config.network = True
+    app.deezer = FakeCatalogue([_catalogue_payload(tracks=["Un", "Deux", "Trois"])])
+    folder = tmp_path / "melange"
+    folder.mkdir()
+    for index, (title, album) in enumerate((("Un", "Alpha"), ("Deux", "Beta"), ("Trois", "Gamma")), 1):
+        path = folder / f"{index:02d} {title}.m4a"
+        shutil.copy(FIXTURES / "tone-frag.m4a", path)
+        write_m4a_tags(path, title=title, artist="PNL", album=album, album_artist="PNL")
+
+    result = library.import_folder(app, str(folder))
+
+    assert result["imported"] == 3 and result["matched"] == 0
+    assert app.deezer.searches == []
+    assert _album_titles(app) == {"Alpha", "Beta", "Gamma"}
+
+
+def test_album_title_matching_ignores_edition_mentions():
+    assert library.album_title_matches("Deux frères", "Deux frères")
+    assert library.album_title_matches("Deux frères", "Deux frères (Deluxe)")
+    assert library.album_title_matches("Deux frères (Deluxe)", "Deux frères")
+    assert library.album_title_matches("Deux frères", "Deux frères — Remastered 2011")
+    assert library.album_title_matches("Deux frères", "Deux frères (Édition collector)")
+    assert library.album_title_matches("Deux Frères", "deux freres")          # casse et accents
+    assert not library.album_title_matches("Deux frères", "Trois frères")
+    assert not library.album_title_matches("Deux frères", "Deux")
+    assert not library.album_title_matches("", "Deux frères")
+    assert not library.album_title_matches(None, "Deux frères")
+
+
+def test_the_import_never_touches_the_files_it_reads(app, monkeypatch, tmp_path):
+    app.config.network = True
+    app.deezer = FakeCatalogue([_catalogue_payload(tracks=["Menace", "Autre temps", "Fin"])])
+    monkeypatch.setattr(library.covers, "save_remote_cover", lambda covers_dir, url: ("c.jpg", b"jpg"))
+    folder = _tagged_folder(tmp_path / "album", ["Menace", "Autre temps", "Fin"], album="Deux frères")
+    lone = _tagged_folder(tmp_path / "seul", ["Seul"], album="Ailleurs") / "01 Seul.m4a"
+    before = {path: (path.stat().st_size, path.stat().st_mtime)
+              for path in sorted(folder.glob("*.m4a")) + [lone]}
+
+    library.import_sources(app, [folder, lone])
+
+    after = {path: (path.stat().st_size, path.stat().st_mtime) for path in before}
+    assert after == before
+
+
+def test_fs_list_offers_audio_files_next_to_folders(client, tmp_path):
+    root = tmp_path / "browse"
+    root.mkdir()
+    (root / "Alpha").mkdir()
+    (root / "Un titre.m4a").write_bytes(b"x")
+    (root / "Ignoré.opus").write_bytes(b"x")
+    (root / ".cache.m4a").write_bytes(b"x")
+
+    status, body = client.get(f"/api/fs?path={root}")
+
+    assert status == 200
+    assert [(e["name"], e["kind"]) for e in body["entries"]] == [("Alpha", "folder"), ("Un titre.m4a", "file")]
+    assert body["entries"][0]["audio_files"] == 0
+    assert body["entries"][1]["path"] == str(root / "Un titre.m4a")
+
+

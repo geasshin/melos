@@ -1,9 +1,11 @@
 // Melos — coque AppKit/WKWebView autour du serveur Python embarqué.
 // Un seul fichier, aucun paquet tiers. Compilé par desktop/build.sh avec :
-//   swiftc -O -swift-version 5 -target arm64-apple-macosx13.0 -framework Cocoa -framework WebKit
+//   swiftc -O -swift-version 5 -target arm64-apple-macosx13.0
+//          -framework Cocoa -framework WebKit -framework UserNotifications
 
 import AppKit
 import Darwin
+import UserNotifications
 import WebKit
 import ServiceManagement
 
@@ -31,6 +33,17 @@ final class BackdropView: NSView {
     }
 }
 
+/// Fenêtre de Melos. Les raccourcis de lecture passent par ici avant la page : WebKit garde
+/// sinon ⌘↑ et ⌘↓ pour son propre défilement, et le menu ne les voit jamais.
+final class MelosWindow: NSWindow {
+    var shortcutHandler: ((NSEvent) -> Bool)?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let shortcutHandler, shortcutHandler(event) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     private enum Screen {
         case starting
@@ -51,6 +64,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var loginItemMenu: NSMenuItem?
     private var systemShuttingDown = false
 
+    // É1 : menu Lecture. L’entrée de lecture est désactivée pendant la saisie, sinon la barre
+    // d’espace serait avalée par le menu au lieu d’écrire dans le champ.
+    private var playPauseMenu: NSMenuItem?
+    private var downloadTimer: Timer?
+    private var updateTimer: Timer?
+    private var trackedDownloads: Set<Int> = []
+    private var webEditing = false
+
     private var screen: Screen = .starting
     private var startupInFlight = false
     private var didRestart = false
@@ -58,6 +79,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var isQuitting = false
 
     // MARK: - Bundle et environnement
+
+    // Touches fléchées pour les entrées de menu (cordes de fonction AppKit).
+    private static let leftArrow = String(UnicodeScalar(UInt32(NSLeftArrowFunctionKey))!)
+    private static let rightArrow = String(UnicodeScalar(UInt32(NSRightArrowFunctionKey))!)
+    private static let upArrow = String(UnicodeScalar(UInt32(NSUpArrowFunctionKey))!)
+    private static let downArrow = String(UnicodeScalar(UInt32(NSDownArrowFunctionKey))!)
 
     private var version: String {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.0.0"
@@ -115,6 +142,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             self?.systemShuttingDown = true
         }
         refreshLoginItemMenu()
+        Notifier.shared.onOpen = { [weak self] route in self?.open(route: route) }
+        Notifier.shared.start { [weak self] line in self?.appendLog(line) }
         NSApp.activate(ignoringOtherApps: true)
         startServerFlow(restarting: false)
     }
@@ -173,6 +202,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func applicationWillTerminate(_ notification: Notification) {
         watchdog?.invalidate()
         watchdog = nil
+        downloadTimer?.invalidate()
+        downloadTimer = nil
+        updateTimer?.invalidate()
+        updateTimer = nil
         if let token = activityToken {
             ProcessInfo.processInfo.endActivity(token)
             activityToken = nil
@@ -183,12 +216,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     private func buildWindow() {
         container = BackdropView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820))
-        window = NSWindow(
+        let window = MelosWindow(
             contentRect: container.frame,
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
+        window.shortcutHandler = { [weak self] event in
+            self?.handleShortcut(event) ?? false
+        }
+        self.window = window
         window.title = "Melos"
         window.titlebarAppearsTransparent = true
         window.backgroundColor = Palette.background
@@ -245,6 +282,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
           setLoginItem(on) { return new Promise((resolve) => { const id = ++this._n; this._cb[id] = resolve; window.webkit.messageHandlers.melos.postMessage({ type: 'setLoginItem', id, value: !!on }); }); },
           _resolve(id, value) { const cb = this._cb[id]; delete this._cb[id]; if (cb) cb(value); },
           openExternal(url) { window.webkit.messageHandlers.melos.postMessage({ type: 'openExternal', url }); } };
+        (() => {
+          const editable = (el) => !!el && (el.isContentEditable === true || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''));
+          const report = (value) => window.webkit.messageHandlers.melos.postMessage({ type: 'editing', value });
+          document.addEventListener('focusin', (e) => report(editable(e.target)), true);
+          document.addEventListener('focusout', () => setTimeout(() => report(editable(document.activeElement)), 0), true);
+          window.addEventListener('blur', () => report(false));
+        })();
         """
         let safeVersion = version.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "'", with: "\\'")
@@ -327,6 +371,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             if let raw = body["url"] as? String, let url = URL(string: raw) {
                 NSWorkspace.shared.open(url)
             }
+        case "editing":
+            webEditing = (body["value"] as? Bool) ?? false
+            // Désactivée, l’entrée ne prend pas la barre d’espace : elle va au champ de saisie.
+            playPauseMenu?.isEnabled = !webEditing
         default:
             break
         }
@@ -617,6 +665,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             }
             self.showWebView()
             self.startWatchdog()
+            self.startWatchers()
         }
     }
 
@@ -861,6 +910,271 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         NSApp.orderFrontStandardAboutPanel(options: options)
     }
 
+    // MARK: - Lecture (menu et raccourcis)
+
+    // La page porte déjà les gestes du Mac (static/js/player.js écoute la barre d’espace et
+    // ⌘←/⌘→) : la coque renvoie donc les mêmes événements clavier plutôt que d’inventer un
+    // second chemin. Le volume et la recherche passent par les commandes que la page utilise
+    // elle-même (le curseur de volume, le champ de recherche).
+    private static func keyScript(code: String, key: String, meta: Bool, guardEditing: Bool) -> String {
+        """
+        (() => {
+          const el = document.activeElement;
+          const tag = el && el.tagName ? el.tagName : '';
+          const editing = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tag));
+          if (editing && \(guardEditing)) return 'editing';
+          window.dispatchEvent(new KeyboardEvent('keydown', {
+            code: '\(code)', key: '\(key)', metaKey: \(meta), bubbles: true, cancelable: true,
+          }));
+          return 'ok';
+        })()
+        """
+    }
+
+    private static func volumeScript(delta: Double) -> String {
+        """
+        (() => {
+          const input = document.querySelector('.volume input[type="range"]');
+          if (!input) return 'no-slider';
+          const now = parseFloat(input.value);
+          const next = Math.max(0, Math.min(1, (Number.isFinite(now) ? now : 0) + (\(delta))));
+          input.value = String(next);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          return 'ok';
+        })()
+        """
+    }
+
+    private static let searchScript = """
+    (() => {
+      const focus = () => {
+        const el = document.querySelector('.searchbox input[type="search"]')
+          || document.querySelector('input[type="search"]')
+          || document.querySelector('.searchbox input');
+        if (!el) return false;
+        el.focus();
+        try { el.select(); } catch (err) { /* champ vide */ }
+        return true;
+      };
+      if (location.hash !== '#/recherche') location.hash = '#/recherche';
+      if (focus()) return 'ok';
+      setTimeout(focus, 150);
+      return 'pending';
+    })()
+    """
+
+    private func runMediaScript(_ script: String, label: String) {
+        guard screen == .web else {
+            appendLog("raccourci \(label) : la page n’est pas encore affichée")
+            return
+        }
+        webView.evaluateJavaScript(script) { [weak self] result, error in
+            if let error {
+                self?.appendLog("raccourci \(label) refusé : \(error.localizedDescription)")
+            } else if let outcome = result as? String, !["ok", "pending", "editing"].contains(outcome) {
+                self?.appendLog("raccourci \(label) sans effet (\(outcome))")
+            }
+        }
+    }
+
+    @objc private func togglePlayback() {
+        runMediaScript(Self.keyScript(code: "Space", key: " ", meta: false, guardEditing: true), label: "lecture")
+    }
+
+    @objc private func previousTrack() {
+        runMediaScript(Self.keyScript(code: "ArrowLeft", key: "ArrowLeft", meta: true, guardEditing: false),
+                       label: "précédent")
+    }
+
+    @objc private func nextTrack() {
+        runMediaScript(Self.keyScript(code: "ArrowRight", key: "ArrowRight", meta: true, guardEditing: false),
+                       label: "suivant")
+    }
+
+    @objc private func volumeUp() {
+        runMediaScript(Self.volumeScript(delta: 0.05), label: "volume plus")
+    }
+
+    @objc private func volumeDown() {
+        runMediaScript(Self.volumeScript(delta: -0.05), label: "volume moins")
+    }
+
+    @objc private func focusSearch() {
+        runMediaScript(Self.searchScript, label: "recherche")
+    }
+
+    /// Les flèches de lecture, lues avant la page : WebKit garde ⌘↑ et ⌘↓ pour son propre
+    /// défilement, et le menu ne les voit alors jamais. La barre d’espace n’est pas traitée ici :
+    /// elle passe par l’entrée de menu, que le système laisse au champ de saisie quand la page
+    /// écrit (entrée désactivée pendant une saisie, vérifié à la main).
+    private func handleShortcut(_ event: NSEvent) -> Bool {
+        // Dans un champ de saisie, ⌘← et ⌘→ déplacent le curseur : la page garde ses raccourcis.
+        guard screen == .web, !webEditing else { return false }
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard flags == [.command] else { return false }
+        switch event.keyCode {
+        case 126:
+            volumeUp()
+            return true
+        case 125:
+            volumeDown()
+            return true
+        case 123:
+            previousTrack()
+            return true
+        case 124:
+            nextTrack()
+            return true
+        default:
+            return false
+        }
+    }
+
+    // MARK: - Signaux du serveur (téléchargements, version)
+
+    private func startWatchers() {
+        if downloadTimer == nil {
+            let timer = Timer(timeInterval: 10.0, repeats: true) { [weak self] _ in self?.pollDownloads() }
+            RunLoop.main.add(timer, forMode: .common)
+            downloadTimer = timer
+            pollDownloads()
+        }
+        if updateTimer == nil {
+            checkUpdate()
+            let timer = Timer(timeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.checkUpdate() }
+            RunLoop.main.add(timer, forMode: .common)
+            updateTimer = timer
+        }
+    }
+
+    private func getJSON(_ path: String, _ done: @escaping ([String: Any]?) -> Void) {
+        guard let url = URL(string: "http://127.0.0.1:\(port)\(path)") else { done(nil); return }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 5
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let task = URLSession.shared.dataTask(with: request) { data, _, _ in
+            var object: [String: Any]?
+            if let data { object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] }
+            DispatchQueue.main.async { done(object) }
+        }
+        task.resume()
+    }
+
+    private func postJSON(_ path: String, _ done: @escaping ([String: Any]?) -> Void) {
+        guard let url = URL(string: "http://127.0.0.1:\(port)\(path)") else { done(nil); return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        // Même corps que le client : `api.post` envoie toujours un objet JSON.
+        request.httpBody = Data("{}".utf8)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let task = URLSession.shared.dataTask(with: request) { data, _, _ in
+            var object: [String: Any]?
+            if let data { object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] }
+            DispatchQueue.main.async { done(object) }
+        }
+        task.resume()
+    }
+
+    /// La file de téléchargements n’a pas de flux poussé : la coque interroge les mêmes routes que
+    /// l’interface (`/api/downloads?scope=active`), retient ce qui était en cours et annonce ce qui
+    /// vient d’arriver. Sans serveur qui réponde, rien ne s’affiche et rien ne casse.
+    private func pollDownloads() {
+        guard screen == .web else { return }
+        getJSON("/api/downloads?scope=active") { [weak self] object in
+            guard let self, let object else { return }
+            let items = (object["items"] as? [[String: Any]]) ?? []
+            let inFlight = items
+                .filter { ($0["status"] as? String) != "choice" }
+                .compactMap { ($0["id"] as? NSNumber)?.intValue }
+            let before = self.trackedDownloads
+            self.trackedDownloads = Set(inFlight)
+            if !before.isEmpty && self.trackedDownloads.isEmpty {
+                self.announceFinishedDownloads(before)
+            }
+            // Une file qui travaille se surveille de plus près ; une file au repos, toutes les dix secondes.
+            self.downloadTimer?.fireDate = Date().addingTimeInterval(self.trackedDownloads.isEmpty ? 10 : 2.5)
+        }
+    }
+
+    private func announceFinishedDownloads(_ ids: Set<Int>) {
+        getJSON("/api/downloads?scope=recent") { [weak self] object in
+            guard let self, let object else { return }
+            let items = (object["items"] as? [[String: Any]]) ?? []
+            let done = items.filter { item in
+                guard let id = (item["id"] as? NSNumber)?.intValue, ids.contains(id) else { return false }
+                return (item["status"] as? String) == "done"
+            }
+            guard !done.isEmpty else { return }
+            let (title, body) = Self.summary(for: done)
+            Notifier.shared.post(identifier: "melos-download-\(Int(Date().timeIntervalSince1970))",
+                                 title: title, body: body, route: "#/bibliotheque")
+            self.appendLog("notification : \(title) · \(body)")
+        }
+    }
+
+    private static func summary(for items: [[String: Any]]) -> (String, String) {
+        if items.count == 1, let only = items.first {
+            let name = (only["title"] as? String) ?? "Un titre"
+            let detail = [(only["artist"] as? String) ?? "", (only["album"] as? String) ?? ""]
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+            return ("« \(name) » est prêt", detail.isEmpty ? "Dans ta bibliothèque." : detail)
+        }
+        var seen: Set<String> = []
+        var albums: [String] = []
+        for item in items {
+            guard let album = item["album"] as? String, !album.isEmpty, !seen.contains(album) else { continue }
+            seen.insert(album)
+            albums.append(album)
+        }
+        let body = albums.isEmpty ? "Dans ta bibliothèque." : albums.prefix(3).joined(separator: " · ")
+        return ("\(items.count) titres sont prêts", body)
+    }
+
+    /// C-25 : le serveur sait déjà qu’une version plus récente existe (`GET /api/update`, sans
+    /// réseau). La coque le dit une fois, et n’installe rien : le remplacement reste un clic dans
+    /// Réglages › Version.
+    private func checkUpdate() {
+        guard screen == .web else { return }
+        getJSON("/api/update") { [weak self] state in
+            guard let self, let state, (state["bundled"] as? Bool) == true else { return }
+            if Self.updateCheckIsStale(state["checked_at"] as? String) {
+                self.postJSON("/api/update/check") { [weak self] fresh in self?.announceUpdate(fresh) }
+            } else {
+                self.announceUpdate(state)
+            }
+        }
+    }
+
+    private static func updateCheckIsStale(_ stamp: String?) -> Bool {
+        guard let stamp, let date = ISO8601DateFormatter().date(from: stamp) else { return true }
+        return Date().timeIntervalSince(date) > 6 * 3600
+    }
+
+    private func announceUpdate(_ state: [String: Any]?) {
+        guard let state, (state["available"] as? Bool) == true,
+              let latest = state["latest"] as? String, !latest.isEmpty else { return }
+        let key = "notifiedUpdate"
+        guard UserDefaults.standard.string(forKey: key) != latest else { return }
+        UserDefaults.standard.set(latest, forKey: key)
+        Notifier.shared.post(identifier: "melos-update-\(latest)",
+                             title: "Melos \(latest) est disponible",
+                             body: "Réglages › Version l’installe quand tu veux. Rien ne se remplace sans ton clic.",
+                             route: "#/reglages")
+        appendLog("notification : Melos \(latest) est disponible")
+    }
+
+    /// Ouvre l’application sur une page, depuis une notification.
+    private func open(route: String) {
+        showMainWindow()
+        guard screen == .web else { return }
+        let safe = route.replacingOccurrences(of: "\"", with: "")
+        webView.evaluateJavaScript("if (location.hash !== \"\(safe)\") { location.hash = \"\(safe)\"; }",
+                                   completionHandler: nil)
+    }
+
     // MARK: - Menus
 
     private func buildMenu() {
@@ -915,6 +1229,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         editMenu.addItem(withTitle: "Coller", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         editMenu.addItem(withTitle: "Tout sélectionner", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
 
+        // Lecture
+        let playItem = NSMenuItem()
+        mainMenu.addItem(playItem)
+        let playMenu = NSMenu(title: "Lecture")
+        // Les entrées sont tenues à la main : celle de lecture se désactive pendant une saisie.
+        playMenu.autoenablesItems = false
+        playItem.submenu = playMenu
+
+        let toggle = NSMenuItem(title: "Lecture ou pause", action: #selector(togglePlayback), keyEquivalent: " ")
+        toggle.target = self
+        toggle.keyEquivalentModifierMask = []
+        playMenu.addItem(toggle)
+        playPauseMenu = toggle
+
+        let previous = NSMenuItem(title: "Précédent", action: #selector(previousTrack),
+                                  keyEquivalent: Self.leftArrow)
+        previous.target = self
+        playMenu.addItem(previous)
+
+        let next = NSMenuItem(title: "Suivant", action: #selector(nextTrack), keyEquivalent: Self.rightArrow)
+        next.target = self
+        playMenu.addItem(next)
+
+        playMenu.addItem(.separator())
+
+        let louder = NSMenuItem(title: "Volume plus", action: #selector(volumeUp), keyEquivalent: Self.upArrow)
+        louder.target = self
+        playMenu.addItem(louder)
+
+        let quieter = NSMenuItem(title: "Volume moins", action: #selector(volumeDown), keyEquivalent: Self.downArrow)
+        quieter.target = self
+        playMenu.addItem(quieter)
+
+        playMenu.addItem(.separator())
+
+        let search = NSMenuItem(title: "Rechercher", action: #selector(focusSearch), keyEquivalent: "f")
+        search.target = self
+        playMenu.addItem(search)
+
         // Présentation
         let viewItem = NSMenuItem()
         mainMenu.addItem(viewItem)
@@ -942,5 +1295,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         NSApp.mainMenu = mainMenu
         NSApp.windowsMenu = windowMenu
+    }
+}
+// MARK: - Notifications
+
+/// Notifications système, discrètes et jamais bloquantes : l’autorisation est demandée une fois,
+/// un refus n’empêche rien et s’écrit dans le journal, et une notification ne s’installe jamais
+/// toute seule (elle ouvre la page qui demande le clic).
+final class Notifier: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = Notifier()
+
+    /// Page à ouvrir quand on clique une notification : `("#/reglages")`, `("#/bibliotheque")`.
+    var onOpen: ((String) -> Void)?
+
+    private var center: UNUserNotificationCenter?
+    private var log: ((String) -> Void)?
+
+    func start(log: @escaping (String) -> Void) {
+        self.log = log
+        // Hors d’un bundle, UNUserNotificationCenter lève une exception : on ne l’appelle pas.
+        guard Bundle.main.bundleIdentifier != nil else {
+            log("notifications : aucun identifiant de bundle, notifications ignorées")
+            return
+        }
+        let center = UNUserNotificationCenter.current()
+        self.center = center
+        center.delegate = self
+        center.requestAuthorization(options: [.alert]) { granted, error in
+            var line = granted ? "notifications : autorisation accordée"
+                               : "notifications : non autorisées, rien ne sera affiché"
+            if let error { line += " (\(error.localizedDescription))" }
+            log(line)
+        }
+    }
+
+    func post(identifier: String, title: String, body: String, route: String?) {
+        guard let center else {
+            log?("notification impossible : système indisponible")
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        if let route { content.userInfo = ["route": route] }
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+        center.add(request) { [weak self] error in
+            guard let error else { return }
+            self?.log?("notification refusée par le système : \(error.localizedDescription)")
+        }
+    }
+
+    /// L’application au premier plan montre la bannière au lieu de l’avaler.
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .list])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let route = response.notification.request.content.userInfo["route"] as? String
+        DispatchQueue.main.async { [weak self] in self?.onOpen?(route ?? "#/") }
+        completionHandler()
     }
 }

@@ -24,6 +24,180 @@ Dépendances d’exécution : `yt-dlp[default]`, `ytmusicapi`, `mutagen`. Rien d
 - `app.config.network` faux (tests, `--offline`) : aucun appel réseau, les clients rendent vide ou lèvent l’erreur prévue.
 - Un fichier importé ne se déplace, ne se renomme et ne se modifie jamais. Seuls les fichiers créés par Melos (`managed = 1`) ou situés dans le dossier musique peuvent être supprimés (`models.can_delete_file`).
 
+## Inventaire des routes
+
+La table des routes publiées, une ligne par route, tenue par `tests/test_contract_doc.py` : une route absente d’ici fait échouer la suite, comme un chemin cité qui n’existe plus. Le détail de chaque forme est plus bas, dans sa section.
+
+### La bibliothèque
+
+```text
+GET /api/tracks                                 morceaux de la bibliothèque, tri et recherche locale (`q, sort, limit, offset`)
+GET /api/tracks/<int:track_id>                  un morceau et sa forme complète
+DELETE /api/tracks/<int:track_id>               retire un morceau, fichier compris si `delete_file` et si le fichier peut partir
+POST /api/tracks/<int:track_id>/like            aime ou n’aime plus un morceau (`{liked}`)
+POST /api/tracks/delete                         supprime une sélection (`{ids, delete_file}`), s’arrête au premier refus en disant combien sont déjà partis
+GET /api/albums                                 albums de la bibliothèque (`?sort=`)
+GET /api/albums/<int:album_id>                  fiche d’un album : pochette, année, titre par titre
+GET /api/albums/<int:album_id>/tracklist        pistes d’un album du catalogue, avec pour chacune sa présence en bibliothèque
+POST /api/albums/<int:album_id>/like            aime ou n’aime plus un album (`{liked}`), et ses morceaux avec lui
+DELETE /api/albums/<int:album_id>               supprime un album et ses morceaux, fichiers compris s’ils peuvent partir
+GET /api/artists                                artistes de la bibliothèque (`?sort=`)
+GET /api/artists/<int:artist_id>                fiche d’un artiste : albums, morceaux, suivi
+GET /api/artists/<int:artist_id>/top            titres les plus écoutés d’un artiste, avec les indisponibles grisés
+POST /api/artists/open                          ouvre la fiche d’un artiste du catalogue (`{name|deezer_id}`), même absent de la bibliothèque
+GET /api/liked                                  morceaux aimés
+GET /api/home                                   accueil : mix du jour, ajouts récents, reprises
+PATCH /api/tracks/<int:track_id>                corrige les métadonnées d’un morceau (`{title?, artist?, album?, year?, …}`)
+PATCH /api/albums/<int:album_id>                corrige le nom, l’artiste ou l’année d’un album ; le fichier audio n’est pas touché
+POST /api/albums/<int:album_id>/cover           choisit la pochette d’un album (corps image brut ou `{url}`), et la verrouille contre la réparation automatique
+GET /api/artists/<int:artist_id>/merge-preview  aperçu de la fusion avant application (`?into=`), sans rien changer
+POST /api/artists/<int:artist_id>/merge         fusionne un artiste dans un autre (`{into}`)
+```
+
+### Recherche et paroles
+
+```text
+GET /api/search/local                  recherche dans la bibliothèque (`?q=`) : morceaux, albums, artistes
+GET /api/search/catalog                recherche au catalogue (YouTube Music) pour télécharger (`?q=`)
+GET /api/search/lyrics                 cherche une phrase dans les paroles des morceaux aimés (`?q=`)
+GET /api/tracks/<int:track_id>/lyrics  paroles d’un morceau, synchronisées si elles existent
+```
+
+### Playlists
+
+```text
+GET /api/playlists                                     playlists de l’utilisateur, Radar compris (`?radar=0` pour l’exclure)
+POST /api/playlists                                    crée une playlist (`{name, track_ids?, description?}`)
+GET /api/playlists/<int:pid>                           une playlist et ses morceaux
+PATCH /api/playlists/<int:pid>                         renomme une playlist ; refusé pour le Radar
+DELETE /api/playlists/<int:pid>                        supprime une playlist ; refusé pour le Radar
+POST /api/playlists/<int:pid>/tracks                   ajoute des morceaux (`{track_ids}`)
+DELETE /api/playlists/<int:pid>/tracks/<int:track_id>  retire un morceau de la playlist
+PUT /api/playlists/<int:pid>/order                     donne l’ordre complet des morceaux (`{track_ids}`)
+POST /api/playlists/<int:pid>/image                    choisit l’image de la playlist (corps image brut)
+DELETE /api/playlists/<int:pid>/image                  retire l’image choisie, la mosaïque revient
+GET /api/playlists/<int:playlist_id>/export.m3u        playlist M3U de la playlist, en pièce jointe
+GET /api/playlists/<int:playlist_id>/export.csv        export CSV de la playlist, en pièce jointe
+GET /api/albums/<int:album_id>/export.m3u              playlist M3U de l’album, en pièce jointe
+```
+
+### Mix
+
+```text
+GET /api/mixes                               mix du jour et mix de la semaine
+GET /api/mixes/<int:mix_id>                  un mix et ses morceaux
+POST /api/mixes/regenerate                   recalcule les mix maintenant
+GET /api/custom-mixes                        liste les mix d’artistes
+POST /api/custom-mixes                       crée un mix d’artistes (`{name, artist_ids}`)
+GET /api/custom-mixes/<int:mix_id>           un mix et ses morceaux
+PATCH /api/custom-mixes/<int:mix_id>         renomme un mix
+DELETE /api/custom-mixes/<int:mix_id>        supprime un mix
+POST /api/custom-mixes/<int:mix_id>/image    choisit l’image du mix (corps image brut)
+DELETE /api/custom-mixes/<int:mix_id>/image  retire l’image choisie, la mosaïque revient
+```
+
+### Lecteur et file
+
+```text
+GET /api/player             état du lecteur partagé entre le Mac et l’iPhone : morceau, position, file
+PUT /api/player             publie l’état du lecteur
+POST /api/plays             enregistre une écoute (`{track_id, position, …}`)
+GET /api/queue              file de lecture commune aux appareils
+PUT /api/queue              remplace la file commune (`{track_ids, index}`)
+GET /api/history            dernières écoutes (`?limit=`)
+POST /api/history/playlist  crée une playlist à partir des écoutes des N derniers jours (`{days, name}`)
+```
+
+### Catalogue, téléchargement et Radar
+
+```text
+GET /api/deezer/albums/<int:deezer_id>        fiche d’un album du catalogue Deezer, piste par piste
+GET /api/artists/<int:artist_id>/discography  discographie complète d’un artiste au catalogue, une page d’album à la fois
+POST /api/albums/download                     met un album du catalogue en file (`{deezer_album_id}`)
+POST /api/downloads                           met une vidéo ou une recherche en file (`{video_id|query}`)
+POST /api/downloads/batch                     met une liste d’albums ou de morceaux en file (`{source, items}`)
+GET /api/downloads                            file de téléchargements (`?scope=active|recent`)
+GET /api/downloads/<int:did>                  un téléchargement et ses candidats
+DELETE /api/downloads/<int:did>               retire un téléchargement de la file
+POST /api/downloads/<int:did>/choose          choisit une version parmi les candidats (`{video_id}`)
+POST /api/downloads/<int:did>/retry           relance un téléchargement en échec
+POST /api/downloads/clear                     vide l’historique de la file, les travaux en cours restent
+GET /api/follows                              artistes suivis
+POST /api/follows                             suit un artiste (`{artist_id|name, deezer_id}`)
+DELETE /api/follows/<int:follow_id>           ne suit plus un artiste
+GET /api/radar                                contenu du Radar : nouveautés des artistes suivis
+POST /api/radar/check                         vérifie les nouveautés maintenant (ouvre un travail de fond)
+POST /api/radar/retention                     applique la rétention de trente jours au Radar
+```
+
+### Import et fichiers du Mac
+
+```text
+GET /api/fs                             navigateur de dossiers du Mac (`?path=`), dossiers et fichiers de musique distingués
+POST /api/library/import                lance un import (`{path}` ou `{paths}`), dossier ou fichiers mêlés, un seul travail
+GET /api/library/import                 avancement de l’import en cours
+POST /api/library/adopt                 adopte des fichiers déjà présents (`{paths}`) : des fiches naissent sans déplacer les fichiers
+POST /api/tracks/<int:track_id>/relink  relie un morceau à son fichier déplacé (`{path}`), même durée exigée
+POST /api/tracks/relink-folder          répare d’un coup un dossier renommé (`{from, to}`)
+GET /api/health/files                   morceaux introuvables sur le disque et fichiers orphelins
+POST /api/health/files/forget           oublie les morceaux introuvables choisis (`{track_ids}`), sans toucher au disque
+GET /api/library/verify                 contrôle jusqu’à N morceaux : la vidéo d’origine correspond-elle encore au titre
+```
+
+### Bilans et découvertes
+
+```text
+GET /api/stats            bilan d’une année (`?year=`) ou d’un mois (`?month=AAAA-MM`)
+POST /api/stats/playlist  crée une playlist à partir du bilan (`{year|month}`)
+GET /api/discoveries      découvertes de la semaine, cinq artistes et leurs titres absents de la bibliothèque
+```
+
+### Sauvegarde
+
+```text
+GET /api/backup           liste les sauvegardes disponibles avec leur date et leur taille
+POST /api/backup          crée une sauvegarde maintenant
+POST /api/backup/inspect  ouvre une archive sans la restaurer (`{path}`) : contenu, intégrité
+POST /api/backup/restore  restaure une archive (`{name}`) après contrôle d’intégrité ; remplace la base
+```
+
+### Réglages, service et mises à jour
+
+```text
+GET /api/settings                réglages du serveur
+PATCH /api/settings              change des réglages (réseau local, nivellement du volume, sauvegarde automatique, …)
+POST /api/settings/restart       redémarre le serveur
+POST /api/settings/ytdlp/update  met à jour yt-dlp maintenant
+GET /api/service                 état du serveur permanent (LaunchAgent)
+POST /api/service/install        installe le serveur permanent
+POST /api/service/repair         réinstalle ou recharge le serveur permanent
+POST /api/service/uninstall      désinstalle le serveur permanent
+GET /api/update                  état de la mise à jour : version connue, contrôle précédent
+POST /api/update/check           cherche une version plus récente maintenant
+POST /api/update/install         installe la mise à jour (application macOS seulement, jamais sans clic)
+```
+
+### Import Spotify
+
+```text
+POST /api/spotify/parse  lit une playlist Spotify publique (`{url}`) et rend des correspondances
+POST /api/spotify/csv    lit un export CSV Spotify (`{text, name}`) et rend des correspondances
+```
+
+### Autres
+
+```text
+GET /api/jobs                    état des longs travaux (import, radar), y compris interrompus par un redémarrage
+POST /api/jobs/<name>/resume     relance un travail interrompu, si de quoi le relancer existe encore
+GET /api/notices                 messages à montrer une fois (import interrompu, migration)
+DELETE /api/notices/<notice_id>  marque un message comme lu, idempotent
+GET /api/health                  état du serveur : version, dossiers de données et de musique, réseau
+GET /api/version                 version du serveur
+GET /api/image                   pochettes distantes vues par le Mac (`?u=`), jamais contactées par le client
+GET /api/stream/<int:track_id>   flux audio du morceau, avec Range
+GET /media/covers/<str:name>     pochette mise en cache, immuable
+```
+
 ## Formes JSON partagées
 
 Produites uniquement par `melos/models.py`, `melos/playlists.py` et `melos/dlqueue.py`.
@@ -31,11 +205,13 @@ Produites uniquement par `melos/models.py`, `melos/playlists.py` et `melos/dlque
 ```text
 Track    {id, title, artist, artist_id, artist_credit, album, album_id, track_no, disc_no, year,
           duration (s), cover (url|null), liked, source, yt_id, play_count, added_at, last_played_at,
-          stream ("/api/stream/<id>"), deletable}
+          stream ("/api/stream/<id>"), deletable, gain (1.0 si non mesuré)}
 Album    {id, title, artist, artist_id, year, cover, track_count, duration, added_at}
 Artist   {id, name, image, cover, track_count, album_count, followed, deezer_id}
-Playlist {id, name, kind ('user'|'radar'), description, track_count, duration, covers [≤4], created_at,
-          updated_at, editable}
+Playlist {id, name, kind ('user'|'radar'), description, image, track_count, duration, covers [≤4],
+          created_at, updated_at, editable}
+CustomMix {id, name, created_at, day, artists [{id, name}], track_count, duration, covers [≤4],
+          image, pictures [≤4]}
 Download {id, status, source, title, artist, album, video_id, thumbnail, progress (0..1), error,
           track_id, track (Track|null), playlist_id, candidates ([Candidate] si status 'choice'),
           created_at, updated_at}
@@ -92,6 +268,7 @@ PATCH /api/custom-mixes/<id>          {name?, artist_ids?} → {mix}
 DELETE /api/custom-mixes/<id>         → 204
 GET  /api/stats?period=year&year=      → {period, totals, top, shapes, discoveries, obsessions}
 GET  /api/stats?period=month&month=    → même forme
+GET  /api/stats?month=YYYY-MM          → même mois sans `period` ; mois invalide : 422 month_invalid
 POST /api/stats/playlist              {year} → {playlist_id, created, tracks?}
 GET  /api/history?limit=&before=      → {items, next_before}
 POST /api/history/playlist            {days} → {playlist_id, created, tracks}
@@ -271,6 +448,208 @@ vu par deux chemins ne crée qu’une ligne et compte comme déjà présent.
 La discographie (`/api/artists/<id>/discography`) n’est plus arrêtée à 100 albums : le client Deezer
 lit les pages suivantes (`next`) jusqu’à épuisement, avec un plafond de sécurité de 1000 albums ou
 10 pages. La forme de `items` ne change pas, et le cache existant s’applique page par page.
+
+## État des longs travaux (schéma 10)
+
+Un import de dossier, une vérification du radar et une mise à jour de yt-dlp écrivent leur état
+dans la table `jobs` (`name` clé primaire, `status`, `state` JSON complet de l’état, `updated_at`)
+en plus de la mémoire. La progression est écrite au plus une fois par seconde et par travail ;
+un changement de `status` s’écrit toujours tout de suite. Au démarrage du serveur, tout travail
+resté en cours (`running`, ou une étape de téléchargement et d’installation d’une mise à jour)
+passe en `interrupted`, son état conservé, et une notice `job_interrupted:<name>` dit ce qui a été
+interrompu : l’import nomme son dossier, le radar annonce qu’il reprendra à la prochaine
+vérification.
+
+```text
+GET  /api/jobs                  → {"jobs": {name: état}}
+POST /api/jobs/<name>/resume    → {"job": état}
+                                  relance un import interrompu sur le même dossier
+                                  (library.start_import) ou une vérification du radar
+                                  (follows.start_check).
+                                  404 job_not_found : ce nom n’existe pas ;
+                                  409 job_running : le travail est déjà en cours ;
+                                  422 job_not_resumable : terminé, ou sans relance possible
+                                  (la mise à jour de yt-dlp).
+```
+
+Statuts d’un travail : `running` puis `done` ou `error`, plus `interrupted` après un redémarrage ;
+`interrupted` et `error` se relancent. `GET /api/library/import` et le champ `job` de
+`GET /api/radar` rendent ces états, `interrupted` compris, sans changer de forme.
+
+Le bloc SCHEMA déclare aussi, depuis le schéma 10, les colonnes `title`, `artist` et `duration` de
+`plays` (la copie du titre, de l’artiste et de la durée au moment de l’écoute). Aucune base réelle
+n’en manquait : la migration 5 tourne aussi à la création d’une base neuve. La déclaration aligne
+seulement le texte du schéma sur la base que le code fabrique réellement, et
+`tests/test_migrations.py` vérifie que chaque version migrée rejoint une base neuve.
+
+## Volume nivelé vers le bas (A10)
+
+Décision A10 du 7 décembre 2026. `tracks.loudness` garde le niveau intégré du fichier en LUFS,
+mesuré par ffmpeg (`ebur128=framelog=quiet`) sans ré-encodage ni modification du fichier ;
+`tracks.loudness_at` date la mesure. Un titre jamais mesuré porte `loudness = NULL` et
+`loudness_at = NULL` ; une mesure sans résultat (silence, fichier illisible, ffmpeg absent) pose
+`loudness_at` avec `loudness = NULL`, pour ne pas réessayer à chaque réveil. Un fichier remplacé
+(taille ou date différente à l’import ou au re-téléchargement) repart sans mesure. Le
+planificateur mesure un lot de dix titres par réveil, hors de toute connexion SQLite.
+
+Cible : -16 LUFS, le repère de Sound Check d’Apple. Gain du titre :
+`10 ** ((cible - niveau) / 20)`, borné à `1.0` (jamais d’amplification) et à `0.25` (plancher,
+environ -12 dB). Un titre non mesuré garde `1.0`.
+
+```text
+Track {…, gain}                          le gain mesuré, 1.0 si le titre n’est pas mesuré
+GET/PATCH /api/settings                  normalize_volume: bool, vrai par défaut
+```
+
+Le serveur rend toujours le gain mesuré : c’est le client qui l’applique, `audio.volume = volume
+de l’utilisateur × gain` quand `normalize_volume` est vrai, au chargement d’un titre et à chaque
+changement de volume. Le lecteur lit `/api/settings` au démarrage et à chaque retour au premier
+plan. Sur iPhone, Safari ignore `audio.volume` : le nivèlement n’y fait rien, sans erreur, et la
+lecture reste entière.
+
+## Import de musique (7 décembre)
+
+```
+POST /api/library/import   {path}            → {"job": état}
+POST /api/library/import   {paths: [...]}    → {"job": état}
+GET  /api/library/import                     → {"job": état | null}
+GET  /api/fs?path=                           → {path, parent, home,
+                                                entries: [{name, path, kind, audio_files}]}
+```
+
+`path` accepte un dossier **ou** un fichier audio ; `paths` mêle dossiers et fichiers. Les deux formes
+lancent le même travail, avec la même progression, et un fichier seul suit exactement les règles d’un
+fichier de dossier : jamais déplacé, renommé ni modifié, `source = "import"`, aimé.
+
+L’état du job porte les compteurs habituels (`scanned`, `imported`, `updated`, `unchanged`,
+`skipped_unsupported`, `errors`), plus :
+
+- `paths` : les sources telles qu’elles ont été données, dans l’ordre ;
+- `matched` : le nombre d’albums reliés au catalogue par cet import.
+
+Un chemin vide, absent, un fichier d’un format non pris en charge, ou un `paths` qui n’est pas une
+liste non vide : 422 `path_invalid`, avec un message qui dit lequel. Au-delà de 500 sources, la liste
+est coupée à 500.
+
+**Un dossier qui est un album.** Après l’écriture des lignes, et seulement si le réseau est ouvert
+(`--offline` coupe tout), l’import reprend les tags qu’il vient de lire (un fichier inchangé n’est pas
+relu) et regroupe les fichiers par (artiste d’album, titre d’album). Un groupe d’au moins trois
+pistes, avec un titre d’album non vide et un seul artiste d’album, est un album :
+
+- si sa ligne en base porte déjà un `deezer_id`, rien n’est demandé au catalogue ;
+- sinon le catalogue est cherché une fois ; un résultat ne vaut que si l’artiste correspond par
+  `name_key` et si le titre correspond par `name_key`, ou, mentions d’édition retirées (Deluxe,
+  Remastered, Édition, collector…), si l’un contient l’autre mot pour mot, avec au moins deux mots du
+  côté contenu ;
+- quand un album est trouvé : `albums.deezer_id` est posé, la pochette du catalogue remplace une
+  pochette absente ou tirée d’un fichier, l’année vide est remplie, et les pistes sans numéro
+  reçoivent celui de la tracklist du catalogue (par titre normalisé) ;
+- si une autre ligne d’album porte déjà ce `deezer_id` (une fiche de téléchargement, par exemple sous
+  un titre un peu différent), les pistes importées la rejoignent et la ligne créée par l’import
+  disparaît, vide.
+
+La phase catalogue se fait hors de toute connexion SQLite tenue pendant le réseau, ne modifie jamais
+un fichier audio, et une panne du catalogue laisse l’album tel quel : l’import reste complet.
+
+**Un dossier en vrac** n’invente rien : sans tag d’album, le titre entre avec `album_id = NULL`, et un
+groupe de moins de trois pistes ou des titres d’album tous différents ne déclenche aucune recherche.
+Le nom du dossier ne devient jamais un album.
+
+`GET /api/fs` liste les dossiers **et** les fichiers audio jouables du dossier demandé (les formats que
+l’iPhone ne lit pas ne sont pas proposés) ; `kind` vaut `"folder"` ou `"file"`, et les dossiers viennent
+en premier. `audio_files` ne compte que les formats jouables, comme avant.
+
+### Bilan au mois, découvertes et paroles
+
+```
+GET  /api/discoveries              → {week: "2026-W49", items: [Track Deezer + in_library, liked]}
+                                     un titre non possédé : in_library et liked valent null ;
+                                     même forme que les titres de /api/deezer/albums/<id>
+GET  /api/search/lyrics?q=         → {items: [{track: Track, line}]} ; 30 au plus, titres aimés
+                                     seulement ; q de moins de 3 caractères : items vide
+```
+
+Le bilan au mois (`?month=` ou `period=month`) réutilise le calcul de l’année avec des bornes de
+dates : mêmes totaux, classements et formes, bornés au mois. Un mois invalide rend 422
+`month_invalid` (« Mois attendu au format AAAA-MM. »).
+
+Le mix « En boucle » est le créneau 6 des mixes quotidiens (`kind: "loop"`) : les titres les plus
+écoutés des quatorze derniers jours, une écoute comptant si elle est terminée ou dure plus de 30 s,
+30 titres au plus, seulement à partir de 8.
+
+Les découvertes sont une sélection hebdomadaire de titres du catalogue absents de la bibliothèque :
+5 artistes de plus forte affinité, leurs artistes liés (Deezer), 2 à 3 titres populaires par artiste,
+25 au plus, ordre mêlé stable pour la semaine. Un artiste ou un titre déjà en bibliothèque, et tout
+titre de la semaine précédente, sont écartés. La sélection est gardée en réglage
+(`discoveries:<semaine ISO>`), la semaine précédente reste pour l’exclusion, les plus vieilles
+partent. Elle se construit à la demande, ou le lundi par le planificateur ; réseau coupé : liste vide,
+rien n’est écrit.
+
+Les paroles trouvées entrent dans l’index plein texte `lyrics_fts` (schéma 12 : `track_id` non
+indexé, texte brut, tokenizer `unicode61 remove_diacritics 2`) ; supprimer un titre emporte sa ligne
+par déclencheur. Au premier démarrage, une passe bornée indexe les caches déjà présents. Le
+planificateur récupère ensuite les paroles des titres aimés qui n’en ont pas, un titre par minute et
+seulement réseau actif ; le cache négatif de sept jours évite de redemander.
+
+## Ajouts du 7 décembre, lot « meta » (schéma 13)
+
+Relier un fichier déplacé, corriger un album, fusionner deux artistes, choisir une pochette :
+toutes ces routes écrivent la base seulement. Aucun fichier audio n’est ouvert, déplacé, renommé,
+retagué ni supprimé, et chaque réponse d’écriture reste dans les formes ci-dessus.
+
+```text
+POST /api/tracks/<id>/relink        {path} → {"track": Track}
+    422 path_invalid (« Fichier introuvable : … », « Ce n’est pas un fichier. »)
+    422 format_unsupported | duration_mismatch
+    409 path_in_use | 404 track_not_found
+POST /api/tracks/relink-folder      {from, to} → {"relinked": n, "missing": n}
+    422 path_invalid
+POST /api/albums/<id>/cover         corps image brut (Content-Type image/*) ou {"url": …}
+                                    → {"album": Album}
+    413 image_too_large | 422 image_invalid | image_missing | image_host_refused |
+        image_unavailable | 404 album_not_found
+PATCH /api/albums/<id>              {title?, artist?, year?} → {"album": Album}
+    422 unknown_field | no_fields | title_invalid | artist_invalid | year_invalid
+    404 album_not_found | 409 album_exists
+GET  /api/artists/<id>/merge-preview?into=<id2>
+                                    → {"from": Artist, "into": Artist, "tracks": n, "albums": n,
+                                       "conflicts": [titres d’albums présents chez les deux]}
+    404 artist_not_found | 422 same_artist | artist_invalid
+POST /api/artists/<id>/merge        {into} → {"artist": Artist}
+    404 artist_not_found | 422 same_artist | artist_invalid
+POST /api/playlists/<id>/image      corps image brut → {"playlist": Playlist}
+DELETE /api/playlists/<id>/image    → {"playlist": Playlist}   (image: null)
+    409 playlist_locked (le Radar est géré par Melos) | 404 playlist_not_found
+POST /api/custom-mixes/<id>/image   corps image brut → {"mix": CustomMix}
+DELETE /api/custom-mixes/<id>/image → {"mix": CustomMix}       (image: null)
+    404 custom_mix_not_found
+```
+
+`relink` relie la ligne existante au fichier qui a bougé : l’identifiant, les likes, les écoutes et
+les playlists ne changent pas, seuls `path`, `size` et `mtime` suivent le fichier. Le nouveau
+fichier doit exister, être d’un format que Melos lit (`audio.PLAYABLE_EXTS`), n’être le fichier
+d’aucun autre titre (même comparaison de chemin réel que l’import, un lien symbolique compris) et
+durer à cinq secondes près de la durée connue quand les deux existent, sinon 422
+« Ce fichier ne semble pas être le même morceau (durée différente). ». Un fichier hors du dossier
+musique laisse `managed = 0` : `models.can_delete_file` refusera ensuite de l’envoyer à la corbeille.
+`relink-folder` fait le même travail pour tous les titres introuvables dont le chemin commence par
+`from`, en essayant `to` suivi du reste du chemin ; `missing` compte les titres visés qui n’ont pas
+pu être reliés (fichier absent, durée différente ou fichier déjà pris), et `relinked + missing`
+couvre exactement les chemins sous `from`.
+
+Les images téléversées (pochette d’album, image de playlist ou de mix) sont validées par leurs
+premiers octets (JPEG `FF D8 FF`, PNG `89 50 4E 47`, WebP `RIFF….WEBP`), refusées à plus de 8 Mo
+(413) et enregistrées dans le dossier des pochettes sous un nom tiré de leur empreinte, servies par
+`/media/covers/<nom>`. `image`, `covers` et `pictures` sont toujours des adresses, jamais un nom de
+fichier : `pictures` passe par `/api/image?u=…` comme toute image distante. Une pochette choisie
+pose `albums.cover_locked = 1` et ses titres la suivent : la réparation automatique des vignettes
+(`library._remember_album`) ne remplace plus une pochette choisie, même non carrée.
+
+Une fusion d’artistes est une transaction : les titres et les albums passent à `into`, un album dont
+le titre normalisé existe chez les deux fusionne ses titres dans celui de `into`, les suivis et les
+mix qui pointaient l’ancien pointent `into` sans doublon, `deezer_id` et `image_url` de `into` sont
+gardés et complétés par ceux de l’ancien s’ils manquaient, puis l’ancien artiste est supprimé.
+`id == into` est un 422 `same_artist`.
 
 ## Les lots et leurs fichiers
 

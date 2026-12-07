@@ -141,6 +141,37 @@ def test_month_summary(app, library):
         stats.month_summary(app, "2026-13")
 
 
+def test_month_bounds_leave_neighbouring_months_out(app, library):
+    """Le mois est borné des deux côtés : la veille et le lendemain ne comptent pas."""
+    with app.db() as conn:
+        conn.execute("INSERT INTO plays (track_id, played_at, seconds, completed) VALUES (?, ?, 120, 1)",
+                     (library["t1"], "2026-02-28T23:59:00"))
+        conn.execute("INSERT INTO plays (track_id, played_at, seconds, completed) VALUES (?, ?, 120, 1)",
+                     (library["t1"], "2026-04-01T00:01:00"))
+    data = stats.month_summary(app, "2026-03", today=TODAY)
+    assert data["period"]["from"] == "2026-03-01"
+    assert data["period"]["to"] == "2026-04-01"
+    assert data["totals"]["plays"] == 11
+    assert data["totals"]["minutes"] == 16.0
+
+    december = stats.month_summary(app, "2025-12", today=TODAY)
+    assert december["period"]["from"] == "2025-12-01"
+    assert december["period"]["to"] == "2026-01-01"
+    assert december["totals"]["plays"] == 1          # l'écoute de 2025 seulement
+
+
+def test_month_bounds_roll_over_december():
+    assert stats._month_bounds("2026-12") == ("2026-12-01", "2027-01-01")
+    assert stats._month_bounds("2026-01") == ("2026-01-01", "2026-02-01")
+
+
+def test_month_refuses_a_bad_month_in_french():
+    for value in ("2026-13", "2026-00", "2026-1", "mars", "2026-1x"):
+        with pytest.raises(ValueError) as caught:
+            stats._month_bounds(value)
+        assert str(caught.value) == "Mois attendu au format AAAA-MM."
+
+
 def test_regles_de_serie():
     """La série en cours s'arrête à hier, et une écoute du jour ne la prolonge pas."""
     jours = ["2026-03-01", "2026-03-02", "2026-03-04", "2026-03-05"]
@@ -158,6 +189,11 @@ def test_route_year_month_and_errors(client, library):
     assert body["totals"]["plays"] == 11
     status, body = client.get("/api/stats?period=month&month=2026-03")
     assert status == 200 and body["period"]["kind"] == "month"
+    status, body = client.get("/api/stats?month=2026-03")
+    assert status == 200 and body["period"]["kind"] == "month" and body["totals"]["plays"] == 11
+    status, body = client.get("/api/stats?month=2026-13")
+    assert status == 422 and body["error"]["code"] == "month_invalid"
+    assert body["error"]["message"] == "Mois attendu au format AAAA-MM."
     status, body = client.get("/api/stats?period=month&month=2026-13")
     assert status == 422 and body["error"]["code"] == "month_invalid"
     status, body = client.get("/api/stats?year=abc")

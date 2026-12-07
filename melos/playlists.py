@@ -1,12 +1,16 @@
 """Playlists: create, rename, delete, add, remove, reorder. The Radar playlist is a system playlist."""
 from __future__ import annotations
 
+import logging
 import sqlite3
 from typing import Any, Iterable
 
+from . import covers
 from .db import now_iso
 from .http import HttpError
 from .models import cover_url, get_tracks
+
+log = logging.getLogger("melos.playlists")
 
 MAX_NAME = 120
 
@@ -20,7 +24,7 @@ def _clean_name(name: Any) -> str:
 
 def playlist_json(conn: sqlite3.Connection, r: sqlite3.Row | dict) -> dict[str, Any]:
     d = dict(r)
-    covers = [cover_url(c[0]) for c in conn.execute(
+    cover_list = [cover_url(c[0]) for c in conn.execute(
         """SELECT COALESCE(t.cover, al.cover) AS cover
            FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
            LEFT JOIN albums al ON al.id = t.album_id
@@ -35,9 +39,10 @@ def playlist_json(conn: sqlite3.Connection, r: sqlite3.Row | dict) -> dict[str, 
         "name": d["name"],
         "kind": d["kind"],
         "description": d.get("description"),
+        "image": cover_url(d.get("image")),
         "track_count": stats[0],
         "duration": stats[1],
-        "covers": covers,
+        "covers": cover_list,
         "created_at": d.get("created_at"),
         "updated_at": d.get("updated_at"),
         "editable": d["kind"] == "user",
@@ -72,22 +77,19 @@ def create(conn: sqlite3.Connection, name: str, track_ids: Iterable[int] = (), d
 
 
 def rename(conn: sqlite3.Connection, playlist_id: int, name: str) -> None:
-    row = get_row(conn, playlist_id)
-    if row["kind"] != "user":
-        raise HttpError(409, "Cette playlist est gérée par Melos.", "playlist_locked")
+    _editable(conn, playlist_id)
     conn.execute("UPDATE playlists SET name = ?, updated_at = ? WHERE id = ?", (_clean_name(name), now_iso(), playlist_id))
 
 
 def delete(conn: sqlite3.Connection, playlist_id: int) -> None:
-    row = get_row(conn, playlist_id)
-    if row["kind"] != "user":
-        raise HttpError(409, "Cette playlist est gérée par Melos.", "playlist_locked")
+    _editable(conn, playlist_id)
     conn.execute("DELETE FROM playlists WHERE id = ?", (playlist_id,))
 
 
-def add_tracks(conn: sqlite3.Connection, playlist_id: int, track_ids: Iterable[int]) -> int:
+def add_tracks(conn: sqlite3.Connection, playlist_id: int, track_ids: Iterable[int],
+               internal: bool = False) -> int:
     """Append tracks at the end, skipping those already present. Returns how many were added."""
-    get_row(conn, playlist_id)
+    _editable(conn, playlist_id, internal)
     pos = conn.execute("SELECT COALESCE(MAX(position), -1) FROM playlist_tracks WHERE playlist_id = ?",
                        (playlist_id,)).fetchone()[0]
     added = 0
@@ -108,8 +110,9 @@ def add_tracks(conn: sqlite3.Connection, playlist_id: int, track_ids: Iterable[i
     return added
 
 
-def remove_track(conn: sqlite3.Connection, playlist_id: int, track_id: int) -> bool:
-    get_row(conn, playlist_id)
+def remove_track(conn: sqlite3.Connection, playlist_id: int, track_id: int,
+                 internal: bool = False) -> bool:
+    _editable(conn, playlist_id, internal)
     cur = conn.execute("DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?", (playlist_id, track_id))
     if cur.rowcount:
         _renumber(conn, playlist_id)
@@ -117,9 +120,10 @@ def remove_track(conn: sqlite3.Connection, playlist_id: int, track_id: int) -> b
     return bool(cur.rowcount)
 
 
-def reorder(conn: sqlite3.Connection, playlist_id: int, track_ids: list[int]) -> None:
+def reorder(conn: sqlite3.Connection, playlist_id: int, track_ids: list[int],
+            internal: bool = False) -> None:
     """Set the full order. The list must be a permutation of the playlist's tracks."""
-    get_row(conn, playlist_id)
+    _editable(conn, playlist_id, internal)
     current = [r[0] for r in conn.execute(
         "SELECT track_id FROM playlist_tracks WHERE playlist_id = ? ORDER BY position", (playlist_id,)).fetchall()]
     wanted = [int(t) for t in track_ids]
@@ -147,3 +151,46 @@ def track_ids(conn: sqlite3.Connection, playlist_id: int) -> list[int]:
 def detail(conn: sqlite3.Connection, playlist_id: int, music_dir) -> dict:
     row = get_row(conn, playlist_id)
     return {"playlist": playlist_json(conn, row), "tracks": get_tracks(conn, track_ids(conn, playlist_id), music_dir)}
+
+
+# ---------------------------------------------------------------- image
+
+def _editable(conn: sqlite3.Connection, playlist_id: int, internal: bool = False) -> dict:
+    """Une playlist à soi seulement : le Radar est géré par Melos, pas par l’utilisateur.
+
+    `internal` marque les écritures que Melos fait lui-même dans sa propre playlist (la file de
+    téléchargements y verse les sorties trouvées par le Radar) : elles ne sont pas un geste de
+    l’utilisateur, et le verrou ne les concerne pas.
+    """
+    row = get_row(conn, playlist_id)
+    if not internal and row["kind"] != "user":
+        raise HttpError(409, "Cette playlist est gérée par Melos.", "playlist_locked")
+    return row
+
+
+def set_image(app, playlist_id: int, data: bytes | None) -> dict:
+    """Image choisie pour une playlist (corps brut), enregistrée sous un nom d’empreinte.
+
+    L’image n’est lue que dans le dossier des pochettes, comme les autres ; la playlist garde son
+    `covers` (la mosaïque de ses pochettes) pour le client qui préfère la mosaïque au choix.
+    """
+    playlist_id = int(playlist_id)
+    with app.db() as conn:
+        _editable(conn, playlist_id)
+    name = covers.save_upload(app.config.covers_dir, data)
+    with app.db() as conn:
+        conn.execute("UPDATE playlists SET image = ?, updated_at = ? WHERE id = ?",
+                     (name, now_iso(), playlist_id))
+        result = {"playlist": playlist_json(conn, get_row(conn, playlist_id))}
+    log.info("image de la playlist %s : %s", playlist_id, name)
+    return result
+
+
+def clear_image(app, playlist_id: int) -> dict:
+    """Retire l’image choisie : la playlist retrouve sa mosaïque de pochettes."""
+    playlist_id = int(playlist_id)
+    with app.db() as conn:
+        _editable(conn, playlist_id)
+        conn.execute("UPDATE playlists SET image = NULL, updated_at = ? WHERE id = ?",
+                     (now_iso(), playlist_id))
+        return {"playlist": playlist_json(conn, get_row(conn, playlist_id))}

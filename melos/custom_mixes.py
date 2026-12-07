@@ -11,9 +11,11 @@ Contract:
     delete(app, mix_id) -> None
     detail(app, mix_id, day=None) -> {"mix": CustomMixSummary, "tracks": [Track]}
     tracks(app, mix_id, day) -> {"day", "tracks": [Track]}
+    set_image(app, mix_id, data) -> {"mix": CustomMixSummary}
+    clear_image(app, mix_id) -> {"mix": CustomMixSummary}
 
     CustomMixSummary = {id, name, created_at, day, artists: [{id, name}], track_count, duration,
-                        covers: [≤4 cover urls]}
+                        covers: [≤4 cover urls], image: url|null, pictures: [≤4 artist photo urls]}
 
 Rules:
 - Selection = every liked track of the chosen artists, shuffled with random.Random(f"{day}:{mix_id}").
@@ -21,19 +23,25 @@ Rules:
 - A mix holds only liked tracks of the chosen artists, never played-but-unliked ones: a mix with two
   likes has two tracks. The order is deterministic for a given day and reshuffles the next day.
 - No track appears twice, and no track ever leaves the library.
+- `pictures` are the photos of the mix's artists, proxied by the Mac like every remote image; the
+  client assembles the mosaic. `image` is the picture chosen by hand, if any, and wins over it.
 """
 from __future__ import annotations
 
+import logging
 import random
 import sqlite3
 from typing import Any, Iterable
 
-from . import models
+from . import covers, models
 from .db import now_iso
 from .http import HttpError
 from .scheduler import local_day
 
+log = logging.getLogger("melos.custom_mixes")
+
 MAX_NAME = 60
+MAX_PICTURES = 4
 
 
 # ---------------------------------------------------------------- helpers
@@ -104,12 +112,22 @@ def _selection(conn: sqlite3.Connection, mix_id: int, day: str) -> list[int]:
 
 # ---------------------------------------------------------------- serialisation
 
+def _pictures(conn: sqlite3.Connection, mix_id: int) -> list[str]:
+    """Photos des artistes du mix, proxifiées comme toute image distante, quatre au plus."""
+    rows = conn.execute(
+        """SELECT ar.image_url FROM custom_mix_artists cma
+           JOIN artists ar ON ar.id = cma.artist_id
+           WHERE cma.mix_id = ? AND ar.image_url IS NOT NULL AND ar.image_url <> ''
+           ORDER BY ar.name_key, ar.id LIMIT ?""", (mix_id, MAX_PICTURES)).fetchall()
+    return [url for r in rows if (url := models.image_proxy_url(r["image_url"]))]
+
+
 def _summary(conn: sqlite3.Connection, row: sqlite3.Row, day: str, tracks: list[dict]) -> dict:
-    covers: list[str] = []
+    covers_list: list[str] = []
     for track in tracks:
         cover = track.get("cover")
-        if cover and cover not in covers:
-            covers.append(cover)
+        if cover and cover not in covers_list:
+            covers_list.append(cover)
     return {
         "id": row["id"],
         "name": row["name"],
@@ -118,7 +136,9 @@ def _summary(conn: sqlite3.Connection, row: sqlite3.Row, day: str, tracks: list[
         "artists": _artists(conn, row["id"]),
         "track_count": len(tracks),
         "duration": sum(track.get("duration") or 0 for track in tracks),
-        "covers": covers[:4],
+        "covers": covers_list[:4],
+        "image": models.cover_url(row["image"]),
+        "pictures": _pictures(conn, row["id"]),
     }
 
 
@@ -182,3 +202,27 @@ def detail(app, mix_id: int, day: str | None = None) -> dict:
         ids = _selection(conn, row["id"], day)
         found = models.get_tracks(conn, ids, music_dir)
         return {"mix": _summary(conn, row, day, found), "tracks": found}
+
+
+# ---------------------------------------------------------------- image
+
+def set_image(app, mix_id: int, data: bytes | None) -> dict:
+    """Image choisie pour un mix d’artistes (corps brut), sous un nom d’empreinte."""
+    mix_id = int(mix_id)
+    with app.db() as conn:
+        _row(conn, mix_id)
+    name = covers.save_upload(app.config.covers_dir, data)
+    with app.db() as conn:
+        conn.execute("UPDATE custom_mixes SET image = ? WHERE id = ?", (name, mix_id))
+        result = {"mix": _summary_for(app, conn, _row(conn, mix_id), local_day())}
+    log.info("image du mix %s : %s", mix_id, name)
+    return result
+
+
+def clear_image(app, mix_id: int) -> dict:
+    """Retire l’image choisie : le client retombe sur la mosaïque des photos d’artistes."""
+    mix_id = int(mix_id)
+    with app.db() as conn:
+        _row(conn, mix_id)
+        conn.execute("UPDATE custom_mixes SET image = NULL WHERE id = ?", (mix_id,))
+        return {"mix": _summary_for(app, conn, _row(conn, mix_id), local_day())}

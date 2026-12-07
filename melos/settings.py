@@ -9,7 +9,8 @@ Contract (see docs/contrat.md § Réglages):
         422 code 'music_dir_invalid'); app.set_music_dir(). Existing tracks are NOT moved.
         radar_days: int 7..365. spotify_client_id / spotify_client_secret: strings ('' clears).
         lan_access / auto_update_check / auto_backup: booleans (LAN closed, version check on,
-        weekly backup on, by default).
+        weekly backup on, by default). normalize_volume: boolean (volume levelled at playback,
+        on by default, decision A10).
     disk_usage(app) -> {"library_bytes", "managed_bytes", "track_count", "free_bytes", "total_bytes"}
     ytdlp_version() -> str | None                    # version of the yt_dlp module that is loaded
     installed_ytdlp_version(app) -> str | None       # version present in app.config.pylib_dir, if any
@@ -31,7 +32,7 @@ successful install is kept in the setting `ytdlp_last_update_at`.
                 "tools": {"ffmpeg": path|None, "avconvert": path|None, "js_runtime": name|None},
                 "spotify": {"configured": bool, "client_id": str|None},  # never return the secret
                 "lan_access": bool, "auto_update_check": bool, "auto_backup": bool,
-                "addresses": addresses(app)}
+                "normalize_volume": bool, "addresses": addresses(app)}
 
 `auto_update_check` (on by default) gates the scheduler's daily version check; turning it off
 stops the check itself, not the manual button in Réglages › Version. Installing is always a
@@ -67,6 +68,7 @@ RADAR_DAYS_MAX = 365
 LAST_UPDATE_SETTING = "ytdlp_last_update_at"
 AUTO_CHECK_SETTING = "auto_update_check"
 AUTO_BACKUP_SETTING = "auto_backup"
+NORMALIZE_SETTING = "normalize_volume"
 
 PYPI_BASE = "https://pypi.org/pypi"
 USER_AGENT = "Melos (personal music library)"
@@ -356,6 +358,15 @@ def auto_backup(conn) -> bool:
     return str(db.get_setting(conn, AUTO_BACKUP_SETTING, "1")) != "0"
 
 
+def normalize_volume(conn) -> bool:
+    """Volume nivelé au rendu (décision A10) ? Vrai par défaut.
+
+    Le réglage ne change que le rendu : le serveur rend toujours le gain mesuré, le client
+    l’applique ou non. Un titre l’éteint sans rien remesurer.
+    """
+    return str(db.get_setting(conn, NORMALIZE_SETTING, "1")) != "0"
+
+
 def _radar_days(conn) -> int:
     value = db.get_setting(conn, "radar_days", DEFAULT_RADAR_DAYS)
     try:
@@ -423,6 +434,7 @@ def get_settings(app) -> dict:
         lan_open = str(db.get_setting(conn, "lan_access", "0")) == "1"
         auto_check = auto_update_check(conn)
         auto_save = auto_backup(conn)
+        normalize = normalize_volume(conn)
     loaded = ytdlp_version()
     installed = installed_ytdlp_version(app)
     runtime = app.tools.get("js_runtime")
@@ -448,6 +460,7 @@ def get_settings(app) -> dict:
         "lan_access": lan_open,
         "auto_update_check": auto_check,
         "auto_backup": auto_save,
+        "normalize_volume": normalize,
         "addresses": addresses(app, lan_open=lan_open),
     }
 
@@ -469,6 +482,9 @@ def update_settings(app, data: dict) -> dict:
     if "auto_backup" in data:
         changes[AUTO_BACKUP_SETTING] = ("1" if data["auto_backup"] in (True, 1, "1", "true")
                                         else "0")
+    if "normalize_volume" in data:
+        changes[NORMALIZE_SETTING] = ("1" if data["normalize_volume"] in (True, 1, "1", "true")
+                                      else "0")
     music_dir = None
     if data.get("music_dir") is not None:
         music_dir = _valid_music_dir(data["music_dir"])

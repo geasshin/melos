@@ -15,7 +15,7 @@ GET    /api/artists/<id>                            → library.artist_detail (2
 POST   /api/artists/open  {deezer_id, name, picture} → {"artist_id"} (library.open_artist)
 GET    /api/artists/<id>/top                        → library.artist_top_tracks (Deezer, 200 [] si rien)
 GET    /api/liked                                   → library.liked_tracks
-POST   /api/library/import    {path}                → {"job": state}
+POST   /api/library/import    {path} | {paths: [...]} → {"job": state} (dossier, fichier, ou les deux ;
 GET    /api/library/import                          → {"job": state | None}
 POST   /api/library/adopt     {paths: [...]}        → {"added": [ids], "skipped": [{path, reason}]}
 GET    /api/fs?path=                                → library.fs_list
@@ -157,7 +157,8 @@ def liked(req):
 
 @route("POST", "/api/library/import")
 def start_import(req):
-    return {"job": library.start_import(req.app, req.json().get("path"))}
+    body = req.json()
+    return {"job": library.start_import(req.app, path=body.get("path"), paths=body.get("paths"))}
 
 
 @route("POST", "/api/library/adopt")

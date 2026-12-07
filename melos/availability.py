@@ -27,7 +27,8 @@ TTL_DAYS = 7
 
 
 def _cutoff() -> str:
-    return (datetime.now(timezone.utc) - timedelta(days=TTL_DAYS)).isoformat(timespec="seconds")
+    # Même forme que now_iso (« …Z ») : la comparaison avec checked_at est lexicographique.
+    return (datetime.now(timezone.utc) - timedelta(days=TTL_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def remember(conn: sqlite3.Connection, title: str | None, artist: str | None,

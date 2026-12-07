@@ -490,8 +490,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .menu button:active, .menu a:active { background: var(--raised-2); }
 @media (hover: hover) and (pointer: fine) { .menu button:hover, .menu a:hover { background: var(--raised-2); } }
 .menu .sep { height: 1px; background: var(--line); margin: var(--s-3) 0; }
-.toasts { position: fixed; left: 0; right: 0; top: calc(var(--safe-t) + 10px); z-index: 90; display: grid; justify-items: center; gap: var(--s-3); pointer-events: none; padding: 0 var(--s-6); }
-.toast { pointer-events: auto; max-width: 520px; width: max-content; min-width: 0; background: var(--ink); color: var(--ink-inv); border-radius: var(--r-md); padding: var(--s-5) var(--s-7); font: 600 var(--t-md)/1.35 var(--ui);
+.toasts { position: fixed; left: 0; right: 0; top: calc(var(--safe-t) + 10px); z-index: 90; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--s-3); pointer-events: none; padding: 0 var(--s-6); }
+.toast { pointer-events: auto; max-width: min(520px, 100%); width: max-content; min-width: 0; background: var(--ink); color: var(--ink-inv); border-radius: var(--r-md); padding: var(--s-5) var(--s-7); font: 600 var(--t-md)/1.35 var(--ui);
   box-shadow: var(--shadow-pop); animation: toast-in var(--d-base) var(--ease); display: flex; gap: var(--s-6); align-items: center; }
 .toast.error { background: #3a1712; color: #ffd9d1; box-shadow: inset 0 0 0 1px rgba(255, 106, 77, .45), var(--shadow-pop); }
 .toast button { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }

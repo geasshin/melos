@@ -6,6 +6,7 @@ Contract (see docs/contrat.md § Mix quotidiens):
     generate(app, day: str, force=False) -> list[dict]
     list_mixes(app) -> {"day", "items": [MixSummary]}
     mix_detail(app, mix_id) -> {"mix": MixSummary, "tracks": [Track]}
+    affinity_artists(app, limit=5) -> [{id, name, name_key, deezer_id, affinity}]  # découvertes
 
     MixSummary = {id, slot, kind, name, subtitle, day, track_count, duration, covers: [≤4 cover urls],
                   seed_artist_id, hue (0-359, stable per seed artist, for the client's colour)}
@@ -21,6 +22,9 @@ Rules:
   Name: "Mix quotidien N", subtitle "Seed, Other et plus".
 - Slot 4 "Nouveautés" (kind 'recent'): tracks added in the last 21 days, newest first, if ≥ 5.
 - Slot 5 "Redécouvertes" (kind 'rediscover'): tracks already played, not played for 30 days, if ≥ 8.
+- Slot 6 "En boucle" (kind 'loop'): the most played tracks of the last 14 days, counting a play
+  only when it completed or lasted more than 30 s (the rows `plays` already implies, see stats.py),
+  ordered by play count, 30 at most, if ≥ 8.
 - A library with fewer than 3 artists still yields three mixes (affinity, recent, random shuffle) as long
   as it has at least 6 tracks. An empty library yields [].
 - Mixes of previous days are deleted when today's are generated.
@@ -60,6 +64,12 @@ REDISCOVER_DAYS = 30
 REDISCOVER_MIN = 8
 REDISCOVER_SLOT = 5
 REDISCOVER_HUE = 190
+
+LOOP_DAYS = 14
+LOOP_MIN = 8
+LOOP_MAX = 30
+LOOP_SLOT = 6
+LOOP_HUE = 300
 
 DAILY_SLOTS = (1, 2, 3)
 
@@ -111,6 +121,16 @@ def _snapshot(app, day: str) -> dict:
             "SELECT artist_id, COUNT(*) FROM tracks WHERE liked = 1 GROUP BY artist_id").fetchall()}
         add_counts = {r[0]: r[1] for r in conn.execute(
             "SELECT artist_id, COUNT(*) FROM tracks WHERE added_at >= ? GROUP BY artist_id", (since_added,)).fetchall()}
+        # « En boucle » : ce qui tourne ces deux dernières semaines. Une ligne de `plays` n'existe
+        # qu'au-delà de 30 s ou à la moitié du titre (voir stats.py) ; `completed` et `seconds` le
+        # redonnent sans supposer que le client a toujours respecté la règle.
+        loop_cut = _iso(now - timedelta(days=LOOP_DAYS))
+        loop_rows = conn.execute(
+            """SELECT p.track_id AS track_id, COUNT(*) AS plays, COALESCE(SUM(p.seconds), 0) AS seconds
+               FROM plays p JOIN tracks t ON t.id = p.track_id
+               WHERE p.played_at >= ? AND (p.completed = 1 OR COALESCE(p.seconds, 0) > 30)
+               GROUP BY p.track_id ORDER BY plays DESC, seconds DESC, p.track_id LIMIT ?""",
+            (loop_cut, LOOP_MAX)).fetchall()
 
     for track in tracks:
         track["liked_at"] = liked_at.get(track["id"])
@@ -149,6 +169,10 @@ def _snapshot(app, day: str) -> dict:
     ]
     rediscover.sort(key=lambda t: (t.get("last_played_at") or "", t["added_at"], t["id"]))
 
+    # « En boucle » : l'ordre est celui des écoutes, la fenêtre de quatorze jours est déjà posée.
+    by_id = {t["id"]: t for t in tracks}
+    loop = [by_id[row["track_id"]] for row in loop_rows if row["track_id"] in by_id]
+
     return {
         "day": day,
         "tracks": tracks,
@@ -156,6 +180,7 @@ def _snapshot(app, day: str) -> dict:
         "by_key": {a["name_key"]: a for a in ranked},
         "recent": recent,
         "rediscover": rediscover,
+        "loop": loop,
     }
 
 
@@ -371,6 +396,10 @@ def _plan(snap: dict, related: dict[int, set[int]]) -> list[dict]:
         selected = snap["rediscover"]
         plans.append(_plan_row(REDISCOVER_SLOT, "rediscover", "Redécouvertes",
                                "Pas écoutés depuis trente jours", None, selected))
+
+    if len(snap["loop"]) >= LOOP_MIN:
+        plans.append(_plan_row(LOOP_SLOT, "loop", "En boucle",
+                               "Les plus écoutés des quatorze derniers jours", None, snap["loop"]))
     return plans
 
 
@@ -381,6 +410,8 @@ def _base_hue(conn: sqlite3.Connection, row: sqlite3.Row | dict) -> int:
         return RECENT_HUE
     if row["kind"] == "rediscover":
         return REDISCOVER_HUE
+    if row["kind"] == "loop":
+        return LOOP_HUE
     if row["seed_artist_id"]:
         found = conn.execute("SELECT name_key FROM artists WHERE id = ?", (row["seed_artist_id"],)).fetchone()
         if found:
@@ -441,6 +472,16 @@ def _summaries(app, day: str) -> list[dict]:
 
 
 # ---------------------------------------------------------------- public API
+
+def affinity_artists(app, limit: int = 5) -> list[dict]:
+    """Les artistes de plus forte affinité, dans le calcul des mixes (`_snapshot`).
+
+    Les découvertes s'en servent pour choisir leurs artistes de départ : une seule formule
+    d'affinité dans le projet, jamais deux qui divergeraient.
+    """
+    snapshot = _snapshot(app, local_day())
+    return [dict(artist) for artist in snapshot["ranked"][:max(1, int(limit))]]
+
 
 def ensure_today(app) -> list[dict]:
     day = local_day()

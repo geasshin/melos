@@ -1,14 +1,21 @@
-"""Bibliothèque de démonstration pour la QA et les captures : 8 artistes, 8 albums, 32 titres FICTIFS.
+"""Bibliothèque de démonstration pour la QA et les captures : 32 titres FICTIFS, ou N avec `--tracks`.
 
-    .venv/bin/python scripts/qa_library.py <dossier>      # écrit <dossier>/<Artiste>/<Album>/NN Titre.m4a
+    .venv/bin/python scripts/qa_library.py <dossier>                 # 8 artistes, 8 albums, 32 titres
+    .venv/bin/python scripts/qa_library.py <dossier> --tracks 500    # mesure d’import (docs/perf.md §5)
 
 Chaque titre est un motif sonore court (24 à 38 s) généré par ffmpeg, en AAC, avec ses tags et sa
 pochette intégrée (tests/fixtures/qa-covers, des compositions géométriques générées). Rien ici n’est
 une vraie musique ni une vraie pochette. Les durées courtes rendent l’enchaînement automatique
 observable en moins d’une minute.
+
+Au-delà de 32 titres, les albums et les artistes supplémentaires sont numérotés (« Artiste 09 »,
+« Album 09 », « Piste 09 1 ») : quatre pistes par album, huit albums par artiste, la même fabrication
+et la même pochette de dossier que la bibliothèque de captures, pour que l’import d’un gros dossier
+mesure le même travail par fichier.
 """
 from __future__ import annotations
 
+import argparse
 import shutil
 import subprocess
 import sys
@@ -47,12 +54,53 @@ def make_track(ffmpeg: str, target: Path, seconds: int, base: float, step: float
     subprocess.run(cmd, check=True)
 
 
-def build(out: Path) -> int:
+def _extra_albums(wanted: int) -> list[tuple]:
+    """Albums fictifs numérotés au delà des huit de LIBRARY, quatre pistes chacun.
+
+    Huit albums par artiste, comme la bibliothèque de captures : un gros import tombe donc sur des
+    albums de quatre pistes et des artistes qui en portent plusieurs, la forme que l’import relie au
+    catalogue. `wanted` compte les titres à ajouter, pas les albums.
+    """
+    albums: list[tuple] = []
+    index = len(LIBRARY)  # le premier album supplémentaire est le neuvième
+    covers = [entry[3] for entry in LIBRARY]
+    made = 0
+    while made < wanted:
+        artist = f"Artiste {index // 8 + 1:02d}"
+        album = f"Album {index + 1:02d}"
+        titles = [f"Piste {index + 1:02d} {k}" for k in range(1, 5)]
+        albums.append((artist, album, 2019 + (index % 7), covers[index % len(covers)], titles))
+        made += len(titles)
+        index += 1
+    return albums
+
+
+def entries(tracks: int) -> list[tuple]:
+    """Les albums à écrire pour obtenir `tracks` titres, dans l’ordre de LIBRARY puis des ajoutés."""
+    albums: list[tuple] = []
+    remaining = max(0, int(tracks))
+    for artist, album, year, cover, titles in LIBRARY:
+        if remaining <= 0:
+            break
+        kept = titles[:remaining]
+        albums.append((artist, album, year, cover, kept))
+        remaining -= len(kept)
+    if remaining > 0:
+        for artist, album, year, cover, titles in _extra_albums(remaining):
+            if remaining <= 0:
+                break
+            kept = titles[:remaining]
+            albums.append((artist, album, year, cover, kept))
+            remaining -= len(kept)
+    return albums
+
+
+def build(out: Path, tracks: int = 32) -> int:
     ffmpeg = find_ffmpeg()
     if not ffmpeg:
         raise SystemExit("ffmpeg est nécessaire pour générer la bibliothèque de démonstration.")
     count = 0
-    for a, (artist, album, year, cover, titles) in enumerate(LIBRARY):
+    for a, (artist, album, year, cover, titles) in enumerate(entries(tracks)):
         folder = out / artist / album
         folder.mkdir(parents=True, exist_ok=True)
         art = (COVERS / f"{cover}.jpg").read_bytes()
@@ -67,10 +115,15 @@ def build(out: Path) -> int:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit(__doc__)
-    dest = Path(sys.argv[1]).expanduser()
+    parser = argparse.ArgumentParser(description="Bibliothèque de démonstration fictive pour la QA.")
+    parser.add_argument("folder", help="dossier à écrire")
+    parser.add_argument("--tracks", type=int, default=32,
+                        help="nombre de titres à générer (32 par défaut, la bibliothèque des captures)")
+    args = parser.parse_args()
+    if args.tracks < 1:
+        parser.error("--tracks demande au moins un titre")
+    dest = Path(args.folder).expanduser()
     if dest.exists() and any(dest.iterdir()):
         shutil.rmtree(dest)
     dest.mkdir(parents=True, exist_ok=True)
-    print(f"{build(dest)} titres écrits dans {dest}")
+    print(f"{build(dest, args.tracks)} titres écrits dans {dest}")

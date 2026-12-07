@@ -441,7 +441,7 @@ def _resolve(app, job: dict) -> dict | None:
 def _complete_with_existing(app, job: dict, track_id: int) -> None:
     with app.db() as conn:
         if job.get("playlist_id"):
-            playlists.add_tracks(conn, int(job["playlist_id"]), [track_id])
+            playlists.add_tracks(conn, int(job["playlist_id"]), [track_id], internal=True)
         # Un morceau déjà là garde son like : le job ne peut que l'ajouter, jamais le retirer.
         dlqueue.apply_liked(conn, track_id, dlqueue.job_liked(job))
         dlqueue.update_download(conn, job["id"], status="done", progress=1.0, track_id=track_id, error=None)
@@ -586,7 +586,7 @@ def _fetch_and_store(app, job: dict, video_id: str, thumbnail: str | None) -> in
             # bibliothèque, un album l'intègre. Il ne fait que passer 0 → 1 sur un morceau déjà là.
             dlqueue.apply_liked(conn, track_id, dlqueue.job_liked(job))
             if job.get("playlist_id"):
-                playlists.add_tracks(conn, int(job["playlist_id"]), [track_id])
+                playlists.add_tracks(conn, int(job["playlist_id"]), [track_id], internal=True)
         return track_id
     finally:
         if path is not None and path.exists() and str(path).startswith(str(tmp_dir) + os.sep):

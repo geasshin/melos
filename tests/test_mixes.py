@@ -247,6 +247,59 @@ def test_rediscover_mix_needs_eight_tracks(app, tmp_path):
     assert rediscover[0]["track_count"] == 8
 
 
+def test_loop_mix_needs_eight_tracks_played_in_fourteen_days(app, tmp_path):
+    lib = _library(app, tmp_path, {"Alpha": 5, "Bravo": 5}, added_at=_iso_days_ago(60))
+    ids = lib["Alpha"] + lib["Bravo"]
+    for track_id in ids[:7]:
+        _play(app, track_id, days_ago=2)
+    assert not [m for m in mixes.generate(app, "2026-12-06", force=True) if m["kind"] == "loop"]
+
+    _play(app, ids[7], days_ago=2)
+    items = mixes.generate(app, "2026-12-06", force=True)
+    loop = [m for m in items if m["kind"] == "loop"]
+    assert len(loop) == 1
+    assert loop[0]["name"] == "En boucle"
+    assert 0 <= loop[0]["hue"] <= 359
+    assert len({m["hue"] // 60 for m in items}) == len(items)  # une encre par mix du jour
+    assert loop[0]["track_count"] == 8
+    assert loop[0]["subtitle"]
+    assert _ids(app, loop[0]) == ids[:8]
+
+    again = [m for m in mixes.generate(app, "2026-12-06", force=True) if m["kind"] == "loop"]
+    assert _ids(app, again[0]) == _ids(app, loop[0])
+
+
+def test_loop_mix_ignores_plays_older_than_fourteen_days(app, tmp_path):
+    lib = _library(app, tmp_path, {"Alpha": 10}, added_at=_iso_days_ago(60))
+    ids = lib["Alpha"]
+    for _ in range(3):
+        _play(app, ids[0], days_ago=1)
+    for track_id in ids[1:8]:
+        _play(app, track_id, days_ago=3)
+    _play(app, ids[8], days_ago=20)
+    _play(app, ids[8], days_ago=21)
+
+    loop = [m for m in mixes.generate(app, "2026-12-06", force=True) if m["kind"] == "loop"][0]
+    played = _ids(app, loop)
+    assert played == ids[:8]          # le plus écouté d'abord, puis les huit de la quinzaine
+    assert ids[8] not in played, "une écoute de plus de quatorze jours ne compte pas"
+
+
+def test_loop_mix_ignores_plays_shorter_than_thirty_seconds(app, tmp_path):
+    lib = _library(app, tmp_path, {"Alpha": 9}, added_at=_iso_days_ago(60))
+    ids = lib["Alpha"]
+    for track_id in ids[1:9]:
+        _play(app, track_id, days_ago=1)
+    with app.db() as conn:
+        for _ in range(6):
+            conn.execute("INSERT INTO plays (track_id, played_at, seconds, completed) VALUES (?, ?, 10, 0)",
+                         (ids[0], _iso_days_ago(1)))
+
+    loop = [m for m in mixes.generate(app, "2026-12-06", force=True) if m["kind"] == "loop"][0]
+    assert loop["track_count"] == 8
+    assert ids[0] not in _ids(app, loop)
+
+
 def test_mix_summary_fields(app, tmp_path):
     _library(app, tmp_path, {"Alpha": 6, "Bravo": 6, "Charlie": 6})
     mix = mixes.generate(app, "2026-12-06", force=True)[0]

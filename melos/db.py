@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 13
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS albums (
     created_at  TEXT NOT NULL,
     liked       INTEGER NOT NULL DEFAULT 0,
     liked_at    TEXT,
+    -- 1 quand une pochette a été choisie à la main : la réparation automatique ne la remplace plus.
+    cover_locked INTEGER NOT NULL DEFAULT 0,
     UNIQUE (artist_id, title_key)
 );
 
@@ -74,7 +76,11 @@ CREATE TABLE IF NOT EXISTS tracks (
     play_count      INTEGER NOT NULL DEFAULT 0,
     last_played_at  TEXT,
     added_at        TEXT NOT NULL,
-    mtime           REAL
+    mtime           REAL,
+    -- Niveau sonore mesuré (LUFS, décision A10) et date de la mesure. `loudness_at` posé avec
+    -- un niveau NULL dit « mesuré, sans résultat » : ce titre ne repasse pas à chaque réveil.
+    loudness        REAL,
+    loudness_at     TEXT
 );
 CREATE INDEX IF NOT EXISTS tracks_artist ON tracks(artist_id);
 CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album_id);
@@ -85,19 +91,37 @@ CREATE INDEX IF NOT EXISTS tracks_added ON tracks(added_at);
 
 CREATE TABLE IF NOT EXISTS plays (
     id          INTEGER PRIMARY KEY,
-    track_id    INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    -- Une écoute survit à la suppression du morceau : c'est la copie du titre qui la raconte,
+    -- et les chiffres de l'année ne doivent pas fondre quand on supprime un fichier.
+    track_id    INTEGER REFERENCES tracks(id) ON DELETE SET NULL,
     played_at   TEXT NOT NULL,
     seconds     REAL,
-    completed   INTEGER NOT NULL DEFAULT 0
+    completed   INTEGER NOT NULL DEFAULT 0,
+    -- Copie du titre, de l’artiste et de la durée au moment de l’écoute : la suppression d’un
+    -- titre ne doit pas effacer son écoute. Une base neuve les déclare ici depuis le schéma 10 ;
+    -- avant, seule la migration des bases d’avant le schéma 5 les ajoutait.
+    title       TEXT,
+    artist      TEXT,
+    duration    REAL
 );
 CREATE INDEX IF NOT EXISTS plays_track ON plays(track_id);
 CREATE INDEX IF NOT EXISTS plays_at ON plays(played_at);
+
+-- L’état des longs travaux (import de dossier, radar, mises à jour) : un redémarrage le relit
+-- au lieu de perdre la progression et d’afficher un travail qui n’existe plus.
+CREATE TABLE IF NOT EXISTS jobs (
+    name        TEXT PRIMARY KEY,
+    status      TEXT NOT NULL,
+    state       TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS playlists (
     id          INTEGER PRIMARY KEY,
     name        TEXT NOT NULL,
     kind        TEXT NOT NULL DEFAULT 'user',
     description TEXT,
+    image       TEXT,
     created_at  TEXT NOT NULL,
     updated_at  TEXT NOT NULL
 );
@@ -187,6 +211,7 @@ CREATE TABLE IF NOT EXISTS mixes (
 CREATE TABLE IF NOT EXISTS custom_mixes (
     id          INTEGER PRIMARY KEY,
     name        TEXT NOT NULL,
+    image       TEXT,
     created_at  TEXT NOT NULL
 );
 
@@ -354,58 +379,6 @@ def _check_integrity_worker(path: str) -> None:
 
 def _migrate(conn: sqlite3.Connection, version: int) -> None:
     """Additive migrations for databases created by an earlier schema."""
-    cols = {r[1] for r in conn.execute("PRAGMA table_info(downloads)").fetchall()}
-    for col in ("track_no", "disc_no", "year", "liked"):
-        if col not in cols:
-            # `liked` NULL (une ligne d'avant la colonne) laisse la source décider, voir dlqueue.
-            conn.execute(f"ALTER TABLE downloads ADD COLUMN {col} INTEGER")
-    # La bibliothèque se lit par les likes : un fichier importé y entre aimé. Les bases écrites
-    # avant cette règle gardent leurs imports en liked = 0 et les verraient disparaître.
-    # `liked_at` distingue un fichier jamais aimé d'un titre retiré de la bibliothèque, qui garde
-    # la date de son dernier like : on ne ressuscite que les premiers.
-    conn.execute("UPDATE tracks SET liked = 1, liked_at = COALESCE(liked_at, added_at) "
-                 "WHERE source = 'import' AND COALESCE(liked, 0) = 0 AND liked_at IS NULL")
-    conn.execute("CREATE TABLE IF NOT EXISTS unavailable_tracks (title_key TEXT NOT NULL, "
-                 "artist_key TEXT NOT NULL, reference_duration REAL, checked_at TEXT NOT NULL, "
-                 "PRIMARY KEY (title_key, artist_key))")
-    if version < 9:
-        # Décision D1 du 7 décembre 2026 : les playlists à règles disparaissent de Melos. La table
-        # part ; son compte est dit une fois à l’écran, sinon des playlists s’effaceraient en silence.
-        exists = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'smart_playlists'").fetchone()
-        if exists:
-            removed = conn.execute("SELECT COUNT(*) FROM smart_playlists").fetchone()[0]
-            conn.execute("DROP TABLE smart_playlists")
-            if removed:
-                # Import local : notices lit db, l’importer en tête de module bouclerait.
-                from .notices import push
-                if removed == 1:
-                    message = ("Les playlists à règles n’existent plus dans Melos : 1 a été retirée. "
-                               "Tes titres et tes autres playlists ne bougent pas.")
-                else:
-                    message = (f"Les playlists à règles n’existent plus dans Melos : "
-                               f"{removed} ont été retirées. "
-                               "Tes titres et tes autres playlists ne bougent pas.")
-                push(conn, "smart_playlists_removed", message)
-    if version < 8:
-        # Un album s'aime désormais pour lui-même : aimer un morceau n'y ajoute plus son album.
-        # Les bases existantes gardent leur bibliothèque telle qu'elle s'affichait : tout album qui
-        # apparaissait (au moins un titre aimé) reste aimé, sans quoi la grille se viderait d'un coup.
-        album_cols = {r[1] for r in conn.execute("PRAGMA table_info(albums)").fetchall()}
-        if "liked" not in album_cols:
-            conn.execute("ALTER TABLE albums ADD COLUMN liked INTEGER NOT NULL DEFAULT 0")
-        if "liked_at" not in album_cols:
-            conn.execute("ALTER TABLE albums ADD COLUMN liked_at TEXT")
-        conn.execute(
-            "UPDATE albums SET liked = 1, liked_at = COALESCE(created_at, ?) WHERE id IN "
-            "(SELECT DISTINCT album_id FROM tracks WHERE liked = 1 AND album_id IS NOT NULL)",
-            (now_iso(),))
-    if version < 7:
-        # Les constats écrits avant la règle du 7 décembre 2026 venaient d'un refus trop strict :
-        # tout clip officiel plus long que la piste d'album (jusqu'à +60 s chez PNL) était jugé
-        # introuvable, et quinze titres de « Deux frères » se sont retrouvés grisés d'un coup.
-        # Ces lignes-là ne valent rien : on vide la table, elle se remplira sur des absences réelles.
-        conn.execute("DELETE FROM unavailable_tracks")
     if version < 5:
         # Supprimer un titre ne doit pas effacer son écoute : le bilan annuel et l'historique
         # s'appuient dessus. La trace garde le titre et l'artiste au moment de l'écoute.
@@ -431,6 +404,104 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS plays_track ON plays(track_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS plays_at ON plays(played_at)")
 
+    if version < 7:
+        # Les constats écrits avant la règle du 7 décembre 2026 venaient d'un refus trop strict :
+        # tout clip officiel plus long que la piste d'album (jusqu'à +60 s chez PNL) était jugé
+        # introuvable, et quinze titres de « Deux frères » se sont retrouvés grisés d'un coup.
+        # Ces lignes-là ne valent rien : on vide la table, elle se remplira sur des absences réelles.
+        conn.execute("DELETE FROM unavailable_tracks")
+    if version < 8:
+        # Un album s'aime désormais pour lui-même : aimer un morceau n'y ajoute plus son album.
+        # Les bases existantes gardent leur bibliothèque telle qu'elle s'affichait : tout album qui
+        # apparaissait (au moins un titre aimé) reste aimé, sans quoi la grille se viderait d'un coup.
+        album_cols = {r[1] for r in conn.execute("PRAGMA table_info(albums)").fetchall()}
+        if "liked" not in album_cols:
+            conn.execute("ALTER TABLE albums ADD COLUMN liked INTEGER NOT NULL DEFAULT 0")
+        if "liked_at" not in album_cols:
+            conn.execute("ALTER TABLE albums ADD COLUMN liked_at TEXT")
+        conn.execute(
+            "UPDATE albums SET liked = 1, liked_at = COALESCE(created_at, ?) WHERE id IN "
+            "(SELECT DISTINCT album_id FROM tracks WHERE liked = 1 AND album_id IS NOT NULL)",
+            (now_iso(),))
+    if version < 9:
+        # Décision D1 du 7 décembre 2026 : les playlists à règles disparaissent de Melos. La table
+        # part ; son compte est dit une fois à l’écran, sinon des playlists s’effaceraient en silence.
+        exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'smart_playlists'").fetchone()
+        if exists:
+            removed = conn.execute("SELECT COUNT(*) FROM smart_playlists").fetchone()[0]
+            conn.execute("DROP TABLE smart_playlists")
+            if removed:
+                # Import local : notices lit db, l’importer en tête de module bouclerait.
+                from .notices import push
+                if removed == 1:
+                    message = ("Les playlists à règles n’existent plus dans Melos : 1 a été retirée. "
+                               "Tes titres et tes autres playlists ne bougent pas.")
+                else:
+                    message = (f"Les playlists à règles n’existent plus dans Melos : "
+                               f"{removed} ont été retirées. "
+                               "Tes titres et tes autres playlists ne bougent pas.")
+                push(conn, "smart_playlists_removed", message)
+    if version < 10:
+        # L’état des longs travaux quitte la mémoire seule (voir server.JobBoard). Le bloc SCHEMA
+        # la déclare déjà pour toute base ouverte ; la migration la pose aussi pour rester vraie
+        # seule, comme pour unavailable_tracks.
+        conn.execute("CREATE TABLE IF NOT EXISTS jobs (name TEXT PRIMARY KEY, status TEXT NOT NULL, "
+                     "state TEXT NOT NULL, updated_at TEXT NOT NULL)")
+        # Garde-fou sans effet sur une base réelle : la migration 5 tourne aussi à la création
+        # d’une base neuve, donc toute base du schéma 5 ou plus porte déjà la copie du titre,
+        # de l’artiste et de la durée (vérifié sur le code publié, 0.3.5 à 0.3.16). Le bloc ne
+        # sert qu’à une table construite à la main depuis le seul bloc SCHEMA.
+        play_cols = {r[1] for r in conn.execute("PRAGMA table_info(plays)").fetchall()}
+        for col, kind in (("title", "TEXT"), ("artist", "TEXT"), ("duration", "REAL")):
+            if col not in play_cols:
+                conn.execute(f"ALTER TABLE plays ADD COLUMN {col} {kind}")
+    if version < 11:
+        # Décision A10 du 7 décembre 2026 : le niveau sonore mesuré de chaque titre. Les bases
+        # existantes partent sans mesure : le planificateur les remplira en tâche de fond.
+        track_cols = {r[1] for r in conn.execute("PRAGMA table_info(tracks)").fetchall()}
+        if "loudness" not in track_cols:
+            conn.execute("ALTER TABLE tracks ADD COLUMN loudness REAL")
+        if "loudness_at" not in track_cols:
+            conn.execute("ALTER TABLE tracks ADD COLUMN loudness_at TEXT")
+    if version < 12:
+        # Recherche par paroles (schéma 12) : un index plein texte à part de tracks_fts, parce que
+        # les paroles arrivent après le titre et changent sans que la ligne de `tracks` bouge.
+        # `track_id` reste une colonne ordinaire (UNINDEXED) : on la lit, on ne la cherche pas.
+        # Le même tokenizer que tracks_fts fait tomber les accents des deux côtés.
+        conn.execute(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS lyrics_fts USING fts5("
+            "track_id UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2')")
+        # Supprimer un titre emporte sa ligne d'index : aucun nettoyage à retenir ailleurs.
+        conn.execute(
+            "CREATE TRIGGER IF NOT EXISTS lyrics_fts_delete AFTER DELETE ON tracks BEGIN "
+            "DELETE FROM lyrics_fts WHERE track_id = old.id; END")
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(downloads)").fetchall()}
+    for col in ("track_no", "disc_no", "year", "liked"):
+        if col not in cols:
+            # `liked` NULL (une ligne d'avant la colonne) laisse la source décider, voir dlqueue.
+            conn.execute(f"ALTER TABLE downloads ADD COLUMN {col} INTEGER")
+    # La bibliothèque se lit par les likes : un fichier importé y entre aimé. Les bases écrites
+    # avant cette règle gardent leurs imports en liked = 0 et les verraient disparaître.
+    # `liked_at` distingue un fichier jamais aimé d'un titre retiré de la bibliothèque, qui garde
+    # la date de son dernier like : on ne ressuscite que les premiers.
+    conn.execute("UPDATE tracks SET liked = 1, liked_at = COALESCE(liked_at, added_at) "
+                 "WHERE source = 'import' AND COALESCE(liked, 0) = 0 AND liked_at IS NULL")
+    conn.execute("CREATE TABLE IF NOT EXISTS unavailable_tracks (title_key TEXT NOT NULL, "
+                 "artist_key TEXT NOT NULL, reference_duration REAL, checked_at TEXT NOT NULL, "
+                 "PRIMARY KEY (title_key, artist_key))")
+    if version < 13:
+        # Une pochette choisie à la main ne se fait plus écraser par la réparation automatique, et
+        # une playlist ou un mix porte sa propre image. Trois colonnes additives, rien à déplacer.
+        album_cols = {r[1] for r in conn.execute("PRAGMA table_info(albums)").fetchall()}
+        if "cover_locked" not in album_cols:
+            conn.execute("ALTER TABLE albums ADD COLUMN cover_locked INTEGER NOT NULL DEFAULT 0")
+        playlist_cols = {r[1] for r in conn.execute("PRAGMA table_info(playlists)").fetchall()}
+        if "image" not in playlist_cols:
+            conn.execute("ALTER TABLE playlists ADD COLUMN image TEXT")
+        mix_cols = {r[1] for r in conn.execute("PRAGMA table_info(custom_mixes)").fetchall()}
+        if "image" not in mix_cols:
+            conn.execute("ALTER TABLE custom_mixes ADD COLUMN image TEXT")
 
 def _ensure_radar_playlist(conn: sqlite3.Connection) -> None:
     row = conn.execute("SELECT id FROM playlists WHERE kind = 'radar'").fetchone()

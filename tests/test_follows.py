@@ -449,7 +449,7 @@ def test_radar_view_days_left(app):
     with app.db() as conn:
         conn.execute("UPDATE tracks SET liked = 1, liked_at = ? WHERE id = ?", (_iso_days_ago(40), liked))
         radar_id = db.radar_playlist_id(conn)
-        playlists.add_tracks(conn, radar_id, ids + [liked])
+        playlists.add_tracks(conn, radar_id, ids + [liked], internal=True)
 
     view = follows.radar_view(app)
     assert view["playlist_id"] == radar_id and view["retention_days"] == 30

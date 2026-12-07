@@ -5,6 +5,8 @@ POST   /api/custom-mixes          {name, artist_ids} → {"mix": CustomMixSummar
 GET    /api/custom-mixes/<id>     → {"mix": CustomMixSummary, "tracks": [Track]}
 PATCH  /api/custom-mixes/<id>     {name} → {"mix": CustomMixSummary}
 DELETE /api/custom-mixes/<id>     → {"ok": true}
+POST   /api/custom-mixes/<id>/image   corps image brut → {"mix": CustomMixSummary}
+DELETE /api/custom-mixes/<id>/image   → {"mix": CustomMixSummary} (mosaïque par défaut)
 """
 from __future__ import annotations
 
@@ -38,3 +40,14 @@ def rename(req):
 def delete(req):
     custom_mixes.delete(req.app, req.params["mix_id"])
     return {"ok": True}
+
+
+@route("POST", "/api/custom-mixes/<int:mix_id>/image")
+def set_image(req):
+    """Corps brut d’une image (JPEG, PNG ou WebP, 8 Mo au plus)."""
+    return custom_mixes.set_image(req.app, req.params["mix_id"], req.body)
+
+
+@route("DELETE", "/api/custom-mixes/<int:mix_id>/image")
+def clear_image(req):
+    return custom_mixes.clear_image(req.app, req.params["mix_id"])

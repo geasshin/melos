@@ -19,19 +19,52 @@ restaurer (`git checkout`). Un test qui passe avec la règle retirée ne protèg
 Code restauré après chaque essai : `git status` ne montre aucun fichier de code modifié. Les 531 tests
 repassent au vert.
 
-À faire dans cette catégorie : la disponibilité d’un titre (`unavailable_tracks`), le refus
-d’écriture quand l’en-tête `Origin` désigne un autre site, et l’interdiction de supprimer un fichier
-non géré par Melos. Ce sont les trois règles dont la casse aurait le plus de conséquences.
+Les trois règles restantes ont été traitées le 7 décembre, chacune avec sa preuve de mutation.
 
-## R4. Les migrations ne perdent-elles rien ? — écart, vérification insuffisante
+- **La disponibilité d’un titre** (`melos/availability.py`). `tests/test_availability.py` : retirer
+  la comparaison avec le seuil fait échouer deux tests (le titre reste grisé après le délai) ;
+  remplacer par `None` le verdict faux en fait échouer trois.
+- **Le refus d’écriture venue d’un autre site** (`melos/server.py`, `bad_origin`). Retirer le
+  contrôle laisse réellement une page étrangère créer une playlist (200 au lieu de 403), et le test
+  le dit. Le même garde couvre `Sec-Fetch-Site: cross-site` et `Origin: null`.
+- **L’interdiction de supprimer un fichier non géré** (`models.can_delete_file`). Autoriser tout
+  envoie un fichier importé à la corbeille ; ne garder que le dossier musique refuse le fichier
+  géré d’ailleurs. Les deux mutations échouent sur le même test.
 
-Un seul test touche `user_version` (`tests/test_search_local.py`), et il part du **schéma 2**. Rien ne
-vérifie qu’une base au schéma 1, 3, 4, 5, 6 ou 7 migre sans perte, ni qu’une base **peuplée** d’avant
-le like d’album (schéma 7) conserve ses titres et ses albums après la migration 8.
+Deux défauts trouvés en chemin, et corrigés : la file de lecture ne consulte jamais la disponibilité
+(seul l’affichage grise le titre, aucun test ne pouvait donc porter sur la file), et deux formats
+d’horodatage cohabitaient (`…Z` pour les constats, `…+00:00` pour le seuil), ce qui rendait un
+constat expiré encore frais pendant une seconde.
 
-C’est un trou réel : les migrations de cette semaine (7 → 8) ont été vérifiées une fois, à la main, sur
-une copie de la vraie bibliothèque, pas par un test. À couvrir avant la 0.4.
+## R4. Les migrations ne perdent-elles rien ? — fait le 7 décembre
 
+`tests/test_migrations.py` fabrique une base de chaque schéma de 1 à 8 à partir du DDL de l’époque
+(recopié de l’historique Git dans `tests/fixtures/schemas/`), la peuple (titres importés et téléchargés,
+aimés ou non, écoutes, playlists, réglages, suivis), migre jusqu’au schéma courant et compare ligne par
+ligne. Il vérifie aussi l’effet propre de chaque migration et qu’une seconde initialisation ne change rien.
+
+| Règle cassée | Résultat |
+|---|---|
+| Mise à jour des albums aimés (migration 8) retirée | 7 échecs (v1 à v7) |
+| Copie du titre dans les écoutes (migration 5) retirée | 4 échecs (v1 à v4) |
+| Suppression de la table des playlists à règles (migration 9) retirée | 9 échecs |
+
+Limite : le schéma 2 a existé sur cinq commits avec un DDL différent ; seul le dernier est testé. Une
+base née d’un commit intermédiaire ne manque que de tables que l’initialisation recrée.
+
+
+**Ajout du 7 décembre, après la vague 3.** Le schéma 13 a sa base de référence
+(`tests/fixtures/schemas/v13.sql`, 34 objets, générée depuis une base neuve et non recopiée), et une
+migration 14 factice prouve qu’une version suivante s’y applique sans perte. Un nouveau test,
+`test_every_migrated_base_ends_like_a_fresh_one`, exige que chaque version migrée ait la structure
+d’une base neuve : colonnes, contraintes, clés étrangères, index.
+
+Ce test a révélé que les références 5 à 8 décrivaient une table `plays` qu’aucune vraie base n’a
+jamais eue (suppression d’un titre en cascade sur ses écoutes, sans copie du titre). Le code publié
+fait passer toute base neuve par la migration 5 : vérifié en lançant `db.init` sur chacun des huit
+commits sources, et sur la base réelle du Mac en lecture seule (schéma 8, `ON DELETE SET NULL`). Les
+quatre fichiers sont corrigés, le seul écart mesuré. Remettre l’ancienne règle dans `v8.sql` fait
+échouer le test en nommant la table.
 ## R1, R2, R5, R6, R7, R8 — non fait
 
 | Point | État | Ce qu’il faut |

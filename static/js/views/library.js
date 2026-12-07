@@ -187,9 +187,9 @@ function ImportSheet() {
         ${error && html`<p class="hint" style=${{ color: '#ff9a85' }}>${error.message}</p>`}
         ${dir && html`<div class="folder-list">
           ${dir.parent && html`<button onClick=${() => browse(dir.parent)}><${Icon} name="chevron-left" /><span>Dossier parent</span><span></span></button>`}
-          ${dir.entries.map((e) => html`<button key=${e.path} onClick=${() => browse(e.path)}><${Icon} name="folder" /><span class="ellipsis">${e.name}</span>
+          ${dir.entries.filter((e) => e.kind !== 'file').map((e) => html`<button key=${e.path} onClick=${() => browse(e.path)}><${Icon} name="folder" /><span class="ellipsis">${e.name}</span>
             <span class="muted" style=${{ fontSize: '12px' }}>${e.audio_files ? plural(e.audio_files, 'fichier', 'fichiers') : ''}</span></button>`)}
-          ${!dir.entries.length && html`<p class="hint" style=${{ padding: '12px 16px' }}>Aucun sous-dossier.</p>`}
+          ${!dir.entries.some((e) => e.kind !== 'file') && html`<p class="hint" style=${{ padding: '12px 16px' }}>Aucun sous-dossier.</p>`}
         </div>`}
         <div class="actions-row" style=${{ padding: 0 }}>
           <button class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
