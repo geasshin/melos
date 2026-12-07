@@ -62,7 +62,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from . import audio, availability, covers, models, tags
+from . import audio, availability, covers, models, tags, trash
 from .db import now_iso
 from .http import HttpError
 from .playlists import playlist_json
@@ -831,8 +831,16 @@ def set_album_like(app, album_id: int, liked: bool) -> dict:
 
 
 def remove_track(app, track_id: int, delete_file: bool = False) -> dict:
-    with app.db() as conn:
-        result = models.delete_track(conn, int(track_id), app.music_dir(), bool(delete_file))
+    """Retire un morceau ; son fichier part à la corbeille du Mac quand c’est permis et demandé.
+
+    Une corbeille qui refuse laisse tout en place : la ligne reste et la route répond
+    `trash_failed`, plutôt que de retirer une ligne dont le fichier est toujours là.
+    """
+    try:
+        with app.db() as conn:
+            result = models.delete_track(conn, int(track_id), app.music_dir(), bool(delete_file))
+    except trash.TrashError as exc:
+        raise HttpError(500, str(exc), "trash_failed") from exc
     if not result["deleted"]:
         raise HttpError(404, "Morceau introuvable.", "track_not_found")
     return result
@@ -842,9 +850,11 @@ def remove_album(app, album_id: int, delete_file: bool = False) -> dict:
     """Supprime un album entier : ses morceaux partent, puis l'album s'il est vide.
 
     Les fichiers ne sont supprimés que là où `models.can_delete_file` l'autorise : un fichier importé
-    hors du dossier musique survit toujours, seule sa ligne disparaît.
+    hors du dossier musique survit toujours, seule sa ligne disparaît. Une corbeille qui refuse un
+    fichier garde sa ligne, et l'album n'est pas supprimé tant qu'un morceau reste.
     """
     deleted = files = 0
+    refused: trash.TrashError | None = None
     with app.db() as conn:
         row = conn.execute("SELECT id, title FROM albums WHERE id = ?", (int(album_id),)).fetchone()
         if row is None:
@@ -852,10 +862,17 @@ def remove_album(app, album_id: int, delete_file: bool = False) -> dict:
         ids = [int(r[0]) for r in conn.execute(
             "SELECT id FROM tracks WHERE album_id = ?", (int(album_id),)).fetchall()]
         for track_id in ids:
-            result = models.delete_track(conn, track_id, app.music_dir(), bool(delete_file))
+            try:
+                result = models.delete_track(conn, track_id, app.music_dir(), bool(delete_file))
+            except trash.TrashError as exc:
+                refused = exc  # la ligne reste, les autres morceaux continuent leur chemin
+                continue
             deleted += int(bool(result["deleted"]))
             files += int(bool(result["file_deleted"]))
-        conn.execute("DELETE FROM albums WHERE id = ?", (int(album_id),))
+        if refused is None:
+            conn.execute("DELETE FROM albums WHERE id = ?", (int(album_id),))
+    if refused is not None:
+        raise HttpError(500, str(refused), "trash_failed")
     return {"deleted": deleted, "files": files, "album": row["title"]}
 
 

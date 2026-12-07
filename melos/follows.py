@@ -20,9 +20,10 @@ Contract (see docs/contrat.md § Suivi et radar):
         advance last_release_date and last_checked_at.
     start_check(app) -> dict          # same in a thread, returns JobBoard 'radar' state
     apply_retention(app, days: int | None = None) -> {"deleted": int, "kept_liked": int}
-        Deletes (file + row, via models.delete_track with delete_file=True) every passing listen older
-        than `days` (setting 'radar_days', default 30): liked = 0, source <> 'import', in no playlist
-        of kind 'user', and a freshness MAX(liked_at, added_at, last_played_at) older than the delay.
+        For every passing listen older than `days` (setting 'radar_days', default 30): liked = 0,
+        source <> 'import', in no playlist of kind 'user', and a freshness
+        MAX(liked_at, added_at, last_played_at) older than the delay. The file goes to the Mac's
+        Trash and the row is deleted via models.delete_track(delete_file=True).
         A like, an import or a place in a user playlist keeps the track; a recent listen restarts the
         delay. kept_liked counts the liked radar tracks the rule spares. The file guard of
         models.can_delete_file still decides whether the file goes with the row.
@@ -36,12 +37,15 @@ Contract (see docs/contrat.md § Suivi et radar):
 """
 from __future__ import annotations
 
+import logging
 import threading
 from datetime import datetime, timedelta, timezone
 
-from . import db, dlqueue, models, playlists
+from . import db, dlqueue, models, playlists, trash
 from .http import HttpError
 from .scheduler import local_day
+
+log = logging.getLogger("melos.follows")
 
 MAX_RELEASES_PER_CHECK = 6
 MAX_TRACKS_PER_RELEASE = 12
@@ -424,7 +428,13 @@ def apply_retention(app, days: int | None = None) -> dict:
             (cutoff,)))
         deleted = 0
         for track in rows:
-            result = models.delete_track(conn, int(track["id"]), music_dir, delete_file=True)
+            try:
+                result = models.delete_track(conn, int(track["id"]), music_dir, delete_file=True)
+            except trash.TrashError as exc:
+                # Une corbeille qui refuse n'efface rien : la ligne reste et repassera demain.
+                # Le nettoyage continue pour les autres, un fichier bloqué n'arrête pas la rétention.
+                log.warning("retention: %s", exc)
+                continue
             if result.get("deleted"):
                 deleted += 1
     return {"deleted": deleted, "kept_liked": len(liked_rows)}

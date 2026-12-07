@@ -184,6 +184,42 @@ retire quelque chose (les playlists à règles au schéma 9, par exemple) en dé
 `/api/notices` au démarrage, affiche chaque message, puis acquitte chaque id. Le stockage est la clé
 de réglage `notices` (liste JSON de `{id, message}`), pas une table ; un même id ne s’empile pas.
 
+## Téléchargement interrompu, disque plein, fichier illisible
+
+Au démarrage, le fil de téléchargement vide `<musique>/.melos-tmp` (les `.part` et les fichiers
+laissés par un job tué) puis remet en `queued`, `progress` à 0, les jobs restés en `searching`,
+`downloading` ou `processing` : le job repart de zéro sans intervention. Un fichier partiel n’entre
+jamais dans `tracks`.
+
+Un job ne se lance pas sous 200 Mo libres dans le dossier musique ; un `OSError` `ENOSPC` pendant le
+téléchargement, la conversion ou les écritures nettoie les partiels. Dans les deux cas le job finit en
+`error` avec le même message, N étant l’espace libre arrondi au mégaoctet :
+
+    Le disque du Mac est presque plein (il reste N Mo). Libère de la place, puis relance le téléchargement.
+
+Après `audio.ensure_standard_m4a`, le fichier produit doit s’ouvrir dans mutagen (`MP4`) et durer plus
+d’une seconde ; sinon il est supprimé (c’est un fichier de Melos, pas un import) et le job finit en
+`error` : `Le fichier reçu est illisible. Rien n’a été gardé.`
+
+## Suppression d’un fichier : la corbeille du Mac
+
+Supprimer un morceau (`DELETE /api/tracks/<id>?delete_file=1`), une sélection
+(`POST /api/tracks/delete` avec `delete_file: true`) ou un album
+(`DELETE /api/albums/<id>?delete_file=1`) ne détruit jamais le fichier : il part dans la corbeille du
+Mac (`melos/trash.py`) et se restaure depuis le Finder. La rétention automatique des écoutes de passage
+suit la même règle. Les fichiers temporaires du téléchargeur (`.part`, `.melos-tmp`), eux, sont effacés :
+ce ne sont pas des morceaux.
+
+Si la corbeille refuse le fichier, rien n’est supprimé : la ligne reste en base et la route répond
+
+```text
+{"error": {"code": "trash_failed",
+           "message": "Impossible de mettre le fichier à la corbeille. Rien n’a été supprimé."}}
+```
+
+`models.can_delete_file` ne change pas : un fichier importé hors du dossier musique n’est jamais envoyé
+à la corbeille, seule sa ligne disparaît.
+
 ## Les lots et leurs fichiers
 
 Chaque lot possède ses fichiers. Il n’en modifie aucun autre. S’il lui manque quelque chose dans un fichier qui ne lui appartient pas, il le signale dans son retour au lieu de l’écrire.

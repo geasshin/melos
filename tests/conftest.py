@@ -20,6 +20,28 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
+@pytest.fixture(autouse=True)
+def moved_to_trash(monkeypatch):
+    """La corbeille du Mac est remplacée partout : aucun test ne déplace un vrai fichier au Finder.
+
+    Le faux note les chemins reçus et fait ce que fait la corbeille, le fichier quitte son dossier :
+    les tests qui vérifient qu'un fichier n'est plus là restent vrais. Un test qui veut surprendre
+    l'appel redéfinit `melos.trash.move_to_trash` lui-même.
+    """
+    from melos import trash
+
+    moved: list[str] = []
+
+    def fake(path):
+        moved.append(str(path))
+        target = Path(path)
+        if target.exists():
+            target.unlink()
+
+    monkeypatch.setattr(trash, "move_to_trash", fake)
+    return moved
+
+
 @pytest.fixture
 def app(tmp_path):
     cfg = Config(data_dir=tmp_path / "data", music_dir=tmp_path / "music", static_dir=ROOT / "static",

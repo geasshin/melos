@@ -4,26 +4,35 @@ Contract (see docs/contrat.md § Téléchargement):
 
     class DownloadWorker(threading.Thread):
         __init__(app); start(); wake(); stop()
-        On start, jobs left in searching/downloading/processing by a crash go back to queued.
+        On start, the work dir is emptied and jobs left in searching/downloading/processing by a
+        crash go back to queued (prepare_startup).
         Picks the next `queued` job: source 'search' first (a human is waiting), then oldest id.
         Batch jobs (spotify, radar, album) are spaced by BATCH_PAUSE seconds.
+
+    cleanup_workdir(app) -> int        # vide <music>/.melos-tmp, rend le nombre d'entrées ôtées
+    prepare_startup(app) -> {"removed", "requeued"}
 
     process(app, job_id) -> None
         Runs one job synchronously (the thread calls it; tests call it directly):
         1. no video_id → search.resolve_track(); needs_choice → status 'choice' + candidates when a
            version is provable, otherwise the job fails with the reason and nothing is stored.
         2. already in library (dlqueue.find_existing_track) → status 'done' with that track_id.
-        3. yt-dlp → m4a in a temp file inside the music dir (progress written ~1/s).
-        4. audio.ensure_standard_m4a(); the codec must be AAC (mutagen MP4 info.codec 'mp4a…'),
+        3. free space: under 200 Mo in the music dir the job fails before writing anything.
+        4. yt-dlp → m4a in a temp file inside the music dir (progress written ~1/s).
+        5. audio.ensure_standard_m4a(); the file must open in mutagen and last more than a
+           second, otherwise it is deleted (Melos created it) and the job fails « fichier
+           illisible » ; the codec must then be AAC (mutagen MP4 info.codec 'mp4a…'),
            otherwise audio.transcode_to_aac() when ffmpeg exists, else a readable error.
-        5. cover: covers.save_remote_cover(covers.bigger_thumbnail(thumbnail)) (failure is not fatal).
-        6. tags.write_m4a_tags() (failure is not fatal), move to the final path:
+        6. cover: covers.save_remote_cover(covers.bigger_thumbnail(thumbnail)) (failure is not fatal).
+        7. tags.write_m4a_tags() (failure is not fatal), move to the final path:
            <music>/<Artist>/<Album or "Singles">/<NN - >Title.m4a (sanitized, (2), (3) on collision).
-        7. models.upsert_artist/upsert_album/save_track with managed=1, source=job source, yt_id, isrc,
+        8. models.upsert_artist/upsert_album/save_track with managed=1, source=job source, yt_id, isrc,
            then dlqueue.apply_liked(job.liked): a track carries the like of its job (0 for a passing
            listen from the search or the radar), and an existing track is never unliked by a job.
-        8. job.playlist_id → playlists.add_tracks(); status 'done', progress 1, track_id.
-        Errors end in status 'error' with a French message (see USER_ERRORS).
+        9. job.playlist_id → playlists.add_tracks(); status 'done', progress 1, track_id.
+        Errors end in status 'error' with a French message (see USER_ERRORS). An OSError ENOSPC
+        anywhere in the download, the conversion or the writes cleans the partials and ends with
+        the same « disque presque plein » message.
 
     download_audio(app, video_id, target_stem, progress) -> str
         The yt-dlp call, isolated so tests can monkeypatch it. First attempt without a JS runtime
@@ -31,10 +40,12 @@ Contract (see docs/contrat.md § Téléchargement):
 """
 from __future__ import annotations
 
+import errno
 import glob
 import logging
 import os
 import re
+import shutil
 import socket
 import threading
 import time
@@ -57,6 +68,10 @@ TEMP_DIR_NAME = ".melos-tmp"
 SINGLES = "Singles"
 MAX_COMPONENT = 120
 MAX_FILE_TRIES = 999
+# Un morceau pèse quelques mégaoctets ; sous 200 Mo, le Mac n'a pas la place de finir le travail.
+MIN_FREE_BYTES = 200 * 1000 * 1000
+MO = 1_000_000
+MIN_AUDIO_SECONDS = 1.0
 
 FORBIDDEN_CHARS = re.compile(r'[/\\:*?"<>|\x00-\x1f\x7f]')
 
@@ -67,6 +82,7 @@ USER_ERRORS = {
     "network": "Connexion perdue pendant le téléchargement.",
     "no_aac": "Aucune piste AAC disponible pour ce titre.",
     "not_found": "Introuvable.",
+    "unreadable": "Le fichier reçu est illisible. Rien n’a été gardé.",
 }
 
 
@@ -97,6 +113,56 @@ def user_message(exc: BaseException | str) -> str:
     short = text.splitlines()[0].strip()
     short = re.sub(r"^ERROR:\s*", "", short)[:180].strip()
     return f"Le téléchargement a échoué : {short}" if short else "Le téléchargement a échoué."
+
+
+# ---------------------------------------------------------------- disque plein
+
+def free_bytes(path: str | Path) -> int:
+    return int(shutil.disk_usage(str(path)).free)
+
+
+def space_message(free: int | None) -> str:
+    """Le refus du disque plein, dit avec ce qu’il reste pour que l’utilisateur sache quoi libérer."""
+    if free is None:
+        return "Le disque du Mac est presque plein. Libère de la place, puis relance le téléchargement."
+    return (f"Le disque du Mac est presque plein (il reste {round(free / MO)} Mo). "
+            "Libère de la place, puis relance le téléchargement.")
+
+
+def disk_full_message(music_dir: str | Path) -> str:
+    try:
+        free = free_bytes(music_dir)
+    except OSError:
+        free = None
+    return space_message(free)
+
+
+def ensure_free_space(music_dir: str | Path) -> None:
+    """Refuse de commencer un téléchargement sur un disque qui n’a plus de place.
+
+    Si le volume ne répond pas, on ne bloque pas : l’écriture dira ce qu’il en est, et un vrai
+    ENOSPC sera traduit par le même message.
+    """
+    try:
+        free = free_bytes(music_dir)
+    except OSError as exc:
+        log.info("disk usage unavailable for %s: %s", music_dir, exc)
+        return
+    if free < MIN_FREE_BYTES:
+        raise ProcessError(space_message(free))
+
+
+def is_no_space(exc: BaseException | None) -> bool:
+    """Vrai pour un ENOSPC, même enveloppé par yt-dlp ou par une conversion."""
+    seen = 0
+    while exc is not None and seen < 6:
+        if isinstance(exc, OSError) and getattr(exc, "errno", None) == errno.ENOSPC:
+            return True
+        if "no space left on device" in str(exc).casefold():
+            return True
+        exc = exc.__cause__ or exc.__context__
+        seen += 1
+    return False
 
 
 # ---------------------------------------------------------------- naming
@@ -260,6 +326,28 @@ def _update(app, download_id: int, **fields) -> None:
         dlqueue.update_download(conn, download_id, **fields)
 
 
+def cleanup_workdir(app) -> int:
+    """Vide le dossier de travail du téléchargeur : aucun reste d'un job tué n'y survit.
+
+    Seul `.melos-tmp` est regardé. Un fichier de la bibliothèque, même nommé `.part`, n'est
+    jamais touché : Melos ne supprime que ce qu'il a créé.
+    """
+    tmp_dir = Path(app.music_dir()) / TEMP_DIR_NAME
+    if not tmp_dir.is_dir():
+        return 0
+    removed = 0
+    for entry in tmp_dir.iterdir():
+        try:
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry)
+            else:
+                entry.unlink(missing_ok=True)
+            removed += 1
+        except OSError as exc:
+            log.warning("could not remove %s: %s", entry, exc)
+    return removed
+
+
 def reset_inflight(app) -> int:
     """Jobs left mid-flight by a crash go back to queued."""
     with app.db() as conn:
@@ -267,6 +355,20 @@ def reset_inflight(app) -> int:
             "UPDATE downloads SET status = 'queued', progress = 0, updated_at = ? "
             "WHERE status IN ('searching', 'downloading', 'processing')", (now_iso(),))
     return cur.rowcount
+
+
+def prepare_startup(app) -> dict:
+    """Au démarrage : le dossier de travail est vidé, puis les jobs interrompus repartent en file.
+
+    Un job ne peut pas reprendre un fichier à mi-course (yt-dlp repart de zéro), mais il le peut
+    sans intervention : il repasse en `queued`, avec son `progress` remis à zéro.
+    """
+    try:
+        removed = cleanup_workdir(app)
+    except Exception:  # le nettoyage ne doit jamais empêcher la file de repartir
+        log.exception("could not empty the download work dir")
+        removed = 0
+    return {"removed": removed, "requeued": reset_inflight(app)}
 
 
 def next_job(conn) -> dict | None:
@@ -361,6 +463,22 @@ def _mp4_codec(path: str | Path) -> str:
         return ""
 
 
+def _ensure_readable_audio(path: str | Path) -> None:
+    """Un fichier reçu doit s'ouvrir et durer : sinon ce n'est pas un morceau, rien ne se garde."""
+    try:
+        from mutagen.mp4 import MP4
+        duration = float(MP4(str(path)).info.length or 0)
+    except Exception:
+        duration = 0.0
+    if duration > MIN_AUDIO_SECONDS:
+        return
+    try:
+        Path(path).unlink(missing_ok=True)  # fichier de Melos, pas un import : il peut partir
+    except OSError:
+        pass
+    raise ProcessError(USER_ERRORS["unreadable"])
+
+
 def _read_duration(path: str | Path, fallback: float | None) -> float | None:
     try:
         value = tags.read_tags(path).get("duration")
@@ -372,6 +490,7 @@ def _read_duration(path: str | Path, fallback: float | None) -> float | None:
 def _fetch_and_store(app, job: dict, video_id: str, thumbnail: str | None) -> int:
     """Download, remux, tag, move into the library and insert the track row. Returns the track id."""
     music_dir = Path(app.music_dir())
+    ensure_free_space(music_dir)
     tmp_dir = music_dir / TEMP_DIR_NAME
     tmp_dir.mkdir(parents=True, exist_ok=True)
     stem = tmp_dir / f"{job['id']}-{sanitize_component(video_id, 'video')}"
@@ -390,6 +509,7 @@ def _fetch_and_store(app, job: dict, video_id: str, thumbnail: str | None) -> in
             path = converted
 
         audio.ensure_standard_m4a(path, ffmpeg=app.tools.get("ffmpeg"), avconvert=app.tools.get("avconvert"))
+        _ensure_readable_audio(path)
 
         if not _mp4_codec(path).startswith("mp4a"):
             if not app.tools.get("ffmpeg"):
@@ -408,6 +528,8 @@ def _fetch_and_store(app, job: dict, video_id: str, thumbnail: str | None) -> in
             cover_name, cover_bytes = covers.save_remote_cover(app.config.covers_dir,
                                                                covers.bigger_thumbnail(thumbnail))
         except Exception as exc:
+            if is_no_space(exc):
+                raise  # un disque plein n'est pas une pochette manquante : le fichier ne se garde pas
             log.info("cover failed for download %s: %s", job["id"], exc)
 
         title = (job.get("title") or "").strip() or "Sans titre"
@@ -419,6 +541,8 @@ def _fetch_and_store(app, job: dict, video_id: str, thumbnail: str | None) -> in
             tags.write_m4a_tags(path, title=title, artist=artist, album=album, isrc=job.get("isrc"),
                                 track_no=track_no, year=year, cover=cover_bytes)
         except Exception as exc:  # the file is kept even when its tags fail
+            if is_no_space(exc):
+                raise  # un fichier écrit à moitié ne se garde pas
             log.warning("tags failed for download %s: %s", job["id"], exc)
 
         duration = _read_duration(path, job.get("duration"))
@@ -499,9 +623,10 @@ def process(app, job_id: int) -> None:
         _update(app, job_id, status="done", progress=1.0, track_id=track_id, error=None)
     except Exception as exc:
         log.info("download %s failed: %s", job_id, exc)
+        message = disk_full_message(app.music_dir()) if is_no_space(exc) else user_message(exc)
         attempts = int(job.get("attempts") or 0) + 1 if job else 1
         try:
-            _update(app, job_id, status="error", error=user_message(exc), progress=0.0, attempts=attempts)
+            _update(app, job_id, status="error", error=message, progress=0.0, attempts=attempts)
         except Exception:
             log.exception("could not record the failure of download %s", job_id)
 
@@ -526,7 +651,10 @@ class DownloadWorker(threading.Thread):
 
     def run(self) -> None:
         try:
-            reset_inflight(self.app)
+            state = prepare_startup(self.app)
+            if state["removed"] or state["requeued"]:
+                log.info("startup: %s partial file(s) removed, %s job(s) back in the queue",
+                         state["removed"], state["requeued"])
         except Exception:
             log.exception("could not reset in-flight downloads")
         while not self._halt.is_set():

@@ -12,6 +12,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Iterable
 
+from . import trash
 from .db import now_iso
 
 UNKNOWN_ARTIST = "Artiste inconnu"
@@ -305,20 +306,19 @@ def can_delete_file(track: dict, music_dir: Path | str) -> bool:
 
 def delete_track(conn: sqlite3.Connection, track_id: int, music_dir: Path | str,
                  delete_file: bool) -> dict[str, Any]:
-    """Remove a track from the library; delete its file only when allowed and asked."""
+    """Remove a track from the library; move its file to the Mac's Trash when allowed and asked.
+
+    Le fichier ne s’efface jamais : `trash.move_to_trash` le confie au Finder. Si la corbeille
+    refuse, `trash.TrashError` remonte avant toute écriture en base : la ligne reste.
+    """
     r = conn.execute("SELECT id, path, managed FROM tracks WHERE id = ?", (track_id,)).fetchone()
     if r is None:
         return {"deleted": False, "file_deleted": False}
     track = dict(r)
     file_deleted = False
     if delete_file and can_delete_file(track, music_dir):
-        try:
-            os.unlink(track["path"])
-            file_deleted = True
-        except FileNotFoundError:
-            file_deleted = True
-        except OSError:
-            file_deleted = False
+        trash.move_to_trash(track["path"])
+        file_deleted = True
     conn.execute("UPDATE downloads SET track_id = NULL WHERE track_id = ?", (track_id,))
     conn.execute("DELETE FROM tracks WHERE id = ?", (track_id,))
     prune_orphans(conn)
