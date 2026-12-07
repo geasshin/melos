@@ -2,11 +2,11 @@
 import { html, render } from './h.js';
 import { Icon } from './icons.js';
 import { HistoryArrows, NavBar } from './ui.js';
-import { api } from './api.js';
+import { api, connection, OFFLINE_MESSAGE } from './api.js';
 import { ui, useStore, bumpLibrary, toast } from './store.js';
 import { startRouter, link, forward as forwardHistory } from './router.js';
 import * as player from './player.js';
-import { playerStore } from './player.js';
+import { playerStore, audio } from './player.js';
 import { refreshPlaylists, openCreate } from './actions.js';
 import { Cover } from './ui.js';
 import { SheetHost } from './sheets.js';
@@ -107,7 +107,7 @@ function ServerBanner() {
   const down = useStore(ui, (s) => s.serverDown);
   if (!down) return null;
   return html`<div class="notice error" role="alert" style=${{ marginTop: '8px' }}><${Icon} name="warning" />
-    <div>Le Mac ne répond pas. Vérifie qu’il est allumé, que Melos tourne, et que ce téléphone est sur le même réseau (ou sur Tailscale).</div><span></span></div>`;
+    <div>${OFFLINE_MESSAGE}</div><span></span></div>`;
 }
 
 function App() {
@@ -143,17 +143,65 @@ async function pollDownloads() {
     const ids = new Set(data.items.filter((d) => d.status !== 'choice').map((d) => d.id));
     const finished = [...lastActiveIds].some((id) => !ids.has(id));
     lastActiveIds = ids;
-    ui.set({ downloads: { items: data.items, active: data.active, choice: data.choice, errors: data.errors }, serverDown: false });
+    ui.set({ downloads: { items: data.items, active: data.active, choice: data.choice, errors: data.errors } });
     if (finished) { bumpLibrary(); refreshPlaylists(); }
     wait = data.active > 0 ? 2500 : (ui.get().route.name === 'downloads' ? 4000 : 20000);
   } catch (err) {
-    if (err && err.code === 'offline') { ui.set({ serverDown: true }); wait = 5000; }
+    // Le lien est tenu par api.js : ici, on ne fait que réessayer un peu plus tôt.
+    if (err && err.code === 'offline') wait = 5000;
   }
   dlTimer = setTimeout(pollDownloads, wait);
 }
 export function kickDownloads() { clearTimeout(dlTimer); dlTimer = setTimeout(pollDownloads, 400); }
 window.addEventListener('melos:downloads', kickDownloads);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') kickDownloads(); });
+
+// ------------------------------------------------------------------ le Mac qui se tait
+// Rien à recharger, rien à réessayer à la main : le bandeau se pose quand le Mac ne répond plus,
+// la page en erreur relit ses données et la lecture repart au même endroit quand il revient.
+let wasDown = false;
+let interrupted = null;   // { id, position } : le morceau arrêté par la coupure
+
+function suspendPlayback() {
+  const track = player.current();
+  if (!track || audio.paused || interrupted) return;
+  interrupted = { id: track.id, position: audio.currentTime || playerStore.get().position || 0 };
+  // Pause plutôt que de laisser le tampon finir : le morceau ne sera pas sauté, ni la file perdue.
+  player.pause();
+}
+
+function resumePlayback() {
+  const stopped = interrupted;
+  interrupted = null;
+  if (!stopped || playerStore.get().playing) return;
+  const track = playerStore.get().queue.find((t) => t.id === stopped.id);
+  // La file a pu bouger pendant la coupure (un geste, un enchaînement) : on ne reprend que si le
+  // morceau arrêté est toujours celui qui tient la place.
+  const current = player.current();
+  if (!track || !track.stream || !current || current.id !== stopped.id) return;
+  const position = Math.max(0, stopped.position);
+  audio.addEventListener('loadedmetadata', () => {
+    try { audio.currentTime = position; } catch { /* le flux reprendra au début */ }
+    audio.play().catch(() => {});
+  }, { once: true });
+  audio.src = track.stream;
+  audio.load();
+}
+
+connection.subscribe(({ reachable }) => {
+  ui.set({ serverDown: !reachable });
+  if (!reachable) { wasDown = true; suspendPlayback(); return; }
+  if (!wasDown) return;
+  wasDown = false;
+  resumePlayback();
+  bumpLibrary();          // les vues restées sur une erreur relisent leurs données
+  refreshPlaylists();
+  kickDownloads();
+  toast('Le Mac répond de nouveau.', { duration: 2600 });
+});
+
+// Un flux qui cale est le premier signe d’une coupure : on demande tout de suite si le Mac est là.
+audio.addEventListener('waiting', () => { if (!playerStore.get().pending) connection.check(); });
 
 // ------------------------------------------------------------------ démarrage
 function registerServiceWorker() {
