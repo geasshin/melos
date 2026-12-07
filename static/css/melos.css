@@ -113,7 +113,9 @@ input, textarea, select { font: inherit; font-size: 16px; color: inherit; }
 .tab { display: grid; justify-items: center; align-content: center; gap: 3px; color: var(--ink-3); font: 600 10.5px/1 var(--ui); position: relative; }
 .tab svg { width: 24px; height: 24px; }
 .tab[aria-current="page"] { color: var(--ink); }
-.tab .dot { position: absolute; top: 6px; left: calc(50% + 8px); min-width: 15px; height: 15px; border-radius: 8px; padding: 0 4px; background: var(--soleil); color: var(--ink-inv); font: 700 9.5px/15px var(--ui); text-align: center; }
+.tab .dot, .icon-btn .dot { position: absolute; top: 6px; left: calc(50% + 8px); min-width: 15px; height: 15px; border-radius: 8px; padding: 0 4px; background: var(--soleil); color: var(--ink-inv); font: 700 9.5px/15px var(--ui); text-align: center; font-variant-numeric: tabular-nums; }
+/* Pastille d’un bouton rond (téléchargements en cours, accueil) : même dessin que celle des onglets. */
+.icon-btn .dot { top: -2px; left: auto; right: -2px; }
 
 /* En-tête de page mobile */
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); padding: var(--s-4) var(--gutter) var(--s-6); min-height: 52px; }
@@ -532,7 +534,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .nav-item svg { width: 22px; height: 22px; }
   .nav-item:hover { color: var(--ink); background: var(--surface); }
   .nav-item[aria-current="page"] { color: var(--ink); background: var(--raised); }
-  .nav-item .count { font: 700 11px/18px var(--ui); min-width: 20px; height: 18px; border-radius: 9px; padding: 0 6px; background: var(--soleil); color: var(--ink-inv); text-align: center; }
+  .nav-item .count { font: 700 11px/18px var(--ui); font-variant-numeric: tabular-nums; min-width: 20px; height: 18px; border-radius: 9px; padding: 0 6px; background: var(--soleil); color: var(--ink-inv); text-align: center; }
   .sidebar .lists { flex: 1; min-height: 0; overflow-y: auto; margin: var(--s-6) calc(var(--s-6) * -1) 0; padding: var(--s-6) var(--s-6) 0; border-top: 1px solid var(--line); display: grid; align-content: start; gap: 2px; }
   .sidebar .lists h3 { display: flex; align-items: center; justify-content: space-between; font: 800 14px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); padding: var(--s-2) var(--s-5) var(--s-5); }
   .pl-item { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--s-5); align-items: center; height: 44px; padding: 0 var(--s-4); border-radius: var(--r-md); color: var(--ink-2); font: 500 13.5px/1.2 var(--ui); }
