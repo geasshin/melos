@@ -279,9 +279,11 @@ function useCoverTone(src, seed, enabled) {
 // Deux compositions, tranchées par la largeur (même seuil que la coque, 900 px) :
 // - Mac : en-tête « Depuis » avec la bande et les options, commandes sur six boutons, rangée
 //   paroles, volume et file. Inchangée.
-// - iPhone : en-tête réduit au nom de la source ; options à droite du titre, à côté du cœur ;
-//   cinq commandes, le bouton de lecture au milieu, sur l’axe de la pochette ; une rangée d’actions
-//   sur la même grille (paroles à gauche, minuteur à droite) ; fond teinté par la pochette.
+// - iPhone : en-tête réduit au nom de la source ; titre, artiste et album centrés, sans icône ;
+//   cinq commandes, le bouton de lecture au milieu, sur l’axe de la pochette ; dessous, cinq actions
+//   sur la même grille, chacune sous une commande : paroles, file d’attente, cœur (sous le play),
+//   options, minuteur ; fond teinté par la pochette. Le volume n’existe que hors iPhone et iPad
+//   (fenêtre étroite d’un ordinateur) : il prend alors sa propre ligne, sous les actions.
 export function PlayerSheet() {
   const open = useStore(ui, (st) => st.playerOpen);
   const s = useStore(playerStore, sel);
@@ -322,16 +324,21 @@ export function PlayerSheet() {
             <div class="s">${t.artist_id ? html`<a href=${link('/artiste/' + t.artist_id)} onClick=${(e) => { e.preventDefault(); goto('/artiste/' + t.artist_id); }}>${t.artist_credit || t.artist}</a>` : t.artist}
               ${t.album && t.album_id ? html` · <a href=${link('/album/' + t.album_id)} onClick=${(e) => { e.preventDefault(); goto('/album/' + t.album_id); }}>${t.album}</a>` : ''}</div>
           </div>
-          ${phone && more}
-          <${LikeBtn} track=${t} size="48px" />
+          ${wide && html`<${LikeBtn} track=${t} size="48px" />`}
         </div>
         <${Seek} />
         <${Controls} big sleep=${wide} />
-        <div class=${'np-extra' + (phone ? ' np-actions' : APPLE_TOUCH ? ' solo' : '')}>
+        ${phone ? html`<div class="np-extra np-actions">
+          <button class="icon-btn" aria-label="Paroles" onClick=${(e) => showLyrics(t, e)} disabled=${!t.id}><${Icon} name="lyrics" /></button>
+          <button class="icon-btn" aria-label="File d’attente" onClick=${(e) => showQueue(e)}><${Icon} name="queue" /></button>
+          <${LikeBtn} track=${t} />
+          ${more}
+          <${SleepBtn} /></div>
+          ${!APPLE_TOUCH && html`<div class="np-volume"><${Volume} /></div>`}`
+        : html`<div class=${'np-extra' + (APPLE_TOUCH ? ' solo' : '')}>
           <button class="icon-btn" aria-label="Paroles" onClick=${(e) => showLyrics(t, e)} disabled=${!t.id}><${Icon} name="lyrics" /></button>
           ${!APPLE_TOUCH && html`<${Volume} />
-          <button class="icon-btn" aria-label="File d’attente" onClick=${(e) => showQueue(e)}><${Icon} name="queue" /></button>`}
-          ${phone && html`<${SleepBtn} cls="np-sleep" />`}</div>
+          <button class="icon-btn" aria-label="File d’attente" onClick=${(e) => showQueue(e)}><${Icon} name="queue" /></button>`}</div>`}
       </div>
       <div class="np-queue"><div class="head"><h2>À suivre</h2></div><${QueueList} limit=${12} /></div>
     </div>`}

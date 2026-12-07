@@ -497,8 +497,9 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 /* File vide dans le panneau ou la lecture en cours : une phrase, au pas du texte d’appoint. */
 .queue-none { padding: var(--s-4) 0; font-size: var(--t-md); }
 /* Lecture en cours sur iPhone. Une grille de cinq colonnes (48, reste, 72, reste, 48) porte les
-   commandes, la rangée d’actions et les boutons du titre : chaque icône tombe sur l’axe d’une
-   commande, et le bouton de lecture occupe la colonne du milieu, sur l’axe de la pochette.
+   commandes et la rangée d’actions : chaque action tombe sur l’axe de la commande du dessus, le cœur
+   sous le bouton de lecture, donc sur l’axe de la pochette. Le titre n’a plus d’icône à côté de lui :
+   il se centre sur toute la largeur, comme la pochette.
    Le fond est la teinte de la pochette (--np-tone, posée par PlayerSheet), d’un seul dégradé
    peint par la feuille elle-même : ni calque, ni ombre portée, donc ni cassure ni halo. */
 @media (max-width: 899px) {
@@ -507,12 +508,17 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .sheet-player .tint { display: none; }
   .np-art { box-shadow: none; }
   .np-top .ctx b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .np-meta { grid-template-columns: var(--np-cols); gap: 0; }
-  .np-meta .txt { grid-column: 1 / 4; }
-  .np-meta .icon-btn { width: 48px; height: 48px; justify-self: center; }
+  .np-meta { grid-template-columns: minmax(0, 1fr); gap: 0; text-align: center; }
   .np-controls, .np-actions { display: grid; grid-template-columns: var(--np-cols); justify-items: center; gap: 0; }
-  .np-actions .np-sleep { grid-column: 5; }
-  .np-actions .volume { grid-column: 2 / 4; justify-self: stretch; max-width: none; padding: 0 var(--s-4); }
+  /* Des cibles de 48 comme les commandes ; l’icône un cran plus petite (24 contre 26) les range
+     sous elles. La couleur d’encre de .np-extra ne doit pas effacer le cœur ni le voyant du minuteur. */
+  .np-actions .icon-btn { width: 48px; height: 48px; }
+  .np-actions .icon-btn svg { width: 24px; height: 24px; }
+  .np-actions .icon-btn.liked { color: var(--like); }
+  .np-actions .icon-btn.on { color: var(--active); }
+  .np-volume { margin-top: var(--s-6); display: flex; }
+  .np-volume:empty { display: none; }
+  .np-volume .volume { max-width: none; }
   .sheet-player .seek .bar { background: color-mix(in srgb, var(--ink) 18%, transparent); }
 }
 
