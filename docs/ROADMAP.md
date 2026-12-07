@@ -1,5 +1,12 @@
 # Roadmap Melos
 
+**Par où commencer, 7 décembre 2026.** Ce document a deux âges. Les sections **1 à 8** sont le plan
+d’origine (6 décembre) : elles disent pourquoi les choses sont faites comme elles sont, et plusieurs de
+leurs entrées sont **terminées**. Les sections **9 à 13** sont l’état à jour : §9 les chantiers qui
+restent, §10 le carnet de corrections, §11 la performance, §12 la revérification, §13 les décisions en
+attente. **Une session qui implémente commence par §13, puis §9 et §10.** Elle ne relit pas §1 à §8
+comme une liste de tâches.
+
 Ce document dit ce qui reste à faire, dans quel ordre, et à quoi on reconnaîtra que c’est fait. Il
 n’est pas un cahier des charges figé : chaque jalon se discute, mais une fois tranché il s’écrit ici
 avec sa preuve, pour qu’une session future ne le défasse pas.
@@ -596,6 +603,7 @@ Décidée le 7 décembre en même temps que ces corrections, elle s’applique p
 | C-35 | Barre de lecture, icônes | Il faut passer par le `⋯` puis « Paroles », ou quitter la page pour la file d’attente | Une icône **paroles** dans la barre, à côté de la file : un clic ouvre le panneau de droite, un second le referme. Le `⋯` garde les options du morceau (ajouter, aimer, corriger) | M, avec C-19 et H1 |
 | C-36 | Fiche artiste | Les titres aimés de l’artiste existent dans une section, mais aucun renvoi ne mène à la bibliothèque réduite à lui | Une carte en haut de la fiche (« N titres dans ta bibliothèque »), qui ouvre la bibliothèque filtrée : un renvoi interne, pas un texte | S, avec C5 |
 | C-37 | Discographie d’une fiche artiste | Toute la discographie tombe d’un bloc, albums et singles mêlés, sans tri ; sur un artiste à quarante sorties, il faut faire défiler longtemps | Un filtre albums / singles / EP et un tri par date (C-10). **Optionnel** : à faire si la gêne se confirme à l’usage | M |
+| C-38 | Migrations de schéma | Un seul test touche `user_version`, et il part du schéma 2 : rien ne prouve qu’une base aux schémas 1, 3, 4, 5, 6 ou 7 migre sans perte, ni qu’une base peuplée d’avant le like d’album conserve ses titres et ses albums (constaté le 7 décembre, `docs/verification.md`) | Un test par version de schéma : fabriquer une base de chaque version avec des lignes, migrer, comparer avant et après. C’est la seule règle dont la casse est irréversible | M |
 | C-25 | Application macOS | Rien ne signale qu’une version est disponible ; il faut ouvrir Réglages › Version | Une notification discrète quand une mise à jour est prête, jamais installée seule | S |
 
 Ordre proposé : **C-12 avec C-11 et C-13** (un seul chantier, la règle des deux effets), puis les
@@ -734,3 +742,31 @@ résultat obtenu et l’écart constaté. Un point sans preuve reste ouvert.
 Ce que ce jalon produit : un document `docs/verification.md` daté, une ligne par point avec **fait**,
 **écart** ou **non fait**, et pour chaque écart un renvoi vers le carnet corrigé (`C-xx`). C’est ce
 document qu’on lit avant de dire qu’une version est stable, pas le nombre de tests verts.
+
+---
+
+## 13. Décisions à prendre, et ce qui reste à trancher
+
+Trois choix commandent plusieurs chantiers. Ils sont écrits ici pour qu’une session ne les improvise pas.
+
+| # | Question | Options | Ce que ça engage |
+|---|---|---|---|
+| D1 | Que faire des playlists à règles ? | **a)** supprimer le code, la table et les règles enregistrées (migration 9) · **b)** les garder mais les cacher de l’interface | a : plus simple, données des règles perdues. b : code mort qui traîne. C-28 suppose a |
+| D2 | Supprimer un fichier : direct ou récupérable ? | **a)** mettre à la corbeille macOS (récupérable) · **b)** effacer (comportement actuel) | Une suppression ratée est aujourd’hui **définitive**. La corbeille coûte peu et évite la perte. Aucun chantier n’existe encore pour ça |
+| D3 | Le libellé de contexte dans la barre (C-27) | **a)** l’album dans le bloc de gauche, le libellé disparaît · **b)** le libellé reste, sans bandeau à rayures · **c)** le libellé seulement quand le morceau vient d’ailleurs | a : le plus simple, cohérent avec la pochette déjà à gauche |
+
+### Ce que j’ajouterais, et qui manquait
+
+Trouvé en relisant le code, pas en imaginant : ces cinq points ne sont dans aucune section.
+
+| # | Chantier | Constat | Ce que ça change | Taille |
+|---|---|---|---|---|
+| A5 | Un fichier supprimé est perdu | `delete_track` appelle `unlink` : aucune corbeille, aucun retour | Supprimer met à la corbeille macOS. Rien ne se perd par erreur | S, dépend de D2 |
+| A6 | Relier un fichier déplacé | La page « Morceaux introuvables » ne propose que « Oublier la sélection » ; aucun chemin pour réparer un dossier renommé | Un bouton « Retrouver le fichier » avec le sélecteur du Mac, qui remet la fiche sur le bon chemin | M |
+| A7 | L’état des jobs meurt au redémarrage | Import et radar vivent en mémoire : un redémarrage du serveur les perd, l’écran ment jusqu’au prochain travail | L’état des jobs en base, repris au démarrage ou marqué interrompu, avec un bouton pour relancer | M |
+| A8 | La discographie s’arrête à 100 albums | `artist_albums` demande `limit=100`, sans pagination | Lire les pages suivantes : un artiste à 200 sorties reste complet | S |
+| A9 | Réparer le serveur permanent | Si le LaunchAgent casse (mise à jour de macOS, dossier déplacé), aucun écran ne propose de le réinstaller | Un bouton « Réparer le serveur » dans les réglages, qui réécrit le LaunchAgent et le recharge | S |
+
+Et deux points hors périmètre, à dire une fois pour ne pas les redécouvrir : **CarPlay** et **Siri**
+ne sont pas atteignables par une PWA ; **VoiceOver** fonctionne sur les pages (labels `aria`) mais n’a
+jamais été essayé à la voix. Si le second compte, il devient un chantier d’accessibilité à part entière.

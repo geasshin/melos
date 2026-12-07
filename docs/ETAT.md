@@ -82,7 +82,7 @@ Chaque point a été exercé sur une bibliothèque jetable ou sur une copie de l
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
-- **iPhone réel** : la PWA est **installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet** et, au 7 décembre, elle s’ouvre sans le Mac (constat d’Aurélien, pas une mesure de cette machine). Restent à confirmer sur l’appareil : les commandes de l’écran verrouillé, la reprise après un appel entrant, et le comportement en 4G hors du domicile.
+- **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.
 - **Tailscale** : installé et appairé sur le Mac et l’iPhone (vérifié le 7 décembre : `serve status` publie `https://macbook-pro-de-aurlien-1.tail9cb260.ts.net` vers `127.0.0.1:8642`, et `/api/health` répond 200 à travers cette adresse).
 - **API Spotify** : sans identifiants, seul le chemin page publique et CSV a été exercé. Le chemin API (liste complète, ISRC) est écrit et testé avec un faux serveur, jamais contre le vrai Spotify. Les applications Spotify récentes se voient parfois refuser des endpoints : à vérifier le jour où des identifiants sont enregistrés.
 - **Page publique Spotify** : plafonnée à 100 titres, sans album ni ISRC. Au-delà, il faut un CSV ou des identifiants.

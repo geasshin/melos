@@ -40,7 +40,7 @@ une copie de la vraie bibliothèque, pas par un test. À couvrir avant la 0.4.
 | R2 Parcours de l’interface | partiel | Les parcours de `scripts/qa_flow_*.js` couvrent le like, la bibliothèque et le suivi ; la création de playlist, l’ajout de titres, les paroles et l’import restent à scripter |
 | R5 Interface sans débordement | fait pour 30 routes × 2 tailles (dernière passe : 0 débordement, 0 erreur JS), à refaire après chaque passe de design |
 | R6 Les textes disent la vérité | non fait | Balayer `document.body.innerText` sur chaque route et lister les écarts ; dépend de C-18 et C-32 |
-| R7 iPhone réel | partiel | Installation depuis l’adresse HTTPS du tailnet faite et vérifiée par Aurélien le 7 décembre ; restent l’écran verrouillé, l’appel entrant et la 4G |
+| R7 iPhone réel | **fait sauf un point** | Constats d’Aurélien le 7 décembre : PWA installée depuis l’adresse HTTPS du tailnet, ouverture sans le Mac, **commandes de l’écran verrouillé fonctionnelles**, **réponse en 4G** au domicile. Reste la reprise après un appel entrant, à essayer une fois ; et l’usage loin du domicile |
 | R8 Les releases s’installent | non fait dans cette passe | Installer un DMG neuf, puis mettre à jour depuis la version précédente par Réglages › Version |
 
 ## Ce que cette passe a produit
