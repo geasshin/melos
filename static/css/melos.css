@@ -787,7 +787,9 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .trow.missing .idx { color: var(--ink-3); }
 .trow .idx svg { width: 14px; height: 14px; display: block; margin: 0 auto; }
 .trow .end .heart { color: var(--ink-3); }
-.trow .end .heart.on { color: var(--like); }
+.trow .end .heart.liked { color: var(--like); }
+/* Un cœur n'est pas un bouton d'état : pas de point de voyant sous l'icône. */
+.icon-btn.heart::after { content: none; }
 .trow .end .get { color: var(--ink-2); }
 .trow.missing .more-slot { width: 34px; }
 

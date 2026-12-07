@@ -93,30 +93,40 @@ function itemFor(row, album) {
   };
 }
 
-function Row({ row, index, numbered, context, onPlay, busy, onDownload }) {
+function Row({ row, index, numbered, context, onPlay, onFetch, onLike, busy }) {
   const now = useStore(playerStore, (s) => ({ id: (s.queue[s.index] || {}).id, playing: s.playing }));
   const t = row.dz;
   const isCurrent = row.own && now.id === row.own.id;
   const n = t.track_position || index + 1;
-  const lead = isCurrent ? html`<span class=${'eq' + (now.playing ? '' : ' paused')} aria-hidden="true"><i></i><i></i><i></i></span>` : n;
-  const play = () => { if (row.own) onPlay(row.own); };
+  // Au survol, le numéro laisse la place au bouton lecture ; sur un titre absent, ce clic le
+  // télécharge puis le joue, au lieu d’imposer une flèche de téléchargement.
+  const lead = isCurrent
+    ? html`<span class=${'eq' + (now.playing ? '' : ' paused')} aria-hidden="true"><i></i><i></i><i></i></span>`
+    : html`<span class="n">${n}</span><span class="hover-play" aria-hidden="true"><${Icon} name="play" /></span>`;
+  const play = () => { if (row.own) onPlay(row.own); else onFetch(row); };
   const sub = row.present
     ? html`<span class="ok"><${Icon} name="check" /></span><span class="ellipsis">Dans ta bibliothèque</span>`
     : html`<span class="ellipsis">${row.job ? (row.job.status === 'choice' ? 'À choisir dans Téléchargements' : 'En téléchargement') : row.artist}</span>`;
-  const attrs = row.own
-    ? { role: 'button', tabindex: 0, onClick: play, onKeyDown: (e) => { if (e.key === 'Enter') play(); },
-      onContextMenu: (e) => { e.preventDefault(); trackMenu(row.own, { context }); } }
-    : {};
+  const attrs = {
+    role: 'button', tabindex: 0, onClick: play,
+    onKeyDown: (e) => { if (e.key === 'Enter') play(); },
+    ...(row.own ? { onContextMenu: (e) => { e.preventDefault(); trackMenu(row.own, { context }); } } : {}),
+  };
   return html`<div class=${`trow no-cover dz-row ${numbered ? '' : 'no-idx'} ${row.present ? 'own' : 'absent'} ${isCurrent ? 'playing' : ''}`} ...${attrs}>
     ${numbered && html`<span class="idx">${lead}</span>`}
     <div class="txt"><div class="t">${t.title}</div><div class="s">${sub}</div></div>
     <div class="end">
       <span class="dur">${fmtTime(t.duration)}</span>
       ${row.present && row.own
-        ? html`<button class="icon-btn more" aria-label=${`Options pour ${t.title}`} onClick=${(e) => { e.stopPropagation(); trackMenu(row.own, { context }); }}><${Icon} name="more" /></button>`
+        ? [
+            html`<button class=${'icon-btn heart' + (row.own.liked ? ' liked' : '')} aria-pressed=${row.own.liked ? 'true' : 'false'}
+              aria-label=${row.own.liked ? `Retirer ${t.title} de tes titres aimés` : `Aimer ${t.title}`}
+              onClick=${(e) => { e.stopPropagation(); onLike(row); }}><${Icon} name=${row.own.liked ? 'heart-fill' : 'heart'} /></button>`,
+            html`<button class="icon-btn more" aria-label=${`Options pour ${t.title}`} onClick=${(e) => { e.stopPropagation(); trackMenu(row.own, { context }); }}><${Icon} name="more" /></button>`,
+          ]
         : row.present ? html`<span class="dz-slot"></span>`
         : row.job || busy ? html`<span class="dz-slot" role="status" aria-label=${`${t.title} en téléchargement`}><${Ring} size=${22} value=${row.job ? row.job.progress || 0 : 0} indeterminate=${!row.job || row.job.status !== 'downloading'} /></span>`
-        : html`<button class="icon-btn" aria-label=${`Télécharger ${t.title}`} onClick=${(e) => { e.stopPropagation(); onDownload(row); }}><${Icon} name="download" /></button>`}
+        : html`<button class="icon-btn heart" aria-label=${`Aimer ${t.title} et le garder`} onClick=${(e) => { e.stopPropagation(); onLike(row); }}><${Icon} name="heart" /></button>`}
     </div>
   </div>`;
 }
@@ -151,10 +161,35 @@ export function DeezerAlbumView({ params, query }) {
   const numbered = rows.some((r) => r.dz.track_position);
   const total = rows.reduce((s, r) => s + (r.dz.duration || 0), 0);
 
-  const downloadOne = async (row) => {
+  // Un titre absent se lance ou s’aime depuis la fiche : dans les deux cas le téléchargement part
+  // en fond. Aimer le garde, écouter ne l’ajoute pas aux titres aimés.
+  const fetchAndPlay = async (row) => {
     const key = row.dz.id || row.dz.title;
     setBusy((b) => ({ ...b, [key]: true }));
-    try { announce(await api.post('/api/downloads/batch', { source: 'album', items: [itemFor(row, album)] })); } catch (err) { toastError(err); }
+    try {
+      const item = itemFor(row, album);
+      await player.downloadAndPlay({ ...item, thumbnail_raw: item.thumbnail, like: false });
+      state.reload();
+    } catch (err) { toastError(err); }
+    setBusy((b) => ({ ...b, [key]: false }));
+  };
+  const likeTrack = async (row) => {
+    if (row.own) {
+      try {
+        const liked = !row.own.liked;
+        await api.post(`/api/tracks/${row.own.id}/like`, { liked });
+        toast(liked ? 'Titre ajouté à tes titres aimés' : 'Titre retiré de tes titres aimés');
+        state.reload();
+      } catch (err) { toastError(err); }
+      return;
+    }
+    const key = row.dz.id || row.dz.title;
+    setBusy((b) => ({ ...b, [key]: true }));
+    try {
+      const item = itemFor(row, album);
+      await player.downloadAndPlay({ ...item, thumbnail_raw: item.thumbnail, like: true });
+      state.reload();
+    } catch (err) { toastError(err); }
     setBusy((b) => ({ ...b, [key]: false }));
   };
   const downloadAll = async () => { setAllBusy(true); await downloadAlbum(album.id); setAllBusy(false); };
@@ -187,6 +222,7 @@ export function DeezerAlbumView({ params, query }) {
       </div>
     </div>
     <div class="tracks">${rows.map((r, i) => html`<${Row} key=${(r.dz.id || r.dz.title) + ':' + i} row=${r} index=${i} numbered=${numbered}
-      context=${context} onPlay=${playOwned} busy=${!!busy[r.dz.id || r.dz.title]} onDownload=${downloadOne} />`)}</div>
+      context=${context} onPlay=${playOwned} busy=${!!busy[r.dz.id || r.dz.title]}
+      onFetch=${fetchAndPlay} onLike=${likeTrack} />`)}</div>
   `;
 }

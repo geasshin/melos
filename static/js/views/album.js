@@ -32,7 +32,7 @@ function AlbumRow({ row, present, index, context, current, playing, onPlay, onLi
         <div class="s"><span class="ellipsis">${row.artist || ''}</span></div>
       </div>
       <div class="end">
-        <button class=${'icon-btn heart' + (row.liked ? ' on' : '')}
+        <button class=${'icon-btn heart' + (row.liked ? ' liked' : '')}
           aria-label=${row.liked ? 'Retirer de la bibliothèque' : 'Garder dans la bibliothèque'} aria-pressed=${row.liked}
           onClick=${(e) => { e.stopPropagation(); setLike(track, !row.liked); }}>
           <${Icon} name=${row.liked ? 'heart-fill' : 'heart'} />
@@ -181,7 +181,7 @@ export function AlbumView({ params }) {
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire l’album'}
             onClick=${() => (isThis ? player.toggle() : player.playList(present, 0, context))} />
           <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(present, context)}><${Icon} name="shuffle" /></button>
-          <button class=${'icon-btn heart' + (album.liked ? ' on' : '')} aria-pressed=${album.liked ? 'true' : 'false'}
+          <button class=${'icon-btn heart' + (album.liked ? ' liked' : '')} aria-pressed=${album.liked ? 'true' : 'false'}
             aria-label=${album.liked ? 'Retirer l’album de ta bibliothèque' : 'Ajouter l’album à ta bibliothèque'}
             onClick=${toggleAlbumLike}><${Icon} name=${album.liked ? 'heart-fill' : 'heart'} /></button>
           <button class="icon-btn" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
