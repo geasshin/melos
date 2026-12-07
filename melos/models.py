@@ -206,10 +206,16 @@ def absorb_album(conn: sqlite3.Connection, source_id: int, target_id: int) -> No
 
 # ---------------------------------------------------------------- reading
 
+# La pochette d’un titre : la sienne, sinon celle de son album ; mais une pochette choisie à la main
+# pour l’album (`cover_locked`) l’emporte, sinon un titre arrivé après le choix (import, téléchargement)
+# garderait sa propre image. Requiert les alias `t` (tracks) et `al` (albums, LEFT JOIN).
+TRACK_COVER_SQL = ("CASE WHEN al.cover_locked = 1 AND al.cover IS NOT NULL THEN al.cover "
+                   "ELSE COALESCE(t.cover, al.cover) END")
+
 TRACK_SELECT = """
 SELECT t.id, t.title, t.artist_id, ar.name AS artist, t.artist_credit, t.album_id, al.title AS album,
        t.track_no, t.disc_no, COALESCE(t.year, al.year) AS year, t.duration, t.path, t.size, t.mime,
-       COALESCE(t.cover, al.cover) AS cover, t.source, t.managed, t.yt_id, t.isrc, t.liked, t.liked_at,
+       """ + TRACK_COVER_SQL + """ AS cover, t.source, t.managed, t.yt_id, t.isrc, t.liked, t.liked_at,
        t.play_count, t.last_played_at, t.added_at, t.loudness
 FROM tracks t
 JOIN artists ar ON ar.id = t.artist_id

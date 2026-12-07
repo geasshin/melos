@@ -278,3 +278,46 @@ def test_relinking_the_same_moved_file_keeps_its_loudness(app, client, tmp_path)
     with app.db() as conn:
         row = conn.execute("SELECT loudness FROM tracks WHERE id = ?", (track_id,)).fetchone()
     assert row["loudness"] == -9.0
+
+
+# ---------------------------------------------------------------- pochette choisie et titres
+
+def test_a_track_of_an_album_with_a_chosen_cover_shows_that_cover(app, client, tmp_path):
+    """Un titre arrivé après le choix (import, téléchargement) gardait sa propre image."""
+    add_track(app, _copy(tmp_path, "a.m4a"), "Aube", "Groupe", "Disque")
+    album_id = _albums(app)[0]["id"]
+    with app.db() as conn:
+        conn.execute("UPDATE albums SET cover = 'choisie.jpg', cover_locked = 1 WHERE id = ?", (album_id,))
+    add_track(app, _copy(tmp_path, "b.m4a"), "Brume", "Groupe", "Disque", cover="integree.jpg")
+
+    status, body = client.get(f"/api/albums/{album_id}")
+
+    assert status == 200
+    assert {t["title"]: t["cover"] for t in body["tracks"]} == {
+        "Aube": "/media/covers/choisie.jpg", "Brume": "/media/covers/choisie.jpg"}
+
+
+def test_an_unlocked_album_still_lets_a_track_show_its_own_cover(app, client, tmp_path):
+    add_track(app, _copy(tmp_path, "a.m4a"), "Aube", "Groupe", "Disque", cover="integree.jpg")
+    album_id = _albums(app)[0]["id"]
+    with app.db() as conn:
+        conn.execute("UPDATE albums SET cover = 'album.jpg', cover_locked = 0 WHERE id = ?", (album_id,))
+
+    status, body = client.get(f"/api/albums/{album_id}")
+
+    assert body["tracks"][0]["cover"] == "/media/covers/integree.jpg"
+
+
+def test_a_playlist_mosaic_shows_the_cover_chosen_for_the_album(app, client, tmp_path):
+    from melos import playlists
+
+    first = add_track(app, _copy(tmp_path, "a.m4a"), "Aube", "Groupe", "Disque", cover="integree.jpg")
+    album_id = _albums(app)[0]["id"]
+    with app.db() as conn:
+        conn.execute("UPDATE albums SET cover = 'choisie.jpg', cover_locked = 1 WHERE id = ?", (album_id,))
+        playlist_id = playlists.create(conn, "Essai", [first])
+
+    status, body = client.get(f"/api/playlists/{playlist_id}")
+
+    assert status == 200
+    assert body["playlist"]["covers"] == ["/media/covers/choisie.jpg"]
