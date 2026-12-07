@@ -100,12 +100,12 @@ export function showLyrics(track = null, e = null) {
   }
 }
 
-// La file : le panneau sur Mac, sa page sur iPhone.
+// La file : le panneau sur Mac, sa page sur iPhone. Dans les deux cas, la lecture plein écran se
+// referme : elle couvrirait la page ou le panneau qu’on vient d’ouvrir.
 export function showQueue(e = null) {
-  if (isWide()) {
-    ui.set({ playerOpen: false });
-    openPanel('queue', { from: e && e.currentTarget, keyboard: !!e && e.detail === 0 });
-  } else navigate('/file');
+  ui.set({ playerOpen: false });
+  if (isWide()) openPanel('queue', { from: e && e.currentTarget, keyboard: !!e && e.detail === 0 });
+  else navigate('/file');
 }
 
 export function contextHref(c) {

@@ -82,9 +82,9 @@ export function PlaylistView({ params }) {
         <${Band} seed=${playlist.name} />
         <div class="meta">${plural(playlist.track_count, 'titre', 'titres')}${playlist.duration ? ' · ' + fmtTotal(playlist.duration) : ''}</div>
         <div class="actions">
-          ${canAdd && html`<a class="icon-btn solid add-btn" href=${link('/bibliotheque?ajouter=' + playlist.id)} aria-label="Ajouter des titres" title="Ajouter des titres"><${Icon} name="plus" /></a>`}
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire la playlist'}
             onClick=${() => (isThis ? player.toggle() : player.playList(tracks, 0, context))} />
+          ${canAdd && html`<a class="icon-btn solid add-btn" href=${link('/bibliotheque?ajouter=' + playlist.id)} aria-label="Ajouter des titres" title="Ajouter des titres"><${Icon} name="plus" /></a>`}
           <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(tracks, context)} disabled=${!tracks.length}><${Icon} name="shuffle" /></button>
           ${playlist.editable && html`<button class="icon-btn" aria-label="Réordonner" onClick=${() => setEditing(true)} disabled=${tracks.length < 2}><${Icon} name="sort" /></button>`}
           <button class="icon-btn" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
