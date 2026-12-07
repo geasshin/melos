@@ -589,7 +589,8 @@ Décidée le 7 décembre en même temps que ces corrections, elle s’applique p
 
 Ordre proposé : **C-12 avec C-11 et C-13** (un seul chantier, la règle des deux effets), puis les
 corrections d’une ligne (C-04, C-05, C-16, C-17, C-09, C-01, C-02), puis C-06 et C-07, puis C-03,
-C-10, C-14, C-15, C-20 à C-24 (réglages et libellés), C-19, C-25 à C-27, et C-18 en dernier parce
+C-10, C-14, C-15, C-20 à C-24 (réglages et libellés), C-19, C-25 à C-27, C-31 (l’ajout de titres rendu évident), C-28 à C-30
+(pochettes, puis retrait des playlists à règles, qui touche les données), et C-18 en dernier parce
 qu’il touche toutes les pages. H1 ouvre le chantier des deux panneaux, dont dépendent C-19, H2, H3 et H4.
 
 ### Corrections de la barre de lecture (Mac), 7 décembre
@@ -598,3 +599,14 @@ qu’il touche toutes les pages. H1 ouvre le chantier des deux panneaux, dont d�
 |---|---|---|---|---|
 | C-26 | Barre de lecture, Mac | Le `⋯` « Options du morceau » est posé juste après le libellé de contexte, à côté du bouton de file : il semble concerner la file, pas le morceau | Le `⋯` rejoint le morceau, dans le bloc de gauche, à côté du cœur : c’est bien le morceau qu’il concerne | S |
 | C-27 | Barre de lecture, Mac | Un libellé de contexte (« bandeau Melos » + nom, par exemple « A7 » ou « Écoutés récemment ») sans pochette, alors que la pochette est déjà à gauche avec le titre | Le bloc de gauche porte l’album (pochette, titre, artiste, album), et le libellé de contexte disparaît ou devient une mention discrète sans bandeau : deux fois la même information, dont une sans image, ne se justifie pas | S |
+
+### Playlists, mix et pochettes, 7 décembre
+
+| # | Écran | Ce qu’on voit | Ce qu’on veut | Taille |
+|---|---|---|---|---|
+| C-28 | Création de playlist, Bibliothèque, fiche | Les **playlists à règles** existent (troisième type à la création, page de règles, `smart_playlists.py`, table `smart_playlists`, `/api/smart`, 11 tests) | Les retirer entièrement : il ne reste que **playlists** et **mix**, à la création comme dans la navigation. Le code, la table, les routes et les tests partent avec | M |
+| C-29 | Fiche de playlist | Aucune pochette : un bandeau de rayures | Pouvoir **choisir une image** pour illustrer la playlist, et la remplacer ; le bandeau reste le défaut | M |
+| C-30 | Mix d’artistes | Le mix a un bandeau de couleur, sans visage | Une **mosaïque des photos de profil** des artistes du mix comme pochette, et la possibilité de la remplacer par une image, mix comme playlist | M |
+| C-31 | Ajout de titres à une playlist | Le chemin existe et fonctionne (« Ajouter des titres » sous le titre, puis un `+` par ligne, mesuré à 34 px, sur Mac et iPhone), mais le bouton est un `btn-sm` discret sous la ligne d’informations : on ne le trouve pas | L’ajout devient une **action de l’en-tête** (à côté de Lire, un `+`), et le glisser-déposer de H2 fait le reste. Le mode ajout garde sa bande « Vers Route de nuit » | S |
+
+Note : C-28 et C-29 touchent les données. Retirer les playlists à règles supprime une table et ses règles enregistrées ; l’opération se fait par migration (`user_version` 9) et se dit à l’écran, jamais en silence.
