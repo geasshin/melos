@@ -35,8 +35,9 @@ Rules:
 - year, track_no and disc_no accept an integer or a string of digits; null or empty clears them.
   A boolean, a float or any other text is refused with a 422.
 - Changing the artist also sets artist_credit to the new name: Track.artist_credit is what the
-  client displays first, and it is not separately editable. An album edit does the same for
-  every track of the album.
+  client displays first, and it is not separately editable. An album edit does the same only for
+  the tracks that carried the album's old artist: on a compilation, each performer and each
+  featured credit stays as it is, and the other tracks follow the album through album_id.
 - Only the fields present in the request are compared and written; a value identical to the
   stored one is a no-op. Orphan album and artist rows left by a move are pruned.
 - A merge is one transaction: either every row moves or none does. Two artists with the same
@@ -261,9 +262,10 @@ def _album_row(conn, album_id: int):
 def update_album(app, album_id: int, fields: Any) -> dict:
     """Corrige le titre, l’artiste ou l’année d’un album en base, et rend l’Album JSON.
 
-    Les titres de l’album suivent l’artiste choisi (`artist_id` et `artist_credit`, comme pour un
-    titre seul) : sans cela la fiche album montrerait un artiste et ses morceaux un autre. Aucun
-    fichier audio n’est ouvert : seule la base bouge.
+    Seuls les titres qui portaient l’artiste de l’album prennent le nouveau (`artist_id` et
+    `artist_credit`, comme pour un titre seul) : sur une compilation, chaque interprète et chaque
+    « feat. » garde son crédit, sans quoi la fiche album mentirait sur ses morceaux. Aucun fichier
+    audio n’est ouvert : seule la base bouge.
     """
     album_id = int(album_id)
     clean = validate_album_fields(fields)
@@ -311,9 +313,23 @@ def update_album(app, album_id: int, fields: Any) -> dict:
                 f"UPDATE albums SET {', '.join(f'{col} = ?' for col in values)} WHERE id = ?",
                 [*values.values(), album_id])
         if relinked:
-            # Les titres de l’album suivent le nouvel artiste, crédit compris.
-            conn.execute("UPDATE tracks SET artist_id = ?, artist_credit = ? WHERE album_id = ?",
-                         (artist_id, new_artist_name, album_id))
+            # Seuls les titres qui portaient l’artiste de l’album le suivent : sur une compilation,
+            # chaque interprète et chaque « feat. » garde son crédit, et les autres titres suivent
+            # l’album par leur `album_id` sans changer d’artiste.
+            carried = conn.execute(
+                "SELECT id, artist_credit FROM tracks WHERE album_id = ? AND artist_id = ?",
+                (album_id, int(old["artist_id"]))).fetchall()
+            old_key = models.name_key(old_artist)
+            for track in carried:
+                credit = track["artist_credit"]
+                if credit and models.name_key(credit) != old_key:
+                    # Un « Artiste A feat. D » nomme quelqu’un d’autre : seul l’artiste change.
+                    conn.execute("UPDATE tracks SET artist_id = ? WHERE id = ?",
+                                 (artist_id, int(track["id"])))
+                else:
+                    conn.execute(
+                        "UPDATE tracks SET artist_id = ?, artist_credit = ? WHERE id = ?",
+                        (artist_id, new_artist_name, int(track["id"])))
             models.prune_orphans(conn)
         album = _album_row(conn, album_id)
         if album is None:

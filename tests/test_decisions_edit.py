@@ -93,3 +93,63 @@ def test_the_merge_preview_promises_no_lost_release_when_the_kept_artist_is_not_
     assert status == 200
     assert body["followed"] == {"kept": False, "absorbed": True}
     assert body["radar_releases"] == 0
+
+
+# ---------------------------------------------------------------- V3. artiste d’un album
+
+def _compilation(app, tmp_path) -> tuple[int, dict[str, int]]:
+    """Un album de trois titres : deux portés par l’artiste de l’album, un par un invité."""
+    from melos import models
+
+    with app.db() as conn:
+        album_artist = models.upsert_artist(conn, "Artiste A")
+        guest = models.upsert_artist(conn, "Artiste B feat. C")
+        album = models.upsert_album(conn, "Compilation", album_artist)
+        assert album is not None
+        album_id = int(album)
+        ids: dict[str, int] = {}
+        rows = (("Un", album_artist, "Artiste A"), ("Deux", album_artist, "Artiste A"),
+                ("Trois", guest, "Artiste B feat. C"))
+        for index, (title, artist_id, credit) in enumerate(rows, 1):
+            track_id, _ = models.save_track(conn, {
+                "path": str(_copy(tmp_path, f"{index}.m4a")), "title": title,
+                "artist_id": artist_id, "artist_credit": credit, "album_id": album_id})
+            ids[title] = track_id
+        return int(album_id), ids
+
+
+def _tracks(app) -> dict[str, dict]:
+    with app.db() as conn:
+        rows = conn.execute(
+            "SELECT t.title, t.artist_credit, ar.name AS artist FROM tracks t "
+            "JOIN artists ar ON ar.id = t.artist_id").fetchall()
+    return {row["title"]: dict(row) for row in rows}
+
+
+def test_fixing_the_album_artist_leaves_the_guest_credits_alone(app, client, tmp_path):
+    """Corriger l’artiste d’un album réécrivait l’interprète et le « feat. » de tous ses titres."""
+    album_id, _ids = _compilation(app, tmp_path)
+
+    status, body = client.patch(f"/api/albums/{album_id}", {"artist": "Various Artists"})
+
+    assert status == 200 and body["album"]["artist"] == "Various Artists"
+    tracks = _tracks(app)
+    assert tracks["Un"]["artist"] == "Various Artists"
+    assert tracks["Un"]["artist_credit"] == "Various Artists"
+    assert tracks["Deux"]["artist"] == "Various Artists"
+    assert tracks["Trois"]["artist"] == "Artiste B feat. C"
+    assert tracks["Trois"]["artist_credit"] == "Artiste B feat. C"
+
+
+def test_fixing_the_album_artist_keeps_a_featuring_on_one_of_its_tracks(app, client, tmp_path):
+    """Un titre de l’artiste de l’album qui crédite un invité garde son « feat. »."""
+    album_id, _ids = _compilation(app, tmp_path)
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET artist_credit = 'Artiste A feat. D' WHERE title = 'Un'")
+
+    status, _ = client.patch(f"/api/albums/{album_id}", {"artist": "Various Artists"})
+
+    assert status == 200
+    tracks = _tracks(app)
+    assert tracks["Un"]["artist"] == "Various Artists"
+    assert tracks["Un"]["artist_credit"] == "Artiste A feat. D"
