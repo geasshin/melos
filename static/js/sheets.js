@@ -186,13 +186,12 @@ function NewCustomMix() {
       await api.post('/api/custom-mixes', { name: name.trim(), artist_ids: picked });
       bumpLibrary();
       closeSheet();
-      toast('Mix créé, il se refera chaque jour');
+      toast('Mix créé');
     } catch (err) { toastError(err); } finally { setBusy(false); }
   };
   return html`<${Shell} label="Nouveau mix">
     <h2>Nouveau mix</h2>
     <form class="body mix-form" onSubmit=${submit}>
-      <p class="small">Choisis des artistes et donne-lui un nom. Chaque jour, le mix se refait avec les titres que tu aimes chez eux.</p>
       <input class="input" placeholder="Nom du mix, par exemple « Nuits de rap »" value=${name}
         onInput=${(e) => setName(e.target.value)} maxlength="60" aria-label="Nom du mix" />
       <input class="input" placeholder="Chercher un artiste" value=${q} onInput=${(e) => setQ(e.target.value)} aria-label="Chercher un artiste" />

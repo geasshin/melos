@@ -215,11 +215,11 @@ export function LibraryView({ params, query }) {
   const target = useApi(addId ? '/api/playlists/' + addId : null);
   if (addId) {
     const pl = target.data && target.data.playlist;
-    return html`
+    return html`<div class="lib-col">
       <header class="topbar"><h1 class="page-title" style=${{ flex: 1, minWidth: 0 }}>Ajouter des titres</h1></header>
-      ${pl ? html`<${Tracks} sort=${sort} addTo=${{ id: pl.id, name: pl.name, present: (target.data.tracks || []).map((t) => t.id) }} />` : html`<${Loader} />`}`;
+      ${pl ? html`<${Tracks} sort=${sort} addTo=${{ id: pl.id, name: pl.name, present: (target.data.tracks || []).map((t) => t.id) }} />` : html`<${Loader} />`}</div>`;
   }
-  return html`
+  return html`<div class="lib-col">
     <header class="topbar">
       <h1 class="page-title" style=${{ flex: 1 }}>Bibliothèque</h1>
       <button class="icon-btn solid" aria-label="Importer un dossier" onClick=${openImport}><${Icon} name="folder" /></button>
@@ -227,7 +227,6 @@ export function LibraryView({ params, query }) {
     </header>
     ${total === 0 ? html`<${Empty} title="Rien ici pour l’instant" text="Cherche un titre pour le télécharger, importe un dossier de musique du Mac, ou reprends une playlist Spotify.">
         <a class="btn btn-primary" href=${link('/recherche')}><${Icon} name="search" />Chercher un titre</a>
-        <button class="btn btn-secondary" onClick=${openImport}><${Icon} name="folder" />Importer un dossier</button>
         <a class="btn btn-secondary" href=${link('/import-spotify')}><${Icon} name="spotify" />Importer de Spotify</a></${Empty}>`
     : html`
       <div class="section" style=${{ marginBottom: '16px' }}>
@@ -242,5 +241,5 @@ export function LibraryView({ params, query }) {
       ${tab === 'albums' && html`<${Albums} sort=${sort} />`}
       ${tab === 'artistes' && html`<${Artists} sort=${sort} />`}
       ${tab === 'playlists' && html`<${Playlists} />`}`}
-  `;
+  </div>`;
 }

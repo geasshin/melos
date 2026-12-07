@@ -1,21 +1,23 @@
-// Page d’un album : en-tête, tracklist entière (celle de Deezer quand il connaît l’album), autres albums.
-// Une piste possédée porte un cœur ; une piste manquante porte une flèche de téléchargement.
+// Page d’un album : en-tête, tracklist entière (celle du catalogue quand il connaît l’album), autres albums.
+// Deux effets, partout : la ligne ou le triangle écoute (télécharge et joue), le cœur garde (télécharge
+// sans jouer). Aucune flèche de téléchargement.
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { bumpLibrary, openSheet, toast, toastError } from '../store.js';
 import { api } from '../api.js';
-import { useApi, Cover, Tile, Section, Loader, ErrorNotice, PlayButton, Ring, BusyLabel } from '../ui.js';
+import { useApi, Cover, Tile, Section, Loader, ErrorNotice, PlayButton, Ring } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
 import { link, navigate } from '../router.js';
 import { fmtTime, fmtTotal, plural } from '../fmt.js';
 import { setLike, trackMenu } from '../actions.js';
-import { downloadAlbum } from './deezer-album.js';
+import { keepTrack, likeAlbum, listenAlbum, waitForJob } from './deezer-album.js';
 
-// Une ligne : possédée, elle se joue et s’aime ; manquante, elle se télécharge.
+// Une ligne : possédée, elle se joue et s’aime ; manquante, le clic l’écoute et le cœur la garde.
 function AlbumRow({ row, present, index, context, current, playing, onPlay, onLike }) {
   const [busy, setBusy] = useState(false);
+  const [kept, setKept] = useState(false);
   if (row.track) {
     const track = row.track;
     const isCurrent = current && current.id === track.id;
@@ -68,12 +70,13 @@ function AlbumRow({ row, present, index, context, current, playing, onPlay, onLi
     </span>
     <div class="txt">
       <div class="t">${row.title}</div>
-      <div class="s"><span class="ellipsis">${busy ? 'Téléchargement…' : 'Absent de ta bibliothèque'}</span></div>
+      <div class="s"><span class="ellipsis">${busy || kept ? 'En téléchargement' : 'Absent de ta bibliothèque'}</span></div>
     </div>
     <div class="end">
-      <button class="icon-btn heart" aria-label=${'Aimer ' + row.title + ' et le garder'}
-        disabled=${busy} onClick=${(e) => { e.stopPropagation(); onLike(row); }}>
-        <${Icon} name="heart" />
+      <button class=${'icon-btn heart' + (kept ? ' liked' : '')} aria-pressed=${kept ? 'true' : 'false'}
+        aria-label=${kept ? row.title + ' arrive dans ta bibliothèque' : 'Aimer ' + row.title + ' et le garder'}
+        disabled=${busy || kept} onClick=${(e) => { e.stopPropagation(); setKept(true); onLike(row).then((ok) => { if (!ok) setKept(false); }); }}>
+        <${Icon} name=${kept ? 'heart-fill' : 'heart'} />
       </button>
       <span class="dur">${row.duration ? fmtTime(row.duration) : ''}</span>
       <span class="more-slot"></span>
@@ -86,7 +89,7 @@ export function AlbumView({ params }) {
   const artistId = data && data.album && data.album.artist_id;
   const more = useApi(artistId ? `/api/artists/${artistId}` : null);
   const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing, current: s.current }));
-  const [busy, setBusy] = useState(false);
+  const [likeBusy, setLikeBusy] = useState(false);
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
   const { album, rows } = data;
@@ -113,38 +116,29 @@ export function AlbumView({ params }) {
     }
   };
 
-  // Aimer un titre absent le télécharge et le garde, comme le cœur d'une fiche d'artiste.
+  // Aimer un titre absent le télécharge et le garde, sans le jouer.
   const likeMissing = async (row) => {
     try {
-      await player.downloadAndPlay({
-        title: row.title, artist: album.artist, album: album.title, duration: row.duration,
-        isrc: row.isrc || null, thumbnail_raw: album.cover_raw || null,
-        track_no: row.position, disc_no: row.disc || 1, like: true,
-      });
-      bumpLibrary();
-      reload();
-    } catch (err) {
-      toastError(err);
-      if (/Version introuvable/.test(err.message || '')) reload();
-    }
+      const job = await keepTrack({ title: row.title, artist: album.artist, album: album.title, duration: row.duration,
+        isrc: row.isrc || null, thumbnail_raw: album.cover_raw || null });
+      waitForJob(job.id).then(() => { bumpLibrary(); reload(); });
+      return true;
+    } catch (err) { toastError(err); return false; }
   };
 
-  const batch = async () => {
-    setBusy(true);
-    try { await downloadAlbum(data.deezer_id); toast('Téléchargement lancé'); setTimeout(reload, 3000); }
-    catch (err) { toastError(err); }
-    setBusy(false);
-  };
-
-  // Aimer l'album est un geste à part : il entre dans la bibliothèque, ses morceaux gardent leur
-  // propre like et la tracklist continue de se lire en entier.
+  // Le cœur d’album l’aime et télécharge ce qui manque ; ses morceaux gardent leur propre like.
   const toggleAlbumLike = async () => {
-    try {
-      await api.post(`/api/albums/${album.id}/like`, { liked: !album.liked });
-      bumpLibrary();
-      toast(album.liked ? 'Album retiré de ta bibliothèque' : 'Album ajouté à ta bibliothèque');
-      reload();
-    } catch (err) { toastError(err); }
+    setLikeBusy(true);
+    await likeAlbum({ deezerId: data.deezer_id, libraryAlbumId: album.id, liked: !!album.liked, missing });
+    setLikeBusy(false);
+    reload();
+  };
+
+  // Lire l’album : ce qui manque se télécharge et rejoint la file dans l’ordre, sans like.
+  const listen = () => {
+    if (isThis) { player.toggle(); return; }
+    if (missing > 0 && data.deezer_id) { listenAlbum(data.deezer_id).finally(reload); return; }
+    player.playList(present, 0, context);
   };
 
   const menu = () => openSheet('menu', { title: album.title, items: [
@@ -178,19 +172,13 @@ export function AlbumView({ params }) {
         <h1>${album.title}</h1>
         <div class="meta"><a href=${link('/artiste/' + album.artist_id)}>${album.artist}</a>${album.year ? ' · ' + album.year : ''} · ${plural(rows.length, 'titre', 'titres')}${data.duration ? ' · ' + fmtTotal(data.duration) : ''}</div>
         <div class="actions">
-          <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire l’album'}
-            onClick=${() => (isThis ? player.toggle() : player.playList(present, 0, context))} />
+          <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire l’album'} onClick=${listen} />
           <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(present, context)}><${Icon} name="shuffle" /></button>
-          <button class=${'icon-btn heart' + (album.liked ? ' liked' : '')} aria-pressed=${album.liked ? 'true' : 'false'}
+          <button class=${'icon-btn heart' + (album.liked ? ' liked' : '')} aria-pressed=${album.liked ? 'true' : 'false'} disabled=${likeBusy}
             aria-label=${album.liked ? 'Retirer l’album de ta bibliothèque' : 'Ajouter l’album à ta bibliothèque'}
             onClick=${toggleAlbumLike}><${Icon} name=${album.liked ? 'heart-fill' : 'heart'} /></button>
           <button class="icon-btn" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
         </div>
-        ${missing > 0 && data.deezer_id && html`<div class="album-missing">
-          <button class="btn btn-sm btn-secondary" disabled=${busy} onClick=${batch}>
-            <${Icon} name="download" /><${BusyLabel} busy=${busy} idle=${missing === 1 ? 'Télécharger le titre manquant' : `Télécharger les ${missing} manquants`} active="Envoi…" />
-          </button>
-        </div>`}
       </div>
     </div>
     <div class="tracks">${rows.map((row, i) => {

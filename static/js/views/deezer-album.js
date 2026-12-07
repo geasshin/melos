@@ -1,10 +1,11 @@
-// Fiche d’un album Deezer, présent ou non dans la bibliothèque : tracklist complète, un titre à la fois
-// ou tous les manquants. Exporte aussi ce que la discographie et la page d’album partagent.
+// Fiche d’un album du catalogue, présent ou non dans la bibliothèque : tracklist complète. Deux effets :
+// écouter (télécharger et jouer, sans like) et aimer (télécharger et garder, sans jouer), au titre comme
+// à l’album. Exporte aussi ce que la discographie et la page d’album partagent.
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
-import { ui, useStore, toast, toastError } from '../store.js';
-import { useApi, Cover, Loader, ErrorNotice, Empty, PlayButton, Ring, BusyLabel } from '../ui.js';
+import { ui, useStore, toast, toastError, bumpLibrary } from '../store.js';
+import { useApi, Cover, Loader, ErrorNotice, Empty, PlayButton, Ring } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { trackMenu } from '../actions.js';
@@ -27,16 +28,135 @@ export function proxied(url) {
   return url.startsWith('/') ? url : '/api/image?u=' + encodeURIComponent(url);
 }
 
-// Le serveur ne met en file que les titres absents ; le message dit lequel des trois cas s’est produit.
-export function announce(res) {
-  window.dispatchEvent(new Event('melos:downloads'));
-  if (res.queued > 0) return toast(`${plural(res.queued, 'titre', 'titres')} en téléchargement`);
-  if (res.already_queued > 0) return toast('Ces titres sont déjà en téléchargement');
-  return toast('Tout est déjà dans ta bibliothèque');
+// ------------------------------------------------------------------ les deux effets d’un album
+// Aimer un album : il entre dans la bibliothèque et ce qui manque se télécharge, sans se jouer.
+// Le lot `POST /api/albums/download` (source « album ») garde ses titres et aime l’album ; un album
+// déjà connu s’aime tout de suite par `POST /api/albums/<id>/like`. Retirer le cœur ne touche à rien d’autre.
+export async function likeAlbum({ deezerId, libraryAlbumId = null, liked = false, missing = 1 }) {
+  try {
+    if (liked) {
+      await api.post(`/api/albums/${libraryAlbumId}/like`, { liked: false });
+      bumpLibrary();
+      toast('Album retiré de ta bibliothèque');
+      return false;
+    }
+    if (libraryAlbumId) await api.post(`/api/albums/${libraryAlbumId}/like`, { liked: true });
+    if (missing > 0 && deezerId) {
+      const res = await api.post('/api/albums/download', { deezer_album_id: deezerId });
+      window.dispatchEvent(new Event('melos:downloads'));
+      if (!libraryAlbumId && !res.queued && !res.already_queued) { toast('Tout est déjà dans ta bibliothèque'); return true; }
+    }
+    bumpLibrary();
+    toast('Album ajouté à ta bibliothèque');
+    return true;
+  } catch (err) { toastError(err); return null; }
 }
 
-export async function downloadAlbum(deezerId) {
-  try { announce(await api.post('/api/albums/download', { deezer_album_id: deezerId })); return true; } catch (err) { toastError(err); return false; }
+// Aimer un titre absent : il se télécharge et entre dans la bibliothèque, sans se jouer ni couper ce
+// qui joue (le lecteur n’est pas sollicité). Rend le job créé ; `waitForJob(job.id)` attend sa fin.
+export async function keepTrack(item) {
+  const { download } = await api.post('/api/downloads', {
+    query: `${item.title} ${item.artist}`, title: item.title, artist: item.artist, album: item.album || null,
+    duration: item.duration || null, isrc: item.isrc || null, thumbnail: item.thumbnail_raw || null, like: true,
+  });
+  window.dispatchEvent(new Event('melos:downloads'));
+  toast(`« ${item.title} » rejoint ta bibliothèque`);
+  return download;
+}
+
+function byPosition(tracks) {
+  return (tracks || []).map((t, i) => ({ t, i })).sort((a, b) => ((a.t.disk_number || 1) - (b.t.disk_number || 1))
+    || ((a.t.track_position || a.i + 1) - (b.t.track_position || b.i + 1))).map((x) => x.t);
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function waitForJob(id) {
+  for (let n = 0; n < 1200; n += 1) {
+    try {
+      const { download } = await api.get(`/api/downloads/${id}`);
+      if (download.status === 'done') return download.track || null;
+      if (['error', 'cancelled', 'choice'].includes(download.status)) return null;
+    } catch { return null; }
+    await sleep(1500);
+  }
+  return null;
+}
+
+// Écouter un album : les titres présents se jouent, les absents se téléchargent sans like, dans
+// l’ordre de la tracklist, et rejoignent la file à mesure qu’ils arrivent. Rien n’est aimé.
+export async function listenAlbum(deezerId) {
+  let data;
+  try { data = await api.get(`/api/deezer/albums/${deezerId}`); } catch (err) { toastError(err); return; }
+  const album = data.album;
+  const rows = byPosition(data.tracks);
+  if (!rows.length) return;
+  const lid = album.library_album_id || null;
+  const context = lid ? { type: 'album', id: lid, name: album.title } : null;
+  const owned = new Map();
+  if (lid) {
+    try { for (const t of (await api.get(`/api/albums/${lid}`)).tracks || []) owned.set(t.id, t); } catch { /* lu titre par titre */ }
+  }
+  const trackOf = async (id) => {
+    if (owned.has(id)) return owned.get(id);
+    try { return (await api.get(`/api/tracks/${id}`)).track || null; } catch { return null; }
+  };
+  const itemOf = (t) => ({
+    title: t.title, artist: t.artist || album.artist, album: album.title, duration: t.duration, isrc: t.isrc || null,
+    thumbnail_raw: album.cover || null,
+  });
+
+  // Les titres présents en tête de la tracklist partent tout de suite, avec le contexte de l’album.
+  let lead = 0;
+  const head = [];
+  while (lead < rows.length && rows[lead].in_library) {
+    const t = await trackOf(rows[lead].in_library);
+    if (!t) break;
+    head.push(t); lead += 1;
+  }
+  let anchor = null;
+  if (head.length) {
+    player.playList(head, 0, context);
+    anchor = head[0].id;
+    if (lead === rows.length) return;
+  }
+  // Le premier absent passe par le lecteur s’il ouvre l’album ; son job existe avant les suivants,
+  // et le Mac les prend dans l’ordre.
+  let started = Promise.resolve(null);
+  let next = lead;
+  if (!head.length) {
+    let created;
+    const queued = new Promise((r) => { created = r; });
+    started = player.downloadAndPlay({ ...itemOf(rows[0]), like: false }, { onUpdate: (d) => created(d) })
+      .catch(() => null).finally(() => created(null));
+    if (!(await queued)) return;
+    next = 1;
+  }
+  const rest = [];
+  for (const t of rows.slice(next)) {
+    if (t.in_library) { rest.push({ id: t.in_library }); continue; }
+    const it = itemOf(t);
+    try {
+      const { download } = await api.post('/api/downloads', {
+        query: `${it.title} ${it.artist}`, title: it.title, artist: it.artist, album: it.album, duration: it.duration,
+        isrc: it.isrc, thumbnail: it.thumbnail_raw, like: false,
+      });
+      rest.push(download.status === 'done' && download.track ? { track: download.track } : { job: download.id });
+    } catch { /* un titre refusé n’arrête pas l’album */ }
+  }
+  if (rest.length) window.dispatchEvent(new Event('melos:downloads'));
+  if (!anchor) {
+    const first = await started;
+    if (!first || !first.track) return;
+    anchor = first.track.id;
+  }
+  // Chaque titre rejoint la file quand il est prêt, tant que l’album est encore ce qui joue.
+  for (const r of rest) {
+    const t = r.track || (r.id ? await trackOf(r.id) : await waitForJob(r.job));
+    if (!t) continue;
+    if (!playerStore.get().queue.some((q) => q.id === anchor)) return;
+    player.addToQueue([t]);
+  }
 }
 
 // Les téléchargements en cours, rangés par titre et artiste, et par album.
@@ -148,7 +268,7 @@ export function DeezerAlbumView({ params, query }) {
   const state = useDeezerAlbum(Number.isFinite(deezerId) ? deezerId : null);
   const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing }));
   const [busy, setBusy] = useState({});
-  const [allBusy, setAllBusy] = useState(false);
+  const [likeBusy, setLikeBusy] = useState(false);
   const artistId = query && query.get('artiste');
 
   if (state.loading && !state.data) return html`<${Loader} text="Lecture de la tracklist…" />`;
@@ -185,12 +305,18 @@ export function DeezerAlbumView({ params, query }) {
     } catch (err) { toastError(err); }
     setBusy((b) => ({ ...b, [key]: false }));
   };
+  // Les deux effets, au niveau de l’album : le triangle écoute (télécharge et joue, sans like),
+  // le cœur aime (télécharge et garde, sans jouer). Aucun bouton de téléchargement.
+  const listen = () => {
+    if (isThis) { player.toggle(); return; }
+    if (state.missing === 0 && state.pending === 0 && owned.length) { playOwned(owned[0].own); return; }
+    listenAlbum(album.id).finally(() => state.reload());
+  };
   const toggleAlbumLike = async () => {
-    try {
-      await api.post(`/api/albums/${state.libraryAlbumId}/like`, { liked: !album.liked });
-      toast(album.liked ? 'Album retiré de ta bibliothèque' : 'Album ajouté à ta bibliothèque');
-      state.reload();
-    } catch (err) { toastError(err); }
+    setLikeBusy(true);
+    await likeAlbum({ deezerId: album.id, libraryAlbumId: state.libraryAlbumId, liked: !!album.liked, missing: state.missing });
+    setLikeBusy(false);
+    state.reload();
   };
   const likeTrack = async (row) => {
     if (row.own) {
@@ -206,31 +332,11 @@ export function DeezerAlbumView({ params, query }) {
     setBusy((b) => ({ ...b, [key]: true }));
     try {
       const item = itemFor(row, album);
-      await player.downloadAndPlay({ ...item, thumbnail_raw: item.thumbnail, like: true });
-      state.reload();
+      const job = await keepTrack({ ...item, thumbnail_raw: item.thumbnail });
+      waitForJob(job.id).then(() => state.reload());
     } catch (err) { toastError(err); }
     setBusy((b) => ({ ...b, [key]: false }));
   };
-  const downloadAll = async () => { setAllBusy(true); await downloadAlbum(album.id); setAllBusy(false); };
-
-  let main;
-  if (state.missing > 0) {
-    const label = state.present + state.pending === 0 ? 'Tout télécharger'
-      : state.missing === 1 ? 'Télécharger le titre manquant' : `Télécharger les ${state.missing} manquants`;
-    main = html`<button class="btn btn-primary" disabled=${allBusy} onClick=${downloadAll}><${Icon} name="download" /><${BusyLabel} busy=${allBusy} idle=${label} active="Envoi…" /></button>`;
-  } else if (state.pending > 0) {
-    main = html`<span class="dz-status" role="status"><${Ring} size=${20} indeterminate />${plural(state.pending, 'titre', 'titres')} en téléchargement</span>`;
-  } else if (state.libraryAlbumId) {
-    main = html`<span class="dz-hero-actions">
-      <a class="btn btn-secondary" href=${link('/album/' + state.libraryAlbumId)}><${Icon} name="more" />Ouvrir l’album</a>
-      <button class=${'icon-btn heart' + (album.liked ? ' liked' : '')} aria-pressed=${album.liked ? 'true' : 'false'}
-        aria-label=${album.liked ? 'Retirer l’album de ta bibliothèque' : 'Ajouter l’album à ta bibliothèque'}
-        onClick=${toggleAlbumLike}><${Icon} name=${album.liked ? 'heart-fill' : 'heart'} /></button>
-    </span>`;
-  } else {
-    main = html`<span class="dz-status"><${Icon} name="check" />Déjà téléchargé</span>`;
-  }
-
   return html`
     <div class="hero">
       <${Cover} src=${proxied(album.cover)} title=${album.title} seed=${album.title} eager />
@@ -239,9 +345,12 @@ export function DeezerAlbumView({ params, query }) {
         <div class="meta">${artistId ? html`<a href=${link('/artiste/' + artistId)}>${album.artist}</a>` : html`<b class="dz-artist">${album.artist}</b>`}${year ? ' · ' + year : ''}
           · ${plural(rows.length, 'titre', 'titres')}${total ? ' · ' + fmtTotal(total) : ''}${state.present ? ` · ${state.present} dans ta bibliothèque` : ''}</div>
         <div class="actions">
-          ${main}
-          ${owned.length > 0 && html`<${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire les titres présents'}
-            onClick=${() => (isThis ? player.toggle() : playOwned(owned[0].own))} />`}
+          <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire l’album'} onClick=${listen} />
+          <button class=${'icon-btn heart' + (album.liked ? ' liked' : '')} aria-pressed=${album.liked ? 'true' : 'false'} disabled=${likeBusy}
+            aria-label=${album.liked ? 'Retirer l’album de ta bibliothèque' : 'Ajouter l’album à ta bibliothèque'}
+            onClick=${toggleAlbumLike}><${Icon} name=${album.liked ? 'heart-fill' : 'heart'} /></button>
+          ${state.libraryAlbumId && html`<a class="btn btn-secondary" href=${link('/album/' + state.libraryAlbumId)}><${Icon} name="disc" />Ouvrir l’album</a>`}
+          ${state.pending > 0 && html`<span class="dz-status" role="status"><${Ring} size=${20} indeterminate />${plural(state.pending, 'titre', 'titres')} en téléchargement</span>`}
         </div>
       </div>
     </div>

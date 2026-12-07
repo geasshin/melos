@@ -30,8 +30,7 @@ function MesMix() {
         <div class="t">${m.name}</div>
         <div class="s ellipsis">${(m.artists || []).map((a) => a.name).join(', ') || 'Sans artiste'} · ${plural(m.track_count || 0, 'titre', 'titres')}</div>
       </button>`)}</div>`
-      : html`<div class="mix-perso-empty"><p>Choisis des artistes, et le mix se refait chaque jour avec les titres que tu aimes chez eux.</p>
-        <button class="btn btn-sm btn-secondary" onClick=${() => openSheet('new-custom-mix', {})}><${Icon} name="plus" />Créer un mix</button></div>`}
+      : html`<p class="muted section-empty">Aucun mix pour l’instant.</p>`}
   </div>`;
 }
 
@@ -43,7 +42,7 @@ function Header() {
     <span class="hide-mobile" style=${{ flex: 1 }}></span>
     <div style=${{ display: 'flex', gap: '6px' }} class="hide-desktop">
       <a class="icon-btn solid" href=${link('/telechargements')} aria-label=${pending ? `Téléchargements, ${pending} en cours` : 'Téléchargements'}>
-        <${Icon} name="download" />${pending ? html`<span class="dot">${pending}</span>` : ''}</a>
+        <${Icon} name="inbox" />${pending ? html`<span class="dot">${pending}</span>` : ''}</a>
       <a class="icon-btn solid" href=${link('/reglages')} aria-label="Réglages"><${Icon} name="settings" /></a>
     </div>
   </header>`;

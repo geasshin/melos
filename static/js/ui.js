@@ -105,6 +105,15 @@ export function PlayButton({ onClick, playing = false, label, class: cls = '' })
 // ------------------------------------------------------------------ morceaux
 function Eq({ paused }) { return html`<span class=${'eq' + (paused ? ' paused' : '')} aria-hidden="true"><i></i><i></i><i></i></span>`; }
 
+// Pochette d’une ligne qui se joue : au survol, le triangle se pose dessus, comme le numéro d’une
+// tracklist laisse place au triangle. Sur iPhone il n’y a pas de survol, la ligne entière reste la cible.
+export function RowArt({ track, playing = false }) {
+  return html`<span class="art">
+    <${Cover} src=${track.cover} title=${track.album || track.title} seed=${track.album || track.artist} />
+    <span class="hover-play" aria-hidden="true"><${Icon} name=${playing ? 'pause' : 'play'} /></span>
+  </span>`;
+}
+
 export function TrackRow({ track, list, index, context, numbered = false, showCover = true, showAlbum = true, menu = {}, onPlay, trailing }) {
   const now = useStore(playerStore, (s) => ({ id: (s.queue[s.index] || {}).id, playing: s.playing }));
   const isCurrent = now.id === track.id;
@@ -140,7 +149,7 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
         ${isCurrent ? html`<${Eq} paused=${!now.playing} />` : html`<span class="n">${track.track_no || index + 1}</span>`}
         <span class="hover-play" aria-hidden="true"><${Icon} name=${isCurrent && now.playing ? 'pause' : 'play'} /></span>
       </span>`
-    : html`<${Cover} src=${track.cover} title=${track.album || track.title} seed=${track.album || track.artist} />`;
+    : html`<${RowArt} track=${track} playing=${isCurrent && now.playing} />`;
   return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''} ${isCurrent ? 'playing' : ''}`} role="button" tabindex="0"
       onClick=${play} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }}
       onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context, ...menu }); }}

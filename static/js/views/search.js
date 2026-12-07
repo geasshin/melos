@@ -171,7 +171,7 @@ export function SearchView({ query }) {
   const best = data && data.best && !data.needs_choice ? data.best : null;
   const others = data ? data.candidates.filter((c) => !best || c.video_id !== best.video_id) : [];
 
-  return html`
+  return html`<div class="search-col">
     <header class="topbar"><h1 class="page-title">Recherche</h1></header>
     <div class="section" style=${{ marginBottom: '20px' }}>
       <form class="searchbox" role="search" onSubmit=${(e) => { e.preventDefault(); inputRef.current && inputRef.current.blur(); }}>
@@ -181,10 +181,6 @@ export function SearchView({ query }) {
         ${q && html`<button type="button" class="icon-btn clear" aria-label="Effacer" onClick=${() => { setQ(''); inputRef.current && inputRef.current.focus(); }}><${Icon} name="close" /></button>`}
       </form>
     </div>
-
-    ${!q.trim() && html`<div class="section"><p class="muted" style=${{ lineHeight: 1.5, maxWidth: '56ch' }}>
-      Ta bibliothèque s’affiche dès la première lettre, le catalogue suit. Touche un titre pour l’écouter ; le cœur le garde dans ta bibliothèque, sinon il s’efface après quelques semaines.
-      Un lien de playlist Spotify collé ici ouvre l’import.</p></div>`}
 
     ${isSpotifyLink(q) && html`<div class="notice ok"><${Icon} name="spotify" /><div>Lien Spotify reconnu.</div>
       <button class="btn btn-sm btn-primary" onClick=${() => navigate('/import-spotify?url=' + encodeURIComponent(q.trim()))}>Importer</button></div>`}
@@ -207,5 +203,5 @@ export function SearchView({ query }) {
       ${others.map((c) => html`<${CatalogRow} key=${c.video_id} c=${c} state=${states[c.video_id]} liked=${likedIds.has(c.video_id)} onPick=${pick} onLike=${like} />`)}
       ${data && !data.candidates.length && html`<p class="muted" style=${{ padding: '0 var(--gutter)' }}>Aucun résultat dans le catalogue pour « ${remote} ».</p>`}
     </section>`}
-  `;
+  </div>`;
 }
