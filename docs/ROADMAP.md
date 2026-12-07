@@ -470,6 +470,8 @@ tactiles de 44 px, focus clavier, feuilles et états alignés (`docs/design-pass
 | C1 | Fusion d’artistes | Deux écritures d’un même artiste font deux pages | Une seule page, avec aperçu avant application | M |
 | C2 | Import par glisser-déposer | Le chemin ou le sélecteur natif | Un dossier lâché sur la fenêtre, et c’est importé | S |
 | C3 | Doublons d’import | Un lien symbolique peut faire entrer deux fois le même fichier | Détection par empreinte, fusion proposée | S |
+| C5 | Filtre par artiste dans la bibliothèque | `/api/tracks` accepte un tri, une recherche et une pagination, pas un artiste ; la bibliothèque ne sait pas se réduire à un artiste | `?artiste=<id>` côté serveur et côté vue : la bibliothèque montre les titres d’un seul artiste, avec le titre de la page qui le dit et un retour possible | S |
+| C6 | Renvois internes depuis la fiche artiste | La fiche liste déjà ses titres et ses albums, mais rien ne mène à la bibliothèque filtrée : ce sont deux mondes | Une carte « N titres dans ta bibliothèque » en haut de la fiche, qui ouvre la bibliothèque réduite à cet artiste. Même principe pour chaque compteur de la fiche : ce qui est compté devient cliquable | S, avec C5 |
 | C4 | Pochettes : choix manuel | Réparation automatique des vignettes 16:9 seulement | Remplacer une pochette fausse depuis la fiche | S |
 
 ### D. Écoute et découverte
@@ -587,6 +589,8 @@ Décidée le 7 décembre en même temps que ces corrections, elle s’applique p
 | C-23 | Réglages et page Radar | « Au-delà, un titre du radar que tu n’as pas liké est supprimé » | Faux : la règle vaut pour **tout titre écouté sans like**, pas seulement le radar. Corriger les deux textes (réglages et en-tête du Radar) | S |
 | C-24 | Réglages | Des blocs qui ressemblent à des options mais ne se règlent pas : « Mot de passe », « Fermer la fenêtre garde Melos actif » | Ce qui ne se règle pas n’est pas une option : soit une phrase dans la section qui l’explique, soit supprimé | S |
 | C-35 | Barre de lecture, icônes | Il faut passer par le `⋯` puis « Paroles », ou quitter la page pour la file d’attente | Une icône **paroles** dans la barre, à côté de la file : un clic ouvre le panneau de droite, un second le referme. Le `⋯` garde les options du morceau (ajouter, aimer, corriger) | M, avec C-19 et H1 |
+| C-36 | Fiche artiste | Les titres aimés de l’artiste existent dans une section, mais aucun renvoi ne mène à la bibliothèque réduite à lui | Une carte en haut de la fiche (« N titres dans ta bibliothèque »), qui ouvre la bibliothèque filtrée : un renvoi interne, pas un texte | S, avec C5 |
+| C-37 | Discographie d’une fiche artiste | Toute la discographie tombe d’un bloc, albums et singles mêlés, sans tri ; sur un artiste à quarante sorties, il faut faire défiler longtemps | Un filtre albums / singles / EP et un tri par date (C-10). **Optionnel** : à faire si la gêne se confirme à l’usage | M |
 | C-25 | Application macOS | Rien ne signale qu’une version est disponible ; il faut ouvrir Réglages › Version | Une notification discrète quand une mise à jour est prête, jamais installée seule | S |
 
 Ordre proposé : **C-12 avec C-11 et C-13** (un seul chantier, la règle des deux effets), puis les
