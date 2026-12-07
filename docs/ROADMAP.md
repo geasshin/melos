@@ -610,3 +610,46 @@ qu’il touche toutes les pages. H1 ouvre le chantier des deux panneaux, dont d�
 | C-31 | Ajout de titres à une playlist | Le chemin existe et fonctionne (« Ajouter des titres » sous le titre, puis un `+` par ligne, mesuré à 34 px, sur Mac et iPhone), mais le bouton est un `btn-sm` discret sous la ligne d’informations : on ne le trouve pas | L’ajout devient une **action de l’en-tête** (à côté de Lire, un `+`), et le glisser-déposer de H2 fait le reste. Le mode ajout garde sa bande « Vers Route de nuit » | S |
 
 Note : C-28 et C-29 touchent les données. Retirer les playlists à règles supprime une table et ses règles enregistrées ; l’opération se fait par migration (`user_version` 9) et se dit à l’écran, jamais en silence.
+
+### Sous-textes et doublons de bouton, inventaire mesuré (7 décembre)
+
+La règle, énoncée par Aurélien : **une application se comprend au geste**. Un titre de section est un
+titre et une action, rien d’autre. Aucun paragraphe n’explique une fonction ; les seuls textes qui
+restent disent une **conséquence** (« le fichier ne bouge pas ») ou **ce qu’il faut faire** dans un cas
+précis (erreur, dossier introuvable), jamais comment l’app fonctionne.
+
+L’inventaire ci-dessous vient d’un balayage des 22 fichiers de `static/js`, puis d’une lecture ligne à
+ligne. 68 textes d’appoint existent ; 12 sont à retirer, 6 sont à garder et 50 sont des textes de
+données (nom d’artiste, compteur, durée) qui n’ont rien à voir.
+
+| # | Endroit | Texte ou doublon | Ce qu’on en fait |
+|---|---|---|---|
+| C-32a | Accueil, Mes mix (`home.js:33`) | « Choisis des artistes, et le mix se refait chaque jour avec les titres que tu aimes chez eux. » | Supprimé : le `+` de l’en-tête suffit |
+| C-32b | Accueil, Mes mix (`home.js:34`) | Un second bouton « Créer un mix » sous le paragraphe, décalé, qui double le `+` de l’en-tête | Supprimé ; l’état vide ne garde qu’une phrase courte s’il en faut une |
+| C-32c | Création d’un mix (`sheets.js:195`) | « Choisis des artistes et donne-lui un nom. Chaque jour, le mix se refait… » | Supprimé ; les champs disent ce qu’ils attendent |
+| C-32d | Recherche (`search.js:186`) | « Ta bibliothèque s’affiche dès la première lettre, le catalogue suit. Touche un titre… » | Supprimé (déjà C-04) |
+| C-32e | Radar (`radar.js:56`) | « Les sorties des artistes que tu suis arrivent ici, déjà téléchargées. Un titre sans like… » | Supprimé ; la durée de rétention reste dans les réglages, corrigée (C-23) |
+| C-32f | Playlists à règles (`smart.js:57`) | « Une règle (des artistes, une décennie, les likés…) et la playlist se remplit seule » | Disparaît avec C-28 |
+| C-32g | Réordonner une playlist (`playlist.js:46`) | « Utilise les flèches pour changer l’ordre. » | Supprimé : les flèches sont visibles et le glisser viendra (H4) |
+| C-32h | Téléchargements (`downloads.js:58`) | « Le Mac télécharge un titre à la fois, depuis ton adresse domestique. » | Supprimé : c’est le mécanisme, pas une conséquence pour toi |
+| C-32i | Réglages, yt-dlp (`settings.js:90`) | « L’outil qui télécharge l’audio. YouTube change souvent… » | Réduit à une ligne d’état (version installée), sans explication |
+| C-32j | Réglages, Spotify (`settings.js:108`) | « Sans eux, le lien d’une playlist publique donne ses 100 premiers titres… » | Disparaît avec C-22 |
+| C-32k | Import Spotify (`spotify.js:96`) | « Chaque titre est retrouvé par Melos, puis rangé dans une playlist du même nom. » | Réduit à un titre de champ |
+| C-32l | Titres aimés (`liked.js:24`) | « 56 titres · gardés pour bon » | La mention « gardés pour bon » saute ; le compteur reste |
+
+À garder, avec leur raison : `files.js:52` et `files.js:73` (ce que la liste contient, sinon on ne
+comprend pas pourquoi ces fichiers sont là), `backup.js:78` (la restauration se fait hors de l’app,
+tant que B1 n’existe pas), `downloads.js:35` (« Plusieurs versions se ressemblent. Laquelle garder ? »
+— une question posée à toi, pas une explication), `sheets.js:162` (le fichier ne bouge pas, au moment
+de supprimer), et dans les réglages les phrases qui disent une **conséquence** (`lan_access`, mise à
+jour quotidienne, Tailscale absent).
+
+| # | Point de structure | Ce qu’on voit | Ce qu’on veut | Taille |
+|---|---|---|---|---|
+| C-33 | En-têtes de section | Le `+` de « Mes mix » est posé au bout de la colonne, très loin du titre : il ne se lit pas comme l’action de cette section | Le titre et son action forment un seul bloc, à gauche ; le `+` suit le titre | S |
+| C-34 | Boutons doublés dans une section | Un en-tête porte déjà l’action, et le corps en propose une seconde, décalée | Une seule action par section ; le corps ne propose un bouton que si l’en-tête n’en a pas | S |
+
+Vérification après correction : aucune section de l’accueil, de la recherche, du radar, des
+téléchargements ni des réglages ne contient plus de paragraphe explicatif ; une capture de chaque page
+en 390 et 1440 px, lue à l’œil, et le compte des textes d’appoint ramené de 68 à 56 environ, les 6
+conservés étant nommés ci-dessus.
