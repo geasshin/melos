@@ -107,4 +107,15 @@ export async function unfollow(followId) {
 }
 
 export function trackMenu(track, extra = {}) { openSheet('track', { track, ...extra }); }
+
+// Créer, d’un geste : le + de la barre du bas (iPhone) et de la barre latérale (Mac). L’import d’une
+// playlist Spotify se propose ici, là où l’on crée une playlist, et nulle part ailleurs dans la coque.
+export function openCreate() {
+  openSheet('menu', { title: 'Créer', items: [
+    { icon: 'list-plus', label: 'Nouvelle playlist', onClick: () => setTimeout(() => openSheet('new-playlist', {}), 0) },
+    { icon: 'wave', label: 'Nouveau mix', onClick: () => setTimeout(() => openSheet('new-custom-mix', {}), 0) },
+    '-',
+    { icon: 'spotify', label: 'Importer de Spotify', href: '#/import-spotify' },
+  ] });
+}
 export { closeSheet };

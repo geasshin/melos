@@ -3,11 +3,12 @@ import { html, useState, useEffect, useRef } from './h.js';
 import { Icon } from './icons.js';
 import { ui, useStore, bumpLibrary, closeSheet, openSheet, toast, toastError } from './store.js';
 import { api } from './api.js';
-import { Cover, useApi, BusyLabel, ErrorNotice } from './ui.js';
+import { Cover, useApi, BusyLabel } from './ui.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
 import * as actions from './actions.js';
 import { navigate } from './router.js';
+import { LyricsBody, showLyrics } from './panel.js';
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -61,7 +62,7 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
       ${queueIndex !== undefined && html`<${Item} icon="close" label="Retirer de la file d’attente" onClick=${() => player.removeAt(queueIndex)} />`}
       <${Item} icon="list-plus" label="Ajouter à une playlist…" onClick=${() => setTimeout(() => openSheet('add-to-playlist', { tracks: [track] }), 0)} />
       ${track.id && html`<${Item} icon="edit" label="Corriger les informations" onClick=${() => setTimeout(() => openSheet('edit-track', { track }), 0)} />`}
-      ${track.id && html`<${Item} icon="note" label="Paroles" onClick=${() => setTimeout(() => openSheet('lyrics', { track }), 0)} />`}
+      ${track.id && html`<${Item} icon="lyrics" label="Paroles" onClick=${() => setTimeout(() => showLyrics(track), 0)} />`}
       <${Item} icon=${track.liked ? 'heart-fill' : 'heart'} label=${track.liked ? 'Retirer de la bibliothèque' : 'Liker'} onClick=${() => actions.setLike(track, !track.liked)} />
       ${playlistId && playlistEditable && html`<${Item} icon="close" label="Retirer de cette playlist" onClick=${() => actions.removeFromPlaylist(playlistId, track)} />`}
       <div class="sep"></div>
@@ -73,33 +74,12 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
   </${Shell}>`;
 }
 
+// Feuille des paroles (iPhone) : le même corps que le panneau du Mac.
 function Lyrics({ track }) {
-  const { data, error, loading, reload } = useApi(`/api/tracks/${track.id}/lyrics`);
-  const playing = useStore(playerStore, (s) => (s.queue[s.index] || {}).id === track.id);
-  const position = useStore(playerStore, (s) => (playing ? s.position : 0));
-  const list = useRef(null);
-  const lines = (data && data.synced) || [];
-  const current = lines.reduce((acc, line, i) => (playing && line.time <= position + 0.3 ? i : acc), -1);
-  useEffect(() => {
-    const box = list.current;
-    if (!box || current < 0) return;
-    const el = box.children[current];
-    if (!el) return;
-    box.scrollTo({ top: Math.max(0, el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2), behavior: 'smooth' });
-  }, [current]);
   return html`<${Shell} label=${`Paroles de ${track.title}`}>
     <${Head} track=${track} />
     <h2>Paroles</h2>
-    <div class="body">
-      ${loading && !data && html`<p>Recherche des paroles…</p>`}
-      ${error && html`<${ErrorNotice} error=${error} retry=${error.status === 404 ? null : reload} />`}
-      ${data && data.instrumental && html`<p>Morceau instrumental, pas de paroles à afficher.</p>`}
-      ${data && lines.length > 0 && html`<div class="lyr" ref=${list} aria-live=${playing ? 'off' : 'polite'}>
-        ${lines.map((line, i) => html`<p class=${'lyr-line' + (i === current ? ' on' : '')} key=${i}>${line.text || '·'}</p>`)}
-      </div>`}
-      ${data && !lines.length && data.plain && html`<div class="lyr"><p class="lyr-line on">${data.plain}</p></div>`}
-      ${data && !lines.length && !data.plain && !data.instrumental && html`<p>Aucune parole pour ce morceau.</p>`}
-    </div>
+    <div class="body"><${LyricsBody} track=${track} /></div>
   </${Shell}>`;
 }
 

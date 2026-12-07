@@ -3,14 +3,15 @@ import { html, render } from './h.js';
 import { Icon } from './icons.js';
 import { HistoryArrows, NavBar } from './ui.js';
 import { api } from './api.js';
-import { ui, useStore, bumpLibrary, openSheet, toast } from './store.js';
+import { ui, useStore, bumpLibrary, toast } from './store.js';
 import { startRouter, link, forward as forwardHistory } from './router.js';
 import * as player from './player.js';
 import { playerStore } from './player.js';
-import { refreshPlaylists } from './actions.js';
+import { refreshPlaylists, openCreate } from './actions.js';
 import { Cover } from './ui.js';
 import { SheetHost } from './sheets.js';
 import { MiniPlayer, PlayerBar, PlayerSheet } from './playerui.js';
+import { Panel, panelStore } from './panel.js';
 
 import { HomeView } from './views/home.js';
 import { SearchView } from './views/search.js';
@@ -52,10 +53,12 @@ const TABS = [
   { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'library', active: ['library', 'album', 'deezerAlbum', 'artist', 'playlist', 'liked', 'spotify'] },
 ];
 
+// Trois onglets et, au bout, le + qui crée d’un geste (playlist, mix, import).
 function TabBar({ route }) {
-  return html`<nav class="tabbar" style=${{ gridTemplateColumns: 'repeat(3, 1fr)' }} aria-label="Navigation">
+  return html`<nav class="tabbar" aria-label="Navigation">
     ${TABS.map((t) => html`<a class="tab" href=${link(t.path)} aria-current=${t.active.includes(route.name) ? 'page' : undefined}>
       <${Icon} name=${t.icon} />${t.label}</a>`)}
+    <button class="tab" aria-haspopup="dialog" onClick=${openCreate}><${Icon} name="plus" />Créer</button>
   </nav>`;
 }
 
@@ -81,19 +84,14 @@ function Sidebar({ route }) {
       <${NavItem} path="/radar" icon="radar" label="Radar" current=${is('radar')} />
     </nav>
     <div class="lists">
-      <h3>Playlists <button class="icon-btn" style=${{ width: '28px', height: '28px' }} aria-label="Nouvelle playlist ou mix"
-        onClick=${() => openSheet('menu', { title: 'Créer', items: [
-          { icon: 'plus', label: 'Nouvelle playlist', onClick: () => setTimeout(() => openSheet('new-playlist', {}), 0) },
-          { icon: 'wave', label: 'Nouveau mix d’artistes', onClick: () => setTimeout(() => openSheet('new-custom-mix', {}), 0) },
-        ] })}><${Icon} name="plus" /></button></h3>
+      <h3>Playlists <button class="icon-btn side-add" aria-label="Créer une playlist ou un mix" aria-haspopup="dialog" onClick=${openCreate}><${Icon} name="plus" /></button></h3>
       ${playlists.filter((p) => p.kind === 'user').map((p) => html`<a class=${'pl-item' + (ctx && ctx.type === 'playlist' && ctx.id === p.id ? ' playing' : '')} href=${link('/playlist/' + p.id)}
           aria-current=${route.name === 'playlist' && String(route.params.id) === String(p.id) ? 'page' : undefined}>
         <${Cover} src=${p.covers && p.covers[0]} title=${p.name} /><span class="ellipsis">${p.name}</span></a>`)}
-      ${!playlists.some((p) => p.kind === 'user') && html`<p class="muted" style=${{ fontSize: '13px', padding: '0 10px', lineHeight: 1.45 }}>Aucune playlist. Crée-en une, ou importe une playlist Spotify.</p>`}
+      ${!playlists.some((p) => p.kind === 'user') && html`<p class="muted side-empty">Aucune playlist pour l’instant.</p>`}
     </div>
     <div class="foot">
       <${NavItem} path="/telechargements" icon="inbox" label="Téléchargements" current=${is('downloads')} count=${(dl.active || 0) + (dl.choice || 0)} />
-      <${NavItem} path="/import-spotify" icon="spotify" label="Importer de Spotify" current=${is('spotify')} />
       <${NavItem} path="/reglages" icon="settings" label="Réglages" current=${is('settings', 'backup', 'files')} />
     </div>
   </aside>`;
@@ -115,14 +113,16 @@ function ServerBanner() {
 function App() {
   const route = useStore(ui, (s) => s.route);
   const hasPlayer = useStore(playerStore, (s) => s.queue.length > 0 || !!s.pending);
+  const panel = useStore(panelStore, (s) => s.kind);
   const View = VIEWS[route.name] || HomeView;
-  return html`<div class="app">
+  return html`<div class=${'app' + (panel ? ' panel-open' : '')}>
     <${Sidebar} route=${route} />
     <main class=${'main' + (hasPlayer ? '' : ' no-player')} id="main">
       <${NavBar} />
       <${ServerBanner} />
       <div class="view" key=${route.path}><${View} params=${route.params} query=${route.query} />${route.name === 'settings' && html`<${MaintenanceGroup} />`}</div>
     </main>
+    <${Panel} />
     <${MiniPlayer} />
     <${TabBar} route=${route} />
     <${PlayerBar} />

@@ -60,6 +60,7 @@
   --mini-h: 60px;
   --sidebar-w: 248px;
   --bar-h: 84px;
+  --panel-w: 360px;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --shadow-pop: 0 18px 50px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .35);
@@ -363,6 +364,9 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .hero .meta a { color: var(--ink); font-weight: 600; }
 .hero .actions { display: flex; align-items: center; gap: var(--s-4); margin-top: var(--s-3); flex-wrap: wrap; }
 .hero .actions .play-btn { margin-left: auto; width: 56px; height: 56px; }
+/* Le + d’une playlist rejoint Lire : à droite sur iPhone, juste après sur Mac. */
+.hero .actions .add-btn { margin-left: auto; }
+.hero .actions .add-btn + .play-btn { margin-left: 0; }
 /* Toutes les commandes d’en-tête offrent 44 px et partagent le même axe. */
 .hero .actions .icon-btn { width: 44px; height: 44px; }
 .hero .actions .btn { height: 44px; }
@@ -441,6 +445,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .np-controls .play-btn { width: 72px; height: 72px; }
 .np-controls .play-btn svg { width: 32px; height: 32px; }
 .np-extra { margin-top: var(--s-7); display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); }
+.np-extra .icon-btn { color: var(--ink); }
 .volume { display: flex; align-items: center; gap: var(--s-4); flex: 1; max-width: 220px; color: var(--ink-2); }
 .volume svg { width: 18px; height: 18px; flex: none; }
 .range { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: transparent; cursor: pointer; }
@@ -565,6 +570,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .nav-item .count { font: 700 11px/18px var(--ui); font-variant-numeric: tabular-nums; min-width: 20px; height: 18px; border-radius: 9px; padding: 0 6px; background: var(--soleil); color: var(--ink-inv); text-align: center; }
   .sidebar .lists { flex: 1; min-height: 0; overflow-y: auto; margin: var(--s-6) calc(var(--s-6) * -1) 0; padding: var(--s-6) var(--s-6) 0; border-top: 1px solid var(--line); display: grid; align-content: start; gap: 2px; }
   .sidebar .lists h3 { display: flex; align-items: center; justify-content: space-between; font: 800 14px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); padding: var(--s-2) var(--s-5) var(--s-5); }
+  .sidebar .side-add { width: 28px; height: 28px; }
+  .sidebar .side-empty { font-size: var(--t-md); padding: 0 var(--s-5); line-height: 1.45; }
   .pl-item { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--s-5); align-items: center; height: 44px; padding: 0 var(--s-4); border-radius: var(--r-md); color: var(--ink-2); font: 500 13.5px/1.2 var(--ui); }
   .pl-item .cover { width: 32px; border-radius: var(--r-xs); }
   .pl-item:hover { background: var(--surface); color: var(--ink); }
@@ -581,7 +588,13 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: var(--s-8); position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; height: var(--bar-h);
     padding: 0 var(--s-7); background: var(--bg-2); border-top: 1px solid var(--line); }
   .bar .now { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--s-6); align-items: center; min-width: 0; }
-  .bar .now .cover { width: 56px; border-radius: var(--r-sm); cursor: pointer; }
+  .bar .now .cover { width: 56px; border-radius: var(--r-sm); }
+  /* La pochette ouvre la fiche du morceau dans le panneau ; ouverte, elle porte un filet de craie. */
+  .bar .now-art { display: block; width: 56px; border-radius: var(--r-sm); transition: box-shadow var(--d-fast) var(--ease); }
+  .bar .now-art[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
+  .bar .now-txt { min-width: 0; }
+  /* Le cœur et les options suivent le morceau : c’est lui qu’ils concernent. */
+  .bar .now-acts { display: flex; align-items: center; }
   .bar .now .t { font: 600 14px/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bar .now .t a:hover, .bar .now .s a:hover { text-decoration: underline; text-underline-offset: 3px; }
   .bar .now .s { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: var(--s-4); align-items: center; }
@@ -595,7 +608,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .bar .seek .thumb { opacity: 0; } .bar .seek:hover .thumb, .bar .seek.dragging .thumb { opacity: 1; }
   .bar .right { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-3); }
   .bar .right .volume { max-width: 130px; }
-  .bar .ctx-chip { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+  /* Une icône de panneau ouverte se lit comme sélectionnée, pas comme un mode de lecture (soleil). */
+  .bar .icon-btn.panel-toggle[aria-pressed="true"] { color: var(--ink); background: var(--raised-2); }
 
   .toasts { top: auto; bottom: calc(var(--bar-h) + 20px); left: var(--sidebar-w); }
   .sheet { left: 50%; right: auto; bottom: auto; top: 50%; width: min(520px, 92vw); max-height: 80vh; border-radius: var(--r-xl); transform: translate(-50%, -50%); animation: pop var(--d-base) var(--ease); padding-bottom: var(--s-8); }
@@ -615,7 +629,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .hero { grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: var(--s-10); padding: var(--s-4) var(--gutter) var(--s-10); }
   .hero .cover, .hero.mixhero .jcard { width: 232px; justify-self: start; }
   .hero h1 { font-size: clamp(48px, 5.4vw, 88px); }
-  .hero .actions .play-btn { margin-left: 0; order: -1; }
+  .hero .actions .play-btn { margin-left: 0; order: -2; }
+  .hero .actions .add-btn { margin-left: 0; order: -1; }
   .hero .actions.artist-actions .follow-btn { order: 0; margin-right: 0; }
   .trow .art { width: 40px; border-radius: var(--r-xs); }
   /* Recherche : une colonne recentrée, un champ à taille de champ. */
@@ -732,11 +747,67 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 @media (min-width: 900px) { .navbar { display: none; } }
 
 /* ------------------------------------------------------------------ paroles */
-.lyr { max-height: min(58vh, 440px); overflow-y: auto; overscroll-behavior: contain; padding: 6px 0 18px; }
-.lyr-line { margin: 0; padding: 7px 0; color: var(--ink-3); font: 600 var(--t-lg)/1.35 var(--ui);
+/* La boîte est positionnée : la ligne en cours se centre par rapport à elle, pas à la feuille entière. */
+.lyr { position: relative; max-height: min(58vh, 440px); overflow-y: auto; overscroll-behavior: contain; padding: 6px 0 18px; }
+.lyr-line { display: block; width: 100%; margin: 0; padding: 7px 0; text-align: left; color: var(--ink-3); font: 600 var(--t-lg)/1.35 var(--ui);
   transition: color var(--d-base) var(--ease); }
 .lyr-line.on { color: var(--ink); }
+.lyr-plain { white-space: pre-line; }
+.lyr-note { color: var(--ink-2); line-height: 1.5; }
+/* Sur le morceau en cours, une ligne se touche pour y aller. */
+button.lyr-line { cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { button.lyr-line:not(.on):hover { color: var(--ink-2); } }
 @media (prefers-reduced-motion: reduce) { .lyr-line { transition: none; } }
+
+/* ------------------------------------------------------------------ panneau de droite (Mac) */
+/* Un seul contenu à la fois : paroles, file d’attente ou fiche du morceau. À partir de 1200 px, la page
+   centrale se rétrécit de la largeur du panneau ; en dessous, elle n’aurait plus la place d’un en-tête
+   d’album (pochette de 232 px et titre), et le panneau se pose par-dessus, ombré. */
+.panel { display: none; }
+@media (min-width: 900px) {
+  .panel { --gutter: var(--s-7); position: fixed; top: 0; right: 0; bottom: var(--bar-h); z-index: 30; width: var(--panel-w);
+    display: flex; flex-direction: column; background: var(--bg-2); border-left: 1px solid var(--line);
+    animation: panel-in var(--d-base) var(--ease); }
+  @keyframes panel-in { from { opacity: 0; transform: translateX(12px); } }
+  .panel:focus { outline: none; }
+  .panel:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 0; }
+  .panel-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s-4);
+    padding: var(--s-8) var(--s-4) var(--s-4) var(--gutter); }
+  .panel-title { font: 800 var(--t-2xl)/1 var(--cond); letter-spacing: .025em; text-transform: uppercase; }
+  .panel-sub { flex: none; padding: 0 var(--gutter) var(--s-4); color: var(--ink-2); font-size: var(--t-md); }
+  .panel-note { padding: var(--s-4) var(--gutter); color: var(--ink-2); font-size: var(--t-md); line-height: 1.5; }
+  .panel-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--s-8); }
+
+  .panel-lyrics { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .panel-lyrics > .lyr { flex: 1; max-height: none; padding: var(--s-4) var(--gutter) 30vh; }
+  .panel-lyrics .lyr-line { font: 700 var(--t-xl)/1.3 var(--ui); padding: var(--s-3) 0; }
+  .panel-lyrics > .lyr-note { padding: 0 var(--gutter); }
+
+  .panel-from { display: grid; gap: var(--s-2); padding: 0 var(--gutter) var(--s-4); min-width: 0; }
+  .panel-from small { font-size: var(--t-xs); color: var(--ink-2); }
+  .panel-from a, .panel-from > span { display: inline-flex; align-items: center; gap: var(--s-4); min-width: 0; max-width: 100%; justify-self: start;
+    font: 800 var(--t-base)/1.1 var(--cond); letter-spacing: .06em; text-transform: uppercase; }
+  .panel-from a:hover span { text-decoration: underline; text-underline-offset: 3px; }
+  .panel-sec { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-4); padding: var(--s-6) var(--gutter) var(--s-3); }
+  .panel-sec h3 { font: 800 14px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+  .panel-sec .muted { font-size: var(--t-sm); }
+  .panel-more { margin: var(--s-6) var(--gutter) 0; }
+
+  .panel-track { display: grid; align-content: start; gap: var(--s-8); padding: var(--s-2) var(--gutter) var(--s-8); }
+  .panel-track .pt-art { width: 100%; border-radius: var(--r-md); }
+  .pt-meta { display: grid; gap: var(--s-4); min-width: 0; }
+  .pt-title { font: 700 var(--t-xl)/1.2 var(--ui); overflow-wrap: anywhere; }
+  .pt-line { min-width: 0; }
+  .pt-line a, .pt-line > span { display: inline-flex; align-items: center; gap: var(--s-4); max-width: 100%; color: var(--ink-2); }
+  .pt-line svg { width: 18px; height: 18px; flex: none; color: var(--ink-3); }
+  .pt-line a:hover { color: var(--ink); }
+  .pt-line a:hover span { text-decoration: underline; text-underline-offset: 3px; }
+}
+@media (min-width: 900px) and (max-width: 1199px) { .panel { box-shadow: var(--shadow-pop); } }
+@media (min-width: 1200px) {
+  .app.panel-open .main { margin-right: var(--panel-w); }
+  .app.panel-open .toasts { right: var(--panel-w); }
+}
 
 /* ------------------------------------------------------------------ mix personnels */
 .mix-perso { display: grid; gap: var(--s-3); }
@@ -799,7 +870,6 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .kind[aria-checked="true"] { background: var(--raised-2); box-shadow: inset 0 0 0 2px var(--ink); }
 
 /* ------------------------------------------------------------------ ajout de titres à une playlist */
-.hero .add-tracks { justify-self: start; }
 .add-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); margin-bottom: var(--s-6); }
 .add-banner p { font-size: var(--t-md); line-height: 1.4; }
 .add-banner strong { color: var(--ink); }

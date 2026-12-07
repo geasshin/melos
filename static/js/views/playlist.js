@@ -58,6 +58,8 @@ export function PlaylistView({ params }) {
   const radar = playlist.kind === 'radar';
   const context = { type: radar ? 'radar' : 'playlist', id: playlist.id, name: playlist.name };
   const isThis = ctx.c && ctx.c.type === context.type && ctx.c.id === playlist.id;
+  // Ajouter des titres est une action de l’en-tête, à côté de Lire : un seul chemin, toujours visible.
+  const canAdd = playlist.editable && !radar;
   const menu = () => openSheet('menu', { title: playlist.name, items: [
     { icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
     { icon: 'file', label: 'Exporter en M3U', href: `/api/playlists/${playlist.id}/export.m3u` },
@@ -80,19 +82,17 @@ export function PlaylistView({ params }) {
         <${Band} seed=${playlist.name} />
         <div class="meta">${plural(playlist.track_count, 'titre', 'titres')}${playlist.duration ? ' · ' + fmtTotal(playlist.duration) : ''}</div>
         <div class="actions">
+          ${canAdd && html`<a class="icon-btn solid add-btn" href=${link('/bibliotheque?ajouter=' + playlist.id)} aria-label="Ajouter des titres" title="Ajouter des titres"><${Icon} name="plus" /></a>`}
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire la playlist'}
             onClick=${() => (isThis ? player.toggle() : player.playList(tracks, 0, context))} />
           <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(tracks, context)} disabled=${!tracks.length}><${Icon} name="shuffle" /></button>
           ${playlist.editable && html`<button class="icon-btn" aria-label="Réordonner" onClick=${() => setEditing(true)} disabled=${tracks.length < 2}><${Icon} name="sort" /></button>`}
           <button class="icon-btn" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
         </div>
-        ${playlist.editable && !radar && tracks.length > 0 && html`<a class="btn btn-sm btn-secondary add-tracks" href=${link('/bibliotheque?ajouter=' + playlist.id)}>
-          <${Icon} name="plus" />Ajouter des titres</a>`}
       </div>
     </div>
     ${!tracks.length && html`<${Empty} title=${radar ? 'Rien de neuf pour l’instant' : 'Playlist vide'}
       text=${radar ? 'Suis des artistes depuis leur page : leurs nouvelles sorties arriveront ici.' : 'Pioche dans ta bibliothèque, ou cherche de nouveaux titres.'}>
-      ${!radar && html`<a class="btn btn-primary" href=${link('/bibliotheque?ajouter=' + playlist.id)}><${Icon} name="plus" />Ajouter des titres</a>`}
       <a class="btn btn-secondary" href=${link('/recherche')}><${Icon} name="search" />Chercher</a></${Empty}>`}
     ${editing ? html`<${Reorder} playlist=${playlist} tracks=${tracks} done=${(changed) => { setEditing(false); if (changed) reload(); }} />`
       : html`<${TrackList} tracks=${tracks} context=${context} menu=${{ playlistId: playlist.id, playlistEditable: playlist.editable }} />`}

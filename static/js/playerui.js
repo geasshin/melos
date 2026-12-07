@@ -5,9 +5,13 @@ import { ui, useStore } from './store.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
 import * as actions from './actions.js';
-import { Cover, BandChip, Ring, RowArt } from './ui.js';
+import { Cover, BandChip, Ring } from './ui.js';
 import { bandFor, fmtTime } from './fmt.js';
 import { link, navigate } from './router.js';
+import { panelStore, togglePanel, showLyrics, showQueue, QueueList } from './panel.js';
+
+// La file d’attente vit avec le panneau ; la page /file l’importe d’ici, comme avant.
+export { QueueList };
 
 const sel = (s) => ({
   track: s.queue[s.index] || null, playing: s.playing, buffering: s.buffering, context: s.context,
@@ -20,23 +24,6 @@ function ctxLead(context) {
   if (context.hue !== undefined && context.hue !== null) return bandFor(context.hue).lead;
   if (context.name) return bandFor(context.name).lead;
   return null;
-}
-
-function contextHref(c) {
-  if (!c || !c.type) return null;
-  const map = { album: '/album/', artist: '/artiste/', playlist: '/playlist/', mix: '/mix/' };
-  if (map[c.type] && c.id) return map[c.type] + c.id;
-  if (c.type === 'liked') return '/likes';
-  if (c.type === 'radar') return '/radar';
-  if (c.type === 'library') return '/bibliotheque';
-  return null;
-}
-
-function ContextLabel({ context }) {
-  if (!context || !context.name) return null;
-  const href = contextHref(context);
-  const inner = html`<${BandChip} seed=${context.name} hue=${context.hue} /><span>${context.name}</span>`;
-  return href ? html`<a href=${link(href)} class="ctx-chip">${inner}</a>` : html`<span class="ctx-chip">${inner}</span>`;
 }
 
 // ------------------------------------------------------------------ barre de progression
@@ -139,48 +126,45 @@ export function MiniPlayer() {
 }
 
 // ------------------------------------------------------------------ barre de lecture (Mac)
+// Le bloc de gauche porte le morceau entier (pochette, titre, artiste, album) et ses deux actions,
+// le cœur et ses options. Le contexte de lecture n’y est plus répété : il vit en tête de la file
+// (panneau), et la ligne de progression garde son encre.
+function PanelToggle({ kind, icon, label, disabled = false }) {
+  const open = useStore(panelStore, (st) => st.kind === kind);
+  return html`<button class="icon-btn panel-toggle" data-panel=${kind} aria-label=${label} aria-pressed=${open ? 'true' : 'false'}
+    disabled=${disabled} onClick=${(e) => togglePanel(kind, e)}><${Icon} name=${icon} /></button>`;
+}
+
 export function PlayerBar() {
   const s = useStore(playerStore, sel);
+  const trackOpen = useStore(panelStore, (st) => st.kind === 'track');
   const t = s.track;
   const lead = ctxLead(s.context);
   return html`<footer class="bar" style=${{ '--lead': lead || '#f1f0ec' }} aria-label="Lecteur">
     <div class="now">
       ${t ? html`
-        <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} />
-        <div style=${{ minWidth: 0 }}>
-          <div class="t">${t.album_id ? html`<a href=${link('/album/' + t.album_id)}>${t.title}</a>` : t.title}</div>
-          <div class="s"><span class="ellipsis">${t.artist_id ? html`<a href=${link('/artiste/' + t.artist_id)}>${t.artist_credit || t.artist}</a>` : t.artist}</span></div>
+        <button class="now-art" data-panel="track" aria-label="Fiche du morceau" aria-pressed=${trackOpen ? 'true' : 'false'}
+          onClick=${(e) => togglePanel('track', e)}>
+          <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} /></button>
+        <div class="now-txt">
+          <div class="t">${t.title}</div>
+          <div class="s"><span class="ellipsis">${t.artist_id ? html`<a href=${link('/artiste/' + t.artist_id)}>${t.artist_credit || t.artist}</a>` : (t.artist_credit || t.artist)}${t.album
+            ? html` · ${t.album_id ? html`<a href=${link('/album/' + t.album_id)}>${t.album}</a>` : t.album}` : ''}</span></div>
         </div>
-        <${LikeBtn} track=${t} />` : s.pending ? html`<${Ring} value=${s.pending.progress || 0} indeterminate=${!s.pending.progress} />
+        <div class="now-acts">
+          <${LikeBtn} track=${t} />
+          <button class="icon-btn" aria-label="Options du morceau" onClick=${() => actions.trackMenu(t)}><${Icon} name="more" /></button>
+        </div>` : s.pending ? html`<${Ring} value=${s.pending.progress || 0} indeterminate=${!s.pending.progress} />
         <div class="t ellipsis">Téléchargement · ${s.pending.title}</div><span></span>` : html`<span></span><div class="s">Rien en lecture</div><span></span>`}
     </div>
     <div class="center"><${Controls} /><${Seek} compact /></div>
     <div class="right">
-      ${s.context && html`<${ContextLabel} context=${s.context} />`}
-      ${t && html`<button class="icon-btn" aria-label="Options du morceau" onClick=${() => actions.trackMenu(t)}><${Icon} name="more" /></button>`}
-      <button class="icon-btn" aria-label="File d’attente" onClick=${() => navigate('/file')}><${Icon} name="queue" /></button>
+      <${PanelToggle} kind="lyrics" icon="lyrics" label="Paroles" disabled=${!t || !t.id} />
+      <${PanelToggle} kind="queue" icon="queue" label="File d’attente" />
       <button class="icon-btn" aria-label="Lecture en cours" onClick=${() => ui.set({ playerOpen: true })} disabled=${!t}><${Icon} name="expand" /></button>
       <${Volume} />
     </div>
   </footer>`;
-}
-
-// ------------------------------------------------------------------ file d’attente
-export function QueueList({ limit }) {
-  const { queue, index } = useStore(playerStore, (st) => ({ queue: st.queue, index: st.index }));
-  const upcoming = queue.slice(index + 1, limit ? index + 1 + limit : undefined);
-  if (!upcoming.length) return html`<p class="muted" style=${{ padding: '8px 0', fontSize: '13px' }}>Rien à suivre. Lance un album, une playlist ou un mix.</p>`;
-  return html`<div class="tracks">${upcoming.map((t, k) => {
-    const i = index + 1 + k;
-    return html`<div class="trow" key=${t.id + ':' + i} role="button" tabindex="0" onClick=${() => player.jump(i)}>
-      <${RowArt} track=${t} />
-      <div class="txt"><div class="t">${t.title}</div><div class="s"><span class="ellipsis">${t.artist_credit || t.artist}</span></div></div>
-      <div class="end">
-        <button class="icon-btn" aria-label="Monter" onClick=${(e) => { e.stopPropagation(); player.move(i, Math.max(index + 1, i - 1)); }} disabled=${i === index + 1}><${Icon} name="up" /></button>
-        <button class="icon-btn" aria-label="Retirer de la file" onClick=${(e) => { e.stopPropagation(); player.removeAt(i); }}><${Icon} name="close" /></button>
-      </div>
-    </div>`;
-  })}</div>`;
 }
 
 // ------------------------------------------------------------------ lecture en cours (plein écran)
@@ -220,8 +204,10 @@ export function PlayerSheet() {
         </div>
         <${Seek} />
         <${Controls} big />
-        <div class="np-extra"><${Volume} /><span></span>
-          <button class="btn btn-sm btn-ghost" onClick=${() => goto('/file')}><${Icon} name="queue" />File d’attente</button></div>
+        <div class="np-extra">
+          <button class="icon-btn" aria-label="Paroles" onClick=${(e) => showLyrics(t, e)} disabled=${!t.id}><${Icon} name="lyrics" /></button>
+          <${Volume} />
+          <button class="icon-btn" aria-label="File d’attente" onClick=${(e) => showQueue(e)}><${Icon} name="queue" /></button></div>
       </div>
       <div class="np-queue"><div class="head"><h2>À suivre</h2></div><${QueueList} limit=${12} /></div>
     </div>`}
