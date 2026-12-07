@@ -57,12 +57,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     private var child: Process?
     private var ownedChild = false
+    // Le fil principal écrit `child` ; le gestionnaire de signal le lit depuis un autre fil.
+    // Ce miroir sous verrou évite un `DispatchQueue.main.sync` dans un chemin d’arrêt : le fil
+    // principal n’attend jamais, même si la coque reçoit un signal pendant une alerte modale.
+    private let childLock = NSLock()
+    private var childMirror: Process?
+    // Posé par le chemin d’arrêt par signal, lu par `handleChildExit` : sans lui, la mort de
+    // l’enfant pendant les trois secondes de grâce déclencherait une relance automatique, et le
+    // serveur relancé survivrait à la coque — exactement le défaut qu’on ferme.
+    private var terminating = false
     private var logHandle: FileHandle?
     private var logQueue = DispatchQueue(label: "fr.aurelientrouble.melos.log")
     private var activityToken: NSObjectProtocol?
     private var watchdog: Timer?
     private var loginItemMenu: NSMenuItem?
     private var systemShuttingDown = false
+
+    // SIGTERM, SIGINT et SIGHUP ne passent pas par `applicationShouldTerminate` : AppKit meurt
+    // sans arrêter l’enfant, qui garde le port. Les sources de dispatch livrent le signal hors du
+    // contexte async-signal-safe, sur leur propre file, une seule fois.
+    private var signalSources: [DispatchSourceSignal] = []
+    private let signalQueue = DispatchQueue(label: "fr.aurelientrouble.melos.signals")
 
     // É1 : menu Lecture. L’entrée de lecture est désactivée pendant la saisie, sinon la barre
     // d’espace serait avalée par le menu au lieu d’écrire dans le champ.
@@ -145,6 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         Notifier.shared.onOpen = { [weak self] route in self?.open(route: route) }
         Notifier.shared.start { [weak self] line in self?.appendLog(line) }
         NSApp.activate(ignoringOtherApps: true)
+        installSignalHandlers()
         startServerFlow(restarting: false)
     }
 
@@ -209,6 +225,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if let token = activityToken {
             ProcessInfo.processInfo.endActivity(token)
             activityToken = nil
+        }
+    }
+
+    // MARK: - Signaux
+
+    /// Un `kill`, un Ctrl-C ou une fermeture de session n’appellent pas `applicationShouldTerminate` :
+    /// AppKit s’arrête sur place et l’enfant garde le port 8642. Ces trois signaux passent donc par
+    /// une source de dispatch, qui les livre hors du contexte async-signal-safe (on n’y fait aucun
+    /// appel non réentrant) et sur une file à elle : le fil principal n’est jamais bloqué.
+    /// L’enfant lancé par le LaunchAgent n’est pas à nous (`child` vaut nil) : le serveur permanent
+    /// survit à la fermeture de la coque, comme avant.
+    private func installSignalHandlers() {
+        for sig in [SIGTERM, SIGINT, SIGHUP] {
+            // La source ne se déclenche que si le signal est ignoré par défaut : sinon il tue.
+            signal(sig, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: signalQueue)
+            source.setEventHandler { [weak self] in self?.terminateFromSignal(sig) }
+            source.resume()
+            signalSources.append(source)
+        }
+    }
+
+    /// Exécuté sur `signalQueue`, sérialisé : un second signal ne relance pas un arrêt en cours.
+    private func terminateFromSignal(_ sig: Int32) {
+        guard beginTermination() else { return }
+        appendLog("Signal \(sig) reçu : arrêt du serveur puis fermeture.")
+        // Le fil principal l’apprend aussi : `launchChild` refuse alors tout démarrage en attente.
+        DispatchQueue.main.async { [weak self] in self?.isQuitting = true }
+        let proc = mirroredChild()
+        // Hors du fil principal : les trois secondes de grâce n’ont rien à y faire.
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else {
+                exit(0)
+            }
+            if let proc, proc.isRunning {
+                self.stopChild(proc, grace: 3.0)
+            }
+            self.logQueue.sync {
+                try? self.logHandle?.close()
+                self.logHandle = nil
+            }
+            exit(0)
         }
     }
 
@@ -612,7 +670,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 self.stopChild(existing, grace: 2.0)
                 DispatchQueue.main.sync {
                     if self.child === existing {
-                        self.child = nil
+                        self.rememberChild(nil)
                         self.ownedChild = false
                     }
                 }
@@ -660,7 +718,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         DispatchQueue.main.async {
             self.startupInFlight = false
             if self.child?.isRunning != true {
-                self.child = nil
+                self.rememberChild(nil)
                 self.ownedChild = false
             }
             self.showWebView()
@@ -678,6 +736,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     private func snapshotChild() -> Process? {
         DispatchQueue.main.sync { self.child }
+    }
+
+    /// Toute écriture de `child` passe par ici : le miroir sous verrou suit, et le gestionnaire de
+    /// signal lit l’enfant depuis sa file sans jamais interroger le fil principal.
+    private func rememberChild(_ proc: Process?) {
+        childLock.lock()
+        childMirror = proc
+        childLock.unlock()
+        child = proc
+    }
+
+    private func mirroredChild() -> Process? {
+        childLock.lock()
+        defer { childLock.unlock() }
+        return childMirror
+    }
+
+    /// Un seul chemin d’arrêt par signal : le second appel (autre signal) repart aussitôt.
+    private func beginTermination() -> Bool {
+        childLock.lock()
+        defer { childLock.unlock() }
+        if terminating { return false }
+        terminating = true
+        return true
+    }
+
+    private func isTerminating() -> Bool {
+        childLock.lock()
+        defer { childLock.unlock() }
+        return terminating
     }
 
     @discardableResult
@@ -702,6 +790,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             env["PYTHONUNBUFFERED"] = "1"
             // Le serveur s’en sert pour accepter de se remplacer lui-même (mise à jour).
             env["MELOS_BUNDLE"] = "1"
+            // … et pour se surveiller : si la coque meurt sans avoir pu l’arrêter (SIGKILL,
+            // panique), il voit ce pid disparaître et sort seul au lieu de garder le port 8642.
+            env["MELOS_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
             env["MELOS_APP_PATH"] = Bundle.main.bundlePath
             env.removeValue(forKey: "PYTHONHOME")
             let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -722,7 +813,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
             do {
                 try proc.run()
-                self.child = proc
+                self.rememberChild(proc)
                 self.ownedChild = true
                 self.appendLog("Lancement de \(self.pythonURL.path) -m melos --host 0.0.0.0 --port \(port) (pid \(proc.processIdentifier))")
                 launched = proc
@@ -761,8 +852,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     private func handleChildExit(_ proc: Process) {
         guard child === proc else { return }
-        child = nil
-        guard !isQuitting, ownedChild else { return }
+        rememberChild(nil)
+        guard !isQuitting, !isTerminating(), ownedChild else { return }
         switch screen {
         case .starting, .error:
             return
