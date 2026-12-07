@@ -516,6 +516,7 @@ selon ce qu’on fait, et des gestes qui s’appuient dessus. Le milieu se rétr
 | H1 | Panneau de droite polyvalent | Toute action secondaire ouvre une feuille centrée : paroles, visuels, options, file | La page se rétrécit et le panneau s’ouvre à droite : paroles pendant qu’on lit, visuels du morceau, playlist ouverte en parallèle. Sur téléphone, même contenu en feuille. | L |
 | H2 | Glisser un titre vers le panneau | Ajouter à une playlist passe par une feuille et une recherche dans la liste | Une playlist ouverte dans le panneau, et un clic-glisser depuis la bibliothèque l’alimente. | L, dépend de H1 |
 | H3 | Deux pages à la fois | Une seule page ; quitter la bibliothèque perd le contexte | La page centrale garde la bibliothèque, le panneau tient l’album ou la playlist consultée. | M, dépend de H1 |
+| H5 | Barre de lecture comme poste de commande | La file d’attente est une **page** (`/file`) et les paroles s’ouvrent par le `⋯` puis une feuille ; la barre ne porte que `⋯`, file, plein écran, volume | Des icônes directes dans la barre : **paroles**, **file d’attente**, fiche du morceau. Chacune ouvre le panneau de droite (H1) et son icône dit si le panneau est ouvert (`aria-pressed`). Sur téléphone, les mêmes entrées ouvrent la feuille correspondante. La page `/file` reste pour la vue complète | M, dépend de H1 |
 | H4 | Gestes associés | Rien | Glisser pour réordonner, déposer sur une playlist, ouvrir un album dans le panneau par clic-glisser. À arbitrer geste par geste, avec un repli clavier et un repli au doigt. | M |
 
 ### Ce qui dépend de toi, pas du code
@@ -585,11 +586,12 @@ Décidée le 7 décembre en même temps que ces corrections, elle s’applique p
 | C-22 | Réglages, Spotify | Un bloc « Identifiants de l’API Spotify (facultatif) » | Retiré : l’app ne s’en sert pas. L’import passe par le lien public ou un CSV | S |
 | C-23 | Réglages et page Radar | « Au-delà, un titre du radar que tu n’as pas liké est supprimé » | Faux : la règle vaut pour **tout titre écouté sans like**, pas seulement le radar. Corriger les deux textes (réglages et en-tête du Radar) | S |
 | C-24 | Réglages | Des blocs qui ressemblent à des options mais ne se règlent pas : « Mot de passe », « Fermer la fenêtre garde Melos actif » | Ce qui ne se règle pas n’est pas une option : soit une phrase dans la section qui l’explique, soit supprimé | S |
+| C-35 | Barre de lecture, icônes | Il faut passer par le `⋯` puis « Paroles », ou quitter la page pour la file d’attente | Une icône **paroles** dans la barre, à côté de la file : un clic ouvre le panneau de droite, un second le referme. Le `⋯` garde les options du morceau (ajouter, aimer, corriger) | M, avec C-19 et H1 |
 | C-25 | Application macOS | Rien ne signale qu’une version est disponible ; il faut ouvrir Réglages › Version | Une notification discrète quand une mise à jour est prête, jamais installée seule | S |
 
 Ordre proposé : **C-12 avec C-11 et C-13** (un seul chantier, la règle des deux effets), puis les
 corrections d’une ligne (C-04, C-05, C-16, C-17, C-09, C-01, C-02), puis C-06 et C-07, puis C-03,
-C-10, C-14, C-15, C-20 à C-24 (réglages et libellés), C-19, C-25 à C-27, C-31 (l’ajout de titres rendu évident), C-28 à C-30
+C-10, C-14, C-15, C-20 à C-24 (réglages et libellés), C-19 et C-35 (le panneau et ses entrées dans la barre), C-25 à C-27, C-31 (l’ajout de titres rendu évident), C-28 à C-30
 (pochettes, puis retrait des playlists à règles, qui touche les données), et C-18 en dernier parce
 qu’il touche toutes les pages. H1 ouvre le chantier des deux panneaux, dont dépendent C-19, H2, H3 et H4.
 
