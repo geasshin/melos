@@ -85,6 +85,12 @@ export function Ring({ value = 0, indeterminate = false, size = 28 }) {
   </svg>`;
 }
 
+// Libellé d’un bouton qui change pendant l’attente (« Vérifier » → « Vérification… ») : les deux
+// textes occupent la même case et le bouton prend la largeur du plus long, il ne saute pas au clic.
+export function BusyLabel({ busy = false, idle, active }) {
+  return html`<span class="swap" data-busy=${busy ? 'true' : 'false'}><span>${idle}</span><span aria-hidden=${busy ? 'false' : 'true'}>${active}</span></span>`;
+}
+
 export function PlayButton({ onClick, playing = false, label, class: cls = '' }) {
   return html`<button class=${'play-btn ' + cls} onClick=${onClick} aria-label=${label || (playing ? 'Pause' : 'Lecture')}>
     <${Icon} name=${playing ? 'pause' : 'play'} /></button>`;

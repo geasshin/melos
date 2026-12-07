@@ -805,3 +805,11 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .dz-play svg { width: 16px; height: 16px; }
 .dz-play:active { transform: scale(.94); }
 @media (hover: hover) and (pointer: fine) { .dz-row:hover { background: var(--surface); } .dz-play:hover { color: var(--ink); background: var(--raised); } }
+
+/* ------------------------------------------------------------------ attente sans saut */
+/* Le libellé d’attente et le libellé de repos partagent la même case (BusyLabel, ui.js) :
+   le bouton garde la largeur du plus long des deux et rien ne bouge autour de lui au clic. */
+.swap { display: inline-grid; }
+.swap > * { grid-area: 1 / 1; text-align: center; }
+.swap > :last-child, .swap[data-busy="true"] > :first-child { visibility: hidden; }
+.swap[data-busy="true"] > :last-child { visibility: visible; }

@@ -4,7 +4,7 @@ import { html, useState, useEffect, useCallback } from '../h.js';
 import { Icon } from '../icons.js';
 import { api, qs } from '../api.js';
 import { openSheet, toast, toastError } from '../store.js';
-import { TopBar, TrackRow, Loader, ErrorNotice, Empty } from '../ui.js';
+import { TopBar, TrackRow, Loader, ErrorNotice, Empty, BusyLabel } from '../ui.js';
 import { refreshPlaylists } from '../actions.js';
 import { link, navigate } from '../router.js';
 import { fmtTime, plural } from '../fmt.js';
@@ -109,6 +109,6 @@ export function HistoryView() {
     </section>`)}
     ${state.error && html`<${ErrorNotice} error=${state.error} retry=${() => load(next)} />`}
     ${next && html`<div class="more-row"><button class="btn btn-secondary" disabled=${state.more} onClick=${() => load(next)}>
-      ${state.more ? 'Chargement…' : 'Afficher plus'}</button></div>`}
+      <${BusyLabel} busy=${state.more} idle="Afficher plus" active="Chargement…" /></button></div>`}
   `;
 }

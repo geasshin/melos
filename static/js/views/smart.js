@@ -4,7 +4,7 @@ import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
 import { openSheet, toast, toastError, useStore } from '../store.js';
-import { useApi, TopBar, Cover, Tile, TrackList, Loader, ErrorNotice, PlayButton, Empty, Band } from '../ui.js';
+import { useApi, TopBar, Cover, Tile, TrackList, Loader, ErrorNotice, PlayButton, Empty, Band, BusyLabel } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { link, navigate, back } from '../router.js';
@@ -235,7 +235,7 @@ function SmartForm({ initial, playlistId }) {
     ${error && html`<div class="notice error" role="alert"><${Icon} name="warning" /><div>${error.message}</div><span></span></div>`}
     <div class="form-actions">
       <button type="button" class="btn btn-secondary" onClick=${() => back(playlistId ? '/regles/' + playlistId : '/bibliotheque/playlists')}>Annuler</button>
-      <button type="submit" class="btn btn-primary" disabled=${busy || !f.name.trim()}>${busy ? 'Enregistrement…' : playlistId ? 'Enregistrer' : 'Créer la playlist'}</button>
+      <button type="submit" class="btn btn-primary" disabled=${busy || !f.name.trim()}><${BusyLabel} busy=${busy} idle=${playlistId ? 'Enregistrer' : 'Créer la playlist'} active="Enregistrement…" /></button>
     </div>
   </form>`;
 }

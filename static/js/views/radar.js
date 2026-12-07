@@ -3,7 +3,7 @@ import { html, useState, useEffect } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
 import { toast, toastError, bumpLibrary } from '../store.js';
-import { useApi, TrackRow, Tile, Section, Loader, ErrorNotice, PlayButton, Empty, Band } from '../ui.js';
+import { useApi, TrackRow, Tile, Section, Loader, ErrorNotice, PlayButton, Empty, Band, BusyLabel } from '../ui.js';
 import * as player from '../player.js';
 import { link } from '../router.js';
 import { plural, relDays, fmtDay } from '../fmt.js';
@@ -57,7 +57,7 @@ export function RadarView() {
           ${data.last_check_at ? html`<br />Dernière vérification : ${relDays(data.last_check_at)}.` : ''}</div>
         <div class="actions">
           <${PlayButton} label="Lire le radar" onClick=${() => player.playList(tracks, 0, context)} />
-          <button class="btn btn-secondary" disabled=${checking || !fl.length} onClick=${check}><${Icon} name="refresh" />${checking ? 'Vérification…' : 'Vérifier maintenant'}</button>
+          <button class="btn btn-secondary" disabled=${checking || !fl.length} onClick=${check}><${Icon} name="refresh" /><${BusyLabel} busy=${checking} idle="Vérifier maintenant" active="Vérification…" /></button>
         </div>
       </div>
     </div>
