@@ -713,7 +713,12 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .trow .art { width: 40px; border-radius: var(--r-xs); }
   /* Recherche : une colonne recentrée, un champ à taille de champ. */
   .search-col { max-width: 880px; margin: 0 auto; }
-  .search-col .searchbox { max-width: 560px; }
+  .search-col .searchbox { max-width: 560px; width: 100%; }
+  /* Le titre et le champ partagent un axe : sans ça, un titre court aligné à gauche d’un champ centré se
+     lit comme un bloc de travers (mesuré : titre à 543, champ à 716 sur 720). */
+  .search-col .topbar { justify-content: center; }
+  .search-col .page-title { text-align: center; }
+  .search-col .search-row { display: flex; justify-content: center; }
   /* Bibliothèque : colonnes bornées, contenu recentré ; la ligne ne s’étale plus sur toute la page. */
   .lib-col { max-width: 960px; margin: 0 auto; }
 
