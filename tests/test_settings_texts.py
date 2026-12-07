@@ -1,10 +1,11 @@
-"""Textes retirés des Réglages : ils ne doivent revenir nulle part dans l’interface.
+"""Textes retirés de l’interface : ils ne doivent revenir nulle part.
 
 C-24 : deux blocs qui ressemblaient à des options sans rien régler (« Mot de passe », « Fermer la
 fenêtre garde Melos actif »). C-32i : l’explication de l’outil de téléchargement. C-23 : la règle de
 conservation écrite comme si elle ne valait que pour le Radar, alors que `follows.apply_retention`
-s’applique à toute écoute sans like ni playlist. Le test lit tout `static/`, pas seulement la vue des
-réglages : un texte déplacé ailleurs reste un texte faux.
+s’applique à toute écoute sans like ni playlist. C-18 : cinq sous-textes qui documentaient le
+mécanisme (fiche artiste, mix du jour, Bibliothèque vide, import CSV, Sauvegarde). Le test lit tout
+`static/`, pas seulement la vue des réglages : un texte déplacé ailleurs reste un texte faux.
 """
 from __future__ import annotations
 
@@ -18,6 +19,11 @@ FORBIDDEN = {
     "YouTube change souvent": "C-32i : explication du mécanisme de téléchargement",
     "titre du radar que tu": "C-23 : la règle de conservation ne se limite pas au Radar",
     "n’as pas liké": "C-23 : ancienne formulation de la règle de conservation",
+    "Ses nouvelles sorties arrivent dans Radar": "C-18 : la fiche artiste documentait le Radar",
+    "renouvelé chaque matin": "C-18 : le mix du jour expliquait son renouvellement",
+    "Cherche un titre pour le télécharger": "C-18 : l’état vide de la Bibliothèque documentait les trois chemins",
+    "Un export Exportify, TuneMyMusic ou Soundiiz": "C-18 : l’import CSV nommait des services tiers",
+    "Une sauvegarde copie la base": "C-18 : la vue Sauvegarde décrivait le contenu de l’archive",
 }
 
 # Noms de services qui n’ont rien à faire dans les Réglages (règle « on est chez soi »).

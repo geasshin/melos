@@ -100,7 +100,7 @@ export function SpotifyView({ query }) {
           <div><button class="btn btn-primary" type="submit" disabled=${!url.trim() || busy}><${Icon} name="link" />Lire la playlist</button></div>
         </form>
         <div class="list flush"><div class="li">
-          <div><div class="t">Ou un fichier CSV</div><div class="s">Un export Exportify, TuneMyMusic ou Soundiiz : titre, artiste, album, ISRC. Marche sans aucun compte, pour une playlist de toute taille.</div></div>
+          <div><div class="t">Ou un fichier CSV</div></div>
           <div><input ref=${fileRef} type="file" accept=".csv,text/csv" hidden onChange=${onFile} />
             <button class="btn btn-sm btn-secondary" onClick=${() => fileRef.current && fileRef.current.click()}><${Icon} name="file" />Choisir</button></div>
         </div></div>

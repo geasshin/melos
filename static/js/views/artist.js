@@ -8,7 +8,7 @@ import * as actions from '../actions.js';
 import { api, qs } from '../api.js';
 import { link, navigate } from '../router.js';
 import { FormError } from '../sheets.js';
-import { plural, fmtDay, fmtTime } from '../fmt.js';
+import { plural, fmtTime } from '../fmt.js';
 import { KIND, keepTrack, likeAlbum, listenAlbum, useAlbumJobs, useDeezerAlbum } from './deezer-album.js';
 
 // Un album de la discographie : la pochette ouvre l’album (bibliothèque ou fiche du catalogue). Deux
@@ -207,7 +207,6 @@ export function ArtistView({ params }) {
             { icon: 'link', label: 'Fusionner avec…', onClick: () => setTimeout(() => openMerge(artist), 0) },
           ] })}><${Icon} name="more" /></button>
         </div>
-        ${follow && html`<p class="hint">Ses nouvelles sorties arrivent dans Radar${follow.last_release_date ? ` (dernière connue : ${fmtDay(follow.last_release_date)})` : ''}.</p>`}
       </div>
     </div>
     <${LibraryLink} artistId=${artist.id} />
