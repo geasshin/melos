@@ -37,7 +37,6 @@ function Reorder({ playlist, tracks, done }) {
   return html`<div class="tracks">${order.map((t, i) => html`<div class="trow" key=${t.id}>
       <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} />
       <div class="txt"><div class="t">${t.title}</div><div class="s"><span class="ellipsis">${t.artist}</span></div></div>
-      <div class="album hide-mobile"></div>
       <div class="end">
         <button class="icon-btn" aria-label=${`Monter ${t.title}`} disabled=${i === 0} onClick=${() => moveItem(i, -1)}><${Icon} name="up" /></button>
         <button class="icon-btn" aria-label=${`Descendre ${t.title}`} disabled=${i === order.length - 1} onClick=${() => moveItem(i, 1)}><${Icon} name="down" /></button>

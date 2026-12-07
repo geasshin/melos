@@ -599,8 +599,12 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .hero h1 { font-size: clamp(48px, 5.4vw, 88px); }
   .hero .actions .play-btn { margin-left: 0; order: -1; }
 
-  .trow { grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1fr) auto; min-height: 56px; border-radius: var(--r-sm); margin: 0 calc(var(--gutter) - var(--s-6)); padding: var(--s-2) var(--s-6); }
-  .trow.no-cover { grid-template-columns: 32px minmax(0, 1.4fr) minmax(0, 1fr) auto; }
+  /* Quatre colonnes seulement si la ligne porte une cellule album : une tracklist d’album n’en a pas,
+     et le groupe de droite se retrouvait dans la colonne centrale, cœurs au milieu de la page. */
+  .trow { grid-template-columns: 40px minmax(0, 1.4fr) auto; min-height: 56px; border-radius: var(--r-sm); margin: 0 calc(var(--gutter) - var(--s-6)); padding: var(--s-2) var(--s-6); }
+  .trow.no-cover { grid-template-columns: 32px minmax(0, 1.4fr) auto; }
+  .trow.has-album { grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1fr) auto; }
+  .trow.no-cover.has-album { grid-template-columns: 32px minmax(0, 1.4fr) minmax(0, 1fr) auto; }
   .trow .cover { width: 40px; border-radius: var(--r-xs); }
   .trow .album { font-size: var(--t-md); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .trow .album a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }

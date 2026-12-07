@@ -141,7 +141,7 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
         <span class="hover-play" aria-hidden="true"><${Icon} name=${isCurrent && now.playing ? 'pause' : 'play'} /></span>
       </span>`
     : html`<${Cover} src=${track.cover} title=${track.album || track.title} seed=${track.album || track.artist} />`;
-  return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${isCurrent ? 'playing' : ''}`} role="button" tabindex="0"
+  return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''} ${isCurrent ? 'playing' : ''}`} role="button" tabindex="0"
       onClick=${play} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }}
       onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context, ...menu }); }}
       onPointerDown=${startPress} onPointerUp=${endPress} onPointerCancel=${endPress} onPointerMove=${endPress}>

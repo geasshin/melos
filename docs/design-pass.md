@@ -45,3 +45,11 @@ Reprise de ce que la première passe avait laissé : les douze feuilles ouvertes
 Contrôles après correctif : 12 feuilles × 2 tailles sans élément à moins de 8 px d’un bord ni débordement ; 30 routes sans débordement ; 0 Tab sur 14 hors de la feuille, Échap ferme ; 531 tests verts. Le chargement (barre animée et « Chargement… ») et les bandeaux d’erreur des pages étaient déjà cohérents : alignés sur la gouttière, avec « Réessayer » ; rien n’y a été changé.
 
 Reste hors de cette passe : les styles en ligne des vues (chantier de propreté, sans écart visible mesuré), la feuille de choix de version dans Téléchargements (elle demande un téléchargement réel en attente de choix).
+
+## Ligne décalée sur les pages sans colonne album (7 décembre)
+
+Signalé par Aurélien sur la page d’un album en 1440 px : les cœurs et la durée flottaient au milieu de la ligne, avec un grand vide à droite. Mesuré : le gabarit de bureau déclarait **quatre** colonnes (index, titre, album, fin), alors qu’une tracklist d’album n’en produit que trois. Le groupe de fin tombait donc dans la colonne centrale, et la colonne `auto` restait vide à 0 px.
+
+Correctif : la ligne déclare `has-album` quand elle porte réellement une cellule album (`ui.js`), et le gabarit à quatre colonnes ne s’applique qu’à ce cas. La file d’attente de la page `/file` porte aussi un album : elle déclare la classe. La ligne de réordonnancement d’une playlist n’avait qu’une cellule album vide : elle est retirée.
+
+Mesure après correctif, sur neuf routes et deux tailles : chaque ligne finit à **12 px** du bord sur Mac et **16 px** sur iPhone, sans exception (album, bibliothèque, file, historique, recherche). Les flèches de réordonnancement et les lignes grisées suivent le même gabarit.
