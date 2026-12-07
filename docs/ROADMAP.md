@@ -506,6 +506,18 @@ tactiles de 44 px, focus clavier, feuilles et états alignés (`docs/design-pass
 | G3 | Couverture des routes | 531 tests ; codes d’erreur non couverts un par un | Un test par route et par code, mutation vérifiée | M |
 | G4 | Styles en ligne des vues | Une quarantaine de valeurs en pixels dans le JS | Tout par les jetons, plus simple à faire évoluer | M, sans gain visible |
 
+### H. Deux panneaux et gestes
+
+La demande du 7 décembre : sur Mac, une **barre latérale à droite** qui prend le relais de la feuille
+selon ce qu’on fait, et des gestes qui s’appuient dessus. Le milieu se rétrécit proprement.
+
+| # | Chantier | Aujourd’hui | Ce que ça change | Taille |
+|---|---|---|---|---|
+| H1 | Panneau de droite polyvalent | Toute action secondaire ouvre une feuille centrée : paroles, visuels, options, file | La page se rétrécit et le panneau s’ouvre à droite : paroles pendant qu’on lit, visuels du morceau, playlist ouverte en parallèle. Sur téléphone, même contenu en feuille. | L |
+| H2 | Glisser un titre vers le panneau | Ajouter à une playlist passe par une feuille et une recherche dans la liste | Une playlist ouverte dans le panneau, et un clic-glisser depuis la bibliothèque l’alimente. | L, dépend de H1 |
+| H3 | Deux pages à la fois | Une seule page ; quitter la bibliothèque perd le contexte | La page centrale garde la bibliothèque, le panneau tient l’album ou la playlist consultée. | M, dépend de H1 |
+| H4 | Gestes associés | Rien | Glisser pour réordonner, déposer sur une playlist, ouvrir un album dans le panneau par clic-glisser. À arbitrer geste par geste, avec un repli clavier et un repli au doigt. | M |
+
 ### Ce qui dépend de toi, pas du code
 
 Installer la dernière version, vérifier sur l’iPhone réel, installer Tailscale pour l’accès dehors,
@@ -567,6 +579,15 @@ Décidée le 7 décembre en même temps que ces corrections, elle s’applique p
 | C-17 | Radar | Les phrases « Les sorties des artistes que tu suis arrivent ici, déjà téléchargées… » | Une phrase au plus, ou rien : l’écran vide dit déjà « Rien de neuf pour l’instant » | S |
 | C-18 | Toutes les pages | Trop de sous-textes qui expliquent le mécanisme | Les supprimer ; garder ce qui oriente, pas ce qui documente ; revoir le style de ceux qui restent | M |
 
+| C-19 | Mac, menu d’un titre | « Paroles » ouvre une feuille centrée et masque la page | Le panneau de droite (H1) : les paroles s’ouvrent à côté, la page reste lisible | M |
+| C-20 | Barre latérale du Mac | « Importer de Spotify » occupe une entrée permanente | L’entrée disparaît ; l’import n’est proposé que là où l’on crée une playlist | S |
+| C-21 | Réglages | Une seule page longue, tout mélangé | Des sections : musique, lecture, réseau et appareils, application, avancé. Chacune a sa page, on y entre et on revient | M |
+| C-22 | Réglages, Spotify | Un bloc « Identifiants de l’API Spotify (facultatif) » | Retiré : l’app ne s’en sert pas. L’import passe par le lien public ou un CSV | S |
+| C-23 | Réglages et page Radar | « Au-delà, un titre du radar que tu n’as pas liké est supprimé » | Faux : la règle vaut pour **tout titre écouté sans like**, pas seulement le radar. Corriger les deux textes (réglages et en-tête du Radar) | S |
+| C-24 | Réglages | Des blocs qui ressemblent à des options mais ne se règlent pas : « Mot de passe », « Fermer la fenêtre garde Melos actif » | Ce qui ne se règle pas n’est pas une option : soit une phrase dans la section qui l’explique, soit supprimé | S |
+| C-25 | Application macOS | Rien ne signale qu’une version est disponible ; il faut ouvrir Réglages › Version | Une notification discrète quand une mise à jour est prête, jamais installée seule | S |
+
 Ordre proposé : **C-12 avec C-11 et C-13** (un seul chantier, la règle des deux effets), puis les
 corrections d’une ligne (C-04, C-05, C-16, C-17, C-09, C-01, C-02), puis C-06 et C-07, puis C-03,
-C-10, C-14, C-15, et C-18 en dernier parce qu’il touche toutes les pages.
+C-10, C-14, C-15, C-20 à C-24 (réglages et libellés), C-19 et C-25, et C-18 en dernier parce
+qu’il touche toutes les pages. H1 ouvre le chantier des deux panneaux, dont dépendent C-19, H2, H3 et H4.
