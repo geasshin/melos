@@ -44,6 +44,70 @@ LOG_MAX_BYTES = 5 * 1024 * 1024
 LOG_BACKUP_COUNT = 3
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
+# La coque macOS pose MELOS_PARENT_PID en lançant le serveur. Si elle meurt sans avoir pu
+# l’arrêter (SIGKILL, panique, mise à jour du bundle), le serveur voit ce pid disparaître et sort
+# seul au lieu de garder le port 8642. Lancé par launchd (serveur permanent) ou à la main, la
+# variable est absente : rien n’est surveillé et le processus vit normalement.
+PARENT_ENV = "MELOS_PARENT_PID"
+PARENT_CHECK_INTERVAL = 2.0
+
+
+def parent_pid(raw: str | None = None) -> int | None:
+    """Le pid de la coque macOS, ou None quand Melos tourne seul (launchd, ligne de commande).
+
+    Sans la variable, aucune surveillance : le serveur permanent doit vivre sans application.
+    Une valeur illisible ou absurde est ignorée de la même façon, avec une ligne au journal.
+    """
+    value = os.environ.get(PARENT_ENV) if raw is None else raw
+    if not value:
+        return None
+    try:
+        pid = int(str(value).strip())
+    except (TypeError, ValueError):
+        log.warning("%s illisible (%r) : le parent n’est pas surveillé", PARENT_ENV, value)
+        return None
+    # 0 et les négatifs visent un groupe de processus, 1 est launchd : aucun n’est une coque.
+    if pid <= 1:
+        log.warning("%s hors domaine (%r) : le parent n’est pas surveillé", PARENT_ENV, value)
+        return None
+    return pid
+
+
+def parent_alive(pid: int) -> bool:
+    """Le processus `pid` existe-t-il encore ? C’est le test qui décide de l’arrêt du serveur."""
+    if pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # il existe, on n’a seulement pas le droit de le signaler
+    except OSError:
+        return False
+    return True
+
+
+def watch_parent(pid: int, stop: Callable[[], None],
+                 interval: float = PARENT_CHECK_INTERVAL) -> threading.Thread:
+    """Arrête le serveur dès que la coque a disparu, sans jamais toucher au fil qui sert.
+
+    `stop` est appelé depuis ce fil de surveillance (jamais depuis un gestionnaire de signal) :
+    `httpd.shutdown` remplit ce contrat, il rend la main dès que `serve_forever` s’arrête.
+    """
+    def loop() -> None:
+        while True:
+            time.sleep(interval)
+            if parent_alive(pid):
+                continue
+            log.info("La coque Melos (pid %s) a disparu : arrêt du serveur.", pid)
+            stop()
+            return
+
+    thread = threading.Thread(target=loop, name="melos-parent-watch", daemon=True)
+    thread.start()
+    return thread
+
 
 class JobBoard:
     """Thread-safe state of long jobs (import, radar check, updates), mirrored in the `jobs` table.
@@ -473,6 +537,11 @@ def serve(config: Config) -> int:
 
     signal.signal(signal.SIGTERM, _terminate)
     signal.signal(signal.SIGINT, _terminate)
+    parent = parent_pid()
+    if parent is not None:
+        # Lancé par la coque : s’il ne reste plus personne pour arrêter ce processus, il s’arrête.
+        log.info("Surveillance de la coque Melos (pid %s).", parent)
+        watch_parent(parent, server.shutdown)
     log.info("Melos %s sur http://127.0.0.1:%s (écoute %s), données %s", __version__, config.port,
              config.host, config.data_dir)
     try:
