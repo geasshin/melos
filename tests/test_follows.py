@@ -383,10 +383,12 @@ def test_retention_covers_every_passing_listen(app):
     music = app.music_dir()
 
     def passing(name: str, days: float, *, source: str = "search", liked: bool = False,
-                liked_at: float | None = None, played_at: float | None = None) -> tuple[int, Path]:
+                liked_at: float | None = None, played_at: float | None = None,
+                album: str | None = None) -> tuple[int, Path]:
         path = music / f"{name}.m4a"
         path.write_bytes(b"fake audio")
-        track_id = add_track(app, path, name, "Passage", source=source, added_at=_iso_days_ago(days))
+        track_id = add_track(app, path, name, "Passage", album, source=source,
+                             added_at=_iso_days_ago(days))
         with app.db() as conn:
             conn.execute("UPDATE tracks SET liked = ?, liked_at = ?, last_played_at = ? WHERE id = ?",
                          (1 if liked else 0,
@@ -400,15 +402,19 @@ def test_retention_covers_every_passing_listen(app):
     imported_id, imported_path = passing("importe", 60, source="import")
     played_id, played_path = passing("ecoute hier", 60, played_at=1)
     queued_id, queued_path = passing("dans une playlist", 45)
+    in_album_id, in_album_path = passing("dans un album aime", 45, album="Disque")
     with app.db() as conn:
         pid = playlists.create(conn, "À garder")
         playlists.add_tracks(conn, pid, [queued_id])
+        # Un titre non aimé d'un album aimé n'est pas une écoute de passage : il reste.
+        album_id = conn.execute("SELECT album_id FROM tracks WHERE id = ?", (in_album_id,)).fetchone()[0]
+        conn.execute("UPDATE albums SET liked = 1 WHERE id = ?", (album_id,))
 
     result = follows.apply_retention(app)
     assert result == {"deleted": 1, "kept_liked": 0}
     with app.db() as conn:
         remaining = {row[0] for row in conn.execute("SELECT id FROM tracks").fetchall()}
-    assert remaining == {liked_id, imported_id, played_id, queued_id}
+    assert remaining == {liked_id, imported_id, played_id, queued_id, in_album_id}
     assert old_id not in remaining
     assert not old_path.exists()
     assert liked_path.exists() and imported_path.exists()

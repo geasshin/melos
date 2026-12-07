@@ -289,10 +289,17 @@ def test_the_library_shows_only_liked_tracks(app, client, tmp_path):
     status, body = client.get("/api/tracks?q=passage")
     assert status == 200 and body == {"items": [], "total": 0}
 
+    # Aimer un titre n'ajoute plus son album à la bibliothèque : l'album s'aime pour lui-même.
+    status, body = client.get("/api/albums")
+    assert status == 200 and body["items"] == []
+
+    album_id = _album_id(app, "Disque")
+    status, body = client.post(f"/api/albums/{album_id}/like", {"liked": True})
+    assert status == 200 and body["album"]["liked"] is True
     status, body = client.get("/api/albums")
     assert status == 200 and [a["title"] for a in body["items"]] == ["Disque"]
-    assert body["items"][0]["track_count"] == 1
-    album_id = body["items"][0]["id"]
+    # L'album aimé compte ses deux titres, aimés ou non : il se lit entier.
+    assert body["items"][0]["track_count"] == 2
 
     status, body = client.get("/api/artists")
     assert status == 200 and [a["name"] for a in body["items"]] == ["Nuit"]
@@ -570,6 +577,10 @@ def test_local_search_is_accent_insensitive_and_prefix_first(app, client, tmp_pa
     assert status == 200
     assert tid in [t["id"] for t in body["tracks"]]
     assert [a["name"] for a in body["artists"]] == ["Beyoncé", "Beyoncé Tribute", "The Beyoncé Band"]
+    # L'album de « Halo » n'apparaît pas : son titre est aimé, l'album non.
+    assert [a["title"] for a in body["albums"]] == []
+    client.post(f"/api/albums/{_album_id(app, "B'Day")}/like", {"liked": True})
+    _, body = client.get("/api/search/local?q=beyonce")
     assert [a["title"] for a in body["albums"]] == ["B'Day"]
     assert body["playlists"] == []
 
@@ -867,3 +878,47 @@ def test_the_tracklist_duration_is_the_whole_album_not_only_owned_tracks(app, cl
 
     assert status == 200
     assert body["duration"] == 188 + 200 + 210
+
+
+def test_an_album_is_liked_for_itself_independently_of_its_tracks(app, client, tmp_path):
+    """Aimer l'album l'ajoute à la bibliothèque ; ses titres gardent leur propre like.
+
+    Demande d'Aurélien : aimer des morceaux d'un album n'y fait pas entrer l'album, et aimer
+    l'album n'aime aucun de ses morceaux.
+    """
+    first = add_track(app, tmp_path / "un.m4a", "Un", "Nuit", "Disque", source="search")
+    add_track(app, tmp_path / "deux.m4a", "Deux", "Nuit", "Disque", source="search")
+    album_id = _album_id(app, "Disque")
+    client.post(f"/api/tracks/{first}/like", {"liked": True})
+
+    _, body = client.get("/api/albums")
+    assert body["items"] == []                      # un titre aimé ne suffit plus
+
+    status, body = client.post(f"/api/albums/{album_id}/like", {"liked": True})
+    assert status == 200 and body["album"]["liked"] is True
+
+    _, albums = client.get("/api/albums")
+    assert [a["title"] for a in albums["items"]] == ["Disque"]
+    _, tracklist = client.get(f"/api/albums/{album_id}/tracklist")
+    assert tracklist["album"]["liked"] is True
+    # La tracklist reste entière : les titres non aimés sont là, jouables, hors « Titres likés ».
+    assert len(tracklist["rows"]) == 2
+    _, liked = client.get("/api/tracks?liked=1")
+    assert [t["title"] for t in liked["items"]] == ["Un"]
+
+    status, body = client.post(f"/api/albums/{album_id}/like", {"liked": False})
+    assert status == 200 and body["album"]["liked"] is False
+    _, albums = client.get("/api/albums")
+    assert albums["items"] == []
+    # Retirer l'album ne retire aucun morceau de la bibliothèque.
+    _, tracks = client.get("/api/tracks")
+    assert tracks["total"] >= 1
+
+
+def test_an_album_like_requires_a_boolean(app, client, tmp_path):
+    add_track(app, tmp_path / "un.m4a", "Un", "Nuit", "Disque")
+    album_id = _album_id(app, "Disque")
+    status, body = client.post(f"/api/albums/{album_id}/like", {"liked": "oui"})
+    assert status == 422 and body["error"]["code"] == "liked_invalid"
+    status, body = client.post("/api/albums/99999/like", {"liked": True})
+    assert status == 404 and body["error"]["code"] == "album_not_found"

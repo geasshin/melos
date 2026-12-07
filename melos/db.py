@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS albums (
     cover       TEXT,
     deezer_id   INTEGER,
     created_at  TEXT NOT NULL,
+    liked       INTEGER NOT NULL DEFAULT 0,
+    liked_at    TEXT,
     UNIQUE (artist_id, title_key)
 );
 
@@ -373,6 +375,19 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS unavailable_tracks (title_key TEXT NOT NULL, "
                  "artist_key TEXT NOT NULL, reference_duration REAL, checked_at TEXT NOT NULL, "
                  "PRIMARY KEY (title_key, artist_key))")
+    if version < 8:
+        # Un album s'aime désormais pour lui-même : aimer un morceau n'y ajoute plus son album.
+        # Les bases existantes gardent leur bibliothèque telle qu'elle s'affichait : tout album qui
+        # apparaissait (au moins un titre aimé) reste aimé, sans quoi la grille se viderait d'un coup.
+        album_cols = {r[1] for r in conn.execute("PRAGMA table_info(albums)").fetchall()}
+        if "liked" not in album_cols:
+            conn.execute("ALTER TABLE albums ADD COLUMN liked INTEGER NOT NULL DEFAULT 0")
+        if "liked_at" not in album_cols:
+            conn.execute("ALTER TABLE albums ADD COLUMN liked_at TEXT")
+        conn.execute(
+            "UPDATE albums SET liked = 1, liked_at = COALESCE(created_at, ?) WHERE id IN "
+            "(SELECT DISTINCT album_id FROM tracks WHERE liked = 1 AND album_id IS NOT NULL)",
+            (now_iso(),))
     if version < 7:
         # Les constats écrits avant la règle du 7 décembre 2026 venaient d'un refus trop strict :
         # tout clip officiel plus long que la piste d'album (jusqu'à +60 s chez PNL) était jugé

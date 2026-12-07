@@ -223,15 +223,15 @@ def query_tracks(conn: sqlite3.Connection, where: str = "", params: Iterable[Any
 
 ALBUM_SELECT = """
 SELECT al.id, al.title, al.artist_id, ar.name AS artist, al.year, al.cover, al.created_at,
+       al.liked, al.liked_at,
        COUNT(t.id) AS track_count, COALESCE(SUM(t.duration), 0) AS duration,
        MAX(t.added_at) AS last_added_at
 FROM albums al
 JOIN artists ar ON ar.id = al.artist_id
 JOIN tracks t ON t.album_id = al.id
 """
-# Callers that list the library add "WHERE t.liked = 1": an album exists for the reader only when
-# one of its tracks is liked, and its counters then count the likes alone. album_detail keeps the
-# full album.
+# La bibliothèque liste les albums aimés : "WHERE al.liked = 1". Aimer un morceau n'y ajoute plus son
+# album. Les compteurs portent sur les titres présents, aimés ou non, puisque l'album se lit entier.
 
 
 def album_json(r: sqlite3.Row | dict) -> dict[str, Any]:
@@ -244,6 +244,8 @@ def album_json(r: sqlite3.Row | dict) -> dict[str, Any]:
         "year": d.get("year"),
         "cover": cover_url(d.get("cover")),
         "cover_raw": d.get("cover") or None,
+        "liked": bool(d.get("liked")),
+        "liked_at": d.get("liked_at"),
         "track_count": d.get("track_count") or 0,
         "duration": d.get("duration") or 0,
         "added_at": d.get("last_added_at") or d.get("created_at"),

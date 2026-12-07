@@ -167,9 +167,9 @@ export function DeezerAlbumView({ params, query }) {
   } else if (state.pending > 0) {
     main = html`<span class="dz-status" role="status"><${Ring} size=${20} indeterminate />${plural(state.pending, 'titre', 'titres')} en téléchargement</span>`;
   } else if (state.libraryAlbumId) {
-    main = html`<a class="btn btn-secondary" href=${link('/album/' + state.libraryAlbumId)}><${Icon} name="check" />Dans ta bibliothèque</a>`;
+    main = html`<a class="btn btn-secondary" href=${link('/album/' + state.libraryAlbumId)}><${Icon} name="check" />Ouvrir l’album</a>`;
   } else {
-    main = html`<span class="dz-status"><${Icon} name="check" />Dans ta bibliothèque</span>`;
+    main = html`<span class="dz-status"><${Icon} name="check" />Déjà téléchargé</span>`;
   }
 
   return html`

@@ -136,6 +136,17 @@ export function AlbumView({ params }) {
     setBusy(false);
   };
 
+  // Aimer l'album est un geste à part : il entre dans la bibliothèque, ses morceaux gardent leur
+  // propre like et la tracklist continue de se lire en entier.
+  const toggleAlbumLike = async () => {
+    try {
+      await api.post(`/api/albums/${album.id}/like`, { liked: !album.liked });
+      bumpLibrary();
+      toast(album.liked ? 'Album retiré de ta bibliothèque' : 'Album ajouté à ta bibliothèque');
+      reload();
+    } catch (err) { toastError(err); }
+  };
+
   const menu = () => openSheet('menu', { title: album.title, items: [
     { icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(present, context) },
     { icon: 'trash', label: 'Supprimer l’album…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
@@ -170,6 +181,9 @@ export function AlbumView({ params }) {
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire l’album'}
             onClick=${() => (isThis ? player.toggle() : player.playList(present, 0, context))} />
           <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(present, context)}><${Icon} name="shuffle" /></button>
+          <button class=${'icon-btn heart' + (album.liked ? ' on' : '')} aria-pressed=${album.liked ? 'true' : 'false'}
+            aria-label=${album.liked ? 'Retirer l’album de ta bibliothèque' : 'Ajouter l’album à ta bibliothèque'}
+            onClick=${toggleAlbumLike}><${Icon} name=${album.liked ? 'heart-fill' : 'heart'} /></button>
           <button class="icon-btn" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
         </div>
         ${missing > 0 && data.deezer_id && html`<div class="album-missing">

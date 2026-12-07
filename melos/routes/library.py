@@ -4,6 +4,7 @@ GET    /api/tracks?sort=&order=&q=&limit=&offset=   → library.list_tracks (q �
 GET    /api/tracks/<id>                             → {"track": Track}
 DELETE /api/tracks/<id>?delete_file=0|1             → library.remove_track
 POST   /api/tracks/<id>/like   {liked: bool}        → library.set_like
+POST   /api/albums/<id>/like   {liked: bool}        → library.set_album_like
 GET    /api/albums?sort=                            → library.list_albums
 GET    /api/albums/<id>                             → library.album_detail
 GET    /api/albums/<id>/tracklist                   → library.album_tracklist (Deezer, possédées ou non)
@@ -85,6 +86,14 @@ def delete_tracks(req):
 def delete_album(req):
     delete_file = str(req.q("delete_file", "0")).lower() in _TRUTHY
     return library.remove_album(req.app, req.params["album_id"], delete_file=delete_file)
+
+
+@route("POST", "/api/albums/<int:album_id>/like")
+def album_like(req):
+    body = req.json()
+    if not isinstance(body.get("liked"), bool):
+        raise HttpError(422, "Indique si l’album est aimé.", "liked_invalid")
+    return library.set_album_like(req.app, req.params["album_id"], body["liked"])
 
 
 @route("GET", "/api/albums")

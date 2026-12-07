@@ -414,7 +414,9 @@ def apply_retention(app, days: int | None = None) -> dict:
         rows = db.rows(conn.execute(
             f"SELECT t.id FROM tracks t "
             f"WHERE COALESCE(t.liked, 0) = 0 AND t.source <> 'import' "
-            f"AND {FRESHNESS_SQL} < ? AND t.id NOT IN ({USER_PLAYLIST_SQL})",
+            f"AND {FRESHNESS_SQL} < ? AND t.id NOT IN ({USER_PLAYLIST_SQL}) "
+            # Un titre qui appartient à un album aimé n'est pas une écoute de passage : il reste.
+            f"AND COALESCE((SELECT liked FROM albums WHERE id = t.album_id), 0) = 0",
             (cutoff,)))
         liked_rows = db.rows(conn.execute(
             f"SELECT t.id FROM tracks t WHERE t.source = 'radar' AND t.liked = 1 "

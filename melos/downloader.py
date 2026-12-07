@@ -434,6 +434,11 @@ def _fetch_and_store(app, job: dict, video_id: str, thumbnail: str | None) -> in
             # est retenue. Sinon la fiche album ramènera la vraie pochette du catalogue.
             album_cover = cover_name if cover_bytes and covers.is_square_image(cover_bytes) else None
             album_id = models.upsert_album(conn, album, artist_id, year, album_cover) if album else None
+            if album_id and job.get("source") == "album":
+                # Télécharger un album entier, c'est le garder : l'album entre dans la bibliothèque.
+                # Un titre isolé, lui, n'ajoute rien : son album suivra son propre like.
+                conn.execute("UPDATE albums SET liked = 1, liked_at = COALESCE(liked_at, ?) "
+                             "WHERE id = ?", (models.now_iso(), int(album_id)))
             track_id, _created = models.save_track(conn, {
                 "title": title,
                 "artist_id": artist_id,

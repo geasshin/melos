@@ -214,6 +214,11 @@ def _write_batch(app, records: list[dict]) -> tuple[int, int]:
                 imported += 1
             else:
                 updated += 1
+            if album_id:
+                # Importer un dossier, c'est vouloir ces albums : ils entrent dans la bibliothèque
+                # sans qu'on ait à les aimer un par un. Un téléchargement, lui, suit le like.
+                conn.execute("UPDATE albums SET liked = 1, liked_at = COALESCE(liked_at, ?) "
+                             "WHERE id = ?", (now_iso(), int(album_id)))
     return imported, updated
 
 
@@ -456,8 +461,8 @@ def list_albums(app, sort: str = "title") -> dict:
     }
     order = orders.get(sort, orders["title"])
     with app.db() as conn:
-        # Un album n'apparaît que s'il a au moins un titre aimé, et ses compteurs ne comptent que ceux-là.
-        rows = conn.execute(models.ALBUM_SELECT + f" WHERE t.liked = 1 GROUP BY al.id ORDER BY {order}").fetchall()
+        # Un album apparaît quand l'album est aimé, jamais parce qu'un de ses titres l'est.
+        rows = conn.execute(models.ALBUM_SELECT + f" WHERE al.liked = 1 GROUP BY al.id ORDER BY {order}").fetchall()
         return {"items": [models.album_json(r) for r in rows]}
 
 
@@ -804,6 +809,27 @@ def set_like(app, track_id: int, liked: bool) -> dict:
         return {"track": track, "can_delete_file": models.can_delete_file(dict(row), music_dir)}
 
 
+def set_album_like(app, album_id: int, liked: bool) -> dict:
+    """Aime un album, indépendamment de ses morceaux.
+
+    Aimer un morceau ne fait pas entrer son album dans la bibliothèque, et aimer un album n'aime
+    aucun morceau : la tracklist reste lisible et jouable, seuls les titres aimés apparaissent
+    dans « Titres likés ».
+    """
+    with app.db() as conn:
+        row = conn.execute("SELECT id FROM albums WHERE id = ?", (int(album_id),)).fetchone()
+        if row is None:
+            raise HttpError(404, "Album introuvable.", "album_not_found")
+        if liked:
+            conn.execute("UPDATE albums SET liked = 1, liked_at = ? WHERE id = ?",
+                         (now_iso(), int(album_id)))
+        else:
+            conn.execute("UPDATE albums SET liked = 0 WHERE id = ?", (int(album_id),))
+        album = conn.execute(models.ALBUM_SELECT + " WHERE al.id = ? GROUP BY al.id",
+                             (int(album_id),)).fetchone()
+    return {"album": models.album_json(album)}
+
+
 def remove_track(app, track_id: int, delete_file: bool = False) -> dict:
     with app.db() as conn:
         result = models.delete_track(conn, int(track_id), app.music_dir(), bool(delete_file))
@@ -851,7 +877,7 @@ def local_search(app, q: str | None) -> dict:
             "melos_key(t.title) ASC, t.id ASC",
             limit=20, music_dir=app.music_dir())
         album_rows = conn.execute(
-            models.ALBUM_SELECT + " WHERE t.liked = 1 AND (al.title_key LIKE ? OR ar.name_key LIKE ?) GROUP BY al.id "
+            models.ALBUM_SELECT + " WHERE al.liked = 1 AND (al.title_key LIKE ? OR ar.name_key LIKE ?) GROUP BY al.id "
             "ORDER BY CASE WHEN al.title_key LIKE ? THEN 0 ELSE 1 END ASC, al.title_key ASC LIMIT 8",
             [like, like, prefix]).fetchall()
         artist_rows = conn.execute(
