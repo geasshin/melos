@@ -229,3 +229,36 @@ def test_an_import_links_a_deluxe_edition_that_adds_tracks(app, monkeypatch, tmp
     assert result["matched"] == 1
     album = _rows(app, "SELECT deezer_id FROM albums")[0]
     assert album["deezer_id"] == 11524812
+
+
+# ---------------------------------------------------------------- V13. artiste d’un mix
+
+def test_deleting_the_last_track_of_a_mix_artist_keeps_the_artist_and_the_mix(app, client,
+                                                                             tmp_path):
+    """Supprimer le dernier titre d’un artiste le retirait en silence de chaque mix personnalisé."""
+    add_track(app, _copy(tmp_path, "a.m4a"), "Aube", "Artiste A", "Disque")
+    add_track(app, _copy(tmp_path, "b.m4a"), "Brume", "Artiste B")
+    add_track(app, _copy(tmp_path, "c.m4a"), "Cime", "Artiste C")
+    in_mix = _artist_id(app, "Artiste A")
+    outside = _artist_id(app, "Artiste C")
+    mix = custom_mixes.create(app, "Mon mix", [in_mix, _artist_id(app, "Artiste B")])
+    with app.db() as conn:
+        track_a = int(conn.execute("SELECT id FROM tracks WHERE title = 'Aube'").fetchone()[0])
+        track_c = int(conn.execute("SELECT id FROM tracks WHERE title = 'Cime'").fetchone()[0])
+
+    status, _ = client.delete(f"/api/tracks/{track_a}")
+
+    assert status == 200
+    with app.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM artists WHERE id = ?",
+                            (in_mix,)).fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM custom_mix_artists WHERE mix_id = ? AND artist_id = ?",
+                            (mix["id"], in_mix)).fetchone()[0] == 1
+
+    # Hors mix et hors suivi, l’artiste sans titre part comme avant.
+    status, _ = client.delete(f"/api/tracks/{track_c}")
+
+    assert status == 200
+    with app.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM artists WHERE id = ?",
+                            (outside,)).fetchone()[0] == 0

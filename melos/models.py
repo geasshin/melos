@@ -162,12 +162,18 @@ def save_track(conn: sqlite3.Connection, fields: dict[str, Any]) -> tuple[int, b
 
 
 def prune_orphans(conn: sqlite3.Connection) -> None:
-    """Remove albums and artists left without any track (followed artists are kept)."""
+    """Remove albums and artists left without any track (followed artists are kept).
+
+    Un artiste d’un mix personnalisé est épargné comme un artiste suivi : sans lui, supprimer son
+    dernier titre le retirerait en silence de chaque mix où il figurait, et un retéléchargement ne
+    l’y remettrait pas.
+    """
     conn.execute("DELETE FROM albums WHERE id NOT IN (SELECT DISTINCT album_id FROM tracks WHERE album_id IS NOT NULL)")
     conn.execute(
         "DELETE FROM artists WHERE id NOT IN (SELECT DISTINCT artist_id FROM tracks) "
         "AND id NOT IN (SELECT artist_id FROM albums) "
-        "AND id NOT IN (SELECT artist_id FROM follows WHERE artist_id IS NOT NULL)"
+        "AND id NOT IN (SELECT artist_id FROM follows WHERE artist_id IS NOT NULL) "
+        "AND id NOT IN (SELECT artist_id FROM custom_mix_artists)"
     )
 
 
