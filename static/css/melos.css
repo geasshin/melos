@@ -615,7 +615,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 }
 
 /* ------------------------------------------------------------------ bilan de l’année */
-.recap { display: grid; gap: var(--s-6); padding: var(--s-4) 0 var(--s-10); max-width: 760px; }
+/* Le bilan suit la gouttière commune : sans elle, cartes et bouton de partage touchaient le bord de l’écran. */
+.recap { display: grid; gap: var(--s-6); padding: var(--s-4) var(--gutter) var(--s-10); max-width: calc(760px + 2 * var(--gutter)); }
 .rec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-6); }
 .rec-head h1 { font: 700 var(--t-2xl)/1 var(--cond); letter-spacing: .01em; margin: 2px 0 0; }
 .rec-head .kind { font: 600 var(--t-xs)/1 var(--ui); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
