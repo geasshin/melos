@@ -659,3 +659,47 @@ Vérification après correction : aucune section de l’accueil, de la recherche
 téléchargements ni des réglages ne contient plus de paragraphe explicatif ; une capture de chaque page
 en 390 et 1440 px, lue à l’œil, et le compte des textes d’appoint ramené de 68 à 56 environ, les 6
 conservés étant nommés ci-dessus.
+
+---
+
+## 11. Performance : débit et coût sur le Mac
+
+Deux questions distinctes, mesurées séparément : **combien de temps met une action** (débit), et
+**combien coûte Melos quand il ne fait rien** (empreinte matérielle). La seconde compte autant que la
+première : le serveur permanent tourne jour et nuit sur le Mac d’Aurélien, y compris sur batterie.
+
+### État mesuré le 7 décembre, sur la vraie bibliothèque (56 titres, base de 232 Ko)
+
+| Mesure | Valeur | Comment |
+|---|---|---|
+| Serveur au repos, processeur | **0,0 %** sur trois relevés espacés de 4 s | `ps -o %cpu=,rss= -p <pid>` |
+| Serveur au repos, mémoire | **34 Mo** (34 176 à 34 192 Ko) | idem, `rss` |
+| `/api/home` | 7,4 ms | `curl -w %{time_total}` |
+| `/api/tracks?limit=100` | 3,3 ms | idem |
+| `/api/albums`, `/api/artists`, `/api/radar` | 1,1 à 1,3 ms | idem |
+| Interface servie | 404 Ko de JS, 80 Ko de CSS, 784 Ko au total | `du -sh static` |
+
+Conclusion honnête : **à cette taille, rien n’est lent**. Ces chiffres ne disent donc rien de la
+bibliothèque de 3 000 titres ni d’un iPhone en 4G. Le premier livrable de ce jalon n’est pas une
+optimisation, c’est un **banc d’essai** : un générateur de bibliothèque synthétique qui écrit
+directement en base (2 000, puis 5 000 titres, sans encoder d’audio), pour mesurer les mêmes routes
+sans mentir.
+
+### Les chantiers
+
+| # | Chantier | Aujourd’hui | Comment on mesure | Cible | Taille |
+|---|---|---|---|---|---|
+| P1 | Banc d’essai | `scripts/qa_library.py` fabrique 32 titres avec ffmpeg : inutilisable à 5 000 | Un script qui insère N artistes, albums et titres en base, avec fichiers factices, en quelques secondes | Deux bibliothèques de test : 2 000 et 5 000 titres, reproductibles | S |
+| P2 | Débit de téléchargement | Un seul job à la fois, par choix ; le temps par titre n’a jamais été consigné | Chronomètre par étape (yt-dlp, conversion, écriture) sur 10 titres réels | Connaître le temps médian et le goulot ; décider si le parallélisme vaut la complexité | S |
+| P3 | Bibliothèque à l’échelle | Page de 150 lignes, un `COUNT` FTS à chaque requête | Temps de `/api/tracks` et première peinture à 2 000 et 5 000 titres, en 390 px | Première peinture sous 1 s, défilement sans à-coup | M |
+| P4 | Recherche | Base locale en FTS5, puis le catalogue ; latence jamais mesurée | Frappe au clavier d’un titre connu, temps jusqu’à l’affichage, repos compris | Résultat local sous 100 ms, catalogue sous 1,5 s, aucune requête par frappe | S |
+| P5 | Import d’un dossier | Lecture des métadonnées fichier par fichier | 500 fichiers d’un coup : durée, mémoire, état de l’interface pendant l’import | Import sans gel de l’interface, mémoire stable | M |
+| P6 | Coût d’une lecture | Le serveur sert le fichier en flux, la pochette par `/api/image` | `powermetrics` pendant 30 min de lecture, puis au repos la nuit | Ne pas réveiller le Mac pour rien ; mesurer la part du serveur dans la consommation | S |
+| P7 | Réveils du planificateur | Un fil réveille chaque minute (`scheduler.py`), la plupart du temps pour ne rien faire | Nombre de réveils par 24 h, énergie associée | Un réveil par minute est acceptable s’il coûte moins de 0,1 % ; sinon, réveil à l’événement | S |
+| P8 | Espace disque | 3 à 4 Mo par titre, pochettes en plus, archives de sauvegarde gardées | Taille réelle de la bibliothèque, des pochettes, des archives | Un chiffre connu et affiché, une alerte quand le disque passe sous 5 Go | S |
+
+### Ce qui n’est pas un chantier
+
+Le nombre de requêtes d’une page est déjà raisonnable, le JS est vendorisé sans build et servi par le
+même processus, et il n’y a ni base distante ni serveur à louer : il n’y a donc **rien à gagner** côté
+infrastructure. Tout le gain possible est dans la bibliothèque à l’échelle et dans le coût de veille.
