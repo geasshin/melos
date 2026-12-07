@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -373,6 +373,18 @@ def _check_integrity_worker(path: str) -> None:
 
 def _migrate(conn: sqlite3.Connection, version: int) -> None:
     """Additive migrations for databases created by an earlier schema."""
+    if version < 12:
+        # Recherche par paroles (schéma 12) : un index plein texte à part de tracks_fts, parce que
+        # les paroles arrivent après le titre et changent sans que la ligne de `tracks` bouge.
+        # `track_id` reste une colonne ordinaire (UNINDEXED) : on la lit, on ne la cherche pas.
+        # Le même tokenizer que tracks_fts fait tomber les accents des deux côtés.
+        conn.execute(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS lyrics_fts USING fts5("
+            "track_id UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2')")
+        # Supprimer un titre emporte sa ligne d'index : aucun nettoyage à retenir ailleurs.
+        conn.execute(
+            "CREATE TRIGGER IF NOT EXISTS lyrics_fts_delete AFTER DELETE ON tracks BEGIN "
+            "DELETE FROM lyrics_fts WHERE track_id = old.id; END")
     cols = {r[1] for r in conn.execute("PRAGMA table_info(downloads)").fetchall()}
     for col in ("track_no", "disc_no", "year", "liked"):
         if col not in cols:

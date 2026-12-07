@@ -32,11 +32,14 @@ def _bounds(year: int) -> tuple[str, str]:
 
 
 def _month_bounds(month: str) -> tuple[str, str]:
-    """("2026-11") -> ("2026-11-01", "2026-12-01")."""
+    """« 2026-11 » -> (« 2026-11-01 », « 2026-12-01 »)."""
     try:
-        start = datetime.strptime(month, "%Y-%m").date()
+        start = datetime.strptime(str(month), "%Y-%m").date()
     except ValueError as exc:
         raise ValueError("Mois attendu au format AAAA-MM.") from exc
+    # strptime accepte « 2026-1 » ; le contrat, lui, veut deux chiffres.
+    if f"{start.year:04d}-{start.month:02d}" != str(month):
+        raise ValueError("Mois attendu au format AAAA-MM.")
     end = date(start.year + (start.month == 12), (start.month % 12) + 1, 1)
     return start.isoformat(), end.isoformat()
 

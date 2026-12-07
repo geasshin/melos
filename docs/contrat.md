@@ -92,6 +92,7 @@ PATCH /api/custom-mixes/<id>          {name?, artist_ids?} → {mix}
 DELETE /api/custom-mixes/<id>         → 204
 GET  /api/stats?period=year&year=      → {period, totals, top, shapes, discoveries, obsessions}
 GET  /api/stats?period=month&month=    → même forme
+GET  /api/stats?month=YYYY-MM          → même mois sans `period` ; mois invalide : 422 month_invalid
 POST /api/stats/playlist              {year} → {playlist_id, created, tracks?}
 GET  /api/history?limit=&before=      → {items, next_before}
 POST /api/history/playlist            {days} → {playlist_id, created, tracks}
@@ -380,6 +381,38 @@ Le nom du dossier ne devient jamais un album.
 `GET /api/fs` liste les dossiers **et** les fichiers audio jouables du dossier demandé (les formats que
 l’iPhone ne lit pas ne sont pas proposés) ; `kind` vaut `"folder"` ou `"file"`, et les dossiers viennent
 en premier. `audio_files` ne compte que les formats jouables, comme avant.
+
+### Bilan au mois, découvertes et paroles
+
+```
+GET  /api/discoveries              → {week: "2026-W49", items: [Track Deezer + in_library, liked]}
+                                     un titre non possédé : in_library et liked valent null ;
+                                     même forme que les titres de /api/deezer/albums/<id>
+GET  /api/search/lyrics?q=         → {items: [{track: Track, line}]} ; 30 au plus, titres aimés
+                                     seulement ; q de moins de 3 caractères : items vide
+```
+
+Le bilan au mois (`?month=` ou `period=month`) réutilise le calcul de l’année avec des bornes de
+dates : mêmes totaux, classements et formes, bornés au mois. Un mois invalide rend 422
+`month_invalid` (« Mois attendu au format AAAA-MM. »).
+
+Le mix « En boucle » est le créneau 6 des mixes quotidiens (`kind: "loop"`) : les titres les plus
+écoutés des quatorze derniers jours, une écoute comptant si elle est terminée ou dure plus de 30 s,
+30 titres au plus, seulement à partir de 8.
+
+Les découvertes sont une sélection hebdomadaire de titres du catalogue absents de la bibliothèque :
+5 artistes de plus forte affinité, leurs artistes liés (Deezer), 2 à 3 titres populaires par artiste,
+25 au plus, ordre mêlé stable pour la semaine. Un artiste ou un titre déjà en bibliothèque, et tout
+titre de la semaine précédente, sont écartés. La sélection est gardée en réglage
+(`discoveries:<semaine ISO>`), la semaine précédente reste pour l’exclusion, les plus vieilles
+partent. Elle se construit à la demande, ou le lundi par le planificateur ; réseau coupé : liste vide,
+rien n’est écrit.
+
+Les paroles trouvées entrent dans l’index plein texte `lyrics_fts` (schéma 12 : `track_id` non
+indexé, texte brut, tokenizer `unicode61 remove_diacritics 2`) ; supprimer un titre emporte sa ligne
+par déclencheur. Au premier démarrage, une passe bornée indexe les caches déjà présents. Le
+planificateur récupère ensuite les paroles des titres aimés qui n’en ont pas, un titre par minute et
+seulement réseau actif ; le cache négatif de sept jours évite de redemander.
 
 ## Les lots et leurs fichiers
 

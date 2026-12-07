@@ -2,7 +2,11 @@
 
 GET  /api/stats?period=year&year=2026     → stats.summary
 GET  /api/stats?period=month&month=2026-11 → stats.month_summary
+GET  /api/stats?month=2026-11            → même mois, sans `period` : le paramètre suffit
 POST /api/stats/playlist {year}           → crée la playlist « 2026 » des cent titres les plus écoutés
+
+Le mois réutilise le calcul de l'année avec des bornes de dates (`stats._aggregate`), jamais une
+seconde implémentation. Un mois invalide rend 422 month_invalid, en français.
 
 La playlist est figée une fois créée : un souvenir ne se réécrit pas. Un second appel rend la
 playlist existante au lieu d'en créer une deuxième.
@@ -28,9 +32,10 @@ def _year(value) -> int:
 
 @route("GET", "/api/stats")
 def get(req):
-    period = (req.q("period") or "year").strip()
-    if period == "month":
-        month = req.q("month") or local_day()[:7]
+    period = (req.q("period") or "").strip()
+    month = req.q("month")
+    if period == "month" or (not period and month):
+        month = month or local_day()[:7]
         try:
             return stats.month_summary(req.app, month)
         except ValueError as exc:
