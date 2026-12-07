@@ -16,7 +16,7 @@ function MesMix() {
   const items = (data && data.items) || [];
   return html`<div class="section">
     <div class="section-head">
-      <h2>Mes mix</h2>
+      <h2 class="sec-title">Mes mix</h2>
       <button class="icon-btn" aria-label="Nouveau mix" onClick=${() => openSheet('new-custom-mix', {})}><${Icon} name="plus" /></button>
     </div>
     ${items.length ? html`<div class="mix-perso">${items.map((m) => html`
@@ -30,8 +30,8 @@ function MesMix() {
         <div class="t">${m.name}</div>
         <div class="s ellipsis">${(m.artists || []).map((a) => a.name).join(', ') || 'Sans artiste'} · ${plural(m.track_count || 0, 'titre', 'titres')}</div>
       </button>`)}</div>`
-      : html`<p class="muted small">Choisis des artistes, et le mix se refait chaque jour avec les titres que tu aimes chez eux.
-        <button class="btn btn-sm btn-secondary" style=${{ marginLeft: '8px' }} onClick=${() => openSheet('new-custom-mix', {})}>Créer un mix</button></p>`}
+      : html`<div class="mix-perso-empty"><p>Choisis des artistes, et le mix se refait chaque jour avec les titres que tu aimes chez eux.</p>
+        <button class="btn btn-sm btn-secondary" onClick=${() => openSheet('new-custom-mix', {})}><${Icon} name="plus" />Créer un mix</button></div>`}
   </div>`;
 }
 
@@ -43,7 +43,7 @@ function Header() {
     <span class="hide-mobile" style=${{ flex: 1 }}></span>
     <div style=${{ display: 'flex', gap: '6px' }} class="hide-desktop">
       <a class="icon-btn solid" href=${link('/telechargements')} aria-label=${pending ? `Téléchargements, ${pending} en cours` : 'Téléchargements'}>
-        <${Icon} name="download" />${pending ? html`<span class="tab-badge" style=${{ position: 'absolute', top: '-2px', right: '-2px', minWidth: '16px', height: '16px', borderRadius: '8px', background: 'var(--soleil)', color: 'var(--ink-inv)', font: '700 10px/16px var(--ui)', textAlign: 'center', padding: '0 4px' }}>${pending}</span>` : ''}</a>
+        <${Icon} name="download" />${pending ? html`<span class="dot">${pending}</span>` : ''}</a>
       <a class="icon-btn solid" href=${link('/reglages')} aria-label="Réglages"><${Icon} name="settings" /></a>
     </div>
   </header>`;
@@ -80,7 +80,7 @@ export function HomeView() {
       <div class="rail">${radar.tracks.map((t, i) => html`<${Tile} key=${t.id} href=${link('/radar')} cover=${t.cover} title=${t.title} subtitle=${t.artist}
         seed=${t.album || t.artist} extra=${html`<div class="new">Nouveau</div>`} onPlay=${() => player.playList(radar.tracks, i, { type: 'radar', name: 'Radar' })} />`)}</div></${Section}>`}
     ${d.added && d.added.length > 0 && html`<${Section} title="Ajouts récents" more="Bibliothèque" href=${link('/bibliotheque?sort=added')}>
-      <div class="rail">${d.added.map((t, i) => html`<button key=${t.id} class="tile" style=${{ textAlign: 'left' }}
+      <div class="rail">${d.added.map((t, i) => html`<button key=${t.id} class="tile"
           onClick=${() => player.playList(d.added, i, { type: 'recent-added', name: 'Ajouts récents' })}>
         <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} />
         <div><div class="t">${t.title}</div><div class="s">${t.artist}</div></div></button>`)}</div></${Section}>`}
