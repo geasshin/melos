@@ -2,7 +2,8 @@
 
 Tout ce qui suit a été mesuré sur la machine d’Aurélien. Les sections 1 à 4 et 6 viennent de la
 branche `lot/banc` (schéma 8, yt-dlp non sollicité) ; la section 5, l’import, de `lot/perf-import`
-(schéma 9). Chaque chiffre porte la commande qui le reproduit. Le banc ne remplace pas une mesure
+(schéma 9) ; les sections 7 et 8, le débit local et l’espace disque, de `lot/perf` (schéma 14).
+Chaque chiffre porte la commande qui le reproduit. Le banc ne remplace pas une mesure
 sur iPhone : il dit ce que le serveur coûte, pas ce que l’écran affiche.
 
 ## La machine
@@ -15,6 +16,7 @@ sur iPhone : il dit ce que le serveur coûte, pas ce que l’écran affiche.
 | SQLite | 3.50.4 | `.venv/bin/python -c "import sqlite3; print(sqlite3.sqlite_version)"` |
 | Mémoire | 24 Go | `sysctl -n hw.memsize` |
 | Cœurs | 10 | `sysctl -n hw.ncpu` |
+| Disque | 494,3 Go (512 Go annoncés) | `diskutil info /` (champ « Disk Size ») |
 
 Les chemins `<scratch>` valent
 `/Users/aurelientrouble/.hermes/profiles/promethee/cache/scratch/melos-wt` ; le dépôt est
@@ -394,3 +396,213 @@ et le rendu de la feuille d’import dans le navigateur, qui n’a pas été obs
 - **Le coût de veille est mesuré sur deux minutes**, pas sur une journée : il ne dit rien
   des réveils programmés (radar toutes les 20 h, contrôle de version quotidien, mise à jour
   de yt-dlp hebdomadaire), qui n’ont pas été déclenchés.
+
+## 7. Le débit d’un téléchargement : la partie locale (P2)
+
+Mesuré le 7 décembre 2026 par `scripts/measure_perf.py`, sur la machine décrite en tête de ce
+document. Aucun octet ne sort : yt-dlp n’est jamais appelé, et le fichier que YouTube aurait
+fourni est remplacé par une référence fabriquée localement. Cette section mesure donc le travail
+que le Mac fait **après** le réseau ; le réseau lui-même reste non mesuré (§7.6).
+
+### 7.1 Le protocole
+
+```
+/Users/aurelientrouble/Documents/Hermes/melos/.venv/bin/python scripts/measure_perf.py --work <mesure> --keep
+```
+
+Le script fabrique avec ffmpeg un m4a de 310 s en AAC 128 kbit/s (3 871 721 octets, à comparer
+aux 3,68 Mo d’un titre réel), puis sa copie fragmentée (`-movflags frag_keyframe+empty_moov`),
+la forme que yt-dlp écrit pour un « DASH m4a ». Pour chaque morceau, il exécute sur une copie
+neuve la chaîne de `melos/downloader.py` (`_fetch_and_store`) : conversion du conteneur, deux
+ouvertures mutagen (durée puis codec), pochette sur disque, écriture des tags avec la pochette
+intégrée, relecture de la durée, nom final et déplacement, insertion en base (artiste, album,
+titre, like), dans une base neuve. Chaque étape est chronométrée au `perf_counter_ns` ; les
+valeurs sont la médiane et le maximum de 10 puis 100 morceaux. Deux passes complètes d’affilée,
+la seconde avec `--reuse` (cache chaud), donnent les mêmes ordres de grandeur : total médian
+39,35 et 40,02 ms, conversion 35,05 et 36,00 ms, tags 1,72 et 1,69 ms, base 1,00 et 1,07 ms. Le
+pire cas de la chaîne complète, lui, dépend de l’écriture disque : 47,6 à 48,9 ms sur 10 titres,
+51,8 à 72,5 ms sur 100 selon la passe.
+
+### 7.2 Les étapes, mesurées
+
+| Étape | 10 médiane | 10 pire | 100 médiane | 100 pire |
+|---|---|---|---|---|
+| Vérification du conteneur (déjà standard) | 0,02 ms | 0,04 ms | 0,01 ms | 0,03 ms |
+| Conversion du conteneur (ffmpeg) | 35,05 ms | 36,03 ms | 35,57 ms | 67,71 ms |
+| Ouvertures mutagen (durée + codec) | 0,29 ms | 0,35 ms | 0,29 ms | 0,83 ms |
+| Pochette : écriture + contrôle carré | 0,32 ms | 0,75 ms | 0,31 ms | 1,27 ms |
+| Écriture des tags + pochette intégrée | 1,72 ms | 2,41 ms | 1,70 ms | 4,76 ms |
+| Relecture de la durée | 0,45 ms | 9,00 ms | 0,46 ms | 0,54 ms |
+| Nom final + déplacement | 0,11 ms | 0,81 ms | 0,11 ms | 0,85 ms |
+| Insertion en base (artiste, album, titre, like) | 1,00 ms | 1,08 ms | 1,09 ms | 4,18 ms |
+| **Chaîne complète, hors réseau** | **39,35 ms** | **47,59 ms** | **39,59 ms** | **72,52 ms** |
+
+Lecture. La conversion du conteneur pèse **90 %** de la chaîne (35,57 ms sur 39,59 ms) ; tout le
+reste, tags compris, tient en 4 ms. Les pires cas de 9 ms sur la relecture de la durée et de
+4,8 ms sur les tags sont les premiers fichiers de chaque passe, qui paient l’ouverture à froid
+et l’écriture disque ; la médiane de 100 le neutralise. La pochette est écrite ici à chaque
+titre (110 Ko, le cas défavorable où chaque titre apporte une image neuve) ; quand elle est déjà
+là, cas courant d’un album, `save_cover` retrouve son empreinte et ne réécrit rien : **0,08 ms**.
+Un titre ouvre donc le fichier quatre fois avec mutagen : durée, codec, écriture des tags,
+relecture de la durée ; ces quatre ouvertures et l’écriture des tags tiennent dans les 2,5 ms du
+total hors conversion.
+
+### 7.3 avconvert contre ffmpeg
+
+| Outil | Essais | Médiane | Pire |
+|---|---|---|---|
+| ffmpeg | 10 | 35,24 ms | 41,21 ms |
+| avconvert | 10 | 2 182,31 ms | 2 327,06 ms |
+
+Le repli macOS n’est pas seulement plus lent : son coût est **fixe**, quelle que soit la taille
+du fichier. Un m4a de 30 s et celui de 310 s prennent tous deux 2,17 s, avec 0,03 s de processeur
+seulement : avconvert attend un service du système, il ne travaille pas. `melos/config.py`
+(`find_ffmpeg`) cherche ffmpeg dans le PATH, Homebrew puis `~/.hermes/tools/ffmpeg-*/ffmpeg`, et
+l’application utilise la même fonction : sur ce Mac, c’est bien ffmpeg qui sert, à 35 ms. Une
+seconde passe donne 40,66 ms pour ffmpeg et 2 322,17 ms pour avconvert, le même ordre. Sans
+ffmpeg, chaque titre paierait 2,18 s, soit 100 titres en 3 min 38 au lieu de 3,6 s.
+
+### 7.4 Ce que cela fait au total
+
+| Échelle | Chaîne locale, ffmpeg | Chaîne locale, avconvert seul |
+|---|---|---|
+| 1 titre | 39,6 ms | 2,18 s |
+| Album de 12 titres | 0,48 s | 26,2 s |
+| 100 titres | 4,0 s | 3 min 38 |
+| 5 000 titres | 3 min 18 | 3 h 2 |
+
+Ces totaux supposent le réseau instantané : ils ne sont que le travail local, à ajouter au temps
+de yt-dlp.
+
+### 7.5 Décision proposée pour P2 : pas de parallélisme
+
+Les chiffres disent trois choses.
+
+1. **Le travail local ne justifie pas des jobs simultanés.** À 39,6 ms par titre, dont 35,6 ms
+   pour un unique processus ffmpeg, un album de douze titres coûte un demi-seconde de travail
+   local. Même en supposant un téléchargement de 4 s par titre, ce travail représente 1 % du
+   temps ; à 10 s, 0,4 %. Le parallélisme ne réduit pas ce demi-seconde, il superpose des
+   attentes réseau.
+2. **La base n’est pas le verrou.** Une insertion complète (artiste, album, titre, like) coûte
+   1,1 ms, dans sa propre connexion et sa propre transaction, comme en production. Quatre jobs
+   simultanés ajouteraient quelques millisecondes de contention par seconde, invisibles à côté
+   des 35 ms de conversion.
+3. **Le seul poste qui compte est ffmpeg.** 35 ms avec lui, 2 182 ms sans lui : c’est un rapport
+   de 62. Si la chaîne locale devait un jour poser problème, le levier est de garder ffmpeg
+   trouvable, pas de lancer plusieurs téléchargements.
+
+Ce qui manque pour trancher sur le réseau est nommé au §7.6 : le temps de yt-dlp par titre. La
+décision proposée est donc de **garder un seul job**. Elle se rouvrirait si une mesure réelle
+montrait un temps réseau de plus de 30 s par titre et une file d’album pénible ; un essai à deux
+jobs simultanés, mesuré, serait alors légitime, pas avant.
+
+| Cible de P2 (`docs/ROADMAP.md` §11) | Mesuré | Verdict |
+|---|---|---|
+| Temps médian et goulot connus | 39,6 ms de travail local par titre, 90 % dans le remux ffmpeg, base à 1,1 ms | **tient** |
+| Décider si le parallélisme vaut la complexité | le local hors conversion coûte 4 ms ; un album, 0,5 s | **non**, un seul job reste |
+
+### 7.6 Ce que cette section ne mesure pas
+
+- **Le réseau.** yt-dlp, la résolution YouTube Music et le téléchargement de la pochette distante
+  ne sont pas appelés : un téléchargement réel demande l’adresse domestique du Mac et sort du
+  périmètre de ce lot. Le temps par titre complet reste donc inconnu, et c’est la seule mesure qui
+  pourrait rouvrir la décision de §7.5.
+- **La conversion réelle d’une source non AAC.** `audio.transcode_to_aac` n’est pas chronométré :
+  la référence est déjà de l’AAC, comme le format 140 de YouTube.
+- **Le premier téléchargement à froid.** Les copies de référence sont dans le cache de pages
+  après la première passe ; un vrai fichier arrive par le réseau, en écriture bufferisée, et son
+  coût disque réel n’est pas isolé ici.
+- **Le rendu de l’écran** pendant la conversion : la mesure est côté serveur.
+- **La concurrence.** Rien ici ne simule deux jobs simultanés ; la décision de §7.5 s’appuie sur
+  le coût local, pas sur un essai parallèle.
+
+## 8. L’espace disque : ce que pèse une bibliothèque (P8)
+
+Mesuré le 7 décembre 2026, même machine. Aucun titre n’est lu : les tailles viennent de `stat` et
+de `du`, jamais d’un nom de fichier.
+
+### 8.1 Ce qui est sur le disque aujourd’hui
+
+| Objet | Nombre | Total | Moyenne | Commande |
+|---|---|---|---|---|
+| Musique réelle | 60 m4a | 221,0 Mo | 3,68 Mo (médiane 3,44, de 1,46 à 7,58) | `find … -exec stat -f '%z' {} \;` |
+| Pochettes réelles | 15 jpg | 1,65 Mo | 110,3 Ko | idem |
+| Base réelle | 1 | 237,6 Ko | | `stat` |
+| Archives de sauvegarde | 0 | 0 | | `ls backups` |
+| `pylib` (Python embarqué) | | 10,9 Mo | | `du -sk` |
+| Cache | | 1,52 Go (relevé à 18 h 13) | dont 13 dossiers `melos-update-*` pour 1,46 Go | `du -sk` |
+| Disque | | 494,3 Go | 135 Go libres | `diskutil info /`, `df -g` |
+
+Sur les 15 pochettes, 11 sont référencées par un titre ou un album et 4 sont des restes non
+référencés : `covers.prune_covers` ne les enlève que si le dossier dépasse son plafond de 500 Mo,
+et il est à 1,65 Mo. Les 60 titres et les 15 pochettes sont ceux de la bibliothèque réelle du
+7 décembre ; le dossier `backups` n’a jamais reçu d’archive.
+
+### 8.2 Ce que pèse une archive
+
+`melos.backup.export` ne met jamais l’audio dans le zip : l’archive contient la base copiée par
+l’API SQLite et **toutes** les pochettes du dossier. Mesuré sur des bases synthétiques
+(`scripts/qa_bench_library.py`, graine 7) avec 0,25 pochette par titre, le rapport constaté sur la
+bibliothèque réelle (15 pochettes pour 60 titres), et des pochettes de 110 Ko :
+
+| Titres | Albums | Pochettes | Base | Archive | Écriture de l’archive |
+|---|---|---|---|---|---|
+| 1 000 | 83 | 250 | 0,8 Mo (835,6 à 847,9 Ko selon la passe) | 24,4 Mo | 0,46 s |
+| 5 000 | 416 | 1 250 | 3,4 Mo | 121,9 Mo | 2,0 s |
+
+Cinq archives sont gardées par défaut (`backup.DEFAULT_KEEP`) : 121,9 Mo à 1 000 titres, 609,3 Mo
+à 5 000. Le pire cas, une pochette propre par titre, donne 551 Mo de pochettes à 5 000 et cinq
+archives de 550 Mo chacune, soit 2,8 Go : encore moins que la musique, mais plus négligeable. Le
+plafond de 500 Mo du dossier de pochettes n’est atteint qu’avec 4 500 pochettes de 110 Ko, et la
+purge ne touche jamais une pochette référencée.
+
+### 8.3 La projection, en deux colonnes
+
+| Échelle | Musique | Pochettes | Base | 5 archives | Total | Part d’un disque de 512 Go | Par titre |
+|---|---|---|---|---|---|---|---|
+| 1 000 titres | 3 682,5 Mo | 27,6 Mo | 0,8 Mo | 121,9 Mo | **3 832,9 Mo** | **0,75 %** | 3,83 Mo |
+| 5 000 titres | 18 412,7 Mo | 137,9 Mo | 3,4 Mo | 609,3 Mo | **19 163,3 Mo** | **3,74 %** | 3,83 Mo |
+
+Le total par titre est constant : 3,68 Mo de musique, 28 Ko de pochettes, 122 Ko d’archives,
+moins d’un kilo-octet de base. Cinq mille titres, la cible haute du jalon, tiennent donc dans
+19,2 Go, soit moins de 4 % du disque de 512 Go. À 3,83 Mo par titre, il faudrait environ
+130 000 titres pour remplir 500 Go : le disque n’est pas la contrainte de Melos.
+
+### 8.4 Ce que la mesure a trouvé en plus : les mises à jour
+
+Dans `<data>/cache`, le 7 décembre à 18 h 13, 13 dossiers `melos-update-*` occupent **1,46 Go**,
+environ 118 Mo chacun (le zip de 30 Mo et le bundle décompressé de 87 Mo). `melos/updates.py` définit
+`cleanup_workdirs` (ligne 388) mais aucun appel ne l’exécute : `grep -rn cleanup_workdirs melos/`
+ne rend que la définition. Ce n’est pas la bibliothèque, mais c’est sur le même disque, et c’est
+plus lourd que 380 titres de musique. Une alerte à 5 Go qui ne regarderait que `~/Music/Melos`
+ne le verrait pas.
+
+### 8.5 Décision proposée pour P8
+
+1. **Afficher un chiffre de bibliothèque** qui additionne musique, pochettes, base et archives,
+   calculé par `stat` et non par une estimation. À 3,83 Mo par titre, il se lit et se compare.
+2. **Alerter sur l’espace libre du volume** (`shutil.disk_usage` sur le dossier musique) sous
+   5 Go, pas sur la taille de la bibliothèque : à 3,83 Mo par titre, 5 Go de bibliothèque font
+   déjà 1 300 titres, et le seuil serait atteint par la musique bien avant que le disque ne soit
+   en danger.
+3. **Appeler `cleanup_workdirs` au démarrage** (hors de ce lot) : 1,46 Go récupérés ici, et le
+   cache ne grossit plus à chaque mise à jour. C’est la correction la plus rentable des trois.
+
+| Cible de P8 (`docs/ROADMAP.md` §11) | Mesuré | Verdict |
+|---|---|---|
+| Un chiffre connu | 3,83 Mo par titre ; 3,83 Go à 1 000 titres, 19,16 Go à 5 000 | **tient** |
+| Affiché, et alerte quand le disque passe sous 5 Go | proposition ci-dessus ; rien n’est encore affiché | **à faire**, hors de ce lot |
+
+### 8.6 Ce que cette section ne mesure pas
+
+- **Aucune archive réelle** n’existe sur la machine (`backups` vide) : les tailles du §8.2 sont
+  fabriquées par `backup.export` sur des bases synthétiques, avec les pochettes de QA
+  redimensionnées à la taille moyenne mesurée.
+- **La bibliothèque réelle ne fait que 60 titres** : la moyenne de 3,68 Mo par titre est un
+  échantillon, pas une loi. Un titre d’une heure ou un album de musique classique pèsera plus.
+- **Les caches** (yt-dlp, Deezer, images) varient avec l’usage : le relevé de 1,52 Go est daté du
+  7 décembre, à un instant où deux nouveaux dossiers de mise à jour venaient d’apparaître. Il ne
+  dit rien du plafond d’un cache de plusieurs mois.
+- **Le poids des fichiers non m4a** : la bibliothèque réelle n’en contient aucun ; l’import
+  accepte pourtant le FLAC, le MP3 et le WAV, qui pèsent autrement.
+
