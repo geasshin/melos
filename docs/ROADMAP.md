@@ -589,5 +589,12 @@ Décidée le 7 décembre en même temps que ces corrections, elle s’applique p
 
 Ordre proposé : **C-12 avec C-11 et C-13** (un seul chantier, la règle des deux effets), puis les
 corrections d’une ligne (C-04, C-05, C-16, C-17, C-09, C-01, C-02), puis C-06 et C-07, puis C-03,
-C-10, C-14, C-15, C-20 à C-24 (réglages et libellés), C-19 et C-25, et C-18 en dernier parce
+C-10, C-14, C-15, C-20 à C-24 (réglages et libellés), C-19, C-25 à C-27, et C-18 en dernier parce
 qu’il touche toutes les pages. H1 ouvre le chantier des deux panneaux, dont dépendent C-19, H2, H3 et H4.
+
+### Corrections de la barre de lecture (Mac), 7 décembre
+
+| # | Écran | Ce qu’on voit | Ce qu’on veut | Taille |
+|---|---|---|---|---|
+| C-26 | Barre de lecture, Mac | Le `⋯` « Options du morceau » est posé juste après le libellé de contexte, à côté du bouton de file : il semble concerner la file, pas le morceau | Le `⋯` rejoint le morceau, dans le bloc de gauche, à côté du cœur : c’est bien le morceau qu’il concerne | S |
+| C-27 | Barre de lecture, Mac | Un libellé de contexte (« bandeau Melos » + nom, par exemple « A7 » ou « Écoutés récemment ») sans pochette, alors que la pochette est déjà à gauche avec le titre | Le bloc de gauche porte l’album (pochette, titre, artiste, album), et le libellé de contexte disparaît ou devient une mention discrète sans bandeau : deux fois la même information, dont une sans image, ne se justifie pas | S |
