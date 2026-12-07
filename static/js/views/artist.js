@@ -73,8 +73,8 @@ function DeezerTop({ artistId, artistName }) {
       setLiked((prev) => new Set(prev).add(t.title));
     } catch (err) { toastError(err); }
   };
-  return html`<section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>
-    <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">Populaires</h2></div>
+  return html`<section class="section flush">
+    <div class="section-head pad"><h2 class="sec-title">Populaires</h2></div>
     <div class="tracks">${items.map((t, i) => {
       const off = gone(t);
       const kept = liked.has(t.title);
@@ -99,7 +99,7 @@ function Discography({ artistId, artistName }) {
   if (loading && !data) return html`<${Section} title="Discographie"><${Loader} text="Lecture de la discographie…" /></${Section}>`;
   if (error && !data) return html`<${Section} title="Discographie"><${ErrorNotice} error=${error} retry=${reload} /></${Section}>`;
   if (!data || !data.items || !data.items.length) {
-    return html`<${Section} title="Discographie"><p class="muted" style=${{ fontSize: '13px' }}>La discographie de « ${artistName} » n’est pas disponible.</p></${Section}>`;
+    return html`<${Section} title="Discographie"><p class="muted disco-note">La discographie de « ${artistName} » n’est pas disponible.</p></${Section}>`;
   }
   return html`<${Section} title="Discographie">
     <div class="disco">${data.items.map((a) => html`<${DiscoTile} key=${a.id} item=${a} artistId=${artistId} />`)}</div>
@@ -211,17 +211,17 @@ export function ArtistView({ params }) {
       </div>
     </div>
     <${LibraryLink} artistId=${artist.id} />
-    ${top.length > 0 && html`<section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>
-      <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">Populaires</h2></div>
+    ${top.length > 0 && html`<section class="section flush">
+      <div class="section-head pad"><h2 class="sec-title">Populaires</h2></div>
       <${TrackList} tracks=${showAll ? top : top.slice(0, 5)} context=${context} />
-      ${top.length > 5 && html`<div style=${{ padding: '8px var(--gutter) 0' }}><button class="btn btn-sm btn-ghost" onClick=${() => setShowAll(!showAll)}>${showAll ? 'Moins' : 'Voir plus'}</button></div>`}
+      ${top.length > 5 && html`<div class="more-row tight"><button class="btn btn-sm btn-ghost" onClick=${() => setShowAll(!showAll)}>${showAll ? 'Moins' : 'Voir plus'}</button></div>`}
     </section>`}
     ${top.length === 0 && html`<${DeezerTop} artistId=${artist.id} artistName=${artist.name} />`}
     ${albums.length > 0 && html`<${Section} title="Albums">
       <div class="grid">${albums.map((a) => html`<${Tile} key=${a.id} href=${link('/album/' + a.id)} cover=${a.cover} title=${a.title}
         subtitle=${(a.year ? a.year + ' · ' : '') + plural(a.track_count, 'titre', 'titres')} />`)}</div></${Section}>`}
-    ${singles.length > 0 && html`<section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>
-      <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">Titres seuls</h2></div>
+    ${singles.length > 0 && html`<section class="section flush">
+      <div class="section-head pad"><h2 class="sec-title">Titres seuls</h2></div>
       <${TrackList} tracks=${singles} context=${context} /></section>`}
     <${Discography} artistId=${artist.id} artistName=${artist.name} />
   `;

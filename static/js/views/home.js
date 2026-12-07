@@ -39,8 +39,8 @@ function Header() {
   const pending = (dl.active || 0) + (dl.choice || 0);
   return html`<header class="topbar">
     <a class="wordmark" href=${link('/')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Melos</a>
-    <span class="hide-mobile" style=${{ flex: 1 }}></span>
-    <div style=${{ display: 'flex', gap: '6px' }} class="hide-desktop">
+    <span class="hide-mobile grow"></span>
+    <div class="hide-desktop topbar-acts">
       <a class="icon-btn solid" href=${link('/telechargements')} aria-label=${pending ? `Téléchargements, ${pending} en cours` : 'Téléchargements'}>
         <${Icon} name="inbox" />${pending ? html`<span class="dot">${pending}</span>` : ''}</a>
       <a class="icon-btn solid" href=${link('/reglages')} aria-label="Réglages"><${Icon} name="settings" /></a>

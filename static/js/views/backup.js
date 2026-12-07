@@ -44,7 +44,7 @@ function Archive({ item }) {
   return html`<div class="li">
     <div class="li-main"><div class="t">${when(item.created_at)}</div>
       <div class="s"><span class="num">${fmtBytes(item.size)}</span> · ${name}</div></div>
-    <div style=${{ display: 'flex', gap: 'var(--s-4)' }}>
+    <div class="btn-row">
       <button class="btn btn-sm btn-ghost" disabled=${busy} onClick=${check}><${BusyLabel} busy=${busy} idle="Vérifier" active="Lecture…" /></button>
       <button class="btn btn-sm btn-secondary" onClick=${askRestore}>Restaurer</button>
     </div>

@@ -29,13 +29,17 @@ export function useApi(path, { deps = [], watchLibrary = true } = {}) {
 }
 
 // ------------------------------------------------------------------ briques visuelles
+// Les trois encres de `bandFor()` passent en variables sur le porteur : le CSS peint les traits
+// (melos.css, § bande). La vue ne connaît que la graine ou la teinte.
+export const bandStyle = (b) => ({ '--lead': b.lead, '--second': b.second, '--third': b.third });
+
 export function Band({ seed, hue, class: cls = '' }) {
   const b = bandFor(hue !== undefined && hue !== null ? hue : seed);
-  return html`<div class=${'band ' + cls} aria-hidden="true"><i style=${{ background: b.lead }}></i><i style=${{ background: b.second }}></i><i style=${{ background: b.third }}></i></div>`;
+  return html`<div class=${'band ' + cls} aria-hidden="true" style=${bandStyle(b)}><i></i><i></i><i></i></div>`;
 }
 export function BandChip({ seed, hue }) {
   const b = bandFor(hue !== undefined && hue !== null ? hue : seed);
-  return html`<span class="band-chip" aria-hidden="true"><i style=${{ background: b.lead }}></i><i style=${{ background: b.second }}></i><i style=${{ background: b.third }}></i></span>`;
+  return html`<span class="band-chip" aria-hidden="true" style=${bandStyle(b)}><i></i><i></i><i></i></span>`;
 }
 
 export function Cover({ src, title = '', seed, round = false, class: cls = '', eager = false }) {
@@ -46,9 +50,9 @@ export function Cover({ src, title = '', seed, round = false, class: cls = '', e
   }
   const b = bandFor(seed || title);
   const letter = (title || '?').trim().charAt(0) || '?';
-  return html`<div class=${`cover ph-box ${round ? 'round' : ''} ${cls}`} style=${{ background: b.lead }}>
-    <div class="ph"><div class="band"><i style=${{ background: '#0f1012' }}></i><i style=${{ background: b.second }}></i><i style=${{ background: b.third }}></i></div>
-    <b style=${{ color: b.light ? '#f1f0ec' : '#111214' }}>${letter}</b></div></div>`;
+  return html`<div class=${`cover ph-box ${b.light ? 'light ' : ''}${round ? 'round' : ''} ${cls}`} style=${bandStyle(b)}>
+    <div class="ph"><div class="band"><i></i><i></i><i></i></div>
+    <b>${letter}</b></div></div>`;
 }
 
 export function Section({ title, more, href, children, id }) {
@@ -191,10 +195,10 @@ export function MixCard({ mix }) {
   const b = bandFor(mix.hue);
   const n = mix.kind === 'daily' || mix.kind === 'affinity' || /quotidien/i.test(mix.name) ? String(mix.slot).padStart(2, '0') : null;
   const label = n ? 'Mix' : mix.name;
-  return html`<a class="mixcard" href=${link('/mix/' + mix.id)} style=${{ '--lead': b.lead }}>
+  return html`<a class="mixcard" href=${link('/mix/' + mix.id)} style=${bandStyle(b)}>
     <div class=${'jcard' + (b.light ? ' light' : '')}>
-      ${n ? html`<div class="n">${n}</div><div class="k">${label}</div>` : html`<div class="k" style=${{ fontSize: '19px', lineHeight: 1, opacity: 1 }}>${mix.name}</div>`}
-      <div class="band"><i style=${{ background: '#0f1012' }}></i><i style=${{ background: b.second }}></i><i style=${{ background: b.third }}></i></div>
+      ${n ? html`<div class="n">${n}</div><div class="k">${label}</div>` : html`<div class="k big">${mix.name}</div>`}
+      <div class="band"><i></i><i></i><i></i></div>
       <div class="covers">${(mix.covers || []).slice(0, 3).map((c) => html`<${Cover} src=${c} />`)}</div>
     </div>
     <div><div class="t">${mix.name}</div><div class="s">${mix.subtitle || ''}</div></div>
@@ -275,7 +279,7 @@ export function NavBar() {
 
 export function TopBar({ title, back = false, children }) {
   return html`<header class="topbar">
-    ${title ? html`<h1 class="page-title" style=${{ flex: 1, minWidth: 0 }}>${title}</h1>` : html`<div style=${{ flex: 1 }}></div>`}
+    ${title ? html`<h1 class="page-title grow">${title}</h1>` : html`<div class="grow"></div>`}
     ${children}
   </header>`;
 }

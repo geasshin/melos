@@ -15,7 +15,7 @@ export function LikedView() {
   const context = { type: 'liked', name: 'Titres likés' };
   return html`
     <div class="hero">
-      <div class="cover" style=${{ background: 'var(--fuchsia)', display: 'grid', placeItems: 'center', color: 'var(--ink-inv)', width: 'min(62vw, 232px)', justifySelf: 'center' }}>
+      <div class="cover emblem liked">
         <svg viewBox="0 0 24 24" width="38%" height="38%" fill="currentColor" aria-hidden="true"><path d="M12 20.8s-8.1-4.9-8.1-11a4.7 4.7 0 0 1 8.1-3.2 4.7 4.7 0 0 1 8.1 3.2c0 6.1-8.1 11-8.1 11z"/></svg>
       </div>
       <div class="info">

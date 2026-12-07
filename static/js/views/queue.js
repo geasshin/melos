@@ -15,13 +15,13 @@ export function QueueView() {
   const upcoming = s.queue.length - s.index - 1;
   return html`
     <header class="topbar">
-      <h1 class="page-title" style=${{ flex: 1 }}>File d’attente</h1>
+      <h1 class="page-title grow">File d’attente</h1>
       ${upcoming > 1 && html`<button class="btn btn-sm btn-secondary" onClick=${() => openSheet('add-to-playlist', { tracks: s.queue.slice(s.index) })}>Enregistrer en playlist</button>`}
     </header>
     ${!cur ? html`<${Empty} title="Rien en lecture" text="Lance un album, une playlist, un mix ou un titre : la suite s’affichera ici.">
         <a class="btn btn-secondary" href=${link('/bibliotheque')}>Ouvrir la bibliothèque</a></${Empty}>` : html`
-      <section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>
-        <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">En cours</h2>${s.context && s.context.name && html`<span class="more">${s.context.name}</span>`}</div>
+      <section class="section flush">
+        <div class="section-head pad"><h2 class="sec-title">En cours</h2>${s.context && s.context.name && html`<span class="more">${s.context.name}</span>`}</div>
         <div class="trow playing has-album" role="button" tabindex="0" onClick=${player.toggle}>
           <${Cover} src=${cur.cover} title=${cur.album || cur.title} seed=${cur.album || cur.artist} />
           <div class="txt"><div class="t">${cur.title}</div><div class="s"><span class="ellipsis">${cur.artist_credit || cur.artist}</span></div></div>
@@ -29,9 +29,9 @@ export function QueueView() {
           <div class="end"><span class="dur">${fmtTime(cur.duration)}</span><span class="icon-btn" aria-hidden="true"><${Icon} name=${s.playing ? 'pause' : 'play'} /></span></div>
         </div>
       </section>
-      <section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>
-        <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">À suivre</h2><span class="more">${plural(Math.max(0, upcoming), 'titre', 'titres')}</span></div>
-        <div style=${{ padding: '0 var(--gutter)' }}><${QueueList} /></div>
+      <section class="section flush">
+        <div class="section-head pad"><h2 class="sec-title">À suivre</h2><span class="more">${plural(Math.max(0, upcoming), 'titre', 'titres')}</span></div>
+        <div class="pad"><${QueueList} /></div>
       </section>`}
   `;
 }

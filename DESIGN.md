@@ -25,7 +25,7 @@ Scène d’usage qui a décidé le sombre : l’iPhone, le soir, souvent écran 
 
 Les six encres des bandes : vermillon `#FF5B3A`, soleil `#FFC83D`, cobalt `#3E63FF`, menthe `#2FD69A`, fuchsia `#FF4DAE`, glacier `#7FD3FF`.
 
-Rôles fixes, quelle que soit la collection : soleil = ce qui joue (rangée en cours, aléatoire et répétition actifs, badge de téléchargements) ; fuchsia = like ; menthe = nouveau et réussite ; vermillon adouci `#FF6A4D` = danger ; glacier = focus clavier.
+Rôles fixes, quelle que soit la collection : soleil = ce qui joue (rangée en cours, aléatoire et répétition actifs, badge de téléchargements) ; fuchsia = like ; menthe = nouveau et réussite ; vermillon adouci `#FF6A4D` = danger, et sa teinte de texte `#FF9A85` (`--danger-soft`) pour une phrase d’erreur ; glacier = focus clavier.
 
 ## La bande, signature
 

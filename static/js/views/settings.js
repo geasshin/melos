@@ -116,10 +116,10 @@ function Disk({ disk }) {
   return html`<div class="li col">
     <div class="t">${fmtBytes(lib)} de musique · ${plural(disk.track_count || 0, 'titre', 'titres')}</div>
     <div class="meter set-meter" aria-hidden="true">
-      <i style=${{ width: `${Math.max(0.5, (lib / total) * 100)}%`, background: 'var(--soleil)' }}></i>
-      <i style=${{ width: `${Math.max(0, ((used - lib) / total) * 100)}%`, background: 'var(--line-2)' }}></i>
+      <i class="music" style=${{ width: `${Math.max(0.5, (lib / total) * 100)}%` }}></i>
+      <i class="rest" style=${{ width: `${Math.max(0, ((used - lib) / total) * 100)}%` }}></i>
     </div>
-    <div class="legend"><span><i style=${{ background: 'var(--soleil)' }}></i>Musique de Melos</span><span><i style=${{ background: 'var(--line-2)' }}></i>Autres fichiers</span><span><i style=${{ background: 'var(--raised-2)' }}></i>Libre : ${fmtBytes(disk.free_bytes)}</span></div>
+    <div class="legend"><span><i class="music"></i>Musique de Melos</span><span><i class="rest"></i>Autres fichiers</span><span><i class="free"></i>Libre : ${fmtBytes(disk.free_bytes)}</span></div>
     ${disk.managed_bytes ? html`<div class="s">Dont ${fmtBytes(disk.managed_bytes)} téléchargés par Melos.</div>` : ''}
   </div>`;
 }
@@ -246,7 +246,7 @@ function Update({ version }) {
       <${Err} text=${inst.error} />
     </div>`}
     ${running && html`<div class="set-progress">
-      <div class="meter" aria-hidden="true"><i style=${{ width: `${Math.round((job.progress || 0) * 100)}%`, background: 'var(--soleil)' }}></i></div>
+      <div class="meter" aria-hidden="true"><i class="music" style=${{ width: `${Math.round((job.progress || 0) * 100)}%` }}></i></div>
       <div class="s">${job.message}</div>
     </div>`}
     ${job && job.status === 'done' && html`<div class="s set-ok">${job.message}</div>`}

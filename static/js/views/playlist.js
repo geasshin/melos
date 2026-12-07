@@ -13,7 +13,7 @@ import { fmtTime, fmtTotal, plural } from '../fmt.js';
 function Mosaic({ covers, name }) {
   const c = (covers || []).filter(Boolean);
   if (c.length >= 4) {
-    return html`<div class="cover" style=${{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0 }}>${c.slice(0, 4).map((src) => html`<img src=${src} alt="" style=${{ width: '100%', height: '100%', objectFit: 'cover' }} />`)}</div>`;
+    return html`<div class="cover mosaic">${c.slice(0, 4).map((src) => html`<img src=${src} alt="" />`)}</div>`;
   }
   return html`<${Cover} src=${c[0]} title=${name} seed=${name} eager />`;
 }
@@ -43,7 +43,7 @@ function Reorder({ playlist, tracks, done }) {
       </div>
     </div>`)}</div>
     <div class="stickybar end">
-      <div style=${{ display: 'flex', gap: '8px' }}><button class="btn btn-sm btn-secondary" onClick=${() => done(false)}>Annuler</button>
+      <div class="btn-row"><button class="btn btn-sm btn-secondary" onClick=${() => done(false)}>Annuler</button>
       <button class="btn btn-sm btn-primary" disabled=${saving} onClick=${save}>Enregistrer</button></div></div>`;
 }
 

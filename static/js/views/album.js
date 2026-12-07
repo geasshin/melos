@@ -205,7 +205,7 @@ export function AlbumView({ params }) {
         current=${ctx.current} playing=${isThis && ctx.playing} onPlay=${playMissing}
         onLike=${likeMissing} />`;
     })}</div>
-    ${others.length > 0 && html`<div style=${{ height: '32px' }}></div><${Section} title=${'Plus de ' + album.artist}>
+    ${others.length > 0 && html`<div class="spacer lg"></div><${Section} title=${'Plus de ' + album.artist}>
       <div class="rail">${others.map((a) => html`<${Tile} key=${a.id} href=${link('/album/' + a.id)} cover=${a.cover} title=${a.title} subtitle=${a.year ? String(a.year) : 'Album'} />`)}</div>
     </${Section}>`}
   `;

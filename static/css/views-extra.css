@@ -9,6 +9,28 @@
 .pad { padding-left: var(--gutter); padding-right: var(--gutter); }
 .group-title { margin-bottom: var(--s-6); }
 .small-text { font-size: var(--t-md); line-height: 1.5; max-width: 60ch; }
+/* Dispositions nommées par les vues : rangées de commandes, colonnes de formulaire. */
+.btn-row { display: flex; align-items: center; gap: var(--s-4); }
+.form-row { display: flex; gap: var(--s-4); }
+.form-col { display: grid; gap: var(--s-5); }
+/* Barre d’une liste de titres : lire tout, aléatoire, et le compte à droite. */
+.tracks-bar { display: flex; align-items: center; gap: var(--s-4); padding: 0 var(--gutter) var(--s-6); }
+.tracks-bar .count { margin-left: auto; font-size: var(--t-md); }
+/* Commandes d’une page de collection, au-dessus de la grille. */
+.section-actions { display: flex; flex-wrap: wrap; gap: var(--s-4); margin-bottom: var(--s-7); }
+.section.lib-tabs { margin-bottom: var(--s-7); }
+.section.search-row { margin-bottom: var(--s-8); }
+/* Deux icônes de l’en-tête mobile, serrées. */
+.topbar-acts { display: flex; gap: var(--s-3); }
+/* Meilleur résultat du catalogue : la carte garde la gouttière de la section. */
+.best-row { padding: 0 var(--gutter) var(--s-6); }
+/* Import Spotify : une colonne de formulaire bornée. */
+.spotify-col { display: grid; gap: var(--s-7); max-width: 640px; }
+.spotify-fields { display: grid; gap: var(--s-4); margin-bottom: var(--s-6); }
+/* Discographie absente : une phrase au pas du texte courant. */
+.disco-note { font-size: var(--t-md); }
+/* Radar vide : la phrase garde la gouttière et laisse un peu d’air avant les sorties. */
+.radar-note { padding-bottom: var(--s-9); }
 .li .li-main { min-width: 0; }
 .li-link { color: inherit; transition: background var(--d-fast); }
 .li-link svg { width: var(--t-xl); height: var(--t-xl); color: var(--ink-3); }
@@ -21,6 +43,7 @@
 .day-head .muted { font-size: var(--t-md); white-space: nowrap; }
 .hist-at { font-size: var(--t-sm); color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: var(--s-3); }
 .more-row { padding: var(--s-8) var(--gutter) 0; }
+.more-row.tight { padding-top: var(--s-4); }
 
 /* ------------------------------------------------------------------ formulaires */
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-4); }

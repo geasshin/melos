@@ -83,7 +83,7 @@ function Volume() {
     if (volume > 0) { lastRef.current = volume; player.setVolume(0); } else player.setVolume(lastRef.current || 1);
   };
   return html`<div class="volume">
-    <button class="icon-btn" style=${{ width: '32px', height: '32px' }} onClick=${toggleMute} aria-label=${volume > 0 ? 'Couper le son' : 'Rétablir le son'}>
+    <button class="icon-btn" onClick=${toggleMute} aria-label=${volume > 0 ? 'Couper le son' : 'Rétablir le son'}>
       <${Icon} name=${volume > 0 ? 'volume' : 'volume-off'} /></button>
     <input class="range" type="range" min="0" max="1" step="0.01" value=${volume} style=${{ '--v': `${volume * 100}%` }}
       aria-label="Volume" onInput=${(e) => player.setVolume(parseFloat(e.target.value))} /></div>`;
@@ -123,7 +123,7 @@ export function MiniPlayer() {
   // Sans contexte, la partie écoutée prend l’encre de ce qui joue (soleil) : le trait reste coloré.
   return html`<div class="mini" style=${{ '--lead': lead || 'var(--active)' }} role="region" aria-label="Lecteur">
     ${t ? html`
-      <button class="tap" style=${{ display: 'contents' }} onClick=${() => ui.set({ playerOpen: true })} aria-label="Ouvrir la lecture en cours">
+      <button class="tap" onClick=${() => ui.set({ playerOpen: true })} aria-label="Ouvrir la lecture en cours">
         <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} />
         <div class="txt"><div class="t">${t.title}</div><div class="s">${t.artist_credit || t.artist}</div></div>
       </button>
@@ -151,7 +151,7 @@ export function PlayerBar() {
   const trackOpen = useStore(panelStore, (st) => st.kind === 'track');
   const t = s.track;
   const lead = ctxLead(s.context);
-  return html`<footer class="bar" style=${{ '--lead': lead || '#f1f0ec' }} aria-label="Lecteur">
+  return html`<footer class="bar" style=${{ '--lead': lead || 'var(--ink)' }} aria-label="Lecteur">
     <div class="now">
       ${t ? html`
         <button class="now-art" data-panel="track" aria-label="Fiche du morceau" aria-pressed=${trackOpen ? 'true' : 'false'}
@@ -193,7 +193,7 @@ export function PlayerSheet() {
   }, [open]);
   const close = () => ui.set({ playerOpen: false });
   const goto = (path) => { close(); navigate(path); };
-  return html`<div class=${'sheet-player' + (open ? ' open' : '')} style=${{ '--lead': lead || '#f1f0ec' }} aria-hidden=${open ? 'false' : 'true'}
+  return html`<div class=${'sheet-player' + (open ? ' open' : '')} style=${{ '--lead': lead || 'var(--ink)' }} aria-hidden=${open ? 'false' : 'true'}
       onTouchStart=${(e) => { startY.current = e.touches[0].clientY; }}
       onTouchEnd=${(e) => { if (startY.current !== null && e.changedTouches[0].clientY - startY.current > 120 && e.currentTarget.scrollTop <= 0) close(); startY.current = null; }}>
     <div class="tint"></div>
@@ -206,7 +206,7 @@ export function PlayerSheet() {
       <div class="np-main">
         <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} class="np-art" eager />
         <div class="np-meta">
-          <div style=${{ minWidth: 0 }}>
+          <div class="txt">
             <div class="t">${t.title}</div>
             <div class="s">${t.artist_id ? html`<a href=${link('/artiste/' + t.artist_id)} onClick=${(e) => { e.preventDefault(); goto('/artiste/' + t.artist_id); }}>${t.artist_credit || t.artist}</a>` : t.artist}
               ${t.album && t.album_id ? html` · <a href=${link('/album/' + t.album_id)} onClick=${(e) => { e.preventDefault(); goto('/album/' + t.album_id); }}>${t.album}</a>` : ''}</div>

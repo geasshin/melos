@@ -38,10 +38,10 @@ function FolderBrowser({ dir, browse, files = true, picked, onPick }) {
     ${dir.parent && html`<button onClick=${() => browse(dir.parent)}><${Icon} name="chevron-left" /><span>Dossier parent</span><span></span></button>`}
     ${entries.map((entry) => entry.kind === 'folder'
       ? html`<button key=${entry.path} onClick=${() => browse(entry.path)}><${Icon} name="folder" /><span class="ellipsis">${entry.name}</span>
-          <span class="muted" style=${{ fontSize: '12px' }}>${entry.audio_files ? plural(entry.audio_files, 'fichier', 'fichiers') : ''}</span></button>`
+          <span class="muted count">${entry.audio_files ? plural(entry.audio_files, 'fichier', 'fichiers') : ''}</span></button>`
       : html`<button key=${entry.path} aria-pressed=${picked === entry.path ? 'true' : 'false'} onClick=${() => onPick(entry.path)}>
           <${Icon} name=${picked === entry.path ? 'check-circle' : 'note'} /><span class="ellipsis">${entry.name}</span><span></span></button>`)}
-    ${!entries.length && html`<p class="hint" style=${{ padding: '12px 16px' }}>${files ? 'Aucun fichier audio ni sous-dossier.' : 'Aucun sous-dossier.'}</p>`}
+    ${!entries.length && html`<p class="hint empty-line">${files ? 'Aucun fichier audio ni sous-dossier.' : 'Aucun sous-dossier.'}</p>`}
   </div>`;
 }
 
@@ -199,7 +199,7 @@ function Orphan({ file, reload }) {
   };
   return html`<div class="frow orphan">
     <div class="txt"><div class="t">${file.name}</div><div class="p"><${Path} value=${folderOf(file.path)} /></div></div>
-    <div style=${{ display: 'flex', alignItems: 'center', gap: 'var(--s-4)' }}>
+    <div class="btn-row">
       <span class="size">${fmtBytes(file.size)}</span>
       <button class="btn btn-sm btn-secondary" disabled=${busy} onClick=${add}>Ajouter</button>
     </div>
@@ -210,17 +210,17 @@ function Orphan({ file, reload }) {
 // la sélection part en un seul import ({paths}), avec les mêmes règles qu'un dossier.
 function JobSummary({ job }) {
   const running = job.status === 'running';
-  return html`<div class="list" style=${{ margin: 0 }}><div class="li col">
+  return html`<div class="list flush"><div class="li col">
     <div class="t">${running ? 'Import en cours…' : job.status === 'done' ? 'Import terminé' : 'Import interrompu'}</div>
     <div class="path">${job.path}</div>
-    <dl class="kv" style=${{ marginTop: '8px' }}>
+    <dl class="kv mt-4">
       <dt>Fichiers lus</dt><dd>${job.scanned || 0}</dd>
       <dt>Ajoutés</dt><dd>${job.imported || 0}</dd>
       <dt>Mis à jour</dt><dd>${job.updated || 0}</dd>
       <dt>Albums reconnus</dt><dd>${job.matched || 0}</dd>
       ${job.errors && job.errors.length ? html`<dt>Erreurs</dt><dd>${job.errors.length}</dd>` : ''}
     </dl>
-    ${running && job.current && html`<div class="hint ellipsis" style=${{ marginTop: '6px' }}>${job.current}</div>`}
+    ${running && job.current && html`<div class="hint ellipsis mt-3">${job.current}</div>`}
   </div></div>`;
 }
 
@@ -265,7 +265,7 @@ function ImportFilesSheet() {
     return html`<h2>Importer des fichiers</h2>
       <div class="body">
         <${JobSummary} job=${job} />
-        <div class="actions-row" style=${{ padding: 0 }}>
+        <div class="actions-row">
           ${job.status !== 'running' && html`<button class="btn btn-secondary" onClick=${() => { setJob(null); browse(path); }}>Importer autre chose</button>`}
           <button class="btn btn-primary" onClick=${closeSheet}>Fermer</button>
         </div>
@@ -274,21 +274,21 @@ function ImportFilesSheet() {
   return html`<h2>Importer des fichiers</h2>
     <div class="body">
       <p>Les fichiers restent où ils sont : Melos les lit, sans les déplacer ni les modifier.</p>
-      <form style=${{ display: 'flex', gap: '8px' }} onSubmit=${(e) => { e.preventDefault(); browse(path); }}>
+      <form class="form-row" onSubmit=${(e) => { e.preventDefault(); browse(path); }}>
         <input class="input" value=${path} onInput=${(e) => setPath(e.target.value)} placeholder="/Users/…/Musique" aria-label="Dossier à parcourir" autocapitalize="none" autocorrect="off" spellcheck=${false} />
         <button class="btn btn-ghost" type="submit">Ouvrir</button>
       </form>
-      ${error && html`<p class="hint" style=${{ color: '#ff9a85' }}>${error.message}</p>`}
+      ${error && html`<p class="hint err">${error.message}</p>`}
       ${dir && html`<div class="folder-list">
         ${dir.parent && html`<button onClick=${() => browse(dir.parent)}><${Icon} name="chevron-left" /><span>Dossier parent</span><span></span></button>`}
         ${dir.entries.map((entry) => entry.kind === 'folder'
           ? html`<button key=${entry.path} onClick=${() => browse(entry.path)}><${Icon} name="folder" /><span class="ellipsis">${entry.name}</span>
-              <span class="muted" style=${{ fontSize: '12px' }}>${entry.audio_files ? plural(entry.audio_files, 'fichier', 'fichiers') : ''}</span></button>`
+              <span class="muted count">${entry.audio_files ? plural(entry.audio_files, 'fichier', 'fichiers') : ''}</span></button>`
           : html`<button key=${entry.path} aria-pressed=${picked.includes(entry.path) ? 'true' : 'false'} onClick=${() => toggle(entry.path)}>
               <${Icon} name=${picked.includes(entry.path) ? 'check-circle' : 'note'} /><span class="ellipsis">${entry.name}</span><span></span></button>`)}
-        ${!dir.entries.length && html`<p class="hint" style=${{ padding: '12px 16px' }}>Aucun fichier audio ni sous-dossier.</p>`}
+        ${!dir.entries.length && html`<p class="hint empty-line">Aucun fichier audio ni sous-dossier.</p>`}
       </div>`}
-      <div class="actions-row" style=${{ padding: 0 }}>
+      <div class="actions-row">
         <button class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
         <button class="btn btn-primary" disabled=${!picked.length} onClick=${start}>${picked.length > 1 ? `Importer ${picked.length} fichiers` : 'Importer la sélection'}</button>
       </div>

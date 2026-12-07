@@ -106,7 +106,7 @@ function Toasts() {
 function ServerBanner() {
   const down = useStore(ui, (s) => s.serverDown);
   if (!down) return null;
-  return html`<div class="notice error" role="alert" style=${{ marginTop: '8px' }}><${Icon} name="warning" />
+  return html`<div class="notice error mt-4" role="alert"><${Icon} name="warning" />
     <div>${OFFLINE_MESSAGE}</div><span></span></div>`;
 }
 

@@ -162,7 +162,7 @@ export function LyricsBody({ track }) {
 export function QueueList({ limit }) {
   const { queue, index } = useStore(playerStore, (st) => ({ queue: st.queue, index: st.index }));
   const upcoming = queue.slice(index + 1, limit ? index + 1 + limit : undefined);
-  if (!upcoming.length) return html`<p class="muted" style=${{ padding: '8px 0', fontSize: '13px' }}>Rien à suivre. Lance un album, une playlist ou un mix.</p>`;
+  if (!upcoming.length) return html`<p class="muted queue-none">Rien à suivre. Lance un album, une playlist ou un mix.</p>`;
   return html`<div class="tracks">${upcoming.map((t, k) => {
     const i = index + 1 + k;
     return html`<div class="trow" key=${t.id + ':' + i} role="button" tabindex="0" onClick=${() => player.jump(i)}

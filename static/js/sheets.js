@@ -43,7 +43,7 @@ function Shell({ children, label }) {
 
 function Head({ track }) {
   return html`<div class="sheet-head"><${Cover} src=${track.cover} title=${track.album || track.title} seed=${track.album || track.artist} />
-    <div style=${{ minWidth: 0 }}><div class="t ellipsis">${track.title}</div><div class="s ellipsis">${track.artist_credit || track.artist}${track.album ? ' · ' + track.album : ''}</div></div></div>`;
+    <div class="txt"><div class="t ellipsis">${track.title}</div><div class="s ellipsis">${track.artist_credit || track.artist}${track.album ? ' · ' + track.album : ''}</div></div></div>`;
 }
 
 function Item({ icon, label, onClick, danger = false, href }) {

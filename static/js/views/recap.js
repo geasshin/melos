@@ -2,7 +2,7 @@
 // cette vue ne fait que les mettre en scène.
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
-import { useApi, Loader, ErrorNotice, BusyLabel } from '../ui.js';
+import { useApi, Loader, ErrorNotice, BusyLabel, bandStyle } from '../ui.js';
 import { bandFor } from '../fmt.js';
 import { link, navigate } from '../router.js';
 import { toast, toastError } from '../store.js';
@@ -13,12 +13,12 @@ import { plural } from '../fmt.js';
 function Visuel({ src, seed, title }) {
   const b = bandFor(seed || title || 'melos');
   const lettre = (title || seed || '').trim().charAt(0).toUpperCase();
-  return html`<div class="rec-visuel" style=${{ background: b.lead }}>
+  return html`<div class=${'rec-visuel' + (b.light ? ' light' : '')} style=${bandStyle(b)}>
     ${src ? html`<img src=${src} alt="" loading="lazy" decoding="async" />` : html`
-      <i class="v1" style=${{ background: '#0f1012' }}></i>
-      <i class="v2" style=${{ background: b.second }}></i>
-      <i class="v3" style=${{ background: b.third }}></i>
-      <b style=${{ color: b.light ? '#f1f0ec' : '#111214' }}>${lettre}</b>`}
+      <i class="v1"></i>
+      <i class="v2"></i>
+      <i class="v3"></i>
+      <b>${lettre}</b>`}
   </div>`;
 }
 

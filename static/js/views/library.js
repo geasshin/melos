@@ -79,17 +79,17 @@ function Tracks({ sort, addTo = null, artist = null }) {
         trailing=${html`<button class=${'icon-btn add-one' + (added.has(t.id) ? ' done' : '')} aria-pressed=${added.has(t.id) ? 'true' : 'false'}
           aria-label=${added.has(t.id) ? `Retirer ${t.title} de ${addTo.name}` : `Ajouter ${t.title} à ${addTo.name}`}
           onClick=${(e) => { e.stopPropagation(); toggle(t); }}><${Icon} name=${added.has(t.id) ? 'check' : 'plus'} /></button>`} />`)}</div>
-      <div ref=${sentinel} style=${{ height: '1px' }}></div>
+      <div ref=${sentinel} class="sentinel"></div>
     </div>`;
   }
   return html`<div>
-    <div style=${{ display: 'flex', gap: '8px', padding: '0 var(--gutter) 12px', alignItems: 'center' }}>
+    <div class="tracks-bar">
       <button class="btn btn-sm btn-primary" onClick=${() => player.playList(items, 0, context)}><${Icon} name="play" />Tout lire</button>
       <button class="btn btn-sm btn-secondary" onClick=${() => player.playShuffled(items, context)}><${Icon} name="shuffle" />Aléatoire</button>
-      <span class="muted" style=${{ marginLeft: 'auto', fontSize: '13px' }}>${plural(total, 'titre', 'titres')}</span>
+      <span class="muted count">${plural(total, 'titre', 'titres')}</span>
     </div>
     <${TrackList} tracks=${items} context=${context} />
-    <div ref=${sentinel} style=${{ height: '1px' }}></div>
+    <div ref=${sentinel} class="sentinel"></div>
     ${busy && items.length > 0 && html`<${Loader} />`}
   </div>`;
 }
@@ -115,7 +115,7 @@ function Playlists() {
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
   return html`<div class="section">
-    <div style=${{ display: 'flex', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' }}>
+    <div class="section-actions">
       <button class="btn btn-sm btn-primary" onClick=${() => openSheet('new-playlist', {})}><${Icon} name="plus" />Nouvelle playlist</button>
       <a class="btn btn-sm btn-secondary" href=${link('/import-spotify')}><${Icon} name="spotify" />Importer de Spotify</a>
       <a class="btn btn-sm btn-secondary" href=${link('/bilan')}><${Icon} name="wave" />Ton année</a>
@@ -128,10 +128,10 @@ function Playlists() {
 function ImportJob({ job }) {
   if (!job) return null;
   const running = job.status === 'running';
-  return html`<div class="list" style=${{ margin: 0 }}><div class="li col">
+  return html`<div class="list flush"><div class="li col">
     <div class="t">${running ? 'Import en cours…' : job.status === 'done' ? 'Import terminé' : 'Import interrompu'}</div>
     <div class="path">${job.path}</div>
-    <dl class="kv" style=${{ marginTop: '8px' }}>
+    <dl class="kv mt-4">
       <dt>Fichiers lus</dt><dd>${job.scanned || 0}</dd>
       <dt>Ajoutés</dt><dd>${job.imported || 0}</dd>
       <dt>Mis à jour</dt><dd>${job.updated || 0}</dd>
@@ -139,7 +139,7 @@ function ImportJob({ job }) {
       <dt>Formats non lus par l’iPhone</dt><dd>${job.skipped_unsupported || 0}</dd>
       ${job.errors && job.errors.length ? html`<dt>Erreurs</dt><dd>${job.errors.length}</dd>` : ''}
     </dl>
-    ${running && job.current && html`<div class="hint ellipsis" style=${{ marginTop: '6px' }}>${job.current}</div>`}
+    ${running && job.current && html`<div class="hint ellipsis mt-3">${job.current}</div>`}
   </div></div>`;
 }
 
@@ -175,23 +175,23 @@ function ImportSheet() {
   return html`<h2>Importer un dossier</h2>
     <div class="body">
       ${job ? html`<${ImportJob} job=${job} />
-        ${job.status !== 'running' && html`<div class="actions-row" style=${{ padding: 0 }}><button class="btn btn-secondary" onClick=${() => setJob(null)}>Importer un autre dossier</button>
+        ${job.status !== 'running' && html`<div class="actions-row"><button class="btn btn-secondary" onClick=${() => setJob(null)}>Importer un autre dossier</button>
           <button class="btn btn-primary" onClick=${() => { closeSheet(); navigate('/bibliotheque'); }}>Voir la bibliothèque</button></div>`}`
       : html`
         <p>Les fichiers restent où ils sont : Melos les lit, sans jamais les déplacer ni les modifier. m4a, mp3, flac, wav et aiff sont pris ; l’Opus et l’Ogg sont ignorés, l’iPhone ne les lit pas.</p>
         ${native && html`<button class="btn btn-secondary" onClick=${async () => { const p = await window.melosNative.pickFolder(); if (p) start(p); }}><${Icon} name="folder" />Choisir un dossier sur le Mac…</button>`}
-        <form style=${{ display: 'flex', gap: '8px' }} onSubmit=${(e) => { e.preventDefault(); browse(path); }}>
+        <form class="form-row" onSubmit=${(e) => { e.preventDefault(); browse(path); }}>
           <input class="input" value=${path} onInput=${(e) => setPath(e.target.value)} placeholder="/Users/…/Musique" aria-label="Chemin du dossier" autocapitalize="none" autocorrect="off" spellcheck=${false} />
           <button class="btn btn-ghost" type="submit">Ouvrir</button>
         </form>
-        ${error && html`<p class="hint" style=${{ color: '#ff9a85' }}>${error.message}</p>`}
+        ${error && html`<p class="hint err">${error.message}</p>`}
         ${dir && html`<div class="folder-list">
           ${dir.parent && html`<button onClick=${() => browse(dir.parent)}><${Icon} name="chevron-left" /><span>Dossier parent</span><span></span></button>`}
           ${dir.entries.filter((e) => e.kind !== 'file').map((e) => html`<button key=${e.path} onClick=${() => browse(e.path)}><${Icon} name="folder" /><span class="ellipsis">${e.name}</span>
-            <span class="muted" style=${{ fontSize: '12px' }}>${e.audio_files ? plural(e.audio_files, 'fichier', 'fichiers') : ''}</span></button>`)}
-          ${!dir.entries.some((e) => e.kind !== 'file') && html`<p class="hint" style=${{ padding: '12px 16px' }}>Aucun sous-dossier.</p>`}
+            <span class="muted count">${e.audio_files ? plural(e.audio_files, 'fichier', 'fichiers') : ''}</span></button>`)}
+          ${!dir.entries.some((e) => e.kind !== 'file') && html`<p class="hint empty-line">Aucun sous-dossier.</p>`}
         </div>`}
-        <div class="actions-row" style=${{ padding: 0 }}>
+        <div class="actions-row">
           <button class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
           <button class="btn btn-primary" disabled=${!path} onClick=${() => start(path)}>Importer ce dossier</button>
         </div>`}
@@ -222,12 +222,12 @@ export function LibraryView({ params, query }) {
   if (addId) {
     const pl = target.data && target.data.playlist;
     return html`<div class="lib-col">
-      <header class="topbar"><h1 class="page-title" style=${{ flex: 1, minWidth: 0 }}>Ajouter des titres</h1></header>
+      <header class="topbar"><h1 class="page-title grow">Ajouter des titres</h1></header>
       ${pl ? html`<${Tracks} sort=${sort} addTo=${{ id: pl.id, name: pl.name, present: (target.data.tracks || []).map((t) => t.id) }} />` : html`<${Loader} />`}</div>`;
   }
   return html`<div class="lib-col">
     <header class="topbar">
-      <h1 class="page-title" style=${{ flex: 1 }}>Bibliothèque</h1>
+      <h1 class="page-title grow">Bibliothèque</h1>
       <button class="icon-btn solid" aria-label="Importer un dossier" onClick=${openImport}><${Icon} name="folder" /></button>
       <a class="icon-btn solid hide-desktop" href=${link('/reglages')} aria-label="Réglages"><${Icon} name="settings" /></a>
     </header>
@@ -235,7 +235,7 @@ export function LibraryView({ params, query }) {
         <a class="btn btn-primary" href=${link('/recherche')}><${Icon} name="search" />Chercher un titre</a>
         <a class="btn btn-secondary" href=${link('/import-spotify')}><${Icon} name="spotify" />Importer de Spotify</a></${Empty}>`
     : html`
-      <div class="section" style=${{ marginBottom: '16px' }}>
+      <div class="section lib-tabs">
         <div class=${'lib-bar' + (artistId ? ' filtered' : '')}>
           <div class="seg seg-fill" role="tablist" aria-label="Sections de la bibliothèque">
             ${TABS.map(([k, label]) => html`<button role="tab" aria-selected=${tab === k ? 'true' : 'false'} onClick=${() => navigate('/bibliotheque' + (k === 'titres' ? '' : '/' + k), { replace: true })}>${label}</button>`)}

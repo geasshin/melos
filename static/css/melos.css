@@ -40,6 +40,7 @@
   --like: var(--fuchsia);
   --new: var(--menthe);
   --danger: #ff6a4d;
+  --danger-soft: #ff9a85;
   --info: var(--glacier);
   --focus: var(--glacier);
   /* Typo */
@@ -87,6 +88,11 @@ input, textarea, select { font: inherit; font-size: 16px; color: inherit; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--ink-2); }
 .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Dispositions communes : la vue nomme l’arrangement, le CSS le tient. */
+.grow { flex: 1; min-width: 0; }
+.mt-3 { margin-top: var(--s-3); }
+.mt-4 { margin-top: var(--s-4); }
+.sentinel { height: 1px; }
 @media (hover: hover) and (pointer: fine) {
   ::-webkit-scrollbar { width: 12px; height: 12px; }
   ::-webkit-scrollbar-thumb { background: var(--raised-2); border-radius: 8px; border: 3px solid var(--bg); }
@@ -133,6 +139,9 @@ input, textarea, select { font: inherit; font-size: 16px; color: inherit; }
 .mark i:nth-child(3) { top: 42px; background: var(--cobalt); }
 
 .section { padding: 0 var(--gutter); margin-bottom: var(--s-10); }
+/* Respiration entre deux blocs d’une même page, sans titre : deux hauteurs seulement. */
+.spacer { height: var(--s-9); }
+.spacer.lg { height: var(--s-10); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-6); margin-bottom: var(--s-6); min-height: 24px; }
 .section-head .more { font: 600 var(--t-md)/1 var(--ui); color: var(--ink-2); white-space: nowrap; }
 /* Le titre et son action forment un seul bloc à gauche : le + suit le titre, il ne part pas au bout
@@ -184,6 +193,8 @@ input, textarea, select { font: inherit; font-size: 16px; color: inherit; }
 .sheet .input:focus { background: var(--surface); }
 textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7); resize: vertical; line-height: 1.4; }
 .hint { font-size: var(--t-sm); color: var(--ink-2); line-height: 1.4; }
+/* Une phrase d’erreur sous un champ ou un dossier : la teinte douce du danger, lisible sur le fond. */
+.hint.err { color: var(--danger-soft); }
 /* Texte d’appoint (sous-titre de feuille, précision) : utilisée par plusieurs vues, longtemps sans règle. */
 .small { font-size: var(--t-md); line-height: 1.45; }
 .searchbox { position: relative; }
@@ -212,6 +223,11 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 /* ------------------------------------------------------------------ bande (signature) */
 .band { display: grid; gap: 3px; }
 .band i { display: block; height: 6px; }
+/* Les trois encres viennent de l’état (`bandFor`), posées en variables sur le porteur : la vue
+   nomme la bande, le CSS peint les traits. */
+.band i:nth-child(1), .band-chip i:nth-child(1) { background: var(--lead); }
+.band i:nth-child(2), .band-chip i:nth-child(2) { background: var(--second); }
+.band i:nth-child(3), .band-chip i:nth-child(3) { background: var(--third); }
 .band i:nth-child(2) { height: 4px; }
 .band i:nth-child(3) { height: 2px; }
 .band-chip { display: inline-grid; gap: 2px; width: 18px; flex: none; }
@@ -221,9 +237,15 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .cover { position: relative; overflow: hidden; background: var(--raised); border-radius: var(--r-sm); flex: none; aspect-ratio: 1; }
 .cover img { width: 100%; height: 100%; object-fit: cover; }
 .cover.round { border-radius: 50%; }
+/* Pochette mosaïque d’une playlist : quatre pochettes en deux colonnes, sans air entre elles. */
+.cover.mosaic { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
 .cover .ph { position: absolute; inset: 0; display: grid; align-content: end; padding: 12%; }
 .cover .ph b { font: 900 clamp(16px, 42cqw, 64px)/.8 var(--cond); text-transform: uppercase; color: var(--ink-inv); }
-.cover.ph-box { container-type: inline-size; }
+.cover.ph-box { container-type: inline-size; background: var(--lead); }
+/* Le premier trait d’une bande posée sur une pochette prend le fond : elle se découpe dans l’aplat. */
+.cover .ph .band i:nth-child(1) { background: var(--bg); }
+/* Encre claire sur la seule teinte où le texte sombre ne se lit pas (bandFor().light). */
+.cover.ph-box.light b { color: var(--ink); }
 .cover .ph .band { position: absolute; left: 0; right: 0; top: 14%; gap: 2px; }
 .cover .ph .band i { height: 9%; min-height: 3px; }
 .cover .ph .band i:nth-child(2) { height: 6%; min-height: 2px; }
@@ -280,6 +302,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 /* Résultat du catalogue */
 .crow { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: var(--s-6); min-height: 64px; padding: var(--s-4) var(--gutter); position: relative; transition: background var(--d-fast); }
 .crow .cover { width: 48px; }
+.crow .txt { min-width: 0; }
 .crow .t { font: 600 var(--t-base)/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crow .s { font-size: var(--t-md); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crow .tags { display: flex; gap: var(--s-3); margin-top: 3px; flex-wrap: nowrap; overflow: hidden; }
@@ -301,6 +324,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 /* Meilleur résultat */
 .best { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--s-7); align-items: center; padding: var(--s-7); border-radius: var(--r-lg); background: var(--surface); position: relative; }
 .best .cover { width: 96px; border-radius: var(--r-sm); }
+.best .txt { min-width: 0; }
 .best .t { font: 700 var(--t-xl)/1.15 var(--ui); overflow-wrap: anywhere; }
 .best .s { color: var(--ink-2); margin-top: 2px; font-size: var(--t-md); }
 .best .tags { display: flex; gap: var(--s-3); margin-top: var(--s-4); flex-wrap: wrap; }
@@ -335,7 +359,10 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .mixcard .jcard.light { color: var(--ink); }
 .mixcard .n { font: 900 clamp(44px, 16vw, 72px)/.8 var(--cond); letter-spacing: -.01em; }
 .mixcard .k { font: 800 12px/1 var(--cond); letter-spacing: .09em; text-transform: uppercase; margin-top: 4px; opacity: .8; }
+/* Mix nommé plutôt que numéroté : le nom tient la place du numéro, à sa taille de lecture. */
+.mixcard .k.big { font-size: 19px; line-height: 1; opacity: 1; }
 .mixcard .jcard .band { position: absolute; left: 0; right: 0; bottom: 18%; gap: 3px; }
+.mixcard .jcard .band i:nth-child(1) { background: var(--bg); }
 .mixcard .jcard .band i { height: 10px; } .mixcard .jcard .band i:nth-child(2) { height: 6px; } .mixcard .jcard .band i:nth-child(3) { height: 3px; }
 .mixcard .covers { position: absolute; right: 8px; bottom: 6px; display: flex; }
 .mixcard .covers .cover { width: 22px; border-radius: 3px; box-shadow: 0 0 0 2px var(--lead); }
@@ -355,8 +382,14 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 
 /* ------------------------------------------------------------------ en-têtes de collection */
 .hero { padding: var(--s-4) var(--gutter) var(--s-8); display: grid; gap: var(--s-8); position: relative; }
+/* En-tête d’un import : le bloc des titres suit la pochette de plus près. */
+.hero.compact { padding-bottom: var(--s-6); }
 .hero .cover { width: min(62vw, 260px); justify-self: center; border-radius: var(--r-md); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
 .hero .cover.round { border-radius: 50%; }
+/* Pochette d’une collection sans image : l’aplat de son encre, et son signe au centre. */
+.hero .cover.emblem { width: min(62vw, 232px); display: grid; place-items: center; color: var(--ink-inv); }
+.hero .cover.emblem.liked { background: var(--like); }
+.hero .cover.emblem.radar { background: var(--new); }
 .hero .info { display: grid; gap: var(--s-4); min-width: 0; }
 .hero .kind { font: 800 13px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); display: flex; align-items: center; gap: var(--s-4); }
 .hero h1 { font: 800 clamp(34px, 10vw, 64px)/.9 var(--cond); text-transform: uppercase; overflow-wrap: anywhere; letter-spacing: .005em; }
@@ -374,7 +407,10 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .hero.mixhero .jcard.light { color: var(--ink); }
 .hero.mixhero .jcard .n { font: 900 120px/.8 var(--cond); }
 .hero.mixhero .jcard .k { font: 800 16px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; margin-top: 6px; opacity: .8; }
+/* Mix nommé : le nom prend la place du numéro, en grand. */
+.hero.mixhero .jcard .k.big { font-size: 30px; line-height: 1; opacity: 1; }
 .hero.mixhero .jcard .band { position: absolute; left: 0; right: 0; bottom: 18%; }
+.hero.mixhero .jcard .band i:nth-child(1) { background: var(--bg); }
 .hero.mixhero .jcard .band i { height: 16px; } .hero.mixhero .jcard .band i:nth-child(2) { height: 10px; } .hero.mixhero .jcard .band i:nth-child(3) { height: 5px; }
 .hero-tint { position: absolute; inset: 0 0 auto; height: 420px; z-index: -1; opacity: .3; background: linear-gradient(to bottom, var(--lead, var(--raised)), transparent); pointer-events: none; }
 
@@ -405,6 +441,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .mini .s { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini .icon-btn { color: var(--ink); }
 .mini .icon-btn.liked { color: var(--like); }
+/* Le bloc du morceau ouvre la lecture en cours : le bouton prête sa zone, sans boîte à lui. */
+.mini .tap { display: contents; }
 /* Trait franc : 3 px sur un fond assez clair pour se lire, partie écoutée dans l’encre du contexte. */
 .mini .track { position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; background: color-mix(in srgb, var(--ink) 26%, transparent); border-radius: 2px; overflow: hidden; }
 .mini .track i { position: absolute; inset: 0; transform-origin: left; background: var(--lead, var(--ink)); transform: scaleX(var(--p, 0)); }
@@ -427,6 +465,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .np-meta .t { font: 700 23px/1.15 var(--ui); overflow-wrap: anywhere; }
 .np-meta .s { font-size: 16px; color: var(--ink-2); margin-top: 3px; }
 .np-meta .s a { color: inherit; }
+.np-meta .txt { min-width: 0; }
 .np-meta .icon-btn svg { width: 28px; height: 28px; }
 .seek { margin-top: var(--s-8); position: relative; height: 24px; display: grid; align-items: center; cursor: pointer; touch-action: none; }
 .seek .bar { height: 4px; border-radius: 2px; background: #2e2f34; position: relative; overflow: hidden; }
@@ -445,6 +484,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .np-extra .icon-btn { color: var(--ink); }
 .volume { display: flex; align-items: center; gap: var(--s-4); flex: 1; max-width: 220px; color: var(--ink-2); }
 .volume svg { width: 18px; height: 18px; flex: none; }
+.volume .icon-btn { width: var(--s-10); height: var(--s-10); }
 .range { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: transparent; cursor: pointer; }
 .range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--ink) var(--v, 100%), #2e2f34 var(--v, 100%)); }
 .range::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--ink); margin-top: -4px; }
@@ -454,6 +494,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .np-queue .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--s-2); }
 .np-queue h2 { font: 800 16px/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
 .np-queue .trow { padding-left: 0; padding-right: 0; }
+/* File vide dans le panneau ou la lecture en cours : une phrase, au pas du texte d’appoint. */
+.queue-none { padding: var(--s-4) 0; font-size: var(--t-md); }
 
 /* ------------------------------------------------------------------ barre de lecture (bureau) */
 .bar { display: none; }
@@ -469,6 +511,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .sheet .sheet-head .cover { width: 48px; }
 .sheet .sheet-head .t { font: 600 var(--t-base)/1.25 var(--ui); }
 .sheet .sheet-head .s { font-size: var(--t-md); color: var(--ink-2); }
+.sheet .sheet-head .txt { min-width: 0; }
 .sheet h2 { font: 800 24px/1 var(--cond); text-transform: uppercase; padding: 0 var(--s-8); margin-bottom: var(--s-4); }
 .sheet .body { padding: 0 var(--s-8); display: grid; gap: var(--s-7); }
 .sheet .body p { color: var(--ink-2); line-height: 1.5; }
@@ -496,6 +539,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 
 /* ------------------------------------------------------------------ listes de réglages */
 .list { display: grid; margin: 0 var(--gutter); border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
+/* Une liste posée dans une colonne qui porte déjà sa gouttière (feuille, carte) n’en reprend pas. */
+.list.flush { margin: 0; }
 .list > * + * { border-top: 1px solid var(--line); }
 .li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-6); align-items: center; min-height: 56px; padding: var(--s-5) var(--s-7); }
 .li .t { font: 600 var(--t-base)/1.25 var(--ui); }
@@ -503,6 +548,10 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .li.col { grid-template-columns: 1fr; }
 .meter { height: 8px; border-radius: 4px; background: var(--raised-2); overflow: hidden; display: flex; }
 .meter i { display: block; height: 100%; }
+/* Les parts du disque et la progression d’une mise à jour : mêmes teintes que la légende. */
+.meter i.music, .legend i.music { background: var(--soleil); }
+.meter i.rest, .legend i.rest { background: var(--line-2); }
+.legend i.free { background: var(--raised-2); }
 .update-box { margin-top: 10px; padding: 14px; border-radius: var(--r-md); background: var(--raised); border: 1px solid var(--line); width: 100%; }
 .update-box .t { font-family: var(--ui); font-weight: 650; font-size: 15px; }
 .update-box a { color: var(--soleil); text-decoration: none; }
@@ -518,11 +567,15 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .folder-list button { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: var(--s-6); align-items: center; width: 100%; min-height: 48px; padding: 0 var(--s-7); text-align: left; }
 .folder-list button + button { border-top: 1px solid var(--line); }
 .folder-list svg { width: 20px; height: 20px; color: var(--ink-2); }
+.folder-list .count { font-size: var(--t-sm); }
+.folder-list .empty-line { padding: var(--s-6) var(--s-7); }
 .path { font: 500 13px/1.45 var(--ui); color: var(--ink-2); overflow-wrap: normal; word-break: normal; }
 
 /* Import Spotify */
 .pick { display: grid; grid-template-columns: 22px 40px minmax(0, 1fr) auto; gap: var(--s-6); align-items: center; min-height: 56px; padding: var(--s-2) var(--gutter); }
 .pick .cover { width: 40px; }
+.pick .txt { min-width: 0; }
+.pick .dur { font-size: 12.5px; }
 .pick .t { font: 600 14.5px/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pick .s { font-size: var(--t-md); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pick.owned { opacity: .55; }
@@ -534,13 +587,18 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .dl { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: var(--s-6); align-items: center; padding: var(--s-4) var(--gutter); min-height: 60px; }
 .dl .cover { width: 44px; }
 .dl .t { font: 600 14.5px/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl .txt { min-width: 0; }
+.dl .acts { display: flex; align-items: center; gap: var(--s-1); }
 .dl .s { font-size: var(--t-sm); color: var(--ink-2); line-height: 1.35; }
-.dl .s.err { color: #ff9a85; }
+.dl .s.err { color: var(--danger-soft); }
 .dl .pbar { height: 3px; border-radius: 2px; background: var(--line); margin-top: 6px; overflow: hidden; }
 .dl .pbar i { display: block; height: 100%; background: var(--soleil); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform var(--d-slow) var(--ease); }
 .choices { display: grid; gap: var(--s-3); padding: 0 var(--gutter) var(--s-6) calc(var(--gutter) + 56px); }
 .choice { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: var(--s-6); align-items: center; padding: var(--s-3); border-radius: var(--r-md); background: var(--surface); text-align: left; }
 .choice .cover { width: 40px; }
+.choice .t { font: 600 14px/1.25 var(--ui); }
+.choice .s { font-size: 12.5px; }
+.choice .dur { font-size: 12.5px; }
 
 /* Artistes : discographie */
 .disco { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-7) var(--s-6); }
@@ -690,12 +748,14 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .rec-name { font: 700 var(--t-xl)/1.15 var(--ui); }
 .rec-row { display: flex; gap: var(--s-4); flex-wrap: wrap; align-items: baseline; color: var(--ink-2); font: 500 var(--t-md)/1 var(--ui); }
 .rec-row i { color: var(--ink-3); font-style: normal; }
-.rec-visuel { width: 64px; height: 64px; border-radius: var(--r-md); overflow: hidden; position: relative; display: grid; place-items: center; }
+.rec-visuel { width: 64px; height: 64px; border-radius: var(--r-md); overflow: hidden; position: relative; display: grid; place-items: center; background: var(--lead); }
 .rec-visuel img { width: 100%; height: 100%; object-fit: cover; }
 .rec-visuel i { position: absolute; inset: 0; clip-path: polygon(0 100%, 100% 0, 100% 34%, 0 100%); }
-.rec-visuel i.v2 { clip-path: polygon(0 100%, 100% 34%, 100% 67%, 0 100%); }
-.rec-visuel i.v3 { clip-path: polygon(0 100%, 100% 67%, 100% 100%, 0 100%); }
-.rec-visuel b { position: relative; font: 700 24px/1 var(--cond); }
+.rec-visuel i.v1 { background: var(--bg); }
+.rec-visuel i.v2 { clip-path: polygon(0 100%, 100% 34%, 100% 67%, 0 100%); background: var(--second); }
+.rec-visuel i.v3 { clip-path: polygon(0 100%, 100% 67%, 100% 100%, 0 100%); background: var(--third); }
+.rec-visuel b { position: relative; font: 700 24px/1 var(--cond); color: var(--ink-inv); }
+.rec-visuel.light b { color: var(--ink); }
 .rec-top-inline { display: flex; align-items: center; gap: var(--s-6); }
 .rec-line { display: flex; align-items: baseline; gap: var(--s-4); }
 .rec-line b { font: 700 var(--t-xl)/1 var(--cond); color: var(--active); }

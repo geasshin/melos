@@ -48,7 +48,7 @@ function CatalogRow({ c, state, liked, onPick, onLike }) {
       ${busy ? html`<span class="crow-play"><${Ring} value=${state.progress || 0} indeterminate=${!state.progress} size=${22} /></span>`
         : html`<span class="crow-play" aria-hidden="true"><${Icon} name=${playing && now.playing ? 'pause' : 'play'} /></span>`}
     </div>
-    <div style=${{ minWidth: 0 }}>
+    <div class="txt">
       <div class="t">${c.title}</div>
       <div class="s">${(c.artists && c.artists.join(', ')) || c.artist}${c.album ? ' · ' + c.album : ''}</div>
       <${Tags} c=${c} />
@@ -71,7 +71,7 @@ function BestCard({ c, state, liked, onPick, onLike, reference }) {
   const busy = state && !['done', 'error', 'cancelled'].includes(state.status);
   return html`<div class="best">
     <${Cover} src=${c.thumbnail} title=${c.album || c.title} seed=${c.album || c.artist} eager />
-    <div style=${{ minWidth: 0 }}>
+    <div class="txt">
       <div class="t">${c.title}</div>
       <div class="s">${(c.artists && c.artists.join(', ')) || c.artist}${c.album ? ' · ' + c.album : ''} · <span class="num">${fmtTime(c.duration)}</span></div>
       <${Tags} c=${c} />
@@ -173,7 +173,7 @@ export function SearchView({ query }) {
 
   return html`<div class="search-col">
     <header class="topbar"><h1 class="page-title">Recherche</h1></header>
-    <div class="section" style=${{ marginBottom: '20px' }}>
+    <div class="section search-row">
       <form class="searchbox" role="search" onSubmit=${(e) => { e.preventDefault(); inputRef.current && inputRef.current.blur(); }}>
         <${Icon} name="search" />
         <input ref=${inputRef} class="input" type="search" placeholder="Titre, artiste, album…" value=${q} onInput=${(e) => setQ(e.target.value)}
@@ -185,23 +185,23 @@ export function SearchView({ query }) {
     ${isSpotifyLink(q) && html`<div class="notice ok"><${Icon} name="spotify" /><div>Lien Spotify reconnu.</div>
       <button class="btn btn-sm btn-primary" onClick=${() => navigate('/import-spotify?url=' + encodeURIComponent(q.trim()))}>Importer</button></div>`}
 
-    ${lt.length > 0 && html`<section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>
-      <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">Dans ta bibliothèque</h2></div>
+    ${lt.length > 0 && html`<section class="section flush">
+      <div class="section-head pad"><h2 class="sec-title">Dans ta bibliothèque</h2></div>
       <${TrackList} tracks=${lt.slice(0, 6)} context=${{ type: 'search', name: 'Recherche' }} />
     </section>`}
     ${loc && loc.albums && loc.albums.length > 0 && html`<section class="section"><div class="rail">${loc.albums.map((a) => html`<${Tile} key=${'al' + a.id} href=${link('/album/' + a.id)} cover=${a.cover} title=${a.title} subtitle=${'Album · ' + a.artist} />`)}
       ${(loc.artists || []).map((a) => html`<${Tile} key=${'ar' + a.id} artist href=${link('/artiste/' + a.id)} cover=${a.image} round title=${a.name} subtitle="Artiste" />`)}</div></section>`}
 
-    ${q.trim().length >= 2 && !isSpotifyLink(q) && html`<section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>
-      <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">Catalogue</h2>
+    ${q.trim().length >= 2 && !isSpotifyLink(q) && html`<section class="section flush">
+      <div class="section-head pad"><h2 class="sec-title">Catalogue</h2>
         ${cat.loading && html`<span class="more">recherche…</span>`}</div>
       ${cat.error && html`<${ErrorNotice} error=${cat.error} />`}
       ${!data && cat.loading && html`<${Loader} text="Le Mac interroge le catalogue…" />`}
       ${data && data.needs_choice && html`<div class="notice warn"><${Icon} name="info" /><div>Plusieurs versions se ressemblent. Choisis la bonne : un appui la joue.</div><span></span></div>`}
       ${data && html`<${ArtistRail} artists=${data.artists} onOpen=${openArtist} />`}
-      ${best && html`<div style=${{ padding: '0 var(--gutter) 12px' }}><${BestCard} c=${best} state=${states[best.video_id]} liked=${likedIds.has(best.video_id)} onPick=${pick} onLike=${like} reference=${data.reference} /></div>`}
+      ${best && html`<div class="best-row"><${BestCard} c=${best} state=${states[best.video_id]} liked=${likedIds.has(best.video_id)} onPick=${pick} onLike=${like} reference=${data.reference} /></div>`}
       ${others.map((c) => html`<${CatalogRow} key=${c.video_id} c=${c} state=${states[c.video_id]} liked=${likedIds.has(c.video_id)} onPick=${pick} onLike=${like} />`)}
-      ${data && !data.candidates.length && html`<p class="muted" style=${{ padding: '0 var(--gutter)' }}>Aucun résultat dans le catalogue pour « ${remote} ».</p>`}
+      ${data && !data.candidates.length && html`<p class="muted pad">Aucun résultat dans le catalogue pour « ${remote} ».</p>`}
     </section>`}
   </div>`;
 }

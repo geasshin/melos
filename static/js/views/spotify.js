@@ -31,7 +31,7 @@ function Preview({ data, onReset }) {
     } catch (err) { toastError(err); setBusy(false); }
   };
   return html`
-    <div class="hero" style=${{ paddingBottom: '12px' }}>
+    <div class="hero compact">
       <${Cover} src=${data.cover} title=${data.name} eager />
       <div class="info">
         <div class="kind">${SOURCE[data.source] || 'Import'}${data.owner ? ' · ' + data.owner : ''}</div>
@@ -41,10 +41,10 @@ function Preview({ data, onReset }) {
     </div>
     ${(data.notes || []).map((n) => html`<div class="notice warn"><${Icon} name="info" /><div>${n}</div><span></span></div>`)}
     ${data.truncated && !(data.notes || []).length && html`<div class="notice warn"><${Icon} name="info" /><div>La page publique de Spotify s’arrête à 100 titres. Pour la suite, exporte la playlist en CSV (Exportify) ou ajoute des identifiants API dans les réglages.</div><span></span></div>`}
-    <div class="section" style=${{ display: 'grid', gap: '8px', marginBottom: '12px' }}>
+    <div class="section spotify-fields">
       <label class="field"><span class="label">Nom de la playlist dans Melos</span>
         <input class="input" value=${name} onInput=${(e) => setName(e.target.value)} maxlength="120" /></label>
-      <div style=${{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+      <div class="btn-row">
         <button class="btn btn-sm btn-ghost" onClick=${() => setSel(allOn ? new Set() : new Set(all.map((i) => i.index)))}>${allOn ? 'Tout décocher' : 'Tout cocher'}</button>
         <button class="btn btn-sm btn-secondary" onClick=${onReset}>Autre playlist</button>
       </div>
@@ -55,8 +55,8 @@ function Preview({ data, onReset }) {
         <span class="check" role="checkbox" aria-checked=${on ? 'true' : 'false'} aria-disabled=${it.in_library ? 'true' : 'false'} tabindex="0"
           onKeyDown=${(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!it.in_library) toggle(it.index); } }}><${Icon} name="check" /></span>
         <${Cover} title=${it.album || it.title} seed=${it.album || it.artist} />
-        <div style=${{ minWidth: 0 }}><div class="t">${it.title}</div><div class="s">${it.artist}${it.album ? ' · ' + it.album : ''}${it.in_library ? ' · déjà là' : ''}</div></div>
-        <span class="muted num" style=${{ fontSize: '12.5px' }}>${it.duration ? fmtTime(it.duration) : ''}</span>
+        <div class="txt"><div class="t">${it.title}</div><div class="s">${it.artist}${it.album ? ' · ' + it.album : ''}${it.in_library ? ' · déjà là' : ''}</div></div>
+        <span class="muted num dur">${it.duration ? fmtTime(it.duration) : ''}</span>
       </div>`;
     })}</div>
     <div class="stickybar"><span>${plural(sel.size, 'titre choisi', 'titres choisis')}</span>
@@ -88,20 +88,20 @@ export function SpotifyView({ query }) {
   };
   return html`
     <header class="topbar">
-      <h1 class="page-title" style=${{ flex: 1 }}>Importer de Spotify</h1>
+      <h1 class="page-title grow">Importer de Spotify</h1>
     </header>
     ${busy && !data && html`<${Loader} text="Lecture de la playlist…" />`}
     ${data ? html`<${Preview} data=${data} onReset=${() => { setData(null); setUrl(''); }} />` : html`
-      <div class="section" style=${{ display: 'grid', gap: '16px', maxWidth: '640px' }}>
-        <form style=${{ display: 'grid', gap: '10px' }} onSubmit=${(e) => { e.preventDefault(); if (url.trim()) read(url.trim()); }}>
+      <div class="section spotify-col">
+        <form class="form-col" onSubmit=${(e) => { e.preventDefault(); if (url.trim()) read(url.trim()); }}>
           <label class="field"><span class="label">Lien de la playlist</span>
             <input class="input" value=${url} onInput=${(e) => setUrl(e.target.value)} placeholder="https://open.spotify.com/playlist/…" inputmode="url"
               autocapitalize="none" autocorrect="off" spellcheck=${false} /></label>
           <div><button class="btn btn-primary" type="submit" disabled=${!url.trim() || busy}><${Icon} name="link" />Lire la playlist</button></div>
         </form>
-        <div class="list" style=${{ margin: 0 }}><div class="li">
+        <div class="list flush"><div class="li">
           <div><div class="t">Ou un fichier CSV</div><div class="s">Un export Exportify, TuneMyMusic ou Soundiiz : titre, artiste, album, ISRC. Marche sans aucun compte, pour une playlist de toute taille.</div></div>
-          <div><input ref=${fileRef} type="file" accept=".csv,text/csv" style=${{ display: 'none' }} onChange=${onFile} />
+          <div><input ref=${fileRef} type="file" accept=".csv,text/csv" hidden onChange=${onFile} />
             <button class="btn btn-sm btn-secondary" onClick=${() => fileRef.current && fileRef.current.click()}><${Icon} name="file" />Choisir</button></div>
         </div></div>
       </div>`}
