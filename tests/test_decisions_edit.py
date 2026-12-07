@@ -14,7 +14,8 @@ import shutil
 from pathlib import Path
 
 from conftest import FIXTURES, add_track
-from melos import custom_mixes, db
+from melos import custom_mixes, db, library
+from test_library import FakeCatalogue, _catalogue_payload, _tagged_folder
 
 
 def _copy(directory: Path, name: str, source: str = "tone-a.m4a") -> Path:
@@ -153,3 +154,78 @@ def test_fixing_the_album_artist_keeps_a_featuring_on_one_of_its_tracks(app, cli
     tracks = _tracks(app)
     assert tracks["Un"]["artist"] == "Various Artists"
     assert tracks["Un"]["artist_credit"] == "Artiste A feat. D"
+
+
+# ---------------------------------------------------------------- V6. albums homonymes
+
+def _rows(app, sql: str) -> list[dict]:
+    with app.db() as conn:
+        return [dict(row) for row in conn.execute(sql).fetchall()]
+
+
+def _twelve(prefix: str, start: int = 1) -> list[str]:
+    return [f"{prefix} {index}" for index in range(start, start + 12)]
+
+
+def test_an_album_with_the_same_tracklist_matches():
+    titles = ["Menace", "Autre temps", "Fin"]
+    assert library.album_title_matches("Deux frères", "Deux frères", titles, list(titles))
+
+
+def test_a_deluxe_edition_that_adds_three_tracks_still_matches():
+    """L’ancienne liste est contenue dans la nouvelle : l’édition avec bonus reste le même album."""
+    plain = ["Menace", "Autre temps", "Fin"]
+    deluxe = plain + ["Bonus 1", "Bonus 2", "Bonus 3"]
+
+    assert library.album_title_matches("Deux frères", "Deux frères (Deluxe)", plain, deluxe)
+    # La casse, les accents et la ponctuation ne comptent pas dans les titres comparés.
+    assert library.album_title_matches("Deux frères", "Deux frères", ["Menace", "Autre temps"],
+                                       ["MENACE", "Autre temps."])
+
+
+def test_a_homonym_album_with_another_tracklist_is_refused():
+    """« Greatest Hits » et « Greatest Hits II » : même compte de pistes, autres morceaux."""
+    assert not library.album_title_matches("Greatest Hits", "Greatest Hits II",
+                                           _twelve("Rangement"), _twelve("Volume deux"))
+
+
+def test_a_best_of_and_its_volume_two_are_not_the_same_album():
+    best_of = _twelve("Best of", 1)
+    best_of_two = _twelve("Best of volume deux", 1)
+    assert not library.album_title_matches("Best Of", "Best Of Vol 2", best_of, best_of_two)
+
+
+def test_an_import_does_not_join_the_sheet_of_a_homonym_album(app, monkeypatch, tmp_path):
+    """L’import d’un « Greatest Hits II » prenait l’identifiant, la pochette et l’année d’un autre."""
+    first = _tagged_folder(tmp_path / "un", ["Aube", "Brume", "Cime"], album="Greatest Hits")
+    library.import_folder(app, str(first))                       # la bibliothèque, sans catalogue
+    assert len(_rows(app, "SELECT id FROM albums")) == 1
+
+    app.config.network = True
+    app.deezer = FakeCatalogue([_catalogue_payload(title="Greatest Hits",
+                                                   tracks=["Aube", "Brume", "Cime"])])
+    monkeypatch.setattr(library.covers, "save_remote_cover", lambda *a: ("catalogue.jpg", b"jpg"))
+    second = _tagged_folder(tmp_path / "deux", ["Nuit", "Orage", "Vent"], album="Greatest Hits II")
+
+    result = library.import_folder(app, str(second))
+
+    assert result["imported"] == 3 and result["matched"] == 0
+    albums = {row["title"]: row for row in _rows(app, "SELECT title, deezer_id FROM albums")}
+    assert set(albums) == {"Greatest Hits", "Greatest Hits II"}
+    assert albums["Greatest Hits II"]["deezer_id"] is None
+
+
+def test_an_import_links_a_deluxe_edition_that_adds_tracks(app, monkeypatch, tmp_path):
+    app.config.network = True
+    app.deezer = FakeCatalogue([_catalogue_payload(
+        title="Deux frères (Deluxe)",
+        tracks=["Menace", "Autre temps", "Fin", "Bonus 1", "Bonus 2", "Bonus 3"])])
+    monkeypatch.setattr(library.covers, "save_remote_cover", lambda *a: ("catalogue.jpg", b"jpg"))
+    folder = _tagged_folder(tmp_path / "album", ["Menace", "Autre temps", "Fin"],
+                            album="Deux frères")
+
+    result = library.import_folder(app, str(folder))
+
+    assert result["matched"] == 1
+    album = _rows(app, "SELECT deezer_id FROM albums")[0]
+    assert album["deezer_id"] == 11524812

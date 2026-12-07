@@ -25,7 +25,8 @@ Contract (see docs/contrat.md § Bibliothèque):
     (album artist, album). A group of at least MIN_ALBUM_TRACKS tracks with one non-empty album
     title and one album artist is an album. If its album row carries no deezer_id, the catalogue is
     searched once (artist by name_key, title by name_key or by containment once edition mentions
-    are dropped, see album_title_matches). A hit writes albums.deezer_id, takes the catalogue cover
+    are dropped, and only if the candidate's tracklist is the same album or one of its editions,
+    see album_title_matches). A hit writes albums.deezer_id, takes the catalogue cover
     when the album had none or only a file's one, fills a missing year, numbers the tracks that had
     no track number from the catalogue tracklist, and attaches the imported tracks to a row that
     already carries that deezer_id instead of keeping a second one (the emptied album is pruned).
@@ -517,7 +518,11 @@ def _editionless_key(title: str | None) -> str:
     return " ".join(_EDITION_WORDS.sub(" ", models.name_key(title)).split())
 
 
-def album_title_matches(wanted: str | None, found: str | None) -> bool:
+def album_title_matches(wanted: str | None, found: str | None,
+                        wanted_titles: list[str] | None = None,
+                        found_titles: list[str] | None = None,
+                        wanted_count: int | None = None,
+                        found_count: int | None = None) -> bool:
     """La règle de correspondance des titres d'album, écrite une fois et testée.
 
     Deux titres correspondent quand leur `name_key` est identique, ou quand, mentions d'édition
@@ -526,18 +531,54 @@ def album_title_matches(wanted: str | None, found: str | None) -> bool:
     2011) ». La contenance demande au moins deux mots du côté contenu : un album nommé « Deux » ne
     se relie pas à « Deux frères ». Un complément qui n'est pas une mention d'édition (« Live à
     Bercy ») passe : la règle ne juge que le titre, et l'artiste doit correspondre exactement.
+
+    Le titre ne suffit pas quand les deux listes de titres sont connues (`wanted_titles`,
+    `found_titles`) : il faut encore que l'une contienne l'autre, casse, accents et ponctuation
+    ignorés. Une édition avec bonus passe (l'ancienne liste est dans la nouvelle) ; « Greatest
+    Hits » ne prend pas la fiche de « Greatest Hits II », dont la liste est autre. Sans liste d'un
+    côté, seuls les nombres de pistes (`wanted_count`, `found_count`) restent à comparer, et deux
+    éditions d'un même album n'en diffèrent que de quelques bonus (`TRACK_COUNT_TOLERANCE`).
     """
     left, right = models.name_key(wanted), models.name_key(found)
     if not left or not right:
         return False
     if left == right:
-        return True
+        return _tracklists_match(wanted_titles, found_titles, wanted_count, found_count)
     left, right = _editionless_key(wanted), _editionless_key(found)
     if not left or not right:
         return False
     if left == right:
+        return _tracklists_match(wanted_titles, found_titles, wanted_count, found_count)
+    if not (_contained_in(left, right) or _contained_in(right, left)):
+        return False
+    return _tracklists_match(wanted_titles, found_titles, wanted_count, found_count)
+
+
+# Deux éditions d'un même album peuvent différer de quelques pistes (bonus d'une réédition).
+TRACK_COUNT_TOLERANCE = 2
+
+
+def _track_keys(titles: list[str] | None) -> set[str]:
+    """Titres normalisés (casse, accents, ponctuation) d'une liste de titres de morceaux."""
+    return {key for key in (models.name_key(title) for title in titles or ()) if key}
+
+
+def _tracklists_match(wanted_titles: list[str] | None, found_titles: list[str] | None,
+                      wanted_count: int | None = None, found_count: int | None = None) -> bool:
+    """Les deux listes de titres sont-elles celles du même album, ou d'une de ses éditions ?
+
+    Les deux listes connues : l'une doit contenir l'autre, sans quoi c'est un autre album qui porte
+    un titre proche. Une seule liste connue : on ne compare plus que les nombres de pistes, avec la
+    tolérance des éditions. Aucune liste : le titre seul décide, comme avant.
+    """
+    left, right = _track_keys(wanted_titles), _track_keys(found_titles)
+    if left and right:
+        return left <= right or right <= left
+    left_count = wanted_count if wanted_count is not None else len(left)
+    right_count = found_count if found_count is not None else len(right)
+    if not left_count or not right_count:
         return True
-    return _contained_in(left, right) or _contained_in(right, left)
+    return abs(int(left_count) - int(right_count)) <= TRACK_COUNT_TOLERANCE
 
 
 def _contained_in(short: str, long: str) -> bool:
@@ -560,8 +601,19 @@ def _album_row_matches(artist: str | None, title: str | None, row: dict) -> bool
     return album_title_matches(title, row.get("title"))
 
 
-def _catalogue_album(client, artist: str, title: str) -> dict | None:
-    """La fiche complète du catalogue pour cet album, ou None. Réseau : aucune connexion ouverte."""
+def _catalogue_track_titles(data: dict) -> list[str]:
+    """Les titres de la tracklist d'une fiche du catalogue, vides retirés."""
+    return [str(item["title"]) for item in data.get("tracks") or []
+            if isinstance(item, dict) and item.get("title")]
+
+
+def _catalogue_album(client, artist: str, title: str, titles: list[str] | None = None) -> dict | None:
+    """La fiche complète du catalogue pour cet album, ou None. Réseau : aucune connexion ouverte.
+
+    `titles` sont les titres des morceaux que la bibliothèque possède pour cet album : le titre de
+    l'album ne suffit pas à reconnaître le bon disque, et une fiche dont la liste de titres ne
+    contient pas la nôtre (ni l'inverse) est un autre album qui porte un titre proche.
+    """
     query = f"{artist} {title}".strip()
     try:
         rows = client.search_album(query, limit=8) or []
@@ -576,8 +628,14 @@ def _catalogue_album(client, artist: str, title: str) -> dict | None:
         except Exception as exc:
             log.info("catalogue album %s unreadable: %s", row.get("id"), exc)
             continue
-        if isinstance(data, dict) and data.get("id"):
-            return data
+        if not isinstance(data, dict) or not data.get("id"):
+            continue
+        if not album_title_matches(title, data.get("title") or row.get("title"), titles,
+                                   _catalogue_track_titles(data),
+                                   found_count=data.get("nb_tracks") or row.get("nb_tracks")):
+            log.info("catalogue album %s refused for %s: another tracklist", row.get("id"), title)
+            continue
+        return data
     return None
 
 
@@ -641,10 +699,14 @@ def _link_album(app, client, group: dict) -> bool:
             "SELECT al.id, al.deezer_id, al.cover FROM albums al JOIN artists ar ON ar.id = al.artist_id "
             "WHERE ar.name_key = ? AND al.title_key = ? ORDER BY al.id LIMIT 1",
             (artist_key, title_key)).fetchone()
-    if row is None or row["deezer_id"]:
-        return False  # déjà relié : aucun appel au catalogue
-    album_id = int(row["id"])
-    data = _catalogue_album(client, group["artist"], group["title"])
+        if row is None or row["deezer_id"]:
+            return False  # déjà relié : aucun appel au catalogue
+        album_id = int(row["id"])
+        # Les titres que la bibliothèque possède pour cet album : la fiche du catalogue ne vaut
+        # que si sa tracklist les contient, ou en est contenue (édition avec bonus).
+        titles = [r["title"] for r in conn.execute(
+            "SELECT title FROM tracks WHERE album_id = ? ORDER BY id", (album_id,)).fetchall()]
+    data = _catalogue_album(client, group["artist"], group["title"], titles)
     if data is None:
         return False
     file_covers = {record.get("cover") for record in group["records"] if record.get("cover")}
