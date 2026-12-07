@@ -108,6 +108,13 @@ function MusicDirSheet({ current, onSaved }) {
     </form>`;
 }
 
+// L’espace libre se lit en Go entiers : « 42 Go libres », jamais de décimale inutile.
+const goFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+function freeGo(bytes) {
+  const go = Math.max(0, Math.floor((bytes || 0) / 1e9));
+  return `${goFormat.format(go)} Go libres`;
+}
+
 function Disk({ disk }) {
   if (!disk) return null;
   const total = disk.total_bytes || 1;
@@ -115,11 +122,13 @@ function Disk({ disk }) {
   const lib = disk.library_bytes || 0;
   return html`<div class="li col">
     <div class="t">${fmtBytes(lib)} de musique · ${plural(disk.track_count || 0, 'titre', 'titres')}</div>
+    <div class="s">${freeGo(disk.free_bytes)}</div>
+    ${disk.low_space && html`<div class="set-disk-warn" role="status">Peu d’espace libre : fais de la place.</div>`}
     <div class="meter set-meter" aria-hidden="true">
       <i style=${{ width: `${Math.max(0.5, (lib / total) * 100)}%`, background: 'var(--soleil)' }}></i>
       <i style=${{ width: `${Math.max(0, ((used - lib) / total) * 100)}%`, background: 'var(--line-2)' }}></i>
     </div>
-    <div class="legend"><span><i style=${{ background: 'var(--soleil)' }}></i>Musique de Melos</span><span><i style=${{ background: 'var(--line-2)' }}></i>Autres fichiers</span><span><i style=${{ background: 'var(--raised-2)' }}></i>Libre : ${fmtBytes(disk.free_bytes)}</span></div>
+    <div class="legend"><span><i style=${{ background: 'var(--soleil)' }}></i>Musique de Melos</span><span><i style=${{ background: 'var(--line-2)' }}></i>Autres fichiers</span><span><i style=${{ background: 'var(--raised-2)' }}></i>Libre</span></div>
     ${disk.managed_bytes ? html`<div class="s">Dont ${fmtBytes(disk.managed_bytes)} téléchargés par Melos.</div>` : ''}
   </div>`;
 }

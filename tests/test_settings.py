@@ -7,6 +7,7 @@ import json
 import os
 import time
 import zipfile
+from collections import namedtuple
 
 import pytest
 
@@ -59,7 +60,7 @@ def test_get_settings_shape(app):
     assert state["data_dir"] == str(app.config.data_dir)
     assert state["radar_days"] == 30
     assert set(state["disk"]) == {"library_bytes", "managed_bytes", "track_count", "free_bytes",
-                                  "total_bytes"}
+                                  "total_bytes", "low_space"}
     assert set(state["ytdlp"]) == {"version", "installed", "restart_required", "job", "last_update_at"}
     assert state["ytdlp"]["job"] is None and state["ytdlp"]["last_update_at"] is None
     assert set(state["tools"]) == {"ffmpeg", "avconvert", "js_runtime"}
@@ -79,6 +80,26 @@ def test_disk_usage_counts_library_and_managed(app, tmp_path):
     assert usage["library_bytes"] == 140
     assert usage["managed_bytes"] == 40
     assert usage["free_bytes"] > 0 and usage["total_bytes"] > 0
+
+
+@pytest.mark.parametrize(("free_bytes", "expected"), [
+    (5_000_000_000, False),   # pile 5 Go : « descendre sous » est strict
+    (4_900_000_000, True),
+    (5_100_000_000, False),
+    (0, True),
+])
+def test_low_disk_warning_decides_on_injected_bytes(free_bytes, expected):
+    assert settings.low_disk_warning(free_bytes) is expected
+
+
+def test_disk_usage_reports_low_space_from_injected_free_bytes(app, monkeypatch):
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(settings.shutil, "disk_usage",
+                        lambda path: usage(total=100_000_000_000, used=96_000_000_000,
+                                           free=4_000_000_000))
+    disk = settings.disk_usage(app)
+    assert disk["free_bytes"] == 4_000_000_000
+    assert disk["low_space"] is True
 
 
 # ---------------------------------------------------------------- update
