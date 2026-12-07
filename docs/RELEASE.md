@@ -10,15 +10,13 @@ Une release GitHub se crée en poussant un tag. Cette page dit comment, ce que f
 ./scripts/release.sh minor          # 0.1.0 → 0.2.0
 ```
 
-**Quel numéro choisir.** Deux étages, décidés par Aurélien :
+**Quel numéro choisir.** Décidé par Aurélien le 7 décembre 2026, et la session ne le change pas :
 
-- **Le train de correctifs** : `patch`, tant qu’on corrige, qu’on polit et qu’on ajoute des
-  morceaux d’interface. Les numéros s’égrènent sans complexe, 0.3.1 → 0.3.2 → … → 0.3.58, une
-  release par lot vérifié. « On incrémente très largement. »
-- **La version stable** : `minor`, décidée par lui, jamais par le script. La 0.4 ne contient rien
-  de neuf : elle est la somme des 0.3.x, stabilisée et revérifiée à fond. Avant de la couper, on
-  peut encore y glisser les derniers correctifs de bugs qui traînent. La 1.0 se décide de la même
-  façon.
+- **Le train courant est `0.4.x`** : `0.4.1`, `0.4.2`, `0.4.3`, une release par lot vérifié. C'est
+  `patch`, sans exception, aussi longtemps qu'il ne demande pas autre chose.
+- **Le passage à `0.5`, puis à la 1.0, est sa décision seule.** Aucun script ne le déclenche, aucun
+  nombre de commits ne l'impose. La 0.4.0 a été coupée à la main le 7 décembre, en même temps que la
+  règle : avant elle, le train était en `0.3.x`.
 
 Sans cette règle, on atteint la 1.0 en une semaine.
 

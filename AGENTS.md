@@ -91,6 +91,12 @@ Conséquence à garder en tête : un serveur permanent rend inutile un « bouton
 
 `main` est toujours publiable. Une release se crée uniquement par `./scripts/release.sh`, jamais par un tag posé à la main : le workflow vérifie que le tag correspond à `__version__` et que les tests passent avant de construire le DMG. Voir `docs/RELEASE.md`.
 
+**Numérotation, décidée par Aurélien le 7 décembre 2026.** On reste dans le train `0.4.x` : `0.4.1`,
+`0.4.2`, `0.4.3`, une release par lot vérifié, aussi longtemps qu'il ne demande pas explicitement la
+`0.5`. `minor` et `major` ne se choisissent jamais tout seuls : le passage à la version suivante est
+sa décision, pas une conséquence du nombre de commits. La 0.4.0 est la dernière version coupée à la
+main.
+
 Le dépôt est public : rien de personnel n’y entre (pas de bibliothèque musicale, pas de captures de la vraie bibliothèque, pas de secret Spotify). Les captures de `docs/captures/` viennent de la bibliothèque fictive `scripts/qa_library.py`.
 
 ## Conventions
