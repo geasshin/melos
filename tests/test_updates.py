@@ -6,6 +6,8 @@ import json
 import os
 import shutil
 import subprocess
+import sys
+import time
 import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -386,3 +388,50 @@ def test_network_error_writes_no_latest_version(app, monkeypatch):
     assert status["available"] is False and status["latest"] is None
     assert status["error"] and "GitHub" in status["error"]
     assert _stamps(app)[1] is None
+
+# ---------------------------------------------------------------- le cache des mises à jour
+
+def test_an_abandoned_update_folder_leaves_and_a_fresh_one_stays(app):
+    """Un dossier laissé par un échec ou un arrêt ne sert plus ; celui d'une mise à jour en cours reste."""
+    cache = Path(app.config.cache_dir)
+    cache.mkdir(parents=True, exist_ok=True)
+    old = cache / "melos-update-abandonne"
+    old.mkdir()
+    (old / "Melos.app").mkdir()
+    stamp = time.time() - 7200
+    os.utime(old, (stamp, stamp))
+    fresh = cache / "melos-update-en-cours"
+    fresh.mkdir()
+
+    updates.cleanup_workdirs(app)
+
+    assert not old.exists()
+    assert fresh.exists()
+
+
+def test_the_server_sweeps_the_cache_when_it_starts(app, monkeypatch):
+    """Le serveur appelle le nettoyage au démarrage : sans cet appel, le cache grossit sans fin."""
+    from melos import server
+
+    called = []
+    monkeypatch.setattr(updates, "cleanup_workdirs", lambda a: called.append(a))
+    monkeypatch.setattr(server, "DownloadWorker", None, raising=False)
+    monkeypatch.setattr(server, "Scheduler", None, raising=False)
+
+    class Stop:
+        def start(self):
+            pass
+
+    monkeypatch.setitem(sys.modules, "melos.downloader",
+                        type("m", (), {"DownloadWorker": lambda a: Stop()}))
+    monkeypatch.setitem(sys.modules, "melos.scheduler", type("m", (), {"Scheduler": lambda a: Stop()}))
+    monkeypatch.setattr(server, "_watch_bundle_version", lambda stop: None)
+
+    app.config = type(app.config)(**{**app.config.__dict__, "background": True})
+    app.start_background()
+    for _ in range(50):
+        if called:
+            break
+        time.sleep(0.02)
+
+    assert called == [app]

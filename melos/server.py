@@ -230,6 +230,11 @@ class MelosApp:
             return
         from .downloader import DownloadWorker
         from .scheduler import Scheduler
+        # Un dossier de mise à jour laissé par un échec ou par un arrêt en plein travail ne sert plus :
+        # il part au démarrage. Sans cet appel, `cleanup_workdirs` n’était jamais lancée et le cache
+        # gardait chaque tentative, une centaine de Mo par mise à jour (mesuré : 13 dossiers, 2,9 Go).
+        threading.Thread(target=_clean_update_dirs, args=(self,), name="melos-update-cleanup",
+                         daemon=True).start()
         self.downloader = DownloadWorker(self)
         self.downloader.start()
         self.scheduler = Scheduler(self)
@@ -259,6 +264,15 @@ class MelosApp:
                     svc.stop()
                 except Exception:
                     pass
+
+
+def _clean_update_dirs(app: "MelosApp") -> None:
+    """Efface les dossiers de mise à jour abandonnés, en tâche de fond, jamais au prix du démarrage."""
+    from . import updates
+    try:
+        updates.cleanup_workdirs(app)
+    except Exception:
+        pass
 
 
 def _watch_bundle_version(stop: threading.Event) -> None:
