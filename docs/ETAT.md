@@ -1,6 +1,6 @@
 # État de Melos
 
-Dernière mise à jour : 7 décembre 2026, version 0.3.1, publiée sur https://github.com/geasshin/melos. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
+Dernière mise à jour : 7 décembre 2026, version 0.3.15, publiée sur https://github.com/geasshin/melos. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
 
 ## Ce qui marche
 
@@ -64,7 +64,21 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 | 42 | Fiche d’un album Deezer | `#/disque/11524812`, 17 pistes dans l’ordre officiel (mesuré sur la vraie API : Deezer ne donne pas de numéro, l’ordre reçu fait foi), tout télécharger ou titre par titre, titres déjà présents reconnus par ISRC ou titre et artiste |
 | 43 | Bibliothèque : une rangée de filtres, tri dans un menu, playlists réunies | Mesuré en WebKit, 390 × 844 et 1280 × 860 : quatre onglets et un bouton de tri, aucun débordement ; « Nouvelle playlist » propose playlist ou playlist à règles ; mode « Ajouter des titres » coché en base après appui |
 
-Autres preuves transverses : **513 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+Autres preuves transverses : **531 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+
+## Train 0.3.x, du 6 au 7 décembre
+
+Chaque point a été exercé sur une bibliothèque jetable ou sur une copie de la vraie ; aucun n’est une intention.
+
+| Version | Ce qui a changé | Preuve |
+|---|---|---|
+| 0.3.1 → 0.3.5 | Écoute sans surprise : la bonne version est servie ou le refus est explicite ; morceaux inservables grisés (`unavailable_tracks`, schéma 6) ; tracklist d’album complète même sans fichier ; en-tête d’album sans encart | Parcours WebKit, 15 refus mesurés sur *Deux frères* |
+| 0.3.6 → 0.3.7 | Aucun nom de service dans l’interface ni dans les erreurs serveur ; « Catalogue » remplace « YouTube Music » | 14 routes × 2 tailles, 0 mention restante ; message de recherche hors ligne neutralisé en 0.3.15 |
+| 0.3.8 | Pochette d’album carrée ou rien (une vignette 16:9 avait été enregistrée), réparée à la lecture ; durée d’album = tracklist publiée (8 min → 1 h 38) | `sips` 400 × 225 → 640 × 640 ; 5908 s mesurées |
+| 0.3.9 | Un clip officiel plus long que la piste d’album est la même chanson (tolérance +75 s / +25 %, jamais plus court) ; un refus avec candidats n’est plus une absence (TTL 7 jours) ; schéma 7 | 15 titres : 3 repartent, 11 réellement absents ; téléchargement prouvé (`5bV2KYNWDZA`, 332,997 s) |
+| 0.3.10 → 0.3.13 | Un titre se lance d’un clic : le numéro devient lecture au survol, un titre absent se télécharge et se joue, la flèche de téléchargement laisse la place à un cœur ; un album s’aime pour lui-même (schéma 8, `POST /api/albums/<id>/like`), sans aimer ses morceaux ; « Téléchargé » n’est plus annoncé « dans ta bibliothèque » | Clics réels en WebKit : lecture sans nouveau job, like mesuré, album retiré puis remis dans la grille |
+| 0.3.14 | Passe design d’Opus 5.5 : boutons d’attente à largeur stable, cibles de 44 px au doigt, gouttière du Bilan, en-tête « Mes mix », pastilles de compte | 20 routes × 2 tailles, `docs/design-pass.md` |
+| 0.3.15 | Feuilles alignées sur leur titre, `.small` défini, minuteur qui montre son choix, sélection visible, Tab qui reste dans la feuille, page « introuvable » sur un 404, focus clavier d’une ligne | 12 feuilles × 2 tailles, 0 Tab sur 14 hors de la feuille, `docs/design-pass.md` |
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
@@ -81,7 +95,7 @@ Autres preuves transverses : **513 tests** sans réseau (`pytest`), 26 captures 
 
 ## Ce qu’il te reste à faire à la main
 
-1. **Installer l’application** : télécharger `Melos-0.1.0.dmg` sur https://github.com/geasshin/melos/releases/latest, ouvrir le DMG, glisser Melos dans Applications. Premier lancement : clic droit sur Melos › Ouvrir (app non notarisée).
+1. **Installer l’application** : télécharger le DMG de la dernière version sur https://github.com/geasshin/melos/releases/latest, ouvrir le DMG, glisser Melos dans Applications. Premier lancement : clic droit sur Melos › Ouvrir (app non notarisée). Ensuite, Réglages › Version installe les suivantes.
 2. **Installer sur l’iPhone** : même Wi-Fi que le Mac, ouvrir dans Melos › Réglages › « Sur l’iPhone » l’adresse affichée (ou flasher le code QR), puis Partager › Sur l’écran d’accueil.
 3. **Hors du domicile** : installer Tailscale sur le Mac et sur l’iPhone avec le même compte ; l’adresse Tailscale apparaît ensuite dans les réglages.
 4. **Arbitrer la direction artistique** : l’app tourne sur la direction A « Bande » ; les deux autres sont en maquettes dans `docs/design/` (B « Label », C « Ligne »). Choisir ne demande pas de tout refaire, voir la fin de `DESIGN.md`.
