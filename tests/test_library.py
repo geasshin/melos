@@ -1358,7 +1358,8 @@ def test_an_imported_album_joins_the_sheet_that_already_carries_the_catalogue_id
     albums = _rows(app, "SELECT id, title, deezer_id, cover, liked FROM albums")
     assert len(albums) == 1                                   # pas de seconde fiche
     assert albums[0]["id"] == album_id and albums[0]["title"] == "Deux frères (Deluxe)"
-    assert albums[0]["deezer_id"] == 11524812 and albums[0]["liked"] == 1
+    # La fiche existait avant l'import : elle garde son like (ici aucun), V7.
+    assert albums[0]["deezer_id"] == 11524812 and albums[0]["liked"] == 0
     rows = _rows(app, "SELECT album_id, track_no FROM tracks ORDER BY title")
     assert {r["album_id"] for r in rows} == {album_id} and len(rows) == 4
     assert sorted(r["track_no"] for r in rows if r["track_no"]) == [1, 2, 3]

@@ -260,6 +260,26 @@ def test_patch_returns_exactly_the_track_shape(app, client, tmp_path):
     assert body["track"] == read_body["track"]
 
 
+def test_the_response_lists_the_fields_corrected_by_hand(app, client, tmp_path):
+    """`edited` dit à l’interface ce qu’un réimport ne remplacera plus (V7)."""
+    track_id, _ = _track(app, tmp_path / "originaux")
+
+    status, body = client.patch(f"/api/tracks/{track_id}", {"title": "Aube II"})
+    assert status == 200 and body["edited"] == ["title"]
+
+    status, body = client.patch(f"/api/tracks/{track_id}",
+                                {"year": 2001, "title": "Aube II"})
+    assert status == 200 and body["edited"] == ["title", "year"]
+
+    # Un champ envoyé avec la valeur déjà en base n'est pas une correction : il ne s'ajoute pas.
+    status, body = client.patch(f"/api/tracks/{track_id}", {"title": "Aube II", "artist": "Les Fixtures"})
+    assert status == 200 and body["edited"] == ["title", "year"]
+
+    with app.db() as conn:
+        stored = conn.execute("SELECT edited FROM tracks WHERE id = ?", (track_id,)).fetchone()[0]
+    assert stored == '["title", "year"]'
+
+
 def test_change_is_journalled(app, client, tmp_path, caplog):
     track_id, _ = _track(app, tmp_path / "originaux")
 
@@ -273,3 +293,4 @@ def test_change_is_journalled(app, client, tmp_path, caplog):
     assert len(lines) == 1
     assert "titre" in lines[0] and "Aube II" in lines[0]
     assert "artiste" in lines[0] and "Autre Groupe" in lines[0]
+    assert "marqués : titre, artiste" in lines[0]
