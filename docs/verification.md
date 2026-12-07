@@ -121,6 +121,9 @@ corrections sont dans `tests/test_revue_donnees.py`.
 | V24 | `health.py:155` `forget_missing` | Un disque débranché rend tous ses titres « introuvables » ; les oublier retire aussi leurs places dans les playlists (cascade). Relier les aurait gardées | fragile | lecture | noté |
 | V25 | `covers.py:236` `set_album_cover` | Choisir une pochette met à vide celle de chaque titre de l’album, et rien ne déverrouille : l’image intégrée d’un titre ne revient qu’en relisant son fichier | fragile | lecture | noté |
 
+Le compte exact, vérifié ligne à ligne le 7 décembre : **25 constats**, dont **8 corrigés** (V1, V4, V5,
+V8, V9, V10, V11, V12), **6 à décider** (V2, V3, V6, V7, V13, V14) et **11 notés fragiles** (V15 à V25).
+
 ### Les options des constats à décider
 
 - **V2** (a) garder les deux suivis sur l’artiste gardé (rien ne s’efface, la liste des suivis montre les

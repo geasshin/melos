@@ -290,7 +290,7 @@ défaut) dans `/api/settings` : le planificateur écrit une archive quand la der
 plus de sept jours, garde les cinq dernières, et attend six heures après un échec.
 
 ```
-PATCH /api/tracks/<id>                {title?, artist?, album?, year?, track_no?, disc_no?} → {track}
+PATCH /api/tracks/<id>                {title?, artist?, album?, year?, track_no?, disc_no?} → {track, edited}
 GET   /api/queue                      → {track_ids, index, updated_at}
 PUT   /api/queue                      {track_ids, index} → état enregistré
 ```
@@ -410,10 +410,41 @@ Une sélection s’arrête au premier refus. Si des morceaux sont déjà partis,
 corps porte les compteurs : `{"error": {"code": "trash_failed", "message": "2 morceaux sont déjà partis
 dans la corbeille. Le suivant n’a pas pu y aller : la suppression s’est arrêtée là.", "deleted": 2,
 "files": 2}}`. Un album suit la même logique : les morceaux acceptés partent, l’album reste tant qu’un
-morceau refusé y demeure.
+morceau refusé y demeure, et la réponse porte le même code `trash_failed` avec `deleted` et `files`, le
+message disant combien sont partis et combien de fichiers n’ont pas pu aller à la corbeille.
 
 `models.can_delete_file` ne change pas : un fichier importé hors du dossier musique n’est jamais envoyé
 à la corbeille, seule sa ligne disparaît.
+
+### Les décisions d’Aurélien, appliquées le 7 décembre (schéma 14)
+
+- **Aperçu de fusion** : `GET /api/artists/<id>/merge-preview?into=<id>` porte en plus
+  `"followed": {"kept": bool, "absorbed": bool}` et `"radar_releases": n`, le nombre de sorties du
+  Radar qui disparaissent vraiment. La feuille de fusion doit l’annoncer avant de valider : un artiste
+  suivi qui est absorbé perd son suivi, et ses sorties avec lui, sauf si l’artiste gardé n’était pas
+  suivi (dans ce cas le suivi passe à lui et rien ne se perd).
+- **Corriger l’artiste d’un album** (`PATCH /api/albums/<id>`) : seuls les titres qui portaient
+  l’ancien artiste de l’album changent d’artiste et de crédit. Les invités, les `feat.` et les
+  interprètes d’une compilation gardent le leur.
+- **Corriger un titre** (`PATCH /api/tracks/<id>`) rend `{"track": Track, "edited": [...]}` : `edited`
+  liste, dans l’ordre `title`, `artist`, `album`, `year`, `track_no`, `disc_no`, les champs corrigés à
+  la main sur ce morceau. **Un réimport ne les remplace plus** : les tags du fichier ne remplissent que
+  les champs jamais corrigés, et un album corrigé n’est pas réécrit par le titre d’un fichier. Une
+  fusion et une correction d’album marquent aussi ce qu’elles changent.
+- **Schéma 14** : `tracks.edited TEXT` (JSON), `NULL` par défaut. Une base du schéma 13 migre sans
+  perte, le champ vide.
+
+## Ce que la relecture des données a précisé (7 décembre)
+
+- **Fusion de deux artistes** : l’album gardé reprend ce qui lui manque de l’album absorbé, le like (avec
+  sa date), la pochette choisie à la main, l’année et l’identifiant du catalogue. Ce que l’album gardé
+  avait déjà ne change pas.
+- **La pochette choisie pour un album l’emporte sur celle d’un titre** (`models.TRACK_COVER_SQL`), et pas
+  seulement sur la fiche d’album : la mosaïque d’une playlist et le bilan d’écoute lisent la même
+  expression. Un titre arrivé après le choix (import, téléchargement, fichier relu) suit donc la pochette
+  de son album.
+- **Reprise d’un import interrompu** : elle repart des sources gardées dans `paths` (plusieurs dossiers ou
+  fichiers), et non du libellé affiché dans `path` (« <premier> et N autres »), qui n’est pas un chemin.
 
 ## Ajouts du 7 décembre
 
@@ -441,7 +472,8 @@ POST /api/library/adopt  {paths: [...]}   → {added: [track ids], skipped: [{pa
 `/api/library/adopt` importe exactement les chemins donnés, sans jamais les déplacer, les renommer ni
 les modifier. Chaque fichier entre comme un import de dossier : aimé, `source = "import"`,
 `managed = 0`, mêmes métadonnées lues (tags, repli sur le nom du fichier, pochette intégrée ou du
-dossier), et les albums apportés sont aimés. Un fichier déjà en bibliothèque est refusé, y compris
+dossier), et les albums apportés sont aimés. Un album qui existait déjà garde son état : un album
+désaimé le reste, un réimport ne réaime plus. Un fichier déjà en bibliothèque est refusé, y compris
 atteint par un lien symbolique : l’import de dossier compare les chemins réels, donc un même fichier
 vu par deux chemins ne crée qu’une ligne et compte comme déjà présent.
 

@@ -474,12 +474,12 @@ tactiles de 44 px, focus clavier, feuilles et états alignés (`docs/design-pass
 
 | # | Chantier | Aujourd’hui | Ce que ça change | Taille |
 |---|---|---|---|---|
-| C1 | Fusion d’artistes | **Serveur fait le 7 décembre, non publié** : `GET /api/artists/<id>/merge-preview` et `POST /api/artists/<id>/merge` (titres, albums en conflit fusionnés, suivis et mix reportés, une transaction) ; retirer la fusion des albums en conflit fait échouer six tests. **Reste l’écran** (aperçu et confirmation) |
+| C1 | **Fait le 7 décembre, non publié** : l’écran s’ajoute au serveur déjà livré, un `⋯` de la fiche artiste propose « Fusionner avec… », l’aperçu dit ce qui bouge et le suivi qui passe. Fusion d’artistes | **Serveur fait le 7 décembre, non publié** : `GET /api/artists/<id>/merge-preview` et `POST /api/artists/<id>/merge` (titres, albums en conflit fusionnés, suivis et mix reportés, une transaction) ; retirer la fusion des albums en conflit fait échouer six tests. **Reste l’écran** (aperçu et confirmation) |
 | C2 | Import par glisser-déposer | Le chemin ou le sélecteur natif | Un dossier lâché sur la fenêtre, et c’est importé | S |
 | C3 | Doublons d’import | **Fait le 7 décembre, non publié** (branche `roadmap/integration`) : comparaison par chemin réel à l’import (`library._real_path`) : un fichier et un lien vers lui donnent une seule ligne ; retirer la comparaison fait échouer deux tests (vérifié par l’orchestrateur). Pas de fusion proposée : le doublon n’entre simplement pas | Détection par empreinte, fusion proposée | S |
-| C5 | Filtre par artiste dans la bibliothèque | **Serveur fait le 7 décembre** : `/api/tracks?artist=<id>` se combine au tri, à la recherche et à la pagination (`test_tracks_filter_by_artist_combines_with_sort_search_and_paging`). **Reste la vue** : la bibliothèque ne propose pas encore ce filtre | `?artiste=<id>` côté serveur et côté vue : la bibliothèque montre les titres d’un seul artiste, avec le titre de la page qui le dit et un retour possible | S |
-| C6 | Renvois internes depuis la fiche artiste | La fiche liste déjà ses titres et ses albums, mais rien ne mène à la bibliothèque filtrée : ce sont deux mondes | Une carte « N titres dans ta bibliothèque » en haut de la fiche, qui ouvre la bibliothèque réduite à cet artiste. Même principe pour chaque compteur de la fiche : ce qui est compté devient cliquable | S, avec C5 |
-| C4 | Pochettes : choix manuel | **Serveur fait le 7 décembre, non publié** : `POST /api/albums/<id>/cover` (image téléversée ou adresse autorisée), `albums.cover_locked` empêche la réparation automatique de l’écraser ; le fichier audio n’est pas touché (taille, date et somme mesurées avant et après). **Reste le geste sur la fiche** |
+| C5 | **Fait le 7 décembre, non publié** : `#/bibliotheque?artiste=<id>` s’ajoute au serveur livré, avec une puce « Artiste : X » qu’on retire d’un appui. Filtre par artiste dans la bibliothèque | **Serveur fait le 7 décembre** : `/api/tracks?artist=<id>` se combine au tri, à la recherche et à la pagination (`test_tracks_filter_by_artist_combines_with_sort_search_and_paging`). **Reste la vue** : la bibliothèque ne propose pas encore ce filtre | `?artiste=<id>` côté serveur et côté vue : la bibliothèque montre les titres d’un seul artiste, avec le titre de la page qui le dit et un retour possible | S |
+| C6 | **Fait le 7 décembre, non publié** : la fiche artiste porte une carte « N titres dans ta bibliothèque » qui ouvre la bibliothèque filtrée (avec C-36). Renvois internes depuis la fiche artiste | La fiche liste déjà ses titres et ses albums, mais rien ne mène à la bibliothèque filtrée : ce sont deux mondes | Une carte « N titres dans ta bibliothèque » en haut de la fiche, qui ouvre la bibliothèque réduite à cet artiste. Même principe pour chaque compteur de la fiche : ce qui est compté devient cliquable | S, avec C5 |
+| C4 | **Fait le 7 décembre, non publié** : la fiche d’album porte « Changer la pochette… », le sélecteur du système s’ouvre, le refus du serveur s’affiche tel quel et la pochette choisie verrouille l’album. Pochettes : choix manuel | **Serveur fait le 7 décembre, non publié** : `POST /api/albums/<id>/cover` (image téléversée ou adresse autorisée), `albums.cover_locked` empêche la réparation automatique de l’écraser ; le fichier audio n’est pas touché (taille, date et somme mesurées avant et après). **Reste le geste sur la fiche** |
 
 ### D. Écoute et découverte
 
@@ -510,7 +510,7 @@ tactiles de 44 px, focus clavier, feuilles et états alignés (`docs/design-pass
 
 | # | Chantier | Aujourd’hui | Ce que ça change | Taille |
 |---|---|---|---|---|
-| G1 | Contrastes mesurés | **Mesuré le 7 décembre** (`docs/design-pass.md`, section contrastes) : 43 couples texte et fond relevés dans le code, 40 au-dessus de leur seuil. `tests/test_contrast.py` lit les couleurs dans `melos.css` et refuse toute baisse, ainsi qu’une exception devenue inutile ; assombrir `--ink-3` le fait échouer en nommant chaque couple. **Reste trois décisions de design**, aucune couleur n’ayant été changée : les étiquettes de champ en capitales et le nom d’artiste des pastilles de mix à 4,49:1 (seuil 4,5) ; le texte de la jaquette des mix sur le cobalt à 4,15:1 ; son libellé de contexte à 80 % d’opacité à 3,22:1. Non mesurés : textes sur pochette, verre dépoli, états désactivés par opacité, image de partage du bilan. Trois couleurs vivent hors des jetons (mini-lecteur, toasts d’erreur, erreurs de téléchargement) | Texte lisible partout, y compris en plein soleil | S |
+| G1 | Contrastes mesurés | **Mesuré le 7 décembre** (`docs/design-pass.md`) et **tranché par Aurélien le même jour** : 43 couples relevés, 40 au-dessus de leur seuil, les trois restants sont **gardés tels quels**. Le libellé `MIX` d'une jaquette cobalt (3,22) a été montré en capture, à 100 % d’opacité et sur deux bleus plus profonds ; il juge l’actuel parfaitement lisible, et assombrir le cobalt aurait touché toutes les bandes bleues de l’application. `tests/test_contrast.py` garde les 43 couples et refuse toute baisse. Non mesurés : textes sur pochette, verre dépoli, états désactivés par opacité, image de partage du bilan. Trois couleurs vivent hors des jetons (mini-lecteur, toasts d’erreur, erreurs de téléchargement) | Texte lisible partout, y compris en plein soleil | S |
 | G2 | QA visuelle avec référence | 30 captures sans débordement ni erreur JS | Comparer à une référence et voir ce qui a bougé | M |
 | G3 | Couverture des routes | **Fait le 7 décembre, non publié** : `tests/test_contract.py` fige 110 routes (forme de succès) et 189 cas d’erreur sur 91 codes, avec deux tests méta qui refusent une route sans test comme une entrée fantôme ; `tests/test_contract_doc.py` compare le contrat écrit au routeur dans les deux sens, et l’inventaire des 110 routes est entré dans `docs/contrat.md`. Preuves par mutation : route retirée, clé racine renommée, code d’erreur changé, chacun fait échouer le test attendu. Restent hors table, et c’est motivé : `internal`, `too_large`, `network_denied`, `bad_origin` (transverses ou testés ailleurs), les codes Spotify (faux réseau), `csv_invalid`, `invalid_settings`, `service_refused`, et trois cas qui passent par le même helper déjà couvert. Défaut trouvé au passage et corrigé : `/api/library/verify` rendait 500. |tation vérifiée | M |
 | G4 | Styles en ligne des vues | Une quarantaine de valeurs en pixels dans le JS | Tout par les jetons, plus simple à faire évoluer | M, sans gain visible |
@@ -528,6 +528,23 @@ selon ce qu’on fait, et des gestes qui s’appuient dessus. Le milieu se rétr
 | H5 | Barre de lecture comme poste de commande | La file d’attente est une **page** (`/file`) et les paroles s’ouvrent par le `⋯` puis une feuille ; la barre ne porte que `⋯`, file, plein écran, volume | Des icônes directes dans la barre : **paroles**, **file d’attente**, fiche du morceau. Chacune ouvre le panneau de droite (H1) et son icône dit si le panneau est ouvert (`aria-pressed`). Sur téléphone, les mêmes entrées ouvrent la feuille correspondante. La page `/file` reste pour la vue complète | M, dépend de H1 |
 | H4 | Gestes associés | Rien | Glisser pour réordonner, déposer sur une playlist, ouvrir un album dans le panneau par clic-glisser. À arbitrer geste par geste, avec un repli clavier et un repli au doigt. | M |
 
+### Décisions prises le 7 décembre, sorties de la relecture des données
+
+Aurélien a suivi les recommandations, avec une réserve sur les albums homonymes (les éditions avec
+bonus font varier le nombre de pistes, la règle doit le tolérer) et un refus sur l’archive des
+playlists à règles, qu’il n’utilise pas. **Appliquées le 7 décembre** dans les lots `decisions-edit`
+et `decisions-v7` (1 222 tests, non publiées) : chaque règle a son test et sa mutation vérifiée par
+l’orchestrateur. **Reste l’écran** : la feuille de fusion doit afficher la phrase de V2.
+
+| # | Décision | Ce qu’elle engage |
+|---|---|---|
+| V2 | On garde la suppression du suivi de l’artiste absorbé par une fusion, **mais l’aperçu l’annonce** : le suivi et ses sorties du Radar disparaissent | `merge_preview` porte `followed` et le compte de sorties ; la feuille de fusion affiche la phrase (écran à faire) |
+| V3 | Corriger l’artiste d’un album ne réécrit que les titres qui portaient l’artiste de l’album | les invités et les compilations gardent leur crédit ; le contrat doit le dire |
+| V6 | Un album homonyme ne se relie que si **les listes de titres sont compatibles** (l’une contenue dans l’autre) ou si les comptes diffèrent de 2 au plus | une édition deluxe qui ajoute des titres passe, « Greatest Hits » contre « Greatest Hits II » non |
+| V7 | **Les corrections faites dans Melos gagnent** ; les tags du fichier ne remplissent que le vide, et un album désaimé n’est pas réaimé par un réimport | schéma 14 : `tracks.edited`, marquage dans l’édition, respect au réimport |
+| V13 | Un artiste placé dans un mix personnalisé est épargné, comme un artiste suivi | `prune_orphans` ne l’efface plus en silence |
+| V14 | **Aucune archive** avant la suppression des playlists à règles : Aurélien n’en a pas | rien à faire, la migration 9 reste telle quelle |
+
 ### Ce qui dépend de toi, pas du code
 
 **Fait le 7 décembre** : Tailscale est installé sur le Mac et l’iPhone (deux appareils appairés), et
@@ -535,20 +552,55 @@ selon ce qu’on fait, et des gestes qui s’appuient dessus. Le milieu se rétr
 interrogeant `serve status` et `/api/health` à travers l’adresse Tailscale (200). Ce n’est donc plus une
 installation à faire, c’est une vérification à faire depuis le téléphone.
 
-**Reste à ta main** : installer la dernière version, vérifier sur l’iPhone réel (F1, F2, F3), et —
-seulement si tu veux les playlists Spotify de plus de 100 titres — créer une application Spotify
-gratuite.
+**Reste à ta main** : la liste à jour est au point 6 de la rubrique suivante. S’y ajoute, seulement si
+tu veux les playlists Spotify de plus de 100 titres, la création d’une application Spotify gratuite.
 
-### Ordre proposé
+### Où on en est, et ce qui reste (7 décembre au soir)
 
-1. **A1, A2, A4** : la coupure, le fichier partiel, le réveil. Ce sont les seuls cas où l’app peut
-   laisser devant un écran mort, et le serveur tourne en permanence.
-2. **B1, B2, B3** : sauvegarder ne sert à rien tant que la remise en place n’existe pas.
-3. **E1, E2, C2, C4** : les gestes du quotidien sur le Mac, une séance chacun.
-4. **A3, G1** : disque plein et contrastes, avant d’ouvrir l’app à d’autres appareils.
-5. **D1, D2, C1** : la file éditable, le mois, la fusion d’artistes.
-6. **D3, D4, G2, G3, G4** : la découverte, les paroles, et le rangement.
-7. **E3** : la notarisation, le jour où l’app doit se donner sans explication.
+Quatre vagues de serveur, de tests et de mesures sont réunies sur la branche locale
+`roadmap/integration` (1 200 tests, rien de publié, `main` intacte). Presque tout ce qui reste est de
+l’**interface**, et une part se vérifie seulement sur ton iPhone et ton Mac.
+
+**1. En cours sur Opus, l’un après l’autre.**
+- Le panneau de droite et la barre de lecture : H1, H5 et C-35, C-19, C-26, C-27 (proposition pour D3),
+  C-06, C-20, C-31. Repris après la coupure de quota de 13 h 24, sur un arbre à jour.
+- **La relecture critique du code qui touche aux données est faite** (7 décembre, agent Opus, non
+  publiée) : 25 constats, **8 corrections prouvées par mutation**, 6 décisions ouvertes (§ « Décisions
+  en attente »), 12 points fragiles notés. Détail dans `docs/verification.md`, section « Relecture des
+  données du 7 décembre ». Elle a débordé de son périmètre sur `stats.py` et `playlists.py`, pour la même
+  règle de pochette partout : assumé.
+
+**2. Les écrans des fonctions déjà prêtes côté serveur** : le plus gros reste, à confier à Opus.
+Relier un fichier déplacé (A6), relancer un travail interrompu (A7), réparer le serveur permanent (A9),
+l’interrupteur du volume nivelé (A10), corriger un album (A12), fusionner deux artistes (C1), choisir
+une pochette (C4), filtrer la bibliothèque par artiste et y mener depuis la fiche (C5, C6, C-36),
+l’image d’une playlist et la mosaïque d’un mix (C-29, C-30), le mois (D2), les découvertes (D3), la
+recherche par paroles (D4), un seul bouton d’import (J1, J4), une mention de la file commune (A13).
+
+**3. Les corrections d’écran du carnet**, après le panneau : l’historique de recherche (C-03), des
+playlists à l’accueil (C-07), les réglages en sections (C-21, qui règle aussi C-23, C-24, C-32i et
+C-32j), les sous-textes restants (C-18), la file éditable (D1), le glisser-déposer d’un dossier (C2),
+puis les gestes qui dépendent du panneau (H2, H3, H4). Le filtre de discographie (C-10, C-37) reste
+optionnel. Trois contrastes attendent un choix de design (G1).
+
+**4. Le hors ligne sur l’iPhone** (I1 à I7) : un chantier L, après les écrans, parce qu’il ajoute une
+action « Sur cet iPhone » partout où la musique se montre.
+
+**5. Les vérifications qui se font sans toi**, une fois l’interface stabilisée : les parcours scriptés
+(R2), les 30 routes sans débordement (R5), le balayage des textes affichés (R6), la QA visuelle de
+référence (G2), la première peinture et la frappe (P3, P4), l’espace disque (P8), la coupure réseau et
+le réveil du Mac mesurés (A1, A4). Le débit de téléchargement (P2) demande de vrais téléchargements
+depuis le Mac. Les styles en ligne (G4) n’ont pas de gain visible : à faire en dernier, ou pas.
+
+**6. Ce qui ne se fait qu’avec toi.**
+- Publier : réunir `roadmap/integration` dans `main`, puis une version. Sur ta demande seulement.
+- L’iPhone réel (F1, F2, F3, R7) : écran verrouillé, commandes, hors ligne par le tailnet, écran
+  d’accueil. Tailscale doit être connecté sur le Mac : tu le coupes pour jouer sur GeForce Now, et un
+  essai par l’adresse `ts.net` échoue alors pour cette seule raison.
+- L’installation d’une version et sa mise à jour depuis Réglages › Version (R8). La notification de
+  fin de téléchargement (E2) ne s’affiche qu’une fois l’application installée dans `/Applications`.
+- La signature et la notarisation (E3), qui demandent un compte Apple payant.
+- La consommation pendant une lecture (P6) : `powermetrics` demande le mot de passe administrateur.
 
 ---
 
@@ -588,7 +640,7 @@ Décidée le 7 décembre en même temps que ces corrections, elle s’applique p
 | C-23 | Réglages et page Radar | « Au-delà, un titre du radar que tu n’as pas liké est supprimé » | Faux : la règle vaut pour **tout titre écouté sans like**, pas seulement le radar. Corriger les deux textes (réglages et en-tête du Radar) | S |
 | C-24 | Réglages | Des blocs qui ressemblent à des options mais ne se règlent pas : « Mot de passe », « Fermer la fenêtre garde Melos actif » | Ce qui ne se règle pas n’est pas une option : soit une phrase dans la section qui l’explique, soit supprimé | S |
 | C-35 | Barre de lecture, icônes | Il faut passer par le `⋯` puis « Paroles », ou quitter la page pour la file d’attente | Une icône **paroles** dans la barre, à côté de la file : un clic ouvre le panneau de droite, un second le referme. Le `⋯` garde les options du morceau (ajouter, aimer, corriger) | M, avec C-19 et H1 |
-| C-36 | Fiche artiste | Les titres aimés de l’artiste existent dans une section, mais aucun renvoi ne mène à la bibliothèque réduite à lui | Une carte en haut de la fiche (« N titres dans ta bibliothèque »), qui ouvre la bibliothèque filtrée : un renvoi interne, pas un texte | S, avec C5 |
+| C-36 | **Fait le 7 décembre, non publié** : la carte compte les titres et n’apparaît pas quand il n’y en a aucun ; les autres compteurs de la fiche ouvrent déjà leur album. Fiche artiste | Les titres aimés de l’artiste existent dans une section, mais aucun renvoi ne mène à la bibliothèque réduite à lui | Une carte en haut de la fiche (« N titres dans ta bibliothèque »), qui ouvre la bibliothèque filtrée : un renvoi interne, pas un texte | S, avec C5 |
 | C-37 | Discographie d’une fiche artiste | Toute la discographie tombe d’un bloc, albums et singles mêlés, sans tri ; sur un artiste à quarante sorties, il faut faire défiler longtemps | Un filtre albums / singles / EP et un tri par date (C-10). **Optionnel** : à faire si la gêne se confirme à l’usage | M |
 | C-25 | Application macOS | **Fait le 7 décembre, non publié** : la coque lit `GET /api/update` (contrôle forcé seulement si le dernier a plus de six heures), annonce une version nouvelle une seule fois et renvoie à Réglages › Version, l’installation restant un clic ; annonce vue au journal avec un `update.json` de QA à 9.9.9. Une notification discrète quand une mise à jour est prête, jamais installée seule | S |
 
@@ -703,9 +755,9 @@ résultat obtenu et l’écart constaté. Un point sans preuve reste ouvert.
 | # | Vérification | Ce qui est en jeu | Comment on prouve | Taille |
 |---|---|---|---|---|
 | R1 | Chaque route de l’API répond à son contrat | **Fait le 7 décembre, non publié** : voir G3, les deux tests tiennent la promesse dans les deux sens. Formes JSON, codes d’erreur, pagination : `docs/contrat.md` peut avoir vieilli | Un test par route et par code d’erreur, et une comparaison mécanique du contrat avec le code | M |
-| R2 | Chaque parcours de l’interface fonctionne | Chercher, télécharger, aimer un titre, aimer un album, créer une playlist, y ajouter des titres, lancer un mix, suivre un artiste, lire les paroles, importer un dossier, sauvegarder | Un parcours scripté par geste, sur la bibliothèque fictive et sur une copie de la vraie | M |
+| R2 | Chaque parcours de l’interface fonctionne | **Fait le 7 décembre, non publié** : sept parcours scriptés et joués sur la bibliothèque fictive, `scripts/qa_flow_search.js`, `_like`, `_album_like`, `_playlist`, `_mix`, `_artist`, `_import_backup`, avec le tableau des preuves dans `docs/parcours.md`. Détail mesuré : recherche 6 → 4 → 1 lignes à la frappe, like 32 → 31 → 32, playlist de 2 titres jouée et sa file conforme, mix de 32 titres, suivi d’artiste qui survit au rechargement, second import de 4 fichiers compté « inchangé », archive de sauvegarde nommée. Hors de portée, écrit dans le document : téléchargement et paroles (réseau), catalogue distant, iPhone réel. **Constat au passage, sans défaut** : la vue « Aimés » n’est plus atteignable parce qu’elle a été retirée le 6 décembre (une seule notion, la bibliothèque) ; `LikedView` reste montée mais aucune route ne la sert, à supprimer un jour de ménage | Chaque parcours de l’interface fonctionne, sur la bibliothèque fictive et sur une copie de la vraie | M |
 | R3 | Les tests protègent vraiment | **Fait le 7 décembre** : les trois règles restantes sont tenues par un test, chacune avec sa preuve de mutation (retirer la règle fait échouer le test) : la disponibilité d’un titre (constat d’absence de sept jours, deux mutations), le refus de toute écriture venue d’un autre site (retirer le contrôle laisse la page étrangère créer une playlist), l’interdiction de supprimer un fichier importé (deux mutations : tout autoriser, puis autoriser seulement le dossier musique). Voir `docs/verification.md`. Défaut vu au passage, non corrigé : la file de lecture ne consulte pas la disponibilité, seul l’affichage grise le titre. Casser volontairement chaque règle sensible (like d’album, rétention 30 jours, disponibilité, barrière réseau, refus d’écriture) et vérifier que le test échoue, puis restaurer | M |
-| R4 | Les migrations ne perdent rien | Une base ancienne doit migrer sans perte, du schéma 1 au schéma courant | Fabriquer une base de chaque version, migrer, comparer les lignes avant et après | M |
+| R4 | Les migrations ne perdent rien | **Fait le 7 décembre, non publié** : une base de chaque schéma publié (1 à 8) et de la référence du 13, avec des lignes, migre sans perte ; chaque version migrée a la structure d’une base neuve (`tests/test_migrations.py`, 30 tests). Les références 5 à 8 ont été corrigées sur le code publié réel, et la base du Mac vérifiée en lecture seule. Détail et mutations dans `docs/verification.md` | Fabriquer une base de chaque version, migrer, comparer les lignes avant et après | M |
 | R5 | L’interface ne déborde pas et ne crie pas | Débordements, erreurs JavaScript, cibles trop petites | Les 30 routes en 390 et 1440 px, plus une lecture à l’œil des captures | S |
 | R6 | Les textes disent la vérité | Plus aucun nom de service, plus aucun sous-texte qui explique le mécanisme, plus aucune promesse fausse | Balayage des chaînes affichées (`document.body.innerText` sur chaque route), liste des écarts | S |
 | R7 | L’iPhone réel | Écran verrouillé, commandes, reprise après un appel, hors ligne par le tailnet, ajout à l’écran d’accueil | Un parcours noté à la main, avec la version d’iOS et ce qui a échoué | S, à faire à la main |
@@ -787,7 +839,7 @@ Tranchées par Aurélien le 7 décembre.
 |---|---|---|
 | D1 | **Les playlists à règles disparaissent totalement** | C-28 s’applique tel qu’écrit : code, table `smart_playlists`, routes `/api/smart`, tests et entrées de navigation partent. Migration 9, qui supprime la table et se dit à l’écran |
 | D2 | **Supprimer un fichier le met à la corbeille macOS** | A5 change de nature : `unlink` devient un déplacement vers la corbeille (récupérable dans le Finder). **Pas de vue « récemment supprimés » dans l’app** : la corbeille du Finder suffit, décidé le 7 décembre. Melos ne garde donc aucune trace des fichiers supprimés, et le message de confirmation le dit (le fichier va dans la corbeille, il se restaure depuis le Finder) |
-| D3 | **Le libellé de contexte (C-27) est un travail de design** | L’agent chargé du design propose la meilleure solution, la justifie par une mesure et une capture, et l’inscrit ici. Aucune des trois options n’est retenue d’avance : le bloc de gauche, le libellé sans rayures et le libellé conditionnel restent des pistes |
+| D3 | **Validée le 7 décembre par Aurélien : le libellé de contexte quitte la barre de lecture du Mac.** Le bloc de gauche porte pochette, titre et `artiste · album` avec leurs liens ; le contexte s’affiche en tête de la file d’attente du panneau (« Depuis Route de nuit »), et la ligne de progression garde son encre. Fait dans le lot du panneau de droite, non publié |
 
 ### Ce que j’ajouterais, et qui manquait
 
@@ -796,14 +848,14 @@ Trouvé en relisant le code, pas en imaginant : ces cinq points ne sont dans auc
 | # | Chantier | Constat | Ce que ça change | Taille |
 |---|---|---|---|---|
 | A5 | Un fichier supprimé est perdu | **Fait le 7 décembre, non publié** (branche `roadmap/integration`) : `melos/trash.py` (`/usr/bin/trash`, puis le Finder) pour la suppression d’un titre, d’une sélection, d’un album et pour la rétention ; un refus garde la ligne et répond `trash_failed` ; une sélection arrêtée en route dit combien de morceaux sont déjà partis ; essai réel sur un fichier jetable, parti dans `~/.Trash` ; remettre `unlink` fait échouer dix tests (vérifié par l’orchestrateur) | Supprimer met à la corbeille macOS. Rien ne se perd par erreur | S, dépend de D2 |
-| A6 | Relier un fichier déplacé | **Serveur fait le 7 décembre, non publié** : `POST /api/tracks/<id>/relink` (fichier du même format, durée à ±5 s, chemin réel non déjà pris, fichier jamais modifié) et `POST /api/tracks/relink-folder` (un dossier renommé se répare d’un coup ; essai réel : 32 reliés, 0 introuvable). Retirer le contrôle de durée fait échouer son test. **Reste le sélecteur sur la page des morceaux introuvables** |
+| A6 | **Fait le 7 décembre, non publié** : chaque morceau introuvable porte « Retrouver le fichier », avec un navigateur de dossiers, le refus affiché (durée, chemin déjà pris) et le geste « Ce dossier a été renommé ». Relier un fichier déplacé | **Serveur fait le 7 décembre, non publié** : `POST /api/tracks/<id>/relink` (fichier du même format, durée à ±5 s, chemin réel non déjà pris, fichier jamais modifié) et `POST /api/tracks/relink-folder` (un dossier renommé se répare d’un coup ; essai réel : 32 reliés, 0 introuvable). Retirer le contrôle de durée fait échouer son test. **Reste le sélecteur sur la page des morceaux introuvables** |
 | A7 | L’état des jobs meurt au redémarrage | **Serveur fait le 7 décembre, non publié** : table `jobs` (schéma 10), écriture au plus une fois par seconde, tout travail resté en cours passe en `interrupted` au démarrage avec une notice, `GET /api/jobs` et `POST /api/jobs/<name>/resume`. Mesuré sur le serveur d’essai : un job posé en cours revient interrompu avec son dossier et sa notice, la relance répond le refus attendu quand le dossier a disparu. **Reste le bouton de relance à l’écran** |
 | A8 | La discographie s’arrête à 100 albums | **Fait le 7 décembre, non publié** (branche `roadmap/integration`) : la fiche artiste suit le lien `next` jusqu’à 1 000 albums ou 10 pages, chaque page en cache ; le Radar garde une seule page par artiste suivi (`follows.RADAR_ALBUMS`, testé). Non vérifié contre la vraie API : le faux client reproduit la forme `{data, total, next}` | Lire les pages suivantes : un artiste à 200 sorties reste complet | S |
 | A9 | Réparer le serveur permanent | **Route faite le 7 décembre** : `POST /api/service/repair` réécrit et recharge le LaunchAgent, 409 `not_bundle` hors de l’application (testé avec `launchctl` simulé). **Reste** le bouton dans les réglages | Un bouton « Réparer le serveur » dans les réglages, qui réécrit le LaunchAgent et le recharge | S |
 
 | A10 | Le volume change d’un morceau à l’autre | **Serveur fait le 7 décembre, non publié** : `tracks.loudness` mesuré par ffmpeg en tâche de fond (dix titres par minute), cible -16 LUFS, gain borné à [0,25 ; 1] et jamais amplifié, `audio.volume` = volume de l’utilisateur × gain, réglage `normalize_volume` vrai par défaut. Mesure réelle : deux titres à 12 dB d’écart passent à 5,8 dB, et la valeur appliquée est lue dans le navigateur (0,4898 et 1,0). **Reste l’interrupteur dans les réglages** ; sur iPhone le réglage est sans effet (Safari ignore le volume d’un média) | M |
 | A11 | Adopter un fichier déjà présent | **Fait le 7 décembre, non publié** (branche `roadmap/integration`) : `POST /api/library/adopt` et un bouton « Ajouter » par fichier dans la page Fichiers ; le fichier garde chemin, taille et date (mesurés) ; un lien vers un fichier déjà présent est écarté | Un bouton par fichier, ou une adoption de la sélection, qui crée la fiche sans déplacer le fichier | S |
-| A12 | Corriger un album | **Serveur fait le 7 décembre, non publié** : `PATCH /api/albums/<id>` (titre, artiste résolu, année ; les titres suivent l’artiste ; 409 si un album du même nom existe déjà pour cet artiste ; le fichier audio n’est pas touché). **Reste la feuille au niveau de l’album** |
+| A12 | **Fait le 7 décembre, non publié** : le menu d’un album propose « Corriger l’album » ; une erreur (album déjà pris) reste dans la feuille, sous les champs, et la fiche se met à jour sans rechargement. Corriger un album | **Serveur fait le 7 décembre, non publié** : `PATCH /api/albums/<id>` (titre, artiste résolu, année ; les titres suivent l’artiste ; 409 si un album du même nom existe déjà pour cet artiste ; le fichier audio n’est pas touché). **Reste la feuille au niveau de l’album** |
 | A13 | **Décidé le 7 décembre : la file est commune à tous les appareils.** Lancer un morceau sur l’iPhone déplace la lecture du Mac, et c’est voulu : on reprend où on s’est arrêté, sur l’appareil qu’on a sous la main | Reste à l’écrire à l’écran (une mention discrète suffit) et à le documenter dans `docs/contrat.md`, pour que ce ne soit plus un effet surprise | S |
 
 Et trois points hors périmètre, à dire une fois pour ne pas les redécouvrir : **CarPlay** et **Siri**

@@ -208,8 +208,9 @@ KNOWN_LOW: dict[str, dict] = {
         ratio=4.49,
         reason=(
             "Étiquettes de champ (11 px, capitales) et nom d’artiste d’une pastille de mix, "
-            "sur le fond de feuille : 0,01 sous le seuil. Il faut décider entre assombrir --raised "
-            "et éclaircir --ink-3, une seule valeur ne peut pas servir les deux fonds."
+            "sur le fond de feuille : 0,01 sous le seuil. Gardé tel quel (Aurélien, 7 décembre) : "
+            "l’écart n’est pas perceptible et assombrir --raised ou éclaircir --ink-3 changerait "
+            "deux fonds pour un centième."
         ),
     ),
     "band:cobalt": dict(
@@ -223,8 +224,9 @@ KNOWN_LOW: dict[str, dict] = {
     "band:cobalt@80%": dict(
         ratio=3.22,
         reason=(
-            "Le libellé de contexte de la jaquette (12 px, 80 % d’opacité) sur cobalt tombe à 3,22 : "
-            "l’opacité consomme le peu que le couple avait. Le même choix que `band:cobalt` le règle."
+            "Le libellé `MIX` de la jaquette (12 à 16 px, 80 % d’opacité) sur cobalt tombe à 3,22. "
+            "Montré à l’écran à Aurélien le 7 décembre, qui le juge lisible et ne veut rien changer : "
+            "la transparence fait partie du motif de la jaquette."
         ),
     ),
 }

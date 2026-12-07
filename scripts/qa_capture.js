@@ -12,7 +12,10 @@ async (page) => {
   const report = [];
   for (const size of SIZES) {
     const mobile = size.w < 900;
-    const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: 2, hasTouch: mobile, isMobile: mobile });
+      // Un iPhone se déclare : sans agent utilisateur, WebKit rend la barre du Mac et la capture ment.
+  const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1';
+  const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: 2, hasTouch: mobile, isMobile: mobile,
+    ...(mobile ? { userAgent: UA } : {}) });
     const p = await ctx.newPage();
     const errors = [];
     p.on('pageerror', (e) => errors.push(String(e)));

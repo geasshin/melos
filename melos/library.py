@@ -1419,8 +1419,8 @@ def set_album_like(app, album_id: int, liked: bool) -> dict:
     """Aime un album, indépendamment de ses morceaux.
 
     Aimer un morceau ne fait pas entrer son album dans la bibliothèque, et aimer un album n'aime
-    aucun morceau : la tracklist reste lisible et jouable, seuls les titres aimés apparaissent
-    dans « Titres likés ».
+    aucun morceau : la tracklist reste lisible et jouable, et la bibliothèque ne montre que les
+    titres aimés d'eux-mêmes (il n'y a plus de vue « Titres likés », retirée le 6 décembre).
     """
     with app.db() as conn:
         row = conn.execute("SELECT id FROM albums WHERE id = ?", (int(album_id),)).fetchone()

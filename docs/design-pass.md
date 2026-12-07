@@ -142,6 +142,17 @@ Les numéros de ligne renvoient à `static/css/melos.css`, sauf mention d’un a
 | band:glacier | `#111214` (`--ink-inv`) | `#7fd3ff` (`--glacier`) | 11,30 | 4,5 | passe | idem (333, `fmt.js`) |
 | band:glacier@80% | `#111214` à 80 %, soit `#273943` | `#7fd3ff` (`--glacier`) | 7,23 | 4,5 | passe | idem (336) |
 
+### Décision du 7 décembre : rien ne change
+
+Aurélien a lu les captures réelles (jaquette cobalt de la page d’un mix, et la même carte en quatre versions :
+libellé à 100 %, bleu `#3351d1`, bleu `#304dc7`, aujourd’hui). Verdict : l’actuel est parfaitement lisible, aucune
+raison de changer. Les trois couples restent donc en l’état et restent déclarés dans `KNOWN_LOW`, avec la raison
+de la décision ; le test continue de refuser toute baisse.
+
+Deux arguments ont pesé, à garder si la question revient. Le grand `03` est du grand texte, dont le seuil est 3, et
+il est à 4,15. Le cobalt est une des six encres de bande : l’assombrir ne retouche pas qu’une carte, il retouche
+toutes les bandes et toutes les pochettes de remplacement. La transparence du libellé fait partie du motif.
+
 ### Les trois écarts, et ce qu’il faut décider
 
 1. **`--ink-3` sur `--raised`, 4,49:1.** Les étiquettes de champ en capitales 11 px de « Corriger les informations » et le nom d’artiste des pastilles de « Nouveau mix » sont à un centième du seuil. Il faut choisir entre éclaircir `--ink-3` (ce qui remonte aussi les onglets inactifs et le libellé d’artiste d’une ligne) et assombrir `--raised` (ce qui change le fond de toutes les feuilles) : une seule des deux valeurs ne peut pas servir les deux fonds.
@@ -197,7 +208,7 @@ Contrôles d’ensemble : `scripts/qa_capture.js` sur 19 routes × 2 tailles, pa
 | C-20 | `app.js` | Entrées « Importer de Spotify » dans la barre latérale : 1 → 0. L’import vit dans le menu Créer (Mac et iPhone) et reste dans Bibliothèque › Playlists ; le texte vide de la barre latérale ne le cite plus (« Aucune playlist pour l’instant. ») | `before/d1440-bibliotheque.png` → `after/d1440-bibliotheque-ferme.png` |
 | C-31 | `views/playlist.js`, `melos.css` | « Ajouter des titres » en `btn-sm` sous la ligne d’informations, hors de la rangée d’actions → `+` de 44 px juste après Lire, dans la rangée (Mac : Lire à x = 544, `+` à 608 ; iPhone : 110 et 174), 0 entrée ailleurs sur la page. Il mène à `#/bibliotheque?ajouter=2`, dont la bande reste « Vers Route de nuit · 12 titres ». L’état vide perd son bouton « Ajouter des titres », doublon du `+` de l’en-tête | `before/d1440-playlist.png` → `after/d1440-playlist.png`, `after/d1440-ajout-bande.png`, `before/m390-playlist.png` → `after/m390-playlist.png` |
 
-### Décision D3 proposée
+### Décision D3, proposée puis validée le 7 décembre
 
 Le libellé de contexte quitte la barre de lecture du Mac, sans bandeau ni version discrète. Le bloc de gauche porte le morceau entier : pochette (qui ouvre sa fiche), titre, puis « artiste · album » avec leurs liens. Le contexte de lecture s’affiche en tête de la file d’attente, dans le panneau (« Depuis Route de nuit », lien vers la playlist), comme il l’était déjà en haut de la lecture plein écran. La ligne de progression garde l’encre du contexte.
 
