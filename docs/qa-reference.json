@@ -3,7 +3,7 @@
   "tool": "melos-qa-reference",
   "schema": 1,
   "base": "http://127.0.0.1:8811",
-  "captured_at": "2026-12-07T20:53:49.859Z",
+  "captured_at": "2026-12-07T20:58:16.181Z",
   "routes": [
    "/",
    "/recherche",
@@ -683,8 +683,7 @@
    "actions": [],
    "labels": [
     "Importer un dossier",
-    "Réglages",
-    "Créer une playlist ou un mix"
+    "Réglages"
    ]
   },
   {

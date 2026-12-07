@@ -249,8 +249,6 @@ export function LibraryView({ params, query }) {
           </div>
           ${artistId && html`<${ArtistChip} id=${artistId} />`}
           <${SortButton} tab=${tab} sort=${sort} setSort=${setSort} />
-          ${tab === 'playlists' && html`<button class="sort-btn hide-desktop" aria-label="Créer une playlist ou un mix" aria-haspopup="dialog"
-            onClick=${actions.openCreate}><${Icon} name="plus" /></button>`}
         </div>
       </div>
       ${tab === 'titres' && html`<${Tracks} sort=${sort} artist=${artistId} />`}
