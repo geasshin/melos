@@ -210,7 +210,7 @@ export function useInfinite(onMore, enabled) {
 //   le titre de la page quand celui-ci passe dessous (NavBar), comme dans les apps d’Apple.
 // La recherche n’y figure pas : la barre latérale et les onglets l’ont déjà.
 const ROOT_ROUTES = new Set(['home', 'search', 'library']);
-const LIBRARY_ROUTES = new Set(['album', 'artist', 'playlist', 'smartList', 'smart', 'smartEdit']);
+const LIBRARY_ROUTES = new Set(['album', 'artist', 'playlist']);
 
 function parentOf(name) {
   return LIBRARY_ROUTES.has(name) ? '/bibliotheque' : '/';

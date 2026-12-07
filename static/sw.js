@@ -9,7 +9,7 @@ const SHELL = [
   '/js/views/home.js', '/js/views/search.js', '/js/views/library.js', '/js/views/album.js', '/js/views/deezer-album.js', '/js/views/artist.js',
   '/js/views/playlist.js', '/js/views/mix.js', '/js/views/liked.js', '/js/views/radar.js', '/js/views/downloads.js',
   '/js/views/settings.js', '/js/views/spotify.js', '/js/views/queue.js', '/js/views/recap.js',
-  '/js/views/history.js', '/js/views/smart.js', '/js/views/backup.js', '/js/views/files.js',
+  '/js/views/history.js', '/js/views/backup.js', '/js/views/files.js',
   '/js/vendor/preact.mjs', '/js/vendor/hooks.mjs', '/js/vendor/htm.mjs',
   '/fonts/melos-cond-latin.woff2', '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png',
 ];

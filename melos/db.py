@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -110,13 +110,6 @@ CREATE TABLE IF NOT EXISTS playlist_tracks (
     PRIMARY KEY (playlist_id, track_id)
 );
 CREATE INDEX IF NOT EXISTS playlist_tracks_order ON playlist_tracks(playlist_id, position);
-
-CREATE TABLE IF NOT EXISTS smart_playlists (
-    id          INTEGER PRIMARY KEY,
-    name        TEXT NOT NULL,
-    rules       TEXT NOT NULL,
-    created_at  TEXT NOT NULL
-);
 
 CREATE TABLE IF NOT EXISTS downloads (
     id            INTEGER PRIMARY KEY,
@@ -375,6 +368,25 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS unavailable_tracks (title_key TEXT NOT NULL, "
                  "artist_key TEXT NOT NULL, reference_duration REAL, checked_at TEXT NOT NULL, "
                  "PRIMARY KEY (title_key, artist_key))")
+    if version < 9:
+        # Décision D1 du 7 décembre 2026 : les playlists à règles disparaissent de Melos. La table
+        # part ; son compte est dit une fois à l’écran, sinon des playlists s’effaceraient en silence.
+        exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'smart_playlists'").fetchone()
+        if exists:
+            removed = conn.execute("SELECT COUNT(*) FROM smart_playlists").fetchone()[0]
+            conn.execute("DROP TABLE smart_playlists")
+            if removed:
+                # Import local : notices lit db, l’importer en tête de module bouclerait.
+                from .notices import push
+                if removed == 1:
+                    message = ("Les playlists à règles n’existent plus dans Melos : 1 a été retirée. "
+                               "Tes titres et tes autres playlists ne bougent pas.")
+                else:
+                    message = (f"Les playlists à règles n’existent plus dans Melos : "
+                               f"{removed} ont été retirées. "
+                               "Tes titres et tes autres playlists ne bougent pas.")
+                push(conn, "smart_playlists_removed", message)
     if version < 8:
         # Un album s'aime désormais pour lui-même : aimer un morceau n'y ajoute plus son album.
         # Les bases existantes gardent leur bibliothèque telle qu'elle s'affichait : tout album qui
