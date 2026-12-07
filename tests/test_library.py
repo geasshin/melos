@@ -922,3 +922,180 @@ def test_an_album_like_requires_a_boolean(app, client, tmp_path):
     assert status == 422 and body["error"]["code"] == "liked_invalid"
     status, body = client.post("/api/albums/99999/like", {"liked": True})
     assert status == 404 and body["error"]["code"] == "album_not_found"
+
+
+# ---------------------------------------------------------------- filtre par artiste (C5)
+
+def test_tracks_filter_by_artist_combines_with_sort_search_and_paging(app, client, tmp_path):
+    """`artist=` ne rend que cet artiste, et se combine au tri, à la recherche et à la pagination."""
+    _seed_sorts(app, tmp_path)  # Zed : bêta, Alpha ; Amy : Gamma, Écho
+    zed = _rows(app, "SELECT id FROM artists WHERE name = 'Zed'")[0]["id"]
+    amy = _rows(app, "SELECT id FROM artists WHERE name = 'Amy'")[0]["id"]
+
+    status, body = client.get(f"/api/tracks?artist={zed}")
+    assert status == 200 and body["total"] == 2
+    assert [t["title"] for t in body["items"]] == ["Alpha", "bêta"]
+    assert {t["artist"] for t in body["items"]} == {"Zed"}
+
+    _, body = client.get(f"/api/tracks?artist={zed}&sort=title&order=desc")
+    assert [t["title"] for t in body["items"]] == ["bêta", "Alpha"]
+
+    _, body = client.get(f"/api/tracks?artist={amy}&sort=artist")
+    assert [t["title"] for t in body["items"]] == ["Écho", "Gamma"]
+
+    # Recherche pleine (deux caractères et plus) : l'index rend la pertinence, le filtre reste posé.
+    _, body = client.get(f"/api/tracks?artist={amy}&q=gamma")
+    assert [t["title"] for t in body["items"]] == ["Gamma"] and body["total"] == 1
+    _, body = client.get(f"/api/tracks?artist={zed}&q=gamma")
+    assert body["items"] == [] and body["total"] == 0
+
+    # Recherche d'une lettre (chemin LIKE) : même combinaison (« p » ne sort qu'Alpha chez Zed).
+    _, body = client.get(f"/api/tracks?artist={zed}&q=p")
+    assert [t["title"] for t in body["items"]] == ["Alpha"]
+
+    _, body = client.get(f"/api/tracks?artist={zed}&sort=title&limit=1&offset=1")
+    assert body["total"] == 2 and [t["title"] for t in body["items"]] == ["bêta"]
+
+    # La bibliothèque reste les titres aimés : une écoute de passage du même artiste n'y entre pas.
+    add_track(app, tmp_path / "passage.m4a", "Passage", "Zed", source="search")
+    _, body = client.get(f"/api/tracks?artist={zed}")
+    assert [t["title"] for t in body["items"]] == ["Alpha", "bêta"] and body["total"] == 2
+
+
+def test_tracks_filter_by_artist_accepts_an_unknown_id_and_refuses_a_bad_one(app, client):
+    status, body = client.get("/api/tracks?artist=99999")
+    assert status == 200 and body == {"items": [], "total": 0}
+
+    status, body = client.get("/api/tracks?artist=abc")
+    assert status == 400 and body["error"]["code"] == "artist_invalid"
+    assert body["error"]["message"] == "Identifiant d’artiste invalide."
+
+
+# ---------------------------------------------------------------- doublons par lien symbolique (C3)
+
+def test_a_symlink_to_an_imported_file_does_not_create_a_second_row(app, tmp_path):
+    folder = tmp_path / "liens"
+    folder.mkdir()
+    real = _copy(folder, "Vrai.m4a")
+    (folder / "Lien.m4a").symlink_to(real)
+
+    result = library.import_folder(app, str(folder))
+
+    assert result["scanned"] == 2
+    assert result["imported"] == 1 and result["unchanged"] == 1
+    assert len(_rows(app, "SELECT id FROM tracks")) == 1
+
+
+def test_two_folders_overlapping_through_a_symlink_import_one_row(app, tmp_path):
+    real_dir = tmp_path / "vraie"
+    real_dir.mkdir()
+    real = _copy(real_dir, "Titre.m4a")
+    link_dir = tmp_path / "lien"
+    link_dir.symlink_to(real_dir, target_is_directory=True)
+
+    first = library.import_folder(app, str(real_dir))
+    second = library.import_folder(app, str(link_dir))
+
+    assert first["imported"] == 1
+    assert second["imported"] == 0 and second["unchanged"] == 1
+    rows = _rows(app, "SELECT id, path FROM tracks")
+    assert len(rows) == 1 and rows[0]["path"] == str(real)
+
+
+# ---------------------------------------------------------------- adopter un fichier (A11 / J4)
+
+def test_adopt_imports_the_file_without_touching_it(app, client, tmp_path):
+    path = _copy(tmp_path / "ailleurs", "Seul.m4a")
+    before = path.stat()
+
+    status, body = client.post("/api/library/adopt", {"paths": [str(path)]})
+
+    assert status == 200 and body["skipped"] == [] and len(body["added"]) == 1
+    row = _rows(app, "SELECT * FROM tracks WHERE id = ?", (body["added"][0],))[0]
+    assert row["path"] == str(path)
+    assert row["source"] == "import" and row["liked"] == 1 and row["managed"] == 0
+    assert path.exists()
+    after = path.stat()
+    assert (after.st_size, after.st_mtime, str(path)) == (before.st_size, before.st_mtime, str(path))
+
+
+def test_adopt_reads_tags_like_a_folder_import(app, tmp_path):
+    folder = tmp_path / "adoption"
+    folder.mkdir()
+    path = _copy(folder, "07 Peu importe.m4a")
+    write_m4a_tags(path, title="Titre lu", artist="Interprète", album="Disque",
+                   album_artist="Interprète", track_no=7, year=2021)
+
+    result = library.adopt_files(app, [str(path)])
+
+    assert len(result["added"]) == 1
+    row = _rows(app, "SELECT t.*, ar.name AS artist, al.title AS album, al.liked AS album_liked "
+                     "FROM tracks t JOIN artists ar ON ar.id = t.artist_id "
+                     "LEFT JOIN albums al ON al.id = t.album_id")[0]
+    assert row["title"] == "Titre lu" and row["artist"] == "Interprète"
+    assert row["album"] == "Disque" and row["track_no"] == 7 and row["year"] == 2021
+    # Un import aime l'album qu'il apporte, comme l'import de dossier.
+    assert row["album_liked"] == 1
+
+
+def test_adopt_refuses_missing_unsupported_and_directories(app, tmp_path):
+    folder = tmp_path / "adoption"
+    folder.mkdir()
+    _copy(folder, "Ignoré.opus", "tone-d.opus")
+
+    result = library.adopt_files(app, [str(folder / "absent.m4a"), str(folder / "Ignoré.opus"),
+                                       str(folder), ""])
+
+    assert result["added"] == []
+    reasons = {Path(item["path"]).name: item["reason"] for item in result["skipped"]}
+    assert reasons["absent.m4a"] == "Fichier introuvable."
+    assert reasons["Ignoré.opus"] == "Format non pris en charge."
+    assert reasons["adoption"] == "Ce n’est pas un fichier."
+    assert result["skipped"][-1] == {"path": "", "reason": "Chemin invalide."}
+    assert _rows(app, "SELECT id FROM tracks") == []
+
+
+def test_adopt_skips_a_file_already_in_the_library(app, tmp_path):
+    path = _copy(tmp_path / "ailleurs", "Connu.m4a")
+    add_track(app, path, "Connu", "Artiste")
+
+    result = library.adopt_files(app, [str(path)])
+
+    assert result["added"] == []
+    assert result["skipped"] == [{"path": str(path), "reason": "Déjà dans la bibliothèque."}]
+    assert len(_rows(app, "SELECT id FROM tracks")) == 1
+
+
+def test_adopt_skips_a_symlink_to_a_file_already_present(app, tmp_path):
+    folder = tmp_path / "ailleurs"
+    folder.mkdir()
+    path = _copy(folder, "Connu.m4a")
+    add_track(app, path, "Connu", "Artiste")
+    link = tmp_path / "lien.m4a"
+    link.symlink_to(path)
+
+    result = library.adopt_files(app, [str(link)])
+
+    assert result["added"] == []
+    assert result["skipped"] == [{"path": str(link), "reason": "Déjà dans la bibliothèque."}]
+    assert len(_rows(app, "SELECT id FROM tracks")) == 1
+
+
+def test_adopt_takes_several_files_and_reports_each_refusal(app, tmp_path):
+    first = _copy(tmp_path / "a", "Un.m4a")
+    second = _copy(tmp_path / "b", "Deux.m4a")
+    third = _copy(tmp_path / "b", "Encore.m4a")
+
+    result = library.adopt_files(app, [str(first), str(third), str(second), str(third)])
+
+    assert len(result["added"]) == 3
+    assert result["skipped"] == [{"path": str(third), "reason": "Déjà dans la bibliothèque."}]
+
+
+def test_adopt_route_rejects_a_bad_paths_field(client):
+    status, body = client.post("/api/library/adopt", {})
+    assert status == 422 and body["error"]["code"] == "paths_required"
+    status, body = client.post("/api/library/adopt", {"paths": "x"})
+    assert status == 422 and body["error"]["code"] == "paths_required"
+    status, body = client.post("/api/library/adopt", {"paths": []})
+    assert status == 422 and body["error"]["code"] == "paths_required"

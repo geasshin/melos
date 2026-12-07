@@ -66,17 +66,40 @@ function Missing({ items, reload }) {
   </section>`;
 }
 
-function Orphans({ items }) {
+function Orphan({ file, reload }) {
+  const [busy, setBusy] = useState(false);
+  const add = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post('/api/library/adopt', { paths: [file.path] });
+      const n = (r.added || []).length;
+      if (n) {
+        toast(plural(n, 'fichier ajouté', 'fichiers ajoutés'));
+        bumpLibrary();
+        reload();
+      } else {
+        toast((r.skipped && r.skipped[0] && r.skipped[0].reason) || 'Rien à ajouter');
+      }
+    } catch (err) { toastError(err); }
+    setBusy(false);
+  };
+  return html`<div class="frow orphan">
+    <div class="txt"><div class="t">${file.name}</div><div class="p"><${Path} value=${folderOf(file.path)} /></div></div>
+    <div style=${{ display: 'flex', alignItems: 'center', gap: 'var(--s-4)' }}>
+      <span class="size">${fmtBytes(file.size)}</span>
+      <button class="btn btn-sm btn-secondary" disabled=${busy} onClick=${add}>Ajouter</button>
+    </div>
+  </div>`;
+}
+
+function Orphans({ items, reload }) {
   return html`<section class="section flush">
     <div class="section-head pad"><h2 class="sec-title">Fichiers sans fiche</h2>
       <span class="muted">${plural(items.length, 'fichier', 'fichiers')}</span></div>
-    <p class="hint pad files-hint">Des fichiers audio du dossier musique que la bibliothèque ne connaît pas. Melos n’y touche pas ; pour les ajouter, importe leur dossier.</p>
+    <p class="hint pad files-hint">Des fichiers audio du dossier musique que la bibliothèque ne connaît pas. Melos n’y touche pas.</p>
     ${items.length ? html`
       <div class="files-tools pad"><button class="btn btn-sm btn-secondary" onClick=${openImport}><${Icon} name="folder" />Importer un dossier</button></div>
-      <div class="tracks">${items.map((f) => html`<div key=${f.path} class="frow orphan">
-        <div class="txt"><div class="t">${f.name}</div><div class="p"><${Path} value=${folderOf(f.path)} /></div></div>
-        <span class="size">${fmtBytes(f.size)}</span>
-      </div>`)}</div>`
+      <div class="tracks">${items.map((f) => html`<${Orphan} key=${f.path} file=${f} reload=${reload} />`)}</div>`
     : html`<div class="notice ok"><${Icon} name="check-circle" /><div>Aucun fichier oublié dans le dossier musique.</div><span></span></div>`}
   </section>`;
 }
@@ -90,5 +113,5 @@ export function FilesView() {
   return html`${head}
     <p class="view-lead">L’interface ne supprime aucun fichier. Elle peut seulement oublier un morceau dont le fichier a déjà disparu.</p>
     <${Missing} items=${data.missing || []} reload=${reload} />
-    <${Orphans} items=${data.orphans || []} />`;
+    <${Orphans} items=${data.orphans || []} reload=${reload} />`;
 }

@@ -52,7 +52,23 @@ TRACK_TTL = 7 * 24 * 3600.0
 TOP_TTL = 7 * 24 * 3600.0
 RELATED_TTL = 7 * 24 * 3600.0
 
+# Discographie : la pagination Deezer s'arrête au bout de ces bornes, jamais avant l'épuisement.
+ALBUMS_MAX_PAGES = 10
+ALBUMS_MAX_ALBUMS = 1000
+
 _MISS = object()
+
+
+def _next_index(url: object, fallback: int) -> int:
+    """L'`index` d'un lien `next` Deezer, sinon la position de repli."""
+    try:
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(str(url)).query)
+        value = query.get("index")
+        if value:
+            return max(0, int(value[0]))
+    except (TypeError, ValueError):
+        pass
+    return max(0, int(fallback))
 
 
 def _int_or_none(value) -> int | None:
@@ -346,13 +362,47 @@ class DeezerClient:
             return None
         return self._artist(payload)
 
-    def artist_albums(self, deezer_id: int, limit: int = 100) -> list[dict]:
-        """GET /artist/{id}/albums?limit=... → list of Album, newest release first."""
-        payload = self._request(f"/artist/{int(deezer_id)}/albums", {"limit": max(1, int(limit))},
-                                ttl=ALBUMS_TTL, default=None)
-        albums = [self._album(row) for row in self._data(payload) if isinstance(row, dict)]
+    def artist_albums(self, deezer_id: int, limit: int = 100,
+                      max_albums: int = ALBUMS_MAX_ALBUMS) -> list[dict]:
+        """GET /artist/{id}/albums → every page, list of Album, newest release first.
+
+        `limit` is the size of one page (Deezer caps a page at 100). The client follows the
+        `next` link until the catalogue is exhausted, so an artist with more than a hundred
+        releases stays complete; ALBUMS_MAX_PAGES and `max_albums` stop a runaway walk, and each
+        page keeps its own cache entry under ALBUMS_TTL like every other request.
+        """
+        deezer_id = int(deezer_id)
+        page_size = max(1, min(int(limit), 100))
+        ceiling = max(1, int(max_albums))
+        albums: list[dict] = []
+        seen: set[int] = set()
+        index = 0
+        for _ in range(ALBUMS_MAX_PAGES):
+            params: dict[str, int] = {"limit": page_size}
+            if index:
+                params["index"] = index
+            payload = self._request(f"/artist/{deezer_id}/albums", params,
+                                    ttl=ALBUMS_TTL, default=None)
+            if not payload:
+                break
+            rows = [self._album(row) for row in self._data(payload) if isinstance(row, dict)]
+            for album in rows:
+                album_id = album.get("id")
+                if album_id is not None:
+                    if album_id in seen:
+                        continue
+                    seen.add(album_id)
+                albums.append(album)
+                if len(albums) >= ceiling:
+                    break
+            if len(albums) >= ceiling:
+                break
+            next_url = payload.get("next")
+            if not next_url:
+                break
+            index = _next_index(next_url, index + (len(rows) or page_size))
         albums.sort(key=lambda a: (a.get("release_date") or ""), reverse=True)
-        return albums[:max(1, int(limit))]
+        return albums[:ceiling]
 
     def top_tracks(self, deezer_id: int, limit: int = 10) -> list[dict]:
         """GET /artist/{id}/top?limit= → list of Track, most popular first.

@@ -220,9 +220,9 @@ def test_api_tracks_one_character_uses_the_old_like_path(app, client, tmp_path, 
     calls: list[str] = []
     real = library.search_local
 
-    def spy(app_, query, limit=50, offset=0):
+    def spy(app_, query, limit=50, offset=0, artist_id=None):
         calls.append(query)
-        return real(app_, query, limit=limit, offset=offset)
+        return real(app_, query, limit=limit, offset=offset, artist_id=artist_id)
 
     monkeypatch.setattr(library, "search_local", spy)
 

@@ -290,3 +290,63 @@ def test_cached_file_is_json(tmp_path):
     assert len(files) == 1
     data = json.loads(files[0].read_text())
     assert data["expires_at"] > 1000.0 and data["payload"] == {"data": []}
+
+
+# ---------------------------------------------------------------- discographie paginée (A8)
+
+def _disc_album(album_id: int, title: str, date: str) -> dict:
+    return {"id": album_id, "title": title, "release_date": date, "record_type": "album",
+            "nb_tracks": 10, "artist": {"id": 27, "name": "Daft Punk"}}
+
+
+def test_artist_albums_reads_every_page(dz):
+    """La forme réelle : les albums dans `data`, le lien de la page suivante dans `next`."""
+    pages = {
+        0: {"data": [_disc_album(3, "Troisième", "2023-01-01"), _disc_album(2, "Deuxième", "2022-01-01")],
+            "total": 3, "next": "https://api.deezer.com/artist/27/albums?limit=2&index=2"},
+        2: {"data": [_disc_album(1, "Premier", "2021-01-01")], "total": 3},
+    }
+    calls = []
+
+    def fake(path, params=None):
+        params = dict(params or {})
+        calls.append((path, params))
+        return pages[params.get("index", 0)]
+
+    dz._get_json = fake
+
+    albums = dz.artist_albums(27, limit=2)
+
+    assert [album["title"] for album in albums] == ["Troisième", "Deuxième", "Premier"]
+    assert calls == [("/artist/27/albums", {"limit": 2}),
+                     ("/artist/27/albums", {"limit": 2, "index": 2})]
+
+
+def test_artist_albums_stops_at_the_safety_ceiling(dz):
+    """Un catalogue sans fin ne fait pas boucler la lecture : le plafond arrête la marche."""
+    def fake(path, params=None):
+        index = int((params or {}).get("index", 0))
+        return {"data": [_disc_album(index + 1, f"Album {index + 1}", "2020-01-01")], "total": 9999,
+                "next": f"https://api.deezer.com/artist/27/albums?limit=1&index={index + 1}"}
+
+    dz._get_json = fake
+
+    albums = dz.artist_albums(27, limit=1, max_albums=3)
+
+    assert [album["id"] for album in albums] == [1, 2, 3]
+
+
+def test_artist_albums_stops_the_walk_after_the_page_ceiling(dz, monkeypatch):
+    import melos.deezer as deezer_module
+    monkeypatch.setattr(deezer_module, "ALBUMS_MAX_PAGES", 2)
+
+    def fake(path, params=None):
+        index = int((params or {}).get("index", 0))
+        return {"data": [_disc_album(index + 1, f"Album {index + 1}", "2020-01-01")], "total": 9999,
+                "next": f"https://api.deezer.com/artist/27/albums?limit=1&index={index + 1}"}
+
+    dz._get_json = fake
+
+    albums = dz.artist_albums(27, limit=1)
+
+    assert [album["id"] for album in albums] == [1, 2]

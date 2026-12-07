@@ -8,10 +8,12 @@ sonde le port et s’y connecte au lieu de lancer son propre processus.
 
     LABEL = "fr.aurelientrouble.melos.server"
     available() -> bool                  vrai dans le bundle Melos.app (Python embarqué)
+    bundled() -> bool                    vrai quand la coque macOS a lancé ce processus (MELOS_BUNDLE=1)
     status() -> {"available", "enabled", "running", "pid"}
     install(app) -> status               écrit le plist et charge l’agent
     uninstall() -> status                décharge l’agent et supprime le plist
     kickstart() -> status                redémarre le serveur géré (après une mise à jour)
+    repair(app) -> status                réécrit le plist et recharge l’agent (bouton « réparer »)
     build_plist(...) -> dict             le contenu exact, testable sans toucher au système
 
 Le plist est écrit dans ~/Library/LaunchAgents, les journaux dans ~/Library/Logs/Melos/service.log
@@ -40,6 +42,10 @@ class ServiceError(Exception):
     """L’installation ou la désinstallation a échoué ; le message est montré à l’utilisateur."""
 
 
+class NotBundledError(ServiceError):
+    """La réparation ne se commande que depuis l’application Melos (MELOS_BUNDLE=1)."""
+
+
 # ---------------------------------------------------------------- chemins
 
 def bundle_paths() -> tuple[Path, Path, Path] | None:
@@ -56,6 +62,11 @@ def bundle_paths() -> tuple[Path, Path, Path] | None:
 
 def available() -> bool:
     return bundle_paths() is not None
+
+
+def bundled() -> bool:
+    """Vrai quand la coque macOS a lancé ce processus (elle pose MELOS_BUNDLE=1)."""
+    return os.environ.get("MELOS_BUNDLE") == "1"
 
 
 def plist_path() -> Path:
@@ -171,3 +182,15 @@ def kickstart() -> dict[str, Any]:
     if code != 0:
         raise ServiceError(f"Redémarrage du service impossible : {output.strip()[:200]}")
     return status()
+
+
+def repair(app) -> dict[str, Any]:
+    """Réécrit le LaunchAgent et le recharge : le geste qui répare un agent disparu ou déchargé.
+
+    Le plist est reconstruit depuis l’application courante puis rechargé (bootout, bootstrap),
+    exactement comme une installation. Refusé hors de Melos.app : la route répond alors 409
+    `not_bundle`, puisque rien ne prouve qu’un bundle livré tourne.
+    """
+    if not bundled():
+        raise NotBundledError("La réparation n’est possible que depuis l’application Melos.")
+    return install(app)
