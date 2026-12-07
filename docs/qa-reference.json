@@ -1,0 +1,4566 @@
+{
+ "meta": {
+  "tool": "melos-qa-reference",
+  "schema": 1,
+  "base": "http://127.0.0.1:8793",
+  "captured_at": "2026-12-07T17:11:45.024Z",
+  "routes": [
+   "/",
+   "/recherche",
+   "/bibliotheque",
+   "/bibliotheque/albums",
+   "/bibliotheque/artistes",
+   "/bibliotheque/playlists",
+   "/album/5",
+   "/artiste/1",
+   "/playlist/1",
+   "/mix/1",
+   "/likes",
+   "/radar",
+   "/telechargements",
+   "/reglages",
+   "/bilan",
+   "/import-spotify",
+   "/file",
+   "/historique",
+   "/sauvegarde",
+   "/fichiers"
+  ],
+  "sizes": [
+   "390x844",
+   "1440x900"
+  ],
+  "mutated": null
+ },
+ "pages": [
+  {
+   "route": "/",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     844
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     788.4
+    ],
+    ".view": [
+     0,
+     8,
+     390,
+     660.4
+    ],
+    ".topbar": [
+     0,
+     8,
+     390,
+     60
+    ],
+    ".page-title": null,
+    ".hero": null,
+    ".section": [
+     0,
+     68,
+     390,
+     265.7
+    ],
+    ".section-head": [
+     16,
+     68,
+     358,
+     24
+    ],
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": [
+     0,
+     488.5,
+     390,
+     179.8
+    ],
+    ".mixes": [
+     0,
+     104,
+     390,
+     229.7
+    ],
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 3,
+    ".section-head": 3,
+    ".tile": 12,
+    ".mixcard": 4,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 1,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 12
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Mix du jour",
+    "Mes mix",
+    "Ajouts récents"
+   ],
+   "actions": [],
+   "labels": [
+    "Téléchargements",
+    "Réglages",
+    "Nouveau mix"
+   ]
+  },
+  {
+   "route": "/recherche",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     844
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     220.8
+    ],
+    ".view": [
+     0,
+     8,
+     390,
+     104.8
+    ],
+    ".topbar": [
+     0,
+     8,
+     390,
+     56.8
+    ],
+    ".page-title": [
+     16,
+     16,
+     152.9,
+     36.8
+    ],
+    ".hero": null,
+    ".section": [
+     0,
+     64.8,
+     390,
+     48
+    ],
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 1,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 9
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Recherche"
+   ],
+   "actions": [],
+   "labels": []
+  },
+  {
+   "route": "/bibliotheque",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 2181,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     2181
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     2181
+    ],
+    ".view": [
+     0,
+     8,
+     390,
+     2085
+    ],
+    ".topbar": [
+     0,
+     8,
+     390,
+     60
+    ],
+    ".page-title": [
+     16,
+     17.6,
+     254,
+     36.8
+    ],
+    ".hero": null,
+    ".section": [
+     0,
+     68,
+     390,
+     44
+    ],
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": [
+     0,
+     172,
+     390,
+     1920
+    ],
+    ".trow": [
+     0,
+     172,
+     390,
+     60
+    ],
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 1,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 32,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 43
+   },
+   "rows": {
+    "total": 32,
+    "visible": 12,
+    "height": 60
+   },
+   "titles": [
+    "Bibliothèque"
+   ],
+   "actions": [
+    "Tout lire",
+    "Aléatoire"
+   ],
+   "labels": [
+    "Importer un dossier",
+    "Réglages",
+    "Trier : Titre"
+   ]
+  },
+  {
+   "route": "/bibliotheque/albums",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 1147,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     1147.4
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     1147.4
+    ],
+    ".view": [
+     0,
+     8,
+     390,
+     1019.4
+    ],
+    ".topbar": [
+     0,
+     8,
+     390,
+     60
+    ],
+    ".page-title": [
+     16,
+     17.6,
+     254,
+     36.8
+    ],
+    ".hero": null,
+    ".section": [
+     0,
+     68,
+     390,
+     44
+    ],
+    ".section-head": null,
+    ".grid": [
+     16,
+     128,
+     358,
+     899.4
+    ],
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 2,
+    ".section-head": 0,
+    ".tile": 8,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 1,
+    ".list": 0,
+    ".icon-btn": 11
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Bibliothèque"
+   ],
+   "actions": [],
+   "labels": [
+    "Importer un dossier",
+    "Réglages",
+    "Trier : Titre"
+   ]
+  },
+  {
+   "route": "/bibliotheque/artistes",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 1147,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     1147.4
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     1147.4
+    ],
+    ".view": [
+     0,
+     8,
+     390,
+     1019.4
+    ],
+    ".topbar": [
+     0,
+     8,
+     390,
+     60
+    ],
+    ".page-title": [
+     16,
+     17.6,
+     254,
+     36.8
+    ],
+    ".hero": null,
+    ".section": [
+     0,
+     68,
+     390,
+     44
+    ],
+    ".section-head": null,
+    ".grid": [
+     16,
+     128,
+     358,
+     899.4
+    ],
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 2,
+    ".section-head": 0,
+    ".tile": 8,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 1,
+    ".list": 0,
+    ".icon-btn": 11
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Bibliothèque"
+   ],
+   "actions": [],
+   "labels": [
+    "Importer un dossier",
+    "Réglages",
+    "Trier : Nom"
+   ]
+  },
+  {
+   "route": "/bibliotheque/playlists",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     844
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     548.8
+    ],
+    ".view": [
+     0,
+     8,
+     390,
+     420.8
+    ],
+    ".topbar": [
+     0,
+     8,
+     390,
+     60
+    ],
+    ".page-title": [
+     16,
+     17.6,
+     254,
+     36.8
+    ],
+    ".hero": null,
+    ".section": [
+     0,
+     68,
+     390,
+     44
+    ],
+    ".section-head": null,
+    ".grid": [
+     16,
+     216,
+     358,
+     212.8
+    ],
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 2,
+    ".section-head": 0,
+    ".tile": 1,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 1,
+    ".list": 0,
+    ".icon-btn": 11
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Bibliothèque"
+   ],
+   "actions": [
+    "Nouvelle playlist",
+    "Importer de Spotify",
+    "Ton année"
+   ],
+   "labels": [
+    "Importer un dossier",
+    "Réglages"
+   ]
+  },
+  {
+   "route": "/album/5",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     844
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     793.1
+    ],
+    ".view": [
+     0,
+     44,
+     390,
+     661.1
+    ],
+    ".topbar": null,
+    ".page-title": null,
+    ".hero": [
+     0,
+     44,
+     390,
+     421.1
+    ],
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": [
+     0,
+     465.1,
+     390,
+     240
+    ],
+    ".trow": [
+     0,
+     465.1,
+     390,
+     60
+    ],
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 4,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 20
+   },
+   "rows": {
+    "total": 4,
+    "visible": 4,
+    "height": 60
+   },
+   "titles": [],
+   "actions": [],
+   "labels": [
+    "Retour",
+    "Lire l’album",
+    "Lecture aléatoire",
+    "Retirer l’album de ta bibliothèque",
+    "Plus d’options",
+    "Retirer de la bibliothèque",
+    "Retirer de la bibliothèque",
+    "Retirer de la bibliothèque",
+    "Retirer de la bibliothèque"
+   ]
+  },
+  {
+   "route": "/artiste/1",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 1296,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     1296.1
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     1296.1
+    ],
+    ".view": [
+     0,
+     44,
+     390,
+     1132.1
+    ],
+    ".topbar": null,
+    ".page-title": null,
+    ".hero": [
+     0,
+     44,
+     390,
+     394.9
+    ],
+    ".section": [
+     0,
+     514.9,
+     390,
+     276
+    ],
+    ".section-head": [
+     0,
+     514.9,
+     390,
+     24
+    ],
+    ".grid": [
+     16,
+     858.9,
+     358,
+     212.8
+    ],
+    ".tracks": [
+     0,
+     550.9,
+     390,
+     240
+    ],
+    ".trow": [
+     0,
+     550.9,
+     390,
+     60
+    ],
+    ".list": [
+     16,
+     438.9,
+     358,
+     56
+    ],
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 3,
+    ".section-head": 3,
+    ".tile": 1,
+    ".mixcard": 0,
+    ".trow": 4,
+    ".li": 1,
+    ".rail": 0,
+    ".grid": 1,
+    ".list": 1,
+    ".icon-btn": 15
+   },
+   "rows": {
+    "total": 5,
+    "visible": 5,
+    "height": 56
+   },
+   "titles": [
+    "Populaires",
+    "Albums",
+    "Discographie"
+   ],
+   "actions": [
+    "Suivre"
+   ],
+   "labels": [
+    "Retour",
+    "Lire",
+    "Lecture aléatoire",
+    "Plus d’options"
+   ]
+  },
+  {
+   "route": "/playlist/1",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     844
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     836.6
+    ],
+    ".view": [
+     0,
+     44,
+     390,
+     704.6
+    ],
+    ".topbar": null,
+    ".page-title": null,
+    ".hero": [
+     0,
+     44,
+     390,
+     451.1
+    ],
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 11
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [],
+   "actions": [
+    "Chercher"
+   ],
+   "labels": [
+    "Retour",
+    "Lire la playlist",
+    "Lecture aléatoire",
+    "Plus d’options"
+   ]
+  },
+  {
+   "route": "/mix/1",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 2557,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     2556.8
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     2556.8
+    ],
+    ".view": [
+     0,
+     44,
+     390,
+     2424.8
+    ],
+    ".topbar": null,
+    ".page-title": null,
+    ".hero": [
+     0,
+     44,
+     390,
+     504.8
+    ],
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": [
+     0,
+     548.8,
+     390,
+     1920
+    ],
+    ".trow": [
+     0,
+     548.8,
+     390,
+     60
+    ],
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 32,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 43
+   },
+   "rows": {
+    "total": 32,
+    "visible": 5,
+    "height": 60
+   },
+   "titles": [],
+   "actions": [],
+   "labels": [
+    "Retour",
+    "Lire le mix",
+    "Lecture aléatoire",
+    "Ajouter à la file d’attente"
+   ]
+  },
+  {
+   "route": "/likes",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 2181,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     2181
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     2181
+    ],
+    ".view": [
+     0,
+     8,
+     390,
+     2085
+    ],
+    ".topbar": [
+     0,
+     8,
+     390,
+     60
+    ],
+    ".page-title": [
+     16,
+     17.6,
+     254,
+     36.8
+    ],
+    ".hero": null,
+    ".section": [
+     0,
+     68,
+     390,
+     44
+    ],
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": [
+     0,
+     172,
+     390,
+     1920
+    ],
+    ".trow": [
+     0,
+     172,
+     390,
+     60
+    ],
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 1,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 32,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 43
+   },
+   "rows": {
+    "total": 32,
+    "visible": 12,
+    "height": 60
+   },
+   "titles": [
+    "Bibliothèque"
+   ],
+   "actions": [
+    "Tout lire",
+    "Aléatoire"
+   ],
+   "labels": [
+    "Importer un dossier",
+    "Réglages",
+    "Trier : Titre"
+   ]
+  },
+  {
+   "route": "/radar",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     844
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     778.1
+    ],
+    ".view": [
+     0,
+     44,
+     390,
+     646.1
+    ],
+    ".topbar": null,
+    ".page-title": null,
+    ".hero": [
+     0,
+     44,
+     390,
+     415.1
+    ],
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 9
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [],
+   "actions": [
+    "Vérifier maintenantVérification…",
+    "Voir les artistes"
+   ],
+   "labels": [
+    "Retour",
+    "Lire le radar"
+   ]
+  },
+  {
+   "route": "/telechargements",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     844
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     442.3
+    ],
+    ".view": [
+     0,
+     44,
+     390,
+     310.3
+    ],
+    ".topbar": [
+     0,
+     44,
+     390,
+     56.8
+    ],
+    ".page-title": [
+     16,
+     52,
+     358,
+     36.8
+    ],
+    ".hero": null,
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 9
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Téléchargements"
+   ],
+   "actions": [
+    "Chercher un titre"
+   ],
+   "labels": [
+    "Retour"
+   ]
+  },
+  {
+   "route": "/reglages",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 2747,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     2746.6
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     2746.6
+    ],
+    ".view": [
+     0,
+     44,
+     390,
+     2582.6
+    ],
+    ".topbar": [
+     0,
+     44,
+     390,
+     56.8
+    ],
+    ".page-title": [
+     16,
+     52,
+     358,
+     36.8
+    ],
+    ".hero": null,
+    ".section": [
+     0,
+     100.8,
+     390,
+     332.9
+    ],
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": [
+     16,
+     133.8,
+     358,
+     299.9
+    ],
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 8,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 17,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 8,
+    ".icon-btn": 9
+   },
+   "rows": {
+    "total": 17,
+    "visible": 6,
+    "height": 78.4
+   },
+   "titles": [
+    "Réglages",
+    "Musique",
+    "Téléchargement",
+    "Radar",
+    "Spotify",
+    "Sécurité",
+    "Sur l’iPhone",
+    "Application",
+    "Entretien"
+   ],
+   "actions": [
+    "Changer",
+    "Importer",
+    "Mettre à jourEn cours…",
+    "Enregistrer",
+    "VérifierVérification…"
+   ],
+   "labels": [
+    "Retour",
+    "Accès depuis le Wi-Fi local",
+    "Chercher les mises à jour",
+    "Vérifier les mises à jour"
+   ]
+  },
+  {
+   "route": "/bilan",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     844
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     351.8
+    ],
+    ".view": [
+     0,
+     44,
+     390,
+     219.8
+    ],
+    ".topbar": null,
+    ".page-title": null,
+    ".hero": null,
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 10
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [],
+   "actions": [],
+   "labels": [
+    "Retour",
+    "Partager le résumé"
+   ]
+  },
+  {
+   "route": "/import-spotify",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     844
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     463.9
+    ],
+    ".view": [
+     0,
+     44,
+     390,
+     299.9
+    ],
+    ".topbar": [
+     0,
+     44,
+     390,
+     56.8
+    ],
+    ".page-title": [
+     16,
+     52,
+     358,
+     36.8
+    ],
+    ".hero": null,
+    ".section": [
+     0,
+     100.8,
+     390,
+     243.1
+    ],
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": [
+     16,
+     230.4,
+     358,
+     113.5
+    ],
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 1,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 1,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 1,
+    ".icon-btn": 9
+   },
+   "rows": {
+    "total": 1,
+    "visible": 1,
+    "height": 113.5
+   },
+   "titles": [
+    "Importer de Spotify"
+   ],
+   "actions": [
+    "Lire la playlist",
+    "Choisir"
+   ],
+   "labels": [
+    "Retour"
+   ]
+  },
+  {
+   "route": "/file",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     844
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     442.3
+    ],
+    ".view": [
+     0,
+     44,
+     390,
+     310.3
+    ],
+    ".topbar": [
+     0,
+     44,
+     390,
+     56.8
+    ],
+    ".page-title": [
+     16,
+     52,
+     358,
+     36.8
+    ],
+    ".hero": null,
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 9
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "File d’attente"
+   ],
+   "actions": [
+    "Ouvrir la bibliothèque"
+   ],
+   "labels": [
+    "Retour"
+   ]
+  },
+  {
+   "route": "/historique",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     844
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     442.3
+    ],
+    ".view": [
+     0,
+     44,
+     390,
+     310.3
+    ],
+    ".topbar": [
+     0,
+     44,
+     390,
+     56.8
+    ],
+    ".page-title": [
+     16,
+     52,
+     358,
+     36.8
+    ],
+    ".hero": null,
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 9
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Historique"
+   ],
+   "actions": [
+    "Ouvrir la bibliothèque"
+   ],
+   "labels": [
+    "Retour"
+   ]
+  },
+  {
+   "route": "/sauvegarde",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     844
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     723.6
+    ],
+    ".view": [
+     0,
+     44,
+     390,
+     559.6
+    ],
+    ".topbar": [
+     0,
+     44,
+     390,
+     56.8
+    ],
+    ".page-title": [
+     16,
+     52,
+     358,
+     36.8
+    ],
+    ".hero": null,
+    ".section": [
+     0,
+     266.8,
+     390,
+     211.3
+    ],
+    ".section-head": [
+     0,
+     266.8,
+     390,
+     24
+    ],
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": [
+     16,
+     302.8,
+     358,
+     175.3
+    ],
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 2,
+    ".section-head": 2,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 3,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 2,
+    ".icon-btn": 9
+   },
+   "rows": {
+    "total": 3,
+    "visible": 3,
+    "height": 95.9
+   },
+   "titles": [
+    "Sauvegarde",
+    "Archives",
+    "Automatique"
+   ],
+   "actions": [
+    "Sauvegarder maintenantSauvegarde…",
+    "VérifierLecture…",
+    "Restaurer"
+   ],
+   "labels": [
+    "Retour",
+    "Sauvegarde automatique chaque semaine"
+   ]
+  },
+  {
+   "route": "/fichiers",
+   "size": "390x844",
+   "scroll": {
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     390,
+     844
+    ],
+    ".sidebar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".tabbar": [
+     0,
+     788,
+     390,
+     56
+    ],
+    ".main": [
+     0,
+     0,
+     390,
+     596.7
+    ],
+    ".view": [
+     0,
+     44,
+     390,
+     432.7
+    ],
+    ".topbar": [
+     0,
+     44,
+     390,
+     60
+    ],
+    ".page-title": [
+     16,
+     53.6,
+     306,
+     36.8
+    ],
+    ".hero": null,
+    ".section": [
+     0,
+     159,
+     390,
+     160.1
+    ],
+    ".section-head": [
+     0,
+     159,
+     390,
+     24
+    ],
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "counts": {
+    ".section": 2,
+    ".section-head": 2,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 10
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "État des fichiers",
+    "Morceaux introuvables",
+    "Fichiers sans fiche"
+   ],
+   "actions": [],
+   "labels": [
+    "Retour",
+    "Vérifier à nouveau"
+   ]
+  },
+  {
+   "route": "/",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 949,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     949.3
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     949.3
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     761.3
+    ],
+    ".topbar": [
+     248,
+     24,
+     1192,
+     52
+    ],
+    ".page-title": null,
+    ".hero": null,
+    ".section": [
+     248,
+     76,
+     1192,
+     334.6
+    ],
+    ".section-head": [
+     280,
+     76,
+     1128,
+     24
+    ],
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": [
+     248,
+     565.4,
+     1192,
+     219.8
+    ],
+    ".mixes": [
+     280,
+     112,
+     1128,
+     298.6
+    ],
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 3,
+    ".section-head": 3,
+    ".tile": 12,
+    ".mixcard": 4,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 1,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 13
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Mix du jour",
+    "Mes mix",
+    "Ajouts récents"
+   ],
+   "actions": [],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Nouveau mix",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/recherche",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     295.5
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     119.5
+    ],
+    ".topbar": [
+     404,
+     24,
+     880,
+     71.5
+    ],
+    ".page-title": [
+     436,
+     24,
+     214.1,
+     51.5
+    ],
+    ".hero": null,
+    ".section": [
+     404,
+     95.5,
+     880,
+     48
+    ],
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 1,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 10
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Recherche"
+   ],
+   "actions": [],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/bibliotheque",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 2119,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     2118.5
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     2118.5
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     1962.5
+    ],
+    ".topbar": [
+     364,
+     24,
+     960,
+     71.5
+    ],
+    ".page-title": [
+     396,
+     24,
+     844,
+     51.5
+    ],
+    ".hero": null,
+    ".section": [
+     364,
+     95.5,
+     960,
+     38
+    ],
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": [
+     364,
+     193.5,
+     960,
+     1792
+    ],
+    ".trow": [
+     384,
+     193.5,
+     920,
+     56
+    ],
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 1,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 32,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 44
+   },
+   "rows": {
+    "total": 32,
+    "visible": 13,
+    "height": 56
+   },
+   "titles": [
+    "Bibliothèque"
+   ],
+   "actions": [
+    "Tout lire",
+    "Aléatoire"
+   ],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Importer un dossier",
+    "Trier : Titre",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/bibliotheque/albums",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     835.2
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     647.2
+    ],
+    ".topbar": [
+     364,
+     24,
+     960,
+     71.5
+    ],
+    ".page-title": [
+     396,
+     24,
+     844,
+     51.5
+    ],
+    ".hero": null,
+    ".section": [
+     364,
+     95.5,
+     960,
+     38
+    ],
+    ".section-head": null,
+    ".grid": [
+     396,
+     149.5,
+     896,
+     521.7
+    ],
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 2,
+    ".section-head": 0,
+    ".tile": 8,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 1,
+    ".list": 0,
+    ".icon-btn": 12
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Bibliothèque"
+   ],
+   "actions": [],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Importer un dossier",
+    "Trier : Titre",
+    "Lire Après minuit",
+    "Lire Atlas",
+    "Lire Courant alternatif",
+    "Lire Pacifique",
+    "Lire Rue des Martyrs",
+    "Lire Satellite",
+    "Lire Verre trempé",
+    "Lire Zone franche",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/bibliotheque/artistes",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     835.2
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     647.2
+    ],
+    ".topbar": [
+     364,
+     24,
+     960,
+     71.5
+    ],
+    ".page-title": [
+     396,
+     24,
+     844,
+     51.5
+    ],
+    ".hero": null,
+    ".section": [
+     364,
+     95.5,
+     960,
+     38
+    ],
+    ".section-head": null,
+    ".grid": [
+     396,
+     149.5,
+     896,
+     521.7
+    ],
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 2,
+    ".section-head": 0,
+    ".tile": 8,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 1,
+    ".list": 0,
+    ".icon-btn": 12
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Bibliothèque"
+   ],
+   "actions": [],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Importer un dossier",
+    "Trier : Nom",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/bibliotheque/playlists",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     610.4
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     422.4
+    ],
+    ".topbar": [
+     364,
+     24,
+     960,
+     71.5
+    ],
+    ".page-title": [
+     396,
+     24,
+     844,
+     51.5
+    ],
+    ".hero": null,
+    ".section": [
+     364,
+     95.5,
+     960,
+     38
+    ],
+    ".section-head": null,
+    ".grid": [
+     396,
+     197.5,
+     896,
+     248.8
+    ],
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 2,
+    ".section-head": 0,
+    ".tile": 1,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 1,
+    ".list": 0,
+    ".icon-btn": 12
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Bibliothèque"
+   ],
+   "actions": [
+    "Nouvelle playlist",
+    "Importer de Spotify",
+    "Ton année"
+   ],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Importer un dossier",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/album/5",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     652
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     496
+    ],
+    ".topbar": null,
+    ".page-title": null,
+    ".hero": [
+     248,
+     24,
+     1192,
+     272
+    ],
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": [
+     248,
+     296,
+     1192,
+     224
+    ],
+    ".trow": [
+     268,
+     296,
+     1152,
+     56
+    ],
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 4,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 21
+   },
+   "rows": {
+    "total": 4,
+    "visible": 4,
+    "height": 56
+   },
+   "titles": [],
+   "actions": [],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Lire l’album",
+    "Lecture aléatoire",
+    "Retirer l’album de ta bibliothèque",
+    "Plus d’options",
+    "Retirer de la bibliothèque",
+    "Retirer de la bibliothèque",
+    "Retirer de la bibliothèque",
+    "Retirer de la bibliothèque",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/artiste/1",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 1200,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     1199.6
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     1199.6
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     1011.6
+    ],
+    ".topbar": null,
+    ".page-title": null,
+    ".hero": [
+     248,
+     24,
+     1192,
+     272
+    ],
+    ".section": [
+     248,
+     372,
+     1192,
+     260
+    ],
+    ".section-head": [
+     248,
+     372,
+     1192,
+     24
+    ],
+    ".grid": [
+     280,
+     700,
+     1128,
+     249.4
+    ],
+    ".tracks": [
+     248,
+     408,
+     1192,
+     224
+    ],
+    ".trow": [
+     268,
+     408,
+     1152,
+     56
+    ],
+    ".list": [
+     280,
+     296,
+     480,
+     56
+    ],
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 3,
+    ".section-head": 3,
+    ".tile": 1,
+    ".mixcard": 0,
+    ".trow": 4,
+    ".li": 1,
+    ".rail": 0,
+    ".grid": 1,
+    ".list": 1,
+    ".icon-btn": 16
+   },
+   "rows": {
+    "total": 5,
+    "visible": 5,
+    "height": 56
+   },
+   "titles": [
+    "Populaires",
+    "Albums",
+    "Discographie"
+   ],
+   "actions": [
+    "Suivre"
+   ],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Lire",
+    "Lecture aléatoire",
+    "Plus d’options",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/playlist/1",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     657.5
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     501.5
+    ],
+    ".topbar": null,
+    ".page-title": null,
+    ".hero": [
+     248,
+     24,
+     1192,
+     272
+    ],
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 12
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [],
+   "actions": [
+    "Chercher"
+   ],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Lire la playlist",
+    "Lecture aléatoire",
+    "Plus d’options",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/mix/1",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 2257,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     2257.1
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     2257.1
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     2101.1
+    ],
+    ".topbar": null,
+    ".page-title": null,
+    ".hero": [
+     248,
+     24,
+     1192,
+     309.1
+    ],
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": [
+     248,
+     333.1,
+     1192,
+     1792
+    ],
+    ".trow": [
+     268,
+     333.1,
+     1152,
+     56
+    ],
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 32,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 44
+   },
+   "rows": {
+    "total": 32,
+    "visible": 11,
+    "height": 56
+   },
+   "titles": [],
+   "actions": [],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Lire le mix",
+    "Lecture aléatoire",
+    "Ajouter à la file d’attente",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/likes",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 2119,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     2118.5
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     2118.5
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     1962.5
+    ],
+    ".topbar": [
+     364,
+     24,
+     960,
+     71.5
+    ],
+    ".page-title": [
+     396,
+     24,
+     844,
+     51.5
+    ],
+    ".hero": null,
+    ".section": [
+     364,
+     95.5,
+     960,
+     38
+    ],
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": [
+     364,
+     193.5,
+     960,
+     1792
+    ],
+    ".trow": [
+     384,
+     193.5,
+     920,
+     56
+    ],
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 1,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 32,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 44
+   },
+   "rows": {
+    "total": 32,
+    "visible": 13,
+    "height": 56
+   },
+   "titles": [
+    "Bibliothèque"
+   ],
+   "actions": [
+    "Tout lire",
+    "Aléatoire"
+   ],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Importer un dossier",
+    "Trier : Titre",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/radar",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     657.5
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     501.5
+    ],
+    ".topbar": null,
+    ".page-title": null,
+    ".hero": [
+     248,
+     24,
+     1192,
+     272
+    ],
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 10
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [],
+   "actions": [
+    "Vérifier maintenantVérification…",
+    "Voir les artistes"
+   ],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Lire le radar",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/telechargements",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     478
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     322
+    ],
+    ".topbar": [
+     248,
+     24,
+     1192,
+     71.5
+    ],
+    ".page-title": [
+     280,
+     24,
+     1128,
+     51.5
+    ],
+    ".hero": null,
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 10
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Téléchargements"
+   ],
+   "actions": [
+    "Chercher un titre"
+   ],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/reglages",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 2231,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     2230.6
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     2230.6
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     2042.6
+    ],
+    ".topbar": [
+     248,
+     24,
+     1192,
+     71.5
+    ],
+    ".page-title": [
+     280,
+     24,
+     1128,
+     51.5
+    ],
+    ".hero": null,
+    ".section": [
+     248,
+     95.5,
+     1192,
+     266.1
+    ],
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": [
+     280,
+     131.5,
+     1128,
+     230.1
+    ],
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 8,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 17,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 8,
+    ".icon-btn": 10
+   },
+   "rows": {
+    "total": 17,
+    "visible": 7,
+    "height": 59.6
+   },
+   "titles": [
+    "Réglages",
+    "Musique",
+    "Téléchargement",
+    "Radar",
+    "Spotify",
+    "Sécurité",
+    "Sur l’iPhone",
+    "Application",
+    "Entretien"
+   ],
+   "actions": [
+    "Changer",
+    "Importer",
+    "Mettre à jourEn cours…",
+    "Enregistrer",
+    "VérifierVérification…"
+   ],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Accès depuis le Wi-Fi local",
+    "Chercher les mises à jour",
+    "Vérifier les mises à jour",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/bilan",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     353.4
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     197.4
+    ],
+    ".topbar": null,
+    ".page-title": null,
+    ".hero": null,
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 11
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [],
+   "actions": [],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Partager le résumé",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/import-spotify",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     466.2
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     278.2
+    ],
+    ".topbar": [
+     248,
+     24,
+     1192,
+     71.5
+    ],
+    ".page-title": [
+     280,
+     24,
+     1128,
+     51.5
+    ],
+    ".hero": null,
+    ".section": [
+     248,
+     95.5,
+     640,
+     206.7
+    ],
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": [
+     280,
+     225.1,
+     576,
+     77.1
+    ],
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 1,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 1,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 1,
+    ".icon-btn": 10
+   },
+   "rows": {
+    "total": 1,
+    "visible": 1,
+    "height": 77.1
+   },
+   "titles": [
+    "Importer de Spotify"
+   ],
+   "actions": [
+    "Lire la playlist",
+    "Choisir"
+   ],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/file",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     457
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     301
+    ],
+    ".topbar": [
+     248,
+     24,
+     1192,
+     71.5
+    ],
+    ".page-title": [
+     280,
+     24,
+     1128,
+     51.5
+    ],
+    ".hero": null,
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 10
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "File d’attente"
+   ],
+   "actions": [
+    "Ouvrir la bibliothèque"
+   ],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/historique",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     478
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     322
+    ],
+    ".topbar": [
+     248,
+     24,
+     1192,
+     71.5
+    ],
+    ".page-title": [
+     280,
+     24,
+     1128,
+     51.5
+    ],
+    ".hero": null,
+    ".section": null,
+    ".section-head": null,
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 0,
+    ".section-head": 0,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 10
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "Historique"
+   ],
+   "actions": [
+    "Ouvrir la bibliothèque"
+   ],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/sauvegarde",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     685.5
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     497.5
+    ],
+    ".topbar": [
+     248,
+     24,
+     1192,
+     71.5
+    ],
+    ".page-title": [
+     280,
+     24,
+     1128,
+     51.5
+    ],
+    ".hero": null,
+    ".section": [
+     248,
+     242,
+     1192,
+     155.5
+    ],
+    ".section-head": [
+     248,
+     242,
+     1192,
+     24
+    ],
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": [
+     280,
+     278,
+     1128,
+     119.5
+    ],
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 2,
+    ".section-head": 2,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 3,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 2,
+    ".icon-btn": 10
+   },
+   "rows": {
+    "total": 3,
+    "visible": 3,
+    "height": 58.9
+   },
+   "titles": [
+    "Sauvegarde",
+    "Archives",
+    "Automatique"
+   ],
+   "actions": [
+    "Sauvegarder maintenantSauvegarde…",
+    "VérifierLecture…",
+    "Restaurer"
+   ],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Sauvegarde automatique chaque semaine",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  },
+  {
+   "route": "/fichiers",
+   "size": "1440x900",
+   "scroll": {
+    "w": 1440,
+    "h": 900,
+    "sw": 1440,
+    "sh": 900,
+    "x": 0,
+    "y": 0
+   },
+   "boxes": {
+    ".app": [
+     0,
+     0,
+     1440,
+     900
+    ],
+    ".sidebar": [
+     0,
+     0,
+     248,
+     816
+    ],
+    ".tabbar": [
+     0,
+     0,
+     0,
+     0
+    ],
+    ".main": [
+     248,
+     0,
+     1192,
+     614.5
+    ],
+    ".view": [
+     248,
+     24,
+     1192,
+     426.5
+    ],
+    ".topbar": [
+     248,
+     24,
+     1192,
+     71.5
+    ],
+    ".page-title": [
+     280,
+     24,
+     1076,
+     51.5
+    ],
+    ".hero": null,
+    ".section": [
+     248,
+     150.5,
+     1192,
+     142.4
+    ],
+    ".section-head": [
+     248,
+     150.5,
+     1192,
+     24
+    ],
+    ".grid": null,
+    ".tracks": null,
+    ".trow": null,
+    ".list": null,
+    ".rail": null,
+    ".mixes": null,
+    ".mini": null,
+    "footer.bar": [
+     0,
+     816,
+     1440,
+     84
+    ]
+   },
+   "counts": {
+    ".section": 2,
+    ".section-head": 2,
+    ".tile": 0,
+    ".mixcard": 0,
+    ".trow": 0,
+    ".li": 0,
+    ".rail": 0,
+    ".grid": 0,
+    ".list": 0,
+    ".icon-btn": 11
+   },
+   "rows": {
+    "total": 0,
+    "visible": 0,
+    "height": null
+   },
+   "titles": [
+    "État des fichiers",
+    "Morceaux introuvables",
+    "Fichiers sans fiche"
+   ],
+   "actions": [],
+   "labels": [
+    "Page précédente",
+    "Page suivante",
+    "Créer une playlist ou un mix",
+    "Vérifier à nouveau",
+    "Lecture aléatoire",
+    "Précédent",
+    "Lecture",
+    "Suivant",
+    "Minuteur de sommeil",
+    "Répéter la file",
+    "Paroles",
+    "File d’attente",
+    "Lecture en cours",
+    "Couper le son"
+   ]
+  }
+ ],
+ "jsErrors": [
+  {
+   "size": "390x844",
+   "errors": []
+  },
+  {
+   "size": "1440x900",
+   "errors": []
+  }
+ ]
+}
