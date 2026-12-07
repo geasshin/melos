@@ -2,17 +2,35 @@
 
 Contract (see docs/contrat.md § Bibliothèque):
 
-    start_import(app, path: str) -> dict          # starts a thread, returns the job state (JobBoard 'import')
-    import_folder(app, path: str, progress=None) -> dict
+    start_import(app, path=None, paths=None) -> dict   # starts a thread, returns the job state
+        {path} is one folder OR one audio file; {paths: [...]} mixes several folders and files.
+        Both forms run the same job, with the same progress shape (plus `paths`, the sources).
+    import_folder(app, path: str, progress=None) -> dict      # one folder, kept for callers
+    import_sources(app, sources: list[Path], progress=None) -> dict
         Synchronous scan used by the thread and by tests. Returns
-        {status, path, scanned, imported, updated, unchanged, skipped_unsupported, errors: [{path, message}]}.
-        Walks recursively, ignores hidden entries, accepts audio.PLAYABLE_EXTS, counts
-        audio.UNSUPPORTED_EXTS as skipped. Reads tags with tags.read_tags (fallback "Artiste - Titre"
-        from the file name), cover = embedded (tags.extract_cover) else covers.find_folder_cover.
-        Album grouping key: album artist (or track artist) + album title.
+        {status, path, paths, scanned, imported, updated, unchanged, skipped_unsupported, matched,
+         errors: [{path, message}]}.
+        A folder is walked recursively; a lone file is treated exactly like a file found in a
+        folder. Hidden entries are ignored, audio.PLAYABLE_EXTS are accepted, audio.UNSUPPORTED_EXTS
+        are counted as skipped. Tags come from tags.read_tags (fallback "Artiste - Titre" from the
+        file name), cover = embedded (tags.extract_cover) else covers.find_folder_cover.
+        Album grouping key: album artist (or track artist) + album title. No album tag, no album
+        row: a loose folder imports as tracks, and the folder name never becomes an album.
         A known path with the same size and mtime is "unchanged" (no tag read). A changed file is
         re-linked: resolve artist and album BEFORE the "already exists" branch.
         Imported files are never moved, renamed or modified: source='import', managed=0.
+
+    Album phase (J2), after the rows are written, only when app.config.network is true and only
+    from the tags read by this import (an unchanged file is not re-read): the files are grouped by
+    (album artist, album). A group of at least MIN_ALBUM_TRACKS tracks with one non-empty album
+    title and one album artist is an album. If its album row carries no deezer_id, the catalogue is
+    searched once (artist by name_key, title by name_key or by containment once edition mentions
+    are dropped, see album_title_matches). A hit writes albums.deezer_id, takes the catalogue cover
+    when the album had none or only a file's one, fills a missing year, numbers the tracks that had
+    no track number from the catalogue tracklist, and attaches the imported tracks to a row that
+    already carries that deezer_id instead of keeping a second one (the emptied album is pruned).
+    No SQLite connection is held during the network call, a network failure leaves the album as it
+    was, and no audio file is ever written. `matched` counts the albums linked to the catalogue.
 
     adopt_files(app, paths: list[str]) -> {"added": [int], "skipped": [{path, reason}]}
         Imports exactly these files, never moving, renaming or modifying them. A missing path, an
@@ -58,8 +76,10 @@ Contract (see docs/contrat.md § Bibliothèque):
     remove_track(app, track_id, delete_file: bool) -> {"deleted", "file_deleted"}  (models.delete_track)
     local_search(app, q) -> {"tracks": [Track] (≤20), "albums": [Album] (≤8), "artists": [Artist] (≤8),
                              "playlists": [Playlist] (≤8)}   # accent/case-insensitive via name_key
-    fs_list(path: str | None) -> {"path", "parent", "home", "entries": [{"name", "path", "audio_files": int}]}
-        Folder browser for the import dialog: directories only, hidden ones excluded, defaults to ~.
+    fs_list(path: str | None) -> {"path", "parent", "home",
+                                  "entries": [{"name", "path", "kind", "audio_files": int}]}
+        Import browser: the folders and the playable audio files of one folder, hidden entries
+        excluded, defaults to ~. `kind` is "folder" or "file"; folders come first.
 """
 from __future__ import annotations
 
@@ -81,6 +101,17 @@ log = logging.getLogger("melos.library")
 IMPORT_JOB = "import"
 BATCH_SIZE = 50
 MAX_ERRORS = 50
+MAX_PATHS = 500
+# Un album se reconnaît à ses tags : au moins trois pistes du même album, du même artiste d'album.
+MIN_ALBUM_TRACKS = 3
+
+# Mentions qui ne changent pas l'album : « (Deluxe) », « Remastered 2011 », « Édition collector ».
+# name_key a déjà retiré accents et ponctuation, la comparaison porte donc sur ces mots-là.
+_EDITION_WORDS = re.compile(
+    r"\b(?:deluxe|remaster|remastered|remasterise|remasterisee|remasterises|remasterisees|edition|"
+    r"expanded|anniversary|collector|collectors|special|limited|bonus|reissue|reedition|explicit|"
+    r"version|mono|stereo|remix)\b"
+)
 
 # "01 - ", "02. ", "3 " at the start of a file name.
 _TRACK_NO_RE = re.compile(r"^\s*\d{1,3}(?:\s*[-._)\]]+\s*|\s+)")
@@ -97,6 +128,57 @@ def _validated_folder(path: Any) -> Path:
     if not folder.is_dir():
         raise HttpError(422, f"Dossier introuvable : {path}.", "path_invalid")
     return folder
+
+
+def _validated_source(raw: Any) -> Path:
+    """Un dossier, ou un fichier audio seul : les deux entrent par le même import.
+
+    Un dossier peut contenir un Opus, compté « format non lu » ; un fichier choisi tout seul n'a
+    pas de sens s'il ne se lit pas, il est donc refusé avant tout travail avec son nom.
+    """
+    if not isinstance(raw, (str, os.PathLike)) or not str(raw).strip():
+        raise HttpError(422, "Choisis un dossier ou des fichiers à importer.", "path_invalid")
+    target = Path(os.path.expanduser(str(raw)))
+    if target.is_dir():
+        return target
+    if target.is_file():
+        ext = target.suffix.lower()
+        if ext in audio.PLAYABLE_EXTS:
+            return target
+        if ext in audio.UNSUPPORTED_EXTS:
+            raise HttpError(422, f"Format non pris en charge : {target.name}.", "path_invalid")
+        raise HttpError(422, f"Ce n’est pas un fichier audio : {target.name}.", "path_invalid")
+    raise HttpError(422, f"Chemin introuvable : {raw}.", "path_invalid")
+
+
+def _validated_sources(path: Any, paths: Any) -> list[Path]:
+    """Les sources d'un import : `path` (dossier ou fichier) ou `paths` (plusieurs, mêlés)."""
+    if paths is not None:
+        if not isinstance(paths, list) or not paths:
+            raise HttpError(422, "Choisis un dossier ou des fichiers à importer.", "path_invalid")
+        raws = paths[:MAX_PATHS]
+    elif path is not None:
+        raws = [path]
+    else:
+        raise HttpError(422, "Choisis un dossier ou des fichiers à importer.", "path_invalid")
+    sources: list[Path] = []
+    seen: set[str] = set()
+    for raw in raws:
+        source = _validated_source(raw)
+        key = _real_path(source) or str(source)
+        if key in seen:  # le même dossier et un de ses fichiers, ou un lien symbolique
+            continue
+        seen.add(key)
+        sources.append(source)
+    return sources
+
+
+def _sources_label(sources: list[Path]) -> str:
+    """Ce que le job affiche quand il porte plusieurs sources : la première, et combien d'autres."""
+    if len(sources) == 1:
+        return str(sources[0])
+    others = len(sources) - 1
+    return f"{sources[0]} et {others} autre" + ("s" if others > 1 else "")
 
 
 def _walk_audio(folder: Path) -> tuple[list[Path], int]:
@@ -256,26 +338,53 @@ def _write_batch(app, records: list[dict]) -> tuple[int, int]:
     return imported, updated
 
 
-def import_folder(app, path: str, progress: Callable[..., None] | None = None) -> dict:
-    """Scan a folder, read tags outside SQLite, write tracks in short batches."""
-    folder = _validated_folder(path)
+def _source_files(sources: list[Path]) -> tuple[list[Path], int]:
+    """Les fichiers à lire, dans l'ordre, et le nombre de formats que l'iPhone ne lit pas.
+
+    Un fichier désigné seul passe exactement par le même chemin qu'un fichier trouvé dans un
+    dossier. Deux sources qui se recoupent ne sont pas écartées ici : la boucle d'import reconnaît
+    le même fichier par son chemin réel et le compte « inchangé », comme avant.
+    """
+    files: list[Path] = []
+    unsupported = 0
+    for source in sources:
+        if source.is_dir():
+            found, skipped = _walk_audio(source)
+            files.extend(found)
+            unsupported += skipped
+        else:
+            files.append(source)
+    return files, unsupported
+
+
+def import_sources(app, sources: list[Path], progress: Callable[..., None] | None = None) -> dict:
+    """Importe des dossiers et des fichiers en un seul travail, puis relie les albums au catalogue.
+
+    Les tags se lisent hors de toute connexion SQLite, les lignes s'écrivent par petits lots, et la
+    phase catalogue (J2) vient après l'écriture : elle ne relit aucun tag, ne touche aucun fichier,
+    ne tient aucune connexion pendant le réseau, et ne tourne que si `app.config.network`.
+    """
     emit = progress or (lambda **_: None)
-    supported, unsupported = _walk_audio(folder)
+    label = _sources_label(sources)
+    shown = [str(source) for source in sources]
+    files, unsupported = _source_files(sources)
     counters = {
-        "scanned": len(supported) + unsupported,
+        "scanned": len(files) + unsupported,
         "imported": 0,
         "updated": 0,
         "unchanged": 0,
         "skipped_unsupported": unsupported,
+        "matched": 0,
     }
     errors: list[dict] = []
-    emit(path=str(folder), **counters, errors=list(errors))
+    emit(path=label, paths=shown, **counters, errors=list(errors))
 
     known = _known_tracks(app)
     known_real = _known_real_paths(known)
     cover_cache: dict[str, str | None] = {}
     batch: list[dict] = []
-    for file in supported:
+    records: list[dict] = []  # les tags lus par cet import, seuls candidats de la phase catalogue
+    for file in files:
         emit(current=file.name)
         try:
             stat = file.stat()
@@ -305,6 +414,7 @@ def import_folder(app, path: str, progress: Callable[..., None] | None = None) -
         if real is not None:
             known_real[real] = str(file)
         batch.append(record)
+        records.append(record)
         if len(batch) >= BATCH_SIZE:
             imported, updated = _write_batch(app, batch)
             counters["imported"] += imported
@@ -317,26 +427,40 @@ def import_folder(app, path: str, progress: Callable[..., None] | None = None) -
         counters["updated"] += updated
         emit(**counters, errors=list(errors))
 
+    if records and getattr(app.config, "network", False):
+        counters["matched"] = _match_import_albums(app, records)
+
     with app.db() as conn:
         models.prune_orphans(conn)
 
-    emit(current=None, **counters, errors=list(errors))
-    return {"status": "done", "path": str(folder), **counters, "errors": errors}
+    emit(current=None, path=label, paths=shown, **counters, errors=list(errors))
+    return {"status": "done", "path": label, "paths": shown, **counters, "errors": errors}
 
 
-def start_import(app, path: str) -> dict:
-    """Validate, put the job on the board and scan in a daemon thread."""
+def import_folder(app, path: str, progress: Callable[..., None] | None = None) -> dict:
+    """Scan a folder, read tags outside SQLite, write tracks in short batches."""
+    folder = _validated_folder(path)
+    return import_sources(app, [folder], progress=progress)
+
+
+
+def start_import(app, path: Any = None, paths: Any = None) -> dict:
+    """Validate the sources, put the job on the board and scan in a daemon thread."""
     if app.jobs.running(IMPORT_JOB):
         raise HttpError(409, "Un import est déjà en cours.", "import_running")
-    folder = _validated_folder(path)
+    sources = _validated_sources(path, paths)
+    label = _sources_label(sources)
+    shown = [str(source) for source in sources]
     state = {
         "status": "running",
-        "path": str(folder),
+        "path": label,
+        "paths": shown,
         "scanned": 0,
         "imported": 0,
         "updated": 0,
         "unchanged": 0,
         "skipped_unsupported": 0,
+        "matched": 0,
         "errors": [],
         "current": None,
         "started_at": now_iso(),
@@ -349,12 +473,12 @@ def start_import(app, path: str) -> dict:
 
     def worker() -> None:
         try:
-            result = import_folder(app, str(folder), progress=report)
+            result = import_sources(app, sources, progress=report)
         except Exception as exc:  # a broken import must leave the job readable, not crash the app
-            log.exception("import failed for %s", folder)
+            log.exception("import failed for %s", label)
             current = app.jobs.get(IMPORT_JOB) or {}
             errors = list(current.get("errors") or [])
-            _add_error(errors, folder, str(exc))
+            _add_error(errors, label, str(exc))
             app.jobs.update(IMPORT_JOB, status="error", current=None, errors=errors,
                             finished_at=now_iso())
             return
@@ -367,12 +491,239 @@ def start_import(app, path: str) -> dict:
             updated=result["updated"],
             unchanged=result["unchanged"],
             skipped_unsupported=result["skipped_unsupported"],
+            matched=result["matched"],
             errors=result["errors"],
             finished_at=now_iso(),
         )
 
     threading.Thread(target=worker, name="melos-import", daemon=True).start()
     return app.jobs.get(IMPORT_JOB) or dict(state)
+
+
+# ---------------------------------------------------------------- catalogue (J2)
+
+def _contains_word_run(longer: str, shorter: str) -> bool:
+    """Vrai si les mots de `shorter` forment une suite contiguë de ceux de `longer`."""
+    if not shorter:
+        return False
+    haystack, needle = longer.split(), shorter.split()
+    if len(needle) > len(haystack):
+        return False
+    return any(haystack[i:i + len(needle)] == needle for i in range(len(haystack) - len(needle) + 1))
+
+
+def _editionless_key(title: str | None) -> str:
+    """Le titre normalisé, mentions d'édition retirées : « Deluxe », « Remastered 2011 », « Édition »."""
+    return " ".join(_EDITION_WORDS.sub(" ", models.name_key(title)).split())
+
+
+def album_title_matches(wanted: str | None, found: str | None) -> bool:
+    """La règle de correspondance des titres d'album, écrite une fois et testée.
+
+    Deux titres correspondent quand leur `name_key` est identique, ou quand, mentions d'édition
+    retirées de part et d'autre (Deluxe, Remastered, Édition, collector…), l'un contient l'autre mot
+    pour mot. « Deux frères » reconnaît donc « Deux frères (Deluxe) » et « Deux frères (Remastered
+    2011) ». La contenance demande au moins deux mots du côté contenu : un album nommé « Deux » ne
+    se relie pas à « Deux frères ». Un complément qui n'est pas une mention d'édition (« Live à
+    Bercy ») passe : la règle ne juge que le titre, et l'artiste doit correspondre exactement.
+    """
+    left, right = models.name_key(wanted), models.name_key(found)
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    left, right = _editionless_key(wanted), _editionless_key(found)
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    return _contained_in(left, right) or _contained_in(right, left)
+
+
+def _contained_in(short: str, long: str) -> bool:
+    """`short` est une suite de mots de `long`, et pèse au moins deux mots pour valoir correspondance."""
+    return len(short.split()) > 1 and _contains_word_run(long, short)
+
+
+def _album_artist_name(row: dict) -> str:
+    """Le nom d'artiste d'une ligne d'album du catalogue (chaîne, ou objet `{name}` d'un faux client)."""
+    artist = row.get("artist")
+    if isinstance(artist, dict):
+        return str(artist.get("name") or "")
+    return str(artist or "")
+
+
+def _album_row_matches(artist: str | None, title: str | None, row: dict) -> bool:
+    """Un résultat du catalogue ne vaut que si l'artiste et le titre correspondent."""
+    if models.name_key(_album_artist_name(row)) != models.name_key(artist):
+        return False
+    return album_title_matches(title, row.get("title"))
+
+
+def _catalogue_album(client, artist: str, title: str) -> dict | None:
+    """La fiche complète du catalogue pour cet album, ou None. Réseau : aucune connexion ouverte."""
+    query = f"{artist} {title}".strip()
+    try:
+        rows = client.search_album(query, limit=8) or []
+    except Exception as exc:
+        log.info("album search failed for %s: %s", query, exc)
+        return None
+    for row in rows:
+        if not isinstance(row, dict) or not row.get("id") or not _album_row_matches(artist, title, row):
+            continue
+        try:
+            data = client.album(int(row["id"]))
+        except Exception as exc:
+            log.info("catalogue album %s unreadable: %s", row.get("id"), exc)
+            continue
+        if isinstance(data, dict) and data.get("id"):
+            return data
+    return None
+
+
+def _album_groups(records: list[dict]) -> list[dict]:
+    """Regroupe les tags lus par cet import par (artiste d'album, titre d'album)."""
+    groups: dict[tuple[str, str], dict] = {}
+    for record in records:
+        title = (record.get("album") or "").strip()
+        artist = (record.get("album_artist") or "").strip()
+        artist_key, title_key = models.name_key(artist), models.name_key(title)
+        if not artist_key or not title_key:
+            continue
+        group = groups.setdefault((artist_key, title_key),
+                                  {"artist": artist, "title": title, "records": []})
+        group["records"].append(record)
+    return list(groups.values())
+
+
+def _is_album_group(group: dict) -> bool:
+    """Un album : au moins MIN_ALBUM_TRACKS pistes, un titre non vide, un seul artiste d'album.
+
+    C'est ce qui distingue un dossier-album d'un dossier en vrac. Le nom du dossier n'entre jamais
+    dans la décision : seuls les tags comptent, et un dossier en vrac reste des titres sans album.
+    """
+    records = group["records"]
+    if len(records) < MIN_ALBUM_TRACKS:
+        return False
+    title_keys = {models.name_key(record.get("album")) for record in records}
+    artist_keys = {models.name_key(record.get("album_artist")) for record in records}
+    return len(title_keys) == 1 and len(artist_keys) == 1 and "" not in title_keys and "" not in artist_keys
+
+
+def _match_import_albums(app, records: list[dict]) -> int:
+    """Relie au catalogue les albums que ces fichiers dessinent. Rend le nombre d'albums reliés.
+
+    Un album déjà pourvu d'un `deezer_id`, un groupe de moins de trois pistes ou un dossier en vrac
+    ne déclenchent aucune recherche. Une panne du catalogue laisse l'album tel quel : l'import est
+    déjà écrit, et rien de ce qui suit ne peut le défaire.
+    """
+    client = getattr(app, "deezer", None)
+    if client is None or not getattr(client, "enabled", True):
+        return 0
+    matched = 0
+    for group in _album_groups(records):
+        if not _is_album_group(group):
+            continue
+        try:
+            if _link_album(app, client, group):
+                matched += 1
+        except Exception as exc:  # un catalogue muet n'annule jamais un import
+            log.info("album match failed for %s: %s", group["title"], exc)
+    return matched
+
+
+def _link_album(app, client, group: dict) -> bool:
+    """Cherche l'album au catalogue et le pose sur la ligne locale. Rend True s'il a été relié."""
+    artist_key = models.name_key(group["artist"])
+    title_key = models.name_key(group["title"])
+    with app.db() as conn:
+        row = conn.execute(
+            "SELECT al.id, al.deezer_id, al.cover FROM albums al JOIN artists ar ON ar.id = al.artist_id "
+            "WHERE ar.name_key = ? AND al.title_key = ? ORDER BY al.id LIMIT 1",
+            (artist_key, title_key)).fetchone()
+    if row is None or row["deezer_id"]:
+        return False  # déjà relié : aucun appel au catalogue
+    album_id = int(row["id"])
+    data = _catalogue_album(client, group["artist"], group["title"])
+    if data is None:
+        return False
+    file_covers = {record.get("cover") for record in group["records"] if record.get("cover")}
+    cover_name = _catalogue_cover(app, data, row["cover"], file_covers)
+    _apply_catalogue_album(app, album_id, data, cover_name, group["records"])
+    return True
+
+
+def _catalogue_cover(app, data: dict, stored_cover: str | None, file_covers: set) -> str | None:
+    """La pochette du catalogue, quand celle de l'album vient d'un fichier ou n'existe pas.
+
+    Une pochette ramenée du catalogue est carrée et la bonne ; une pochette lue dans un fichier
+    (tag intégré, `cover.jpg` du dossier) ne l'est pas forcément. On ne remplace donc que ce qui
+    vient des fichiers de cet import, ce qui manque, ou une vignette non carrée.
+    """
+    replace = (not stored_cover or stored_cover in file_covers
+               or not covers.cover_is_square(app.config.covers_dir, stored_cover))
+    if not replace:
+        return None
+    try:
+        name, _ = covers.save_remote_cover(app.config.covers_dir,
+                                           covers.bigger_thumbnail(data.get("cover")))
+    except Exception as exc:  # une pochette manquante ne bloque pas l'import
+        log.info("catalogue cover download failed: %s", exc)
+        return None
+    return name
+
+
+def _catalogue_year(value: Any) -> int | None:
+    text = str(value or "")[:4]
+    return int(text) if text.isdigit() else None
+
+
+def _catalogue_positions(data: dict) -> dict[str, tuple[int, int | None]]:
+    """Numéro de piste et de disque du catalogue, par titre normalisé."""
+    positions: dict[str, tuple[int, int | None]] = {}
+    for item in data.get("tracks") or []:
+        if not isinstance(item, dict):
+            continue
+        key = models.name_key(item.get("title"))
+        if not key or key in positions:
+            continue
+        position = item.get("track_position")
+        if not position:
+            continue
+        disc = item.get("disk_number")
+        positions[key] = (int(position), int(disc) if disc else None)
+    return positions
+
+
+def _apply_catalogue_album(app, album_id: int, data: dict, cover_name: str | None,
+                           records: list[dict]) -> None:
+    """Écrit la fiche du catalogue sur l'album local : identifiant, pochette, année, numéros, rattachement."""
+    deezer_id = int(data["id"])
+    year = _catalogue_year(data.get("release_date"))
+    positions = _catalogue_positions(data)
+    with app.db() as conn:
+        target = conn.execute(
+            "SELECT id FROM albums WHERE deezer_id = ? AND id <> ? ORDER BY id LIMIT 1",
+            (deezer_id, int(album_id))).fetchone()
+        if target is not None:
+            # Une fiche du même album existe déjà (créée par un téléchargement, sous un titre un peu
+            # différent) : les pistes importées la rejoignent, et la ligne de l'import s'efface vide.
+            target_id = int(target["id"])
+            conn.execute("UPDATE tracks SET album_id = ? WHERE album_id = ?", (target_id, int(album_id)))
+            album_id = target_id
+        conn.execute(
+            "UPDATE albums SET deezer_id = COALESCE(deezer_id, ?), cover = COALESCE(?, cover), "
+            "year = COALESCE(year, ?), liked = 1, liked_at = COALESCE(liked_at, ?) WHERE id = ?",
+            (deezer_id, cover_name, year, now_iso(), int(album_id)))
+        for record in records:
+            found = positions.get(models.name_key(record.get("title")))
+            if not found:
+                continue
+            # Un numéro déjà écrit par les tags reste : le catalogue ne remplit que les trous.
+            conn.execute(
+                "UPDATE tracks SET track_no = COALESCE(track_no, ?), disc_no = COALESCE(disc_no, ?) "
+                "WHERE path = ?", (found[0], found[1], record["path"]))
+        models.prune_orphans(conn)
 
 
 def adopt_files(app, paths: Any) -> dict:
@@ -1055,6 +1406,12 @@ def _count_audio(folder: str) -> int:
 
 
 def fs_list(path: str | None = None) -> dict:
+    """Le navigateur d'import : dossiers et fichiers audio du même dossier.
+
+    `kind` dit ce qu'on peut choisir : `"folder"` s'ouvre, `"file"` s'importe seul. Les fichiers
+    d'un format que l'iPhone ne lit pas ne sont pas proposés ; `audio_files` ne compte que les
+    formats jouables, comme avant.
+    """
     home = Path.home()
     if path is None or not str(path).strip():
         target = home
@@ -1072,15 +1429,19 @@ def fs_list(path: str | None = None) -> dict:
                 if entry.name.startswith("."):
                     continue
                 try:
-                    if not entry.is_dir():
-                        continue
+                    if entry.is_dir():
+                        entries.append({"name": entry.name, "path": entry.path, "kind": "folder",
+                                        "audio_files": _count_audio(entry.path)})
+                    elif (entry.is_file()
+                          and os.path.splitext(entry.name)[1].lower() in audio.PLAYABLE_EXTS):
+                        entries.append({"name": entry.name, "path": entry.path, "kind": "file",
+                                        "audio_files": 0})
                 except OSError:
                     continue
-                entries.append({"name": entry.name, "path": entry.path,
-                                "audio_files": _count_audio(entry.path)})
     except OSError:
         raise HttpError(422, f"Dossier illisible : {target}.", "path_invalid")
-    entries.sort(key=lambda e: e["name"].casefold())
+    # Les dossiers d'abord : on descend, puis on choisit un fichier.
+    entries.sort(key=lambda e: (e["kind"] != "folder", e["name"].casefold()))
     parent = target.parent
     return {
         "path": str(target),

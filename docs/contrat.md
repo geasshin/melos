@@ -272,6 +272,58 @@ La discographie (`/api/artists/<id>/discography`) n’est plus arrêtée à 100 
 lit les pages suivantes (`next`) jusqu’à épuisement, avec un plafond de sécurité de 1000 albums ou
 10 pages. La forme de `items` ne change pas, et le cache existant s’applique page par page.
 
+## Import de musique (7 décembre)
+
+```
+POST /api/library/import   {path}            → {"job": état}
+POST /api/library/import   {paths: [...]}    → {"job": état}
+GET  /api/library/import                     → {"job": état | null}
+GET  /api/fs?path=                           → {path, parent, home,
+                                                entries: [{name, path, kind, audio_files}]}
+```
+
+`path` accepte un dossier **ou** un fichier audio ; `paths` mêle dossiers et fichiers. Les deux formes
+lancent le même travail, avec la même progression, et un fichier seul suit exactement les règles d’un
+fichier de dossier : jamais déplacé, renommé ni modifié, `source = "import"`, aimé.
+
+L’état du job porte les compteurs habituels (`scanned`, `imported`, `updated`, `unchanged`,
+`skipped_unsupported`, `errors`), plus :
+
+- `paths` : les sources telles qu’elles ont été données, dans l’ordre ;
+- `matched` : le nombre d’albums reliés au catalogue par cet import.
+
+Un chemin vide, absent, un fichier d’un format non pris en charge, ou un `paths` qui n’est pas une
+liste non vide : 422 `path_invalid`, avec un message qui dit lequel. Au-delà de 500 sources, la liste
+est coupée à 500.
+
+**Un dossier qui est un album.** Après l’écriture des lignes, et seulement si le réseau est ouvert
+(`--offline` coupe tout), l’import reprend les tags qu’il vient de lire (un fichier inchangé n’est pas
+relu) et regroupe les fichiers par (artiste d’album, titre d’album). Un groupe d’au moins trois
+pistes, avec un titre d’album non vide et un seul artiste d’album, est un album :
+
+- si sa ligne en base porte déjà un `deezer_id`, rien n’est demandé au catalogue ;
+- sinon le catalogue est cherché une fois ; un résultat ne vaut que si l’artiste correspond par
+  `name_key` et si le titre correspond par `name_key`, ou, mentions d’édition retirées (Deluxe,
+  Remastered, Édition, collector…), si l’un contient l’autre mot pour mot, avec au moins deux mots du
+  côté contenu ;
+- quand un album est trouvé : `albums.deezer_id` est posé, la pochette du catalogue remplace une
+  pochette absente ou tirée d’un fichier, l’année vide est remplie, et les pistes sans numéro
+  reçoivent celui de la tracklist du catalogue (par titre normalisé) ;
+- si une autre ligne d’album porte déjà ce `deezer_id` (une fiche de téléchargement, par exemple sous
+  un titre un peu différent), les pistes importées la rejoignent et la ligne créée par l’import
+  disparaît, vide.
+
+La phase catalogue se fait hors de toute connexion SQLite tenue pendant le réseau, ne modifie jamais
+un fichier audio, et une panne du catalogue laisse l’album tel quel : l’import reste complet.
+
+**Un dossier en vrac** n’invente rien : sans tag d’album, le titre entre avec `album_id = NULL`, et un
+groupe de moins de trois pistes ou des titres d’album tous différents ne déclenche aucune recherche.
+Le nom du dossier ne devient jamais un album.
+
+`GET /api/fs` liste les dossiers **et** les fichiers audio jouables du dossier demandé (les formats que
+l’iPhone ne lit pas ne sont pas proposés) ; `kind` vaut `"folder"` ou `"file"`, et les dossiers viennent
+en premier. `audio_files` ne compte que les formats jouables, comme avant.
+
 ## Les lots et leurs fichiers
 
 Chaque lot possède ses fichiers. Il n’en modifie aucun autre. S’il lui manque quelque chose dans un fichier qui ne lui appartient pas, il le signale dans son retour au lieu de l’écrire.
