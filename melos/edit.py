@@ -1,10 +1,12 @@
 """Track, album and artist metadata editing: the database row changes, the audio file never does.
 
 Contract:
-    update_track(app, track_id, fields) -> Track
-        Apply a partial edit to one track and return its Track JSON (see melos/models.py).
+    update_track(app, track_id, fields) -> {"track": Track, "edited": [str]}
+        Apply a partial edit to one track and return its Track JSON (see melos/models.py) with the
+        field names corrected by hand so far (`edited`), for the client to tell it one day.
         Allowed fields: title, artist, album, year, track_no, disc_no. Anything else is a 422.
-        An unknown track is a 404 (track_not_found).
+        An unknown track is a 404 (track_not_found). Every field whose value really changes is
+        added to the track's `edited` list; a field sent with its stored value is a no-op.
 
     update_album(app, album_id, fields) -> Album
         Same idea, one level up. Allowed fields: title, artist, year. An unknown album is a 404
@@ -44,6 +46,7 @@ Rules:
 """
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
@@ -57,12 +60,32 @@ MAX_NUMBER = 9999
 
 _TRACK_ROW = """
 SELECT t.id, t.title, t.artist_id, ar.name AS artist, t.artist_credit, t.album_id,
-       al.title AS album, t.track_no, t.disc_no, COALESCE(t.year, al.year) AS year, t.path
+       al.title AS album, t.track_no, t.disc_no, COALESCE(t.year, al.year) AS year, t.path,
+       t.edited
 FROM tracks t
 JOIN artists ar ON ar.id = t.artist_id
 LEFT JOIN albums al ON al.id = t.album_id
 WHERE t.id = ?
 """
+
+_FIELD_LABELS = {"title": "titre", "artist": "artiste", "album": "album", "year": "année",
+                 "track_no": "numéro de piste", "disc_no": "numéro de disque"}
+
+
+def _edited_names(value: Any) -> list[str]:
+    """Champs marqués dans `tracks.edited`, dans l’ordre de EDITABLE_FIELDS, sans jamais lever."""
+    try:
+        names = json.loads(value) if value else []
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(names, list):
+        return []
+    kept = {str(name) for name in names}
+    return [field for field in EDITABLE_FIELDS if field in kept]
+
+
+def _edited_json(names: list[str]) -> str:
+    return json.dumps(names, ensure_ascii=False)
 
 
 # ---------------------------------------------------------------- validation
@@ -168,6 +191,7 @@ def update_track(app, track_id: int, fields: Any) -> dict:
     clean = validate_fields(fields)
     music_dir = app.music_dir()
     journal: list[tuple[str, Any, Any]] = []
+    marked: list[str] = []
     relinked = False
 
     with app.db() as conn:
@@ -183,11 +207,13 @@ def update_track(app, track_id: int, fields: Any) -> dict:
             values["artist_id"] = artist_id
             values["artist_credit"] = clean["artist"]
             journal.append(("artiste", old["artist"], clean["artist"]))
+            marked.append("artist")
             relinked = True
 
         if "title" in clean and clean["title"] != old["title"]:
             values["title"] = clean["title"]
             journal.append(("titre", old["title"], clean["title"]))
+            marked.append("title")
 
         if "album" in clean and models.name_key(clean["album"]) != models.name_key(old["album"]):
             album_id = None
@@ -196,6 +222,7 @@ def update_track(app, track_id: int, fields: Any) -> dict:
                                                clean.get("year", old["year"]))
             values["album_id"] = album_id
             journal.append(("album", old["album"], clean["album"]))
+            marked.append("album")
             relinked = True
 
         for field, label in (("year", "année"), ("track_no", "numéro de piste"),
@@ -203,11 +230,21 @@ def update_track(app, track_id: int, fields: Any) -> dict:
             if field in clean and clean[field] != old[field]:
                 values[field] = clean[field]
                 journal.append((label, old[field], clean[field]))
+                marked.append(field)
+
+        edited = _edited_names(old.get("edited"))
+        if marked:
+            # Ce que l'utilisateur a réellement changé : un réimport ne le remplace plus (V7).
+            edited = [field for field in EDITABLE_FIELDS if field in set(edited) | set(marked)]
 
         if values:
             # save_track falls back to the file stem when title is missing; pin the current title
             # so an artist-only or album-only edit can never rewrite it.
             models.save_track(conn, {"path": old["path"], "title": old["title"], **values})
+            if marked:
+                # `edited` n'est pas une colonne de TRACK_FIELDS : elle s'écrit à part.
+                conn.execute("UPDATE tracks SET edited = ? WHERE id = ?",
+                             (_edited_json(edited), track_id))
             if relinked:
                 models.prune_orphans(conn)
 
@@ -216,8 +253,11 @@ def update_track(app, track_id: int, fields: Any) -> dict:
             raise HttpError(404, "Morceau introuvable.", "track_not_found")
 
     if journal:
-        log.info("morceau %s modifié : %s", track_id, ", ".join(_entry(item) for item in journal))
-    return track
+        log.info("morceau %s modifié : %s ; marqués : %s", track_id,
+                 ", ".join(_entry(item) for item in journal),
+                 ", ".join(_FIELD_LABELS[field] for field in EDITABLE_FIELDS
+                           if field in marked) or "aucun")
+    return {"track": track, "edited": edited}
 
 
 # ---------------------------------------------------------------- albums
@@ -310,6 +350,23 @@ def update_album(app, album_id: int, fields: Any) -> dict:
             conn.execute("UPDATE tracks SET artist_id = ?, artist_credit = ? WHERE album_id = ?",
                          (artist_id, new_artist_name, album_id))
             models.prune_orphans(conn)
+        # Une correction d’album vaut pour ses titres : le réimport ne la défait pas (V7).
+        marked = []
+        if "title" in values:
+            marked.append("album")
+        if "year" in values:
+            marked.append("year")
+        if relinked:
+            marked.append("artist")
+        if marked:
+            for track_row in conn.execute("SELECT id, edited FROM tracks WHERE album_id = ?",
+                                          (album_id,)).fetchall():
+                names = _edited_names(track_row["edited"])
+                merged = [field for field in EDITABLE_FIELDS
+                          if field in set(names) | set(marked)]
+                if merged != names:
+                    conn.execute("UPDATE tracks SET edited = ? WHERE id = ?",
+                                 (_edited_json(merged), int(track_row["id"])))
         album = _album_row(conn, album_id)
         if album is None:
             raise HttpError(404, "Album introuvable.", "album_not_found")
@@ -409,6 +466,8 @@ def merge_artists(app, artist_id: Any, into_id: Any) -> dict:
                 merged_albums += 1
         _prune_albums(conn, source_id)
 
+        moved_ids = [int(row["id"]) for row in conn.execute(
+            "SELECT id FROM tracks WHERE artist_id = ?", (source_id,)).fetchall()]
         moved_tracks = conn.execute("UPDATE tracks SET artist_id = ? WHERE artist_id = ?",
                                     (target_id, source_id)).rowcount
         # Le crédit affiché était le nom de l’ancien artiste : il prend le nom de celui qui reste.
@@ -420,6 +479,15 @@ def merge_artists(app, artist_id: Any, into_id: Any) -> dict:
             if models.name_key(row["artist_credit"]) == source_key:
                 conn.execute("UPDATE tracks SET artist_credit = ? WHERE id = ?",
                              (target["name"], int(row["id"])))
+
+        # Une fusion est une correction : un réimport ne rend pas ces titres à leur ancien artiste (V7).
+        for track_id in moved_ids:
+            row = conn.execute("SELECT edited FROM tracks WHERE id = ?", (track_id,)).fetchone()
+            names = _edited_names(row["edited"])
+            merged = [field for field in EDITABLE_FIELDS if field in set(names) | {"artist"}]
+            if merged != names:
+                conn.execute("UPDATE tracks SET edited = ? WHERE id = ?",
+                             (_edited_json(merged), track_id))
 
         # Suivis : un seul suivi par artiste. Si `into` est déjà suivi, celui de l’ancien est
         # redondant et partirait en double dans le Radar.

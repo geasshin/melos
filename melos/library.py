@@ -83,6 +83,7 @@ Contract (see docs/contrat.md § Bibliothèque):
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -296,20 +297,75 @@ def _read_record(app, file: Path, stat: os.stat_result, cover_cache: dict[str, s
     }
 
 
+def _edited_fields(value: Any) -> set[str]:
+    """Champs corrigés à la main d’une ligne `tracks.edited`, sans jamais lever sur un JSON abîmé."""
+    try:
+        names = json.loads(value) if value else []
+    except (TypeError, ValueError):
+        return set()
+    return {str(name) for name in names} if isinstance(names, list) else set()
+
+
+def _album_marked(conn, album_id: int | None, field: str) -> bool:
+    """Vrai si au moins un titre de cet album porte `field` dans ses corrections à la main.
+
+    Une correction d’album (titre, année), faite depuis la fiche d’un titre, vaut pour l’album
+    entier : le réimport d’un autre de ses titres ne doit pas ramener le titre du fichier (V7).
+    """
+    if album_id is None:
+        return False
+    for row in conn.execute("SELECT edited FROM tracks WHERE album_id = ?", (int(album_id),)):
+        if field in _edited_fields(row[0]):
+            return True
+    return False
+
+
 def _write_batch(app, records: list[dict]) -> tuple[int, int]:
-    """One short transaction for a batch of already-read records."""
+    """One short transaction for a batch of already-read records.
+
+    Un champ marqué dans `tracks.edited` garde la valeur en base : les tags du fichier ne
+    remplissent que le vide (décision V7). Un album créé par cet import entre aimé ; un album
+    qui existait déjà garde son like, ou son unlike.
+    """
     imported = updated = 0
     with app.db() as conn:
         for rec in records:
-            artist_id = models.upsert_artist(conn, rec["artist"])
-            album_id = None
-            if rec["album"]:
-                album_artist_id = models.upsert_artist(conn, rec["album_artist"])
-                album_id = models.upsert_album(conn, rec["album"], album_artist_id, rec["year"], rec["cover"])
+            existing = conn.execute(
+                "SELECT id, title, artist_id, artist_credit, album_id, track_no, disc_no, year, edited "
+                "FROM tracks WHERE path = ?", (rec["path"],)).fetchone()
+            edited = _edited_fields(existing["edited"]) if existing is not None else set()
+
+            if existing is not None and "artist" in edited:
+                artist_id = int(existing["artist_id"])
+                artist_credit = existing["artist_credit"]
+            else:
+                artist_id = models.upsert_artist(conn, rec["artist"])
+                artist_credit = rec["artist_credit"]
+
+            album_id = int(existing["album_id"]) if existing is not None and existing["album_id"] else None
+            protected = existing is not None and (
+                "album" in edited or _album_marked(conn, album_id, "album"))
+            album_was_new = False
+            if not protected:
+                album_id = None
+                if rec["album"]:
+                    # Un artiste corrigé garde son album sous lui : le fichier ne le rend pas à
+                    # l'artiste de ses tags.
+                    album_artist_id = artist_id if "artist" in edited else models.upsert_artist(
+                        conn, rec["album_artist"])
+                    album_year = rec["year"]
+                    if _album_marked(conn, existing["album_id"] if existing is not None else None,
+                                     "year"):
+                        album_year = None
+                    album_was_new = conn.execute(
+                        "SELECT 1 FROM albums WHERE artist_id = ? AND title_key = ?",
+                        (int(album_artist_id), models.name_key(rec["album"]))).fetchone() is None
+                    album_id = models.upsert_album(conn, rec["album"], album_artist_id,
+                                                   album_year, rec["cover"])
             fields = {
                 "title": rec["title"],
                 "artist_id": artist_id,
-                "artist_credit": rec["artist_credit"],
+                "artist_credit": artist_credit,
                 "album_id": album_id,
                 "track_no": rec["track_no"],
                 "disc_no": rec["disc_no"],
@@ -322,6 +378,10 @@ def _write_batch(app, records: list[dict]) -> tuple[int, int]:
                 "mime": rec["mime"],
                 "cover": rec["cover"],
             }
+            if existing is not None:
+                for field in ("title", "year", "track_no", "disc_no"):
+                    if field in edited:
+                        fields[field] = existing[field]
             if rec["new"]:
                 fields["source"] = "import"
                 fields["managed"] = 0
@@ -330,9 +390,9 @@ def _write_batch(app, records: list[dict]) -> tuple[int, int]:
                 imported += 1
             else:
                 updated += 1
-            if album_id:
-                # Importer un dossier, c'est vouloir ces albums : ils entrent dans la bibliothèque
-                # sans qu'on ait à les aimer un par un. Un téléchargement, lui, suit le like.
+            if album_id and album_was_new:
+                # Importer un dossier, c'est vouloir ces albums : ceux qu'il crée entrent dans la
+                # bibliothèque. Un album qui existait déjà garde son like ou son unlike (V7).
                 conn.execute("UPDATE albums SET liked = 1, liked_at = COALESCE(liked_at, ?) "
                              "WHERE id = ?", (now_iso(), int(album_id)))
     return imported, updated
@@ -708,18 +768,25 @@ def _apply_catalogue_album(app, album_id: int, data: dict, cover_name: str | Non
         if target is not None:
             # Une fiche du même album existe déjà (créée par un téléchargement, sous un titre un peu
             # différent) : les pistes importées la rejoignent, et la ligne de l'import s'efface vide,
-            # après avoir passé à l'autre son like et sa pochette choisie.
+            # après avoir passé à l'autre son like et sa pochette choisie. Le like d'un album qui
+            # existait déjà n'est pas repris : un album désaimé reste désaimé (V7).
             target_id = int(target["id"])
+            before = conn.execute("SELECT liked, liked_at FROM albums WHERE id = ?",
+                                  (target_id,)).fetchone()
             models.absorb_album(conn, int(album_id), target_id)
+            if not before["liked"]:
+                conn.execute("UPDATE albums SET liked = 0, liked_at = ? WHERE id = ?",
+                             (before["liked_at"], target_id))
             conn.execute("UPDATE tracks SET album_id = ? WHERE album_id = ?", (target_id, int(album_id)))
             album_id = target_id
         # Une pochette choisie à la main (`cover_locked`) ne se remplace jamais, même non carrée :
-        # la condition est lue dans la même écriture, après l'appel réseau.
+        # la condition est lue dans la même écriture, après l'appel réseau. Le like n'est pas
+        # reposé ici : un album désaimé le reste (V7).
         conn.execute(
             "UPDATE albums SET deezer_id = COALESCE(deezer_id, ?), "
             "cover = CASE WHEN cover_locked = 1 THEN cover ELSE COALESCE(?, cover) END, "
-            "year = COALESCE(year, ?), liked = 1, liked_at = COALESCE(liked_at, ?) WHERE id = ?",
-            (deezer_id, cover_name, year, now_iso(), int(album_id)))
+            "year = COALESCE(year, ?) WHERE id = ?",
+            (deezer_id, cover_name, year, int(album_id)))
         for record in records:
             found = positions.get(models.name_key(record.get("title")))
             if not found:

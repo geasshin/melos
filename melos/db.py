@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -80,7 +80,10 @@ CREATE TABLE IF NOT EXISTS tracks (
     -- Niveau sonore mesuré (LUFS, décision A10) et date de la mesure. `loudness_at` posé avec
     -- un niveau NULL dit « mesuré, sans résultat » : ce titre ne repasse pas à chaque réveil.
     loudness        REAL,
-    loudness_at     TEXT
+    loudness_at     TEXT,
+    -- Champs corrigés à la main (JSON : title, artist, album, year, track_no, disc_no). Un réimport
+    -- ne les remplace plus : les tags du fichier ne remplissent que le vide (décision V7).
+    edited          TEXT
 );
 CREATE INDEX IF NOT EXISTS tracks_artist ON tracks(artist_id);
 CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album_id);
@@ -502,6 +505,12 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
         mix_cols = {r[1] for r in conn.execute("PRAGMA table_info(custom_mixes)").fetchall()}
         if "image" not in mix_cols:
             conn.execute("ALTER TABLE custom_mixes ADD COLUMN image TEXT")
+    if version < 14:
+        # Décision V7 du 7 décembre 2026 : les corrections faites dans Melos gagnent, les tags du
+        # fichier ne remplissent que le vide. `edited` liste en JSON les champs corrigés à la main.
+        track_cols = {r[1] for r in conn.execute("PRAGMA table_info(tracks)").fetchall()}
+        if "edited" not in track_cols:
+            conn.execute("ALTER TABLE tracks ADD COLUMN edited TEXT")
 
 def _ensure_radar_playlist(conn: sqlite3.Connection) -> None:
     row = conn.execute("SELECT id FROM playlists WHERE kind = 'radar'").fetchone()
