@@ -20,16 +20,26 @@ def deezer_album(req: Request) -> dict:
         for track in data.get("tracks") or []:
             found = dlqueue.find_existing_track(conn, isrc=track.get("isrc"), title=track.get("title"),
                                                 artist=track.get("artist") or data.get("artist"))
+            liked = None
             if found:
-                row = conn.execute("SELECT album_id FROM tracks WHERE id = ?", (found,)).fetchone()
-                if row is not None and row[0] is not None:
-                    album_ids.append(int(row[0]))
-            tracks.append({**track, "in_library": found})
+                row = conn.execute("SELECT album_id, liked FROM tracks WHERE id = ?", (found,)).fetchone()
+                if row is not None:
+                    liked = bool(row[1])
+                    if row[0] is not None:
+                        album_ids.append(int(row[0]))
+            # `liked` est la seule chose qui range un titre dans « Titres aimés ». Un titre
+            # téléchargé sans like est présent, jouable, et n'a rien à faire dans la bibliothèque.
+            tracks.append({**track, "in_library": found, "liked": liked})
     # L'album de la bibliothèque est celui qui porte le plus de ces titres.
     library_album_id = max(sorted(set(album_ids)), key=album_ids.count) if album_ids else None
+    album_liked = False
+    if library_album_id is not None:
+        with app.db() as conn:
+            row = conn.execute("SELECT liked FROM albums WHERE id = ?", (library_album_id,)).fetchone()
+            album_liked = bool(row[0]) if row else False
     return {
         "album": {**data, "tracks": None, "in_library": library_album_id is not None,
-                  "library_album_id": library_album_id},
+                  "library_album_id": library_album_id, "liked": album_liked},
         "tracks": tracks,
         "missing": sum(1 for t in tracks if not t["in_library"]),
     }

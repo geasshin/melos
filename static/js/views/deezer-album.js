@@ -70,11 +70,20 @@ export function useDeezerAlbum(deezerId) {
   const byIsrc = new Map(((local.data && local.data.items) || []).filter((t) => t.isrc).map((t) => [String(t.isrc).toUpperCase(), t]));
   const jobByPair = new Map(jobs.map((d) => [nameKey(d.title) + '|' + nameKey(d.artist), d]));
 
+  const localById = new Map(((local.data && local.data.items) || []).map((t) => [t.id, t]));
   const rows = (dz.data.tracks || []).map((t) => {
     const artistName = t.artist || artist;
     const k = nameKey(t.title) + '|' + nameKey(artistName);
-    const own = (t.isrc && byIsrc.get(String(t.isrc).toUpperCase())) || byPair.get(k) || null;
-    return { dz: t, artist: artistName, own, present: !!(t.in_library || own), job: own ? null : jobByPair.get(k) || null };
+    const matched = (t.isrc && byIsrc.get(String(t.isrc).toUpperCase())) || byPair.get(k) || null;
+    // L'identifiant local vient du serveur : /api/tracks ne rend que les titres aimés, donc un
+    // titre téléchargé sans like n'y figure pas et deviendrait invisible dans cette fiche.
+    const id = t.in_library || (matched && matched.id) || null;
+    const own = id
+      ? { ...(localById.get(id) || matched || { id, title: t.title, artist: artistName,
+            album: album.title, duration: t.duration, cover: null }),
+          liked: typeof t.liked === 'boolean' ? t.liked : !!((localById.get(id) || matched || {}).liked) }
+      : null;
+    return { dz: t, artist: artistName, own, present: !!id, job: id ? null : jobByPair.get(k) || null };
   });
   const present = rows.filter((r) => r.present).length;
   const pending = rows.filter((r) => !r.present && r.job).length;
@@ -104,8 +113,11 @@ function Row({ row, index, numbered, context, onPlay, onFetch, onLike, busy }) {
     ? html`<span class=${'eq' + (now.playing ? '' : ' paused')} aria-hidden="true"><i></i><i></i><i></i></span>`
     : html`<span class="n">${n}</span><span class="hover-play" aria-hidden="true"><${Icon} name="play" /></span>`;
   const play = () => { if (row.own) onPlay(row.own); else onFetch(row); };
+  // Un titre présent est téléchargé, rien de plus : aimer est un geste à part, l'album aussi.
   const sub = row.present
-    ? html`<span class="ok"><${Icon} name="check" /></span><span class="ellipsis">Dans ta bibliothèque</span>`
+    ? (row.own && row.own.liked
+        ? html`<span class="ok"><${Icon} name="check" /></span><span class="ellipsis">Dans tes titres aimés</span>`
+        : html`<span class="ellipsis">Téléchargé</span>`)
     : html`<span class="ellipsis">${row.job ? (row.job.status === 'choice' ? 'À choisir dans Téléchargements' : 'En téléchargement') : row.artist}</span>`;
   const attrs = {
     role: 'button', tabindex: 0, onClick: play,
@@ -173,6 +185,13 @@ export function DeezerAlbumView({ params, query }) {
     } catch (err) { toastError(err); }
     setBusy((b) => ({ ...b, [key]: false }));
   };
+  const toggleAlbumLike = async () => {
+    try {
+      await api.post(`/api/albums/${state.libraryAlbumId}/like`, { liked: !album.liked });
+      toast(album.liked ? 'Album retiré de ta bibliothèque' : 'Album ajouté à ta bibliothèque');
+      state.reload();
+    } catch (err) { toastError(err); }
+  };
   const likeTrack = async (row) => {
     if (row.own) {
       try {
@@ -202,7 +221,12 @@ export function DeezerAlbumView({ params, query }) {
   } else if (state.pending > 0) {
     main = html`<span class="dz-status" role="status"><${Ring} size=${20} indeterminate />${plural(state.pending, 'titre', 'titres')} en téléchargement</span>`;
   } else if (state.libraryAlbumId) {
-    main = html`<a class="btn btn-secondary" href=${link('/album/' + state.libraryAlbumId)}><${Icon} name="check" />Ouvrir l’album</a>`;
+    main = html`<span class="dz-hero-actions">
+      <a class="btn btn-secondary" href=${link('/album/' + state.libraryAlbumId)}><${Icon} name="more" />Ouvrir l’album</a>
+      <button class=${'icon-btn heart' + (album.liked ? ' liked' : '')} aria-pressed=${album.liked ? 'true' : 'false'}
+        aria-label=${album.liked ? 'Retirer l’album de ta bibliothèque' : 'Ajouter l’album à ta bibliothèque'}
+        onClick=${toggleAlbumLike}><${Icon} name=${album.liked ? 'heart-fill' : 'heart'} /></button>
+    </span>`;
   } else {
     main = html`<span class="dz-status"><${Icon} name="check" />Déjà téléchargé</span>`;
   }
