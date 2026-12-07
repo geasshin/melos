@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 11
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -74,7 +74,11 @@ CREATE TABLE IF NOT EXISTS tracks (
     play_count      INTEGER NOT NULL DEFAULT 0,
     last_played_at  TEXT,
     added_at        TEXT NOT NULL,
-    mtime           REAL
+    mtime           REAL,
+    -- Niveau sonore mesuré (LUFS, décision A10) et date de la mesure. `loudness_at` posé avec
+    -- un niveau NULL dit « mesuré, sans résultat » : ce titre ne repasse pas à chaque réveil.
+    loudness        REAL,
+    loudness_at     TEXT
 );
 CREATE INDEX IF NOT EXISTS tracks_artist ON tracks(artist_id);
 CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album_id);
@@ -368,6 +372,14 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS unavailable_tracks (title_key TEXT NOT NULL, "
                  "artist_key TEXT NOT NULL, reference_duration REAL, checked_at TEXT NOT NULL, "
                  "PRIMARY KEY (title_key, artist_key))")
+    if version < 11:
+        # Décision A10 du 7 décembre 2026 : le niveau sonore mesuré de chaque titre. Les bases
+        # existantes partent sans mesure : le planificateur les remplira en tâche de fond.
+        track_cols = {r[1] for r in conn.execute("PRAGMA table_info(tracks)").fetchall()}
+        if "loudness" not in track_cols:
+            conn.execute("ALTER TABLE tracks ADD COLUMN loudness REAL")
+        if "loudness_at" not in track_cols:
+            conn.execute("ALTER TABLE tracks ADD COLUMN loudness_at TEXT")
     if version < 9:
         # Décision D1 du 7 décembre 2026 : les playlists à règles disparaissent de Melos. La table
         # part ; son compte est dit une fois à l’écran, sinon des playlists s’effaceraient en silence.

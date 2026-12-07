@@ -48,6 +48,32 @@ export function prime() {
   set({ canSetVolume: can });
 })();
 
+// ------------------------------------------------------------------ niveau nivelé (A10)
+// Le serveur mesure chaque titre (LUFS) et rend un gain ≤ 1.0 : Melos baisse les plus forts,
+// n’amplifie jamais. Le volume de l’utilisateur reste le sien : audio.volume = volume × gain.
+// Safari sur iPhone ignore audio.volume (l’écriture passe sans effet et sans erreur) : le
+// nivèlement n’y fait rien, la lecture reste entière, et ce code ne casse pas.
+let userVolume = 1;
+let normalize = true;   // le réglage serveur `normalize_volume`, vrai par défaut
+function applyVolume() {
+  const t = current();
+  const g = normalize && t && Number.isFinite(t.gain) ? t.gain : 1;
+  try { audio.volume = Math.max(0, Math.min(1, userVolume * g)); } catch { /* iOS : sans effet */ }
+}
+async function readSettings() {
+  // Aucun magasin ne porte les réglages côté client : le lecteur lit le sien, une fois au
+  // démarrage puis à chaque retour au premier plan (le réglage peut changer sur le Mac).
+  try {
+    const s = await api.get('/api/settings');
+    normalize = !s || s.normalize_volume !== false;
+  } catch { /* serveur muet : on garde la dernière valeur connue */ }
+  applyVolume();
+}
+readSettings();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') readSettings();
+});
+
 // ------------------------------------------------------------------ chargement
 let counted = false;
 let errorsInRow = 0;
@@ -63,6 +89,7 @@ function load(index, { autoplay = true, position = 0 } = {}) {
   pendingSeek = position > 0 ? position : null;
   audio.src = track.stream;
   audio.load();
+  applyVolume();
   updateMediaSession(track);
   if (autoplay) {
     const p = audio.play();
@@ -141,7 +168,8 @@ export function seek(sec) {
 
 export function setVolume(v) {
   v = Math.max(0, Math.min(1, v));
-  audio.volume = v;
+  userVolume = v;
+  applyVolume();
   set({ volume: v });
   persistSoon();
 }
@@ -439,7 +467,7 @@ export async function restore() {
       const original = state.original_queue ? state.original_queue.map((id) => byId.get(id)).filter(Boolean) : null;
       if (queue.length) {
         const volume = typeof state.volume === 'number' ? state.volume : 1;
-        audio.volume = volume;
+        userVolume = volume;
         set({ queue, original: state.shuffle ? original : null, shuffle: !!state.shuffle, repeat: state.repeat || 'all', volume, context: state.context || null });
         const index = Math.min(state.index || 0, queue.length - 1);
         set({ ready: true });

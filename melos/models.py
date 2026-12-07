@@ -14,6 +14,7 @@ from typing import Any, Iterable
 
 from . import trash
 from .db import now_iso
+from .loudness import gain
 
 UNKNOWN_ARTIST = "Artiste inconnu"
 
@@ -102,6 +103,21 @@ TRACK_FIELDS = (
 )
 
 
+def _file_changed(existing: sqlite3.Row, data: dict[str, Any]) -> bool:
+    """Le fichier a-t-il changé depuis la ligne en base ? Taille ou date, comme l’import.
+
+    Un appelant peut ne pas donner `size`/`mtime` (une édition de métadonnées, par exemple) :
+    silence vaut « inchangé », jamais « changé ».
+    """
+    size = data.get("size")
+    if size is not None and existing["size"] is not None and int(size) != int(existing["size"]):
+        return True
+    mtime = data.get("mtime")
+    if mtime is not None and existing["mtime"] is not None:
+        return abs(float(mtime) - float(existing["mtime"])) >= 1e-6
+    return False
+
+
 def save_track(conn: sqlite3.Connection, fields: dict[str, Any]) -> tuple[int, bool]:
     """Insert a track, or update the row that already owns this path. Returns (id, created)."""
     data = {k: fields.get(k) for k in TRACK_FIELDS if k in fields}
@@ -109,15 +125,21 @@ def save_track(conn: sqlite3.Connection, fields: dict[str, Any]) -> tuple[int, b
         raise ValueError("track path is required")
     if not data.get("title"):
         data["title"] = Path(data["path"]).stem
-    existing = conn.execute("SELECT id FROM tracks WHERE path = ?", (data["path"],)).fetchone()
+    existing = conn.execute("SELECT id, size, mtime FROM tracks WHERE path = ?",
+                            (data["path"],)).fetchone()
     if existing:
-        track_id = int(existing[0])
+        track_id = int(existing["id"])
         cols = [k for k in data if k != "path"]
         if cols:
             conn.execute(
                 f"UPDATE tracks SET {', '.join(f'{c} = ?' for c in cols)} WHERE id = ?",
                 [data[c] for c in cols] + [track_id],
             )
+        if _file_changed(existing, data):
+            # Un fichier remplacé (re-téléchargé, ré-encodé) n’a plus le niveau sonore de l’ancien :
+            # la mesure repart, sinon le gain resterait celui du fichier d’avant.
+            conn.execute("UPDATE tracks SET loudness = NULL, loudness_at = NULL WHERE id = ?",
+                         (track_id,))
         return track_id, False
     data.setdefault("source", "import")
     data.setdefault("managed", 0)
@@ -155,7 +177,7 @@ TRACK_SELECT = """
 SELECT t.id, t.title, t.artist_id, ar.name AS artist, t.artist_credit, t.album_id, al.title AS album,
        t.track_no, t.disc_no, COALESCE(t.year, al.year) AS year, t.duration, t.path, t.size, t.mime,
        COALESCE(t.cover, al.cover) AS cover, t.source, t.managed, t.yt_id, t.isrc, t.liked, t.liked_at,
-       t.play_count, t.last_played_at, t.added_at
+       t.play_count, t.last_played_at, t.added_at, t.loudness
 FROM tracks t
 JOIN artists ar ON ar.id = t.artist_id
 LEFT JOIN albums al ON al.id = t.album_id
@@ -186,6 +208,9 @@ def track_json(r: sqlite3.Row | dict, music_dir: Path | str | None = None) -> di
         "last_played_at": d.get("last_played_at"),
         "stream": f"/api/stream/{d['id']}",
         "deletable": deletable,
+        # Gain de nivèlement (décision A10) : le serveur rend toujours le niveau mesuré, le client
+        # décide de l’appliquer ou non selon le réglage. 1.0 quand le titre n’est pas mesuré.
+        "gain": gain(d.get("loudness")),
     }
 
 

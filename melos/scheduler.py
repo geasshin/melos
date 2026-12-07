@@ -1,5 +1,5 @@
-"""Daily background work, in the same process: mixes, radar, retention, covers, the weekly
-backup, yt-dlp and the Melos version check.
+"""Daily background work, in the same process: mixes, radar, retention, covers, the measured
+loudness of each track, the weekly backup, yt-dlp and the Melos version check.
 
 One thread wakes every minute and runs what is due. Each task records its last run in
 the settings table, so a restart does not repeat the day's work. A failing task is
@@ -199,7 +199,8 @@ class Scheduler(threading.Thread):
     # Each task is isolated: one failure never blocks the others.
     def tick(self) -> None:
         for name, fn in (("mixes", self._mixes), ("radar", self._radar), ("retention", self._retention),
-                         ("covers", self._covers), ("auto_backup", self._auto_backup),
+                         ("covers", self._covers), ("loudness", self._loudness),
+                         ("auto_backup", self._auto_backup),
                          ("ytdlp", self._ytdlp), ("update_check", self._update_check)):
             try:
                 fn()
@@ -243,6 +244,14 @@ class Scheduler(threading.Thread):
         from . import covers
         covers.prune_library_covers(self.app)
         self._set("sched:covers_day", day)
+
+    def _loudness(self) -> None:
+        """Niveau sonore de chaque titre : un petit lot par réveil, rien quand tout est mesuré.
+
+        La mesure (ffmpeg) se fait hors de toute connexion SQLite, voir loudness.measure_pending.
+        """
+        from . import loudness
+        loudness.measure_pending(self.app)
 
     def _auto_backup(self) -> None:
         """Weekly archive: one a week, five kept (see run_auto_backup)."""
