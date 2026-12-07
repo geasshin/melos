@@ -4,7 +4,6 @@ import { Icon } from '../icons.js';
 import { api } from '../api.js';
 import { toast, toastError, openSheet } from '../store.js';
 import { useApi, TopBar, Loader, ErrorNotice, BusyLabel } from '../ui.js';
-import { link } from '../router.js';
 import { fmtBytes, plural, pathParts } from '../fmt.js';
 
 function Path({ value }) {
@@ -103,16 +102,4 @@ export function BackupView() {
           aria-label="Sauvegarde automatique chaque semaine" onClick=${toggleAuto}></button>
       </div></div>
     </section>`;
-}
-
-// Groupe ajouté en bas des Réglages par la coque (app.js), sans toucher views/settings.js.
-export function MaintenanceGroup() {
-  return html`<section class="section flush">
-    <h2 class="sec-title pad group-title">Entretien</h2>
-    <div class="list">
-      <a class="li li-link" href=${link('/sauvegarde')}><div><div class="t">Sauvegarde</div><div class="s">Archiver la base et les pochettes, voir les archives.</div></div><${Icon} name="chevron-right" /></a>
-      <a class="li li-link" href=${link('/fichiers')}><div><div class="t">État des fichiers</div><div class="s">Morceaux introuvables et fichiers sans fiche dans le dossier musique.</div></div><${Icon} name="chevron-right" /></a>
-      <a class="li li-link" href=${link('/historique')}><div><div class="t">Historique d’écoute</div><div class="s">Ce qui a joué, jour par jour.</div></div><${Icon} name="chevron-right" /></a>
-    </div>
-  </section>`;
 }

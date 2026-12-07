@@ -231,3 +231,102 @@ Contrôles d’ensemble : `scripts/qa_capture.js` (copie réglée sur le port du
 | C5 | `views/library.js` (`ArtistChip`, `Tracks`), `views-extra.css` | `#/bibliotheque?artiste=<id>` réduit les titres à un artiste ; une puce « Artiste : X » avec sa croix se pose dans la barre des onglets et du tri, et la retire d’un appui. Mac : onglets, puce, tri sur une rangée. iPhone : la puce passe sous les onglets, qui gardent leur largeur | Mac : onglets x = 396, puce x = 689 (32 px de haut, centrée sur les 38 px des onglets), tri x = 1218 ; iPhone : onglets 306 × 44 et tri 44 × 44 sur la première rangée, puce à y = 124. `GET /api/tracks?…&artist=8` → 4 lignes, toutes « Tamsin Vale » ; appui sur la puce → `#/bibliotheque`, 32 titres. Mutation : `artist` retiré de la requête, la page filtrée montre 32 lignes de 8 artistes ; remis, 4. `after/d-bibliotheque-artiste.png`, `m-bibliotheque-artiste.png` |
 | C6, C-36 | `views/artist.js` (`LibraryLink`), `views-extra.css` | Une carte « N titres dans ta bibliothèque » sous l’en-tête de l’artiste ouvre la bibliothèque filtrée ; elle n’apparaît pas quand l’artiste n’a aucun titre gardé. Les autres compteurs de la fiche (titres d’un album, « 5 sur 12 titres » d’une sortie) sont déjà dans des tuiles qui ouvrent l’album | « 1 titre dans ta bibliothèque » pour T. Vale, « 4 titres » pour Tamsin Vale après la fusion ; le clic mène à `#/bibliotheque?artiste=8`. Mac : carte de 480 px à la gouttière (x = 280) ; iPhone : 358 px, 16 px de chaque bord. `after/d-artiste-9.png`, `m-artiste-8.png` |
 | C-38 | `playerui.js` (`APPLE_TOUCH`), `views-extra.css` | Sur iPhone et iPad, la lecture en cours perd le curseur de volume et le bouton « File d’attente » ; la barre du Mac n’a plus de volume non plus sur un iPad en paysage. La plateforme décide (agent utilisateur iPhone, iPad, iPod, ou « MacIntel » avec plus d’un point de contact), pas la relecture de `audio.volume`. Il ne reste que Paroles, centré sous le bouton de lecture. Le Mac ne change pas | Rangée `np-extra`, avant → après. iPhone 390 : Paroles (x = 24), volume (220 px), File (x = 326) → Paroles seul, x = 175, centre à 195 = milieu de l’écran ; 0 `input[type=range]` dans le DOM. iPad 820 : 3 enfants → Paroles seul, x = 390 ; iPad 1180 en paysage : 0 curseur dans la barre ni dans la lecture. Mac 1440 : inchangé (Paroles, volume, File), et le curseur règle l’élément audio (`audio.volume` 0,3 → 0,8). Mutation : la détection rendue toujours fausse, le curseur et File reviennent sur les profils iPhone et iPad, puisque la relecture du volume y réussit ; détection remise, ils repartent. `before/iphone-np.png` → `after/iphone-np.png`, de même `ipad-np.png` et `mac-np.png`, plus `after/ipad-paysage-np.png` |
+
+## Réglages en sections (7 décembre 2026, lot `reglages`)
+
+Bibliothèque fictive (`scripts/qa_library.py`, 32 titres), serveur de test sur 8791, `--no-background --offline`, WebKit, iPhone 390 × 844 (agent utilisateur d’iPhone, tactile) et Mac 1440 × 900. Captures hors dépôt, dans `~/.hermes/profiles/promethee/cache/scratch/melos-wt/reglages-data/shots/` : `avant/` (le code de `main`, 0.4.0) et `apres/`, `m-` pour l’iPhone, `d-` pour le Mac, pleine page.
+
+### Ce qui change
+
+Une page d’entrée liste cinq sections, chacune avec l’état qui compte (« 12,2 Mo · 32 titres », « Wi-Fi local fermé », « Melos 0.4.0 », et « 0.4.1 disponible » en menthe quand une version attend). Chaque section a sa page, `#/reglages?s=musique|lecture|reseau|application|avance` : on y entre et on revient par le retour de l’iPhone ou les flèches du Mac. Le routeur n’a pas bougé, la section passe par la requête de l’adresse.
+
+| Section | Contenu |
+|---|---|
+| Musique | Dossier musique, espace utilisé, importer un dossier ; groupe « Entretien » : Sauvegarde, État des fichiers |
+| Lecture | Écoutes de passage (durée de conservation), Historique d’écoute ; une ligne sous la liste : la file est la même sur tous les appareils (A13) |
+| Réseau et appareils | Accès depuis le Wi-Fi local ; groupe « Sur l’iPhone » : code QR et adresses |
+| Application | Version et mise à jour, Vérifier chaque jour, Ouvrir à la connexion (app Mac), Serveur permanent avec « Réparer le serveur » (A9) |
+| Avancé | Version de yt-dlp et sa mise à jour, Identifiants Spotify (C-22 en attente de décision : bloc gardé, rangé ici), avertissement si aucun outil de conversion audio n’existe |
+
+Le groupe « Entretien » que la coque ajoutait sous toutes les Réglages (`MaintenanceGroup`, posé par `app.js` pour ne pas toucher `settings.js`) disparaît : ses trois liens vont dans leurs sections. Avec des sous-pages, il se serait répété sous chacune.
+
+Disparus (C-24, C-32i) : « Mot de passe », « Fermer la fenêtre garde Melos actif », « Données » (un chemin, rien à régler), « Conversion audio » quand un outil existe (l’état normal du Mac), l’explication de yt-dlp. Les toasts qui doublaient un interrupteur (« Wi-Fi local fermé : Tailscale seulement ») aussi : la phrase de la ligne change avec l’état.
+
+**Règle du Radar (C-23).** Le texte disait « un titre du radar que tu n’as pas liké part dans la corbeille ». `follows.apply_retention` dit autre chose : tout titre sans like (ni album aimé), qui n’est pas un import, qui n’est dans aucune de tes playlists et que rien n’a rafraîchi (like, ajout, écoute) depuis le délai, part à la corbeille du Mac. La ligne s’appelle donc « Écoutes de passage » et vit dans Lecture. L’en-tête de la page Radar ne porte aucun texte de conservation (seul le compteur « N j » a pour info-bulle « Jours avant suppression sans like », juste pour un titre du Radar) : rien à y corriger.
+
+**Erreurs.** Chaque geste garde le message du serveur sous sa ligne (`.set-err`, `role="alert"`) au lieu d’un toast : durée refusée, interrupteur refusé, dossier musique refusé (dans la feuille), vérification ou installation d’une mise à jour, réparation du serveur, identifiants Spotify. Le formulaire de durée est en `novalidate`, sinon le navigateur bloque « 3 » avec sa propre bulle et le message du serveur n’arrive jamais.
+
+**Réparer le serveur (A9).** `POST /api/service/repair`. Le bouton n’apparaît que si le serveur permanent est installé sans tourner : c’est le seul cas où il y a quelque chose à réparer, et c’est justement le cas où l’application Mac sert la page avec son propre serveur, le seul qui accepte la réparation. Servie par le serveur permanent, la page ne montre pas le bouton, qui serait refusé en 409. L’interrupteur reste aligné sur le titre quand la ligne s’allonge.
+
+### Mesures
+
+| Mesure | Avant | Après |
+|---|---|---|
+| Hauteur de la page, iPhone | 2 764 px, 3,3 écrans, 17 lignes en 8 groupes | entrée et chaque section ≤ 844 px : tout tient dans un écran (`m-reglages*.png`) |
+| Hauteur de la page, Mac | 2 192 px | ≤ 900 px pour chaque page (`d-reglages*.png`) |
+| Largeur d’une ligne, Mac (du libellé à son interrupteur) | 1 116 px | 656 px, colonne de 720 px calée à gauche (le titre garde la place qu’il a sur les autres pages) |
+| Largeur d’une ligne, iPhone | 358 px | 358 px |
+| `documentElement.scrollWidth === innerWidth` | vrai | vrai sur les 12 captures (6 pages × 2 tailles) |
+| Cible des interrupteurs, iPhone | 28 px de haut (sondé par `elementFromPoint`) | 45 px : zone invisible sous `pointer: coarse`, comme les petits boutons |
+| Cible des autres commandes, iPhone | petits boutons 32 → 44 (déjà), champ de durée 36 px | toutes ≥ 44 px : `Changer`, `Importer`, `Vérifier`, `Mettre à jour`, `Enregistrer`, champ de durée 44, champs Spotify 44, lignes de section 59 à 60 |
+| Erreur JavaScript | 0 | 0 |
+
+Contrôle d’ensemble : `scripts/qa_capture.js` (copie réglée sur 8791) sur 20 routes, dont les cinq sections, × 2 tailles : 0 débordement, 0 erreur JavaScript ; les deux lignes de console sont le 503 du catalogue coupé sur `/recherche` (attendu sous `--offline`) et le 404 de `/album/9`, album qui n’existe pas dans cette bibliothèque fictive (`GET /api/albums/9` → 404 ; la route vient de la liste du script).
+
+Couleurs de texte ajoutées sur `--surface` (fond des listes) : `--danger` 6,27:1, `--soleil` 11,48:1, `--menthe` 9,47:1.
+
+**Valeur hors jeton, justifiée** : la colonne de 720 px. Les jetons n’ont pas de largeur de colonne ; la bibliothèque (960) et la recherche (880) ont déjà la leur. À 720 px, la ligne de texte d’un sous-texte tient autour de 85 signes et l’interrupteur reste dans le même mouvement d’œil que son libellé. Le champ de durée fait `--s-13 + --s-4` (72 px) de large, 32 px de haut sur Mac (`--s-10`, la hauteur d’un petit bouton) et 44 px au doigt.
+
+### Preuves
+
+`scripts/qa_flow_settings.js` (24 contrôles, 0 échec) : cinq sections, aucun texte retiré ni nom de service sur les six pages, largeur juste, durée refusée affichée dans sa ligne avec le message du serveur, durée enregistrée, saisie faite à l’apparition du champ gardée, bouton Réparer présent quand le serveur est arrêté et absent quand il tourne ou n’est pas installé, refus réel du serveur (409) affiché sous le bouton, bloc absent hors de l’application, Wi-Fi local basculé puis rétabli. `GET /api/service` y est simulé ; la réparation part au vrai serveur.
+
+`tests/test_settings_texts.py` : aucun des textes retirés dans `static/`, aucun nom de service dans `settings.js`.
+
+Mutations, chacune restaurée à l’octet près (somme MD5 comparée) :
+
+| Règle cassée | Contrôle qui échoue |
+|---|---|
+| Bouton Réparer jamais affiché (`stopped = false`) | « Réparer visible quand le serveur est arrêté » |
+| Bouton Réparer même serveur en marche (`stopped = st.enabled`) | « pas de Réparer quand le serveur tourne » |
+| Refus de réparation non affiché | « refus du serveur affiché sous le bouton » |
+| Erreur de durée non transmise à la ligne | « durée refusée, message dans la ligne » |
+| Bloc serveur affiché hors application | « aucun bloc serveur hors de l’application » |
+| Effet de montage qui recopie la durée enregistrée dans le champ | « saisie immédiate gardée » (le champ revient à la valeur enregistrée) |
+| Bloc « Mot de passe », « Fermer la fenêtre garde Melos actif », ancienne règle du Radar remis | `test_removed_settings_texts_are_gone_everywhere` |
+| Explication de yt-dlp remise, « YouTube » dans la vue | `test_settings_view_names_no_streaming_service` |
+
+Le dernier défaut a été trouvé en route : la durée se recopiait dans le champ par un effet après le montage, qui écrasait une saisie faite tout de suite (le bouton OK ne venait pas). La ligne se remonte désormais quand la durée enregistrée change (`key`).
+
+### Textes réécrits
+
+| Où | Avant | Après |
+|---|---|---|
+| Lecture | « Garder un titre sans like » · « Au-delà, un titre du radar que tu n’as pas liké part dans la corbeille. » | « Écoutes de passage » · « Sans like ni playlist, un titre écouté part à la corbeille du Mac après ce délai sans nouvelle écoute. Ta musique importée reste. » |
+| Lecture | (rien) | « Ta file d’attente est la même sur tous tes appareils. » |
+| Réseau | « Fermé, seuls le Mac et les appareils Tailscale peuvent ouvrir Melos. L’ouvrir permet de s’en servir sur le Wi-Fi de la maison sans Tailscale, mais n’importe qui sur ce réseau pourra alors y entrer. » | fermé : « Seuls ce Mac et tes appareils Tailscale ouvrent Melos. » ; ouvert : « Tout appareil connecté à ce Wi-Fi peut ouvrir Melos. » |
+| Réseau | titre « Ouvre cette adresse dans Safari, puis Partager › Sur l’écran d’accueil » | groupe « Sur l’iPhone » · « Ouvre une de ces adresses dans Safari, puis Partager › Sur l’écran d’accueil. » |
+| Réseau | « … l’adresse Tailscale apparaîtra ici. » (toujours affiché) | « … son adresse apparaîtra ici. », seulement quand aucune adresse Tailscale n’existe |
+| Application | « Melos 0.4.0 » · « Application macOS » ou « Ligne de commande ou navigateur » | « Melos 0.4.0 » · « À jour, vérifié le … » (l’état, rien d’autre) |
+| Application | « Chercher les mises à jour » · « Une fois par jour, Melos regarde s’il existe une nouvelle version. Il ne l’installe jamais sans ton clic. » | « Vérifier chaque jour » · « Rien ne s’installe sans ton clic. » |
+| Application | « La mise à jour automatique se fait depuis l’application macOS. Ici, récupère la version sur la page des releases. » | « Elle s’installe depuis l’application Mac. » |
+| Application | « Melos démarre tout seul à l’ouverture de session : après un redémarrage du Mac, l’iPhone retrouve l’accès sans rien faire. » | « Melos se lance avec ta session sur le Mac. » |
+| Application | « Melos reste en marche même application fermée, et redémarre seul après un plantage ou un redémarrage du Mac. Il prendra la main dès que l’application se ferme. » | « L’iPhone garde l’accès quand l’application est fermée, et après un redémarrage du Mac. » ; si arrêté : « Pas en marche pour l’instant. » et « Réparer le serveur » |
+| Avancé | « L’outil qui télécharge l’audio. YouTube change souvent : une mise à jour règle la plupart des échecs. » · « Dernière vérification … Une vérification automatique a lieu chaque semaine. » | rien, ou « Mis à jour il y a 3 jours. » |
+| Avancé | « Conversion audio » · « ffmpeg trouvé : la remise au format iPhone est instantanée. » | rien ; sans aucun outil : « Conversion audio introuvable » · « Les téléchargements peuvent échouer. » |
+| Avancé | « Identifiants de l’API Spotify (facultatif) » · « Sans eux, le lien d’une playlist publique donne ses 100 premiers titres, et un export CSV donne tout. Avec eux, le lien donne la playlist entière, ISRC compris. » | « Identifiants Spotify » · « Avec eux, un lien de playlist importe tous ses titres, même au-delà de 100. » |
+| Musique | feuille : « Les titres téléchargés arrivent ici, rangés par artiste et album. Les morceaux déjà présents restent où ils sont. » | « Les prochains téléchargements arriveront ici. Les titres déjà là ne bougent pas. » |
+| Musique | « Ajoute la musique déjà présente sur le Mac, sans la déplacer. » | « Ta musique déjà sur le Mac, sans la déplacer. » |
+| Musique | « Dont … téléchargés par Melos, le reste importé de tes dossiers. » | « Dont … téléchargés par Melos. » |
+| Musique | « Sauvegarde » · « Archiver la base et les pochettes, voir les archives. » | « Sauvegarde » |
+| Musique | « État des fichiers » · « Morceaux introuvables et fichiers sans fiche dans le dossier musique. » | « État des fichiers » · « Titres introuvables, fichiers sans fiche. » |
+| Lecture | « Historique d’écoute » · « Ce qui a joué, jour par jour. » | « Historique d’écoute » |
+
+### Ce qui reste hors de ce lot
+
+- **C-18 hors des Réglages.** Les cinq textes relevés ailleurs (fiche artiste, mix du jour, état vide de la Bibliothèque, CSV de l’import Spotify, tête de la Sauvegarde) vivent dans des vues hors de ce périmètre.
+- **Le message de refus de la durée** vient du serveur et nomme le champ : « radar_days doit être compris entre 7 et 365 jours. » Il s’affiche bien dans la ligne, mais sa formulation se corrige dans `melos/settings.py` (« La durée doit être comprise entre 7 et 365 jours. »).
+- **La notification de mise à jour de l’app Mac** ouvre `#/reglages` (`desktop/MelosApp.swift`), donc la page d’entrée, où la ligne Application dit « 0.4.1 disponible ». Elle pourrait ouvrir `#/reglages?s=application` directement.
+- **Un lien profond vers une section sans historique** (`#/reglages?s=lecture` ouvert à froid) : le retour de l’iPhone mène à l’Accueil, pas à la page d’entrée des Réglages, parce que `NavBar` donne `/` comme parent de toute route hors bibliothèque.
+- **Le volume nivelé (A10)** a son réglage serveur (`normalize_volume`) mais pas d’interrupteur : sa place est la section Lecture, une ligne de plus.
+- `static/sw.js` n’est pas touché : la version du cache monte à l’intégration.

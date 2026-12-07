@@ -130,3 +130,39 @@ button.cover-action:active { transform: scale(.92); }
   .trow.dz-row.no-idx { grid-template-columns: minmax(0, 1fr) auto; }
   @media (hover: hover) and (pointer: fine) { .dz-row.absent:hover { background: none; } }
 }
+
+/* ------------------------------------------------------------------ réglages (settings.js) */
+/* Une colonne de lecture : sur Mac, le libellé et son interrupteur restent à portée d’œil
+   (720 px, voir docs/design-pass.md) et le titre reste à la place qu’il a sur les autres pages ;
+   sur iPhone la colonne prend toute la largeur. */
+.set-col { max-width: 720px; animation: view-in var(--d-base) var(--ease); }
+.set-group + .set-group { margin-top: var(--s-9); }
+.set-note { margin-top: var(--s-4); }
+.set-err { margin-top: var(--s-2); font-size: var(--t-md); line-height: 1.4; color: var(--danger); overflow-wrap: anywhere; }
+.set-ok { margin-top: var(--s-4); color: var(--new); }
+.set-warn { color: var(--soleil); }
+.set-new { color: var(--new); }
+.set-meter { margin: var(--s-5) 0 var(--s-3); }
+.set-line { display: flex; align-items: center; gap: var(--s-6); width: 100%; }
+.set-line > .li-main { flex: 1; }
+.set-progress { margin-top: var(--s-5); width: 100%; display: grid; gap: var(--s-3); }
+.set-install { margin-top: var(--s-5); }
+.set-repair { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-6); margin-top: var(--s-4); }
+.set-repair + .set-err { margin-top: var(--s-4); }
+/* Une ligne haute (serveur arrêté, bouton et refus) garde son interrupteur en face de son titre. */
+.li.set-service { align-items: start; }
+.set-fields { display: grid; gap: var(--s-4); margin-top: var(--s-5); }
+.set-days { display: flex; align-items: center; gap: var(--s-4); }
+.set-days .input { width: calc(var(--s-13) + var(--s-4)); text-align: right; padding: 0 var(--s-5); }
+.set-lead { margin-top: 0; }
+.set-phone { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-7); margin-top: var(--s-5); }
+.set-addr { display: grid; gap: var(--s-3); min-width: 0; }
+.set-addr .hint { max-width: 44ch; }
+.set-url { color: var(--ink); font: 600 var(--t-base)/1.3 var(--ui); overflow-wrap: anywhere; }
+/* La commande passe sous le texte quand la colonne d’iPhone ne peut pas porter les deux. */
+@media (max-width: 899px) {
+  .li.set-stack { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+}
+@media (min-width: 900px) {
+  .set-days .input { height: var(--s-10); }
+}

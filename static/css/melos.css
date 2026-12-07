@@ -936,7 +936,7 @@ button.lyr-line { cursor: pointer; }
    invisible centrée sur le bouton prolonge la cible quand le bouton est plus petit. */
 @media (pointer: coarse) {
   .icon-btn::before, .btn-sm::before, .nav-back::before, .chip-btn::before, .section-head .more::before,
-  .dz-play::before, .hero .meta a::before {
+  .dz-play::before, .hero .meta a::before, .switch::before {
     content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px);
     transform: translate(-50%, -50%);
   }
