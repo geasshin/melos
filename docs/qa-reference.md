@@ -153,3 +153,10 @@ trou dans le banc.
   qui change sans déplacer une boîte passe inaperçue ; c’est le rôle des captures.
 - **Le réseau** : les routes retenues ne font aucun appel à YouTube Music, Deezer ou Spotify. La
   référence se capture hors ligne, sur la bibliothèque fictive.
+
+## Le dossier de données fait partie de l’instrument
+
+`/sauvegarde` affiche le chemin du dossier de données. Deux captures prises avec des dossiers de noms
+différents (`qa-ref-8793` contre `qa-ml`) donnent donc cinq écarts sur cette route, tous de 18,2 px : le
+chemin plus court déplace la section d’une ligne. Ce n’est pas une régression. Pour comparer, relance le
+serveur avec exactement le dossier de la référence ; sinon, enregistre une référence qui va avec ton dossier.
