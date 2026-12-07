@@ -587,6 +587,12 @@ un fichier audio, et une panne du catalogue laisse l’album tel quel : l’impo
 groupe de moins de trois pistes ou des titres d’album tous différents ne déclenche aucune recherche.
 Le nom du dossier ne devient jamais un album.
 
+**Un fichier seul** (un `path` qui désigne un fichier) suit les mêmes règles, avec ses propres tags :
+sans tag d’album, il entre en titre isolé ; avec un tag d’album, l’album est créé même s’il n’en porte
+qu’une piste, sans recherche au catalogue (trois pistes au moins sont nécessaires pour relier un
+album). Le fichier reste où il est : aucune copie n’est faite sous la bibliothèque, et sa ligne garde
+son chemin, sa taille et sa date d’origine.
+
 `GET /api/fs` liste les dossiers **et** les fichiers audio jouables du dossier demandé (les formats que
 l’iPhone ne lit pas ne sont pas proposés) ; `kind` vaut `"folder"` ou `"file"`, et les dossiers viennent
 en premier. `audio_files` ne compte que les formats jouables, comme avant.
