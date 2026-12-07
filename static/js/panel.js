@@ -140,7 +140,10 @@ export function LyricsBody({ track }) {
   }, [current]);
   const held = () => { userScroll.current = Date.now(); };
   if (loading && !data) return html`<${Loader} text="Recherche des paroles…" />`;
-  if (error) return html`<${ErrorNotice} error=${error} retry=${error.status === 404 ? null : reload} />`;
+  // Un 404 dit « ce morceau n’a pas de paroles », pas « ce lien ne mène plus à rien » : la fiche du
+  // morceau est là, c’est le texte qui manque. Le dire avec les mots du panneau, pas ceux du routeur.
+  if (error && error.status === 404) return html`<p class="lyr-note">Aucune parole pour ce morceau.</p>`;
+  if (error) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
   if (!data) return null;
   if (data.instrumental) return html`<p class="lyr-note">Morceau instrumental, pas de paroles à afficher.</p>`;
   if (lines.length) {
