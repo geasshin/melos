@@ -2,7 +2,7 @@
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { bumpLibrary, closeSheet, openSheet, toast, toastError } from '../store.js';
-import { useApi, Cover, TrackList, Tile, Section, Loader, ErrorNotice, PlayButton, Ring, BusyLabel } from '../ui.js';
+import { useApi, Cover, TrackList, Tile, Section, Loader, ErrorNotice, PlayButton, Ring, BusyLabel, onPhone } from '../ui.js';
 import * as player from '../player.js';
 import * as actions from '../actions.js';
 import { api, qs } from '../api.js';
@@ -168,13 +168,13 @@ function openMerge(artist) {
   openSheet('custom', { label: `Fusionner ${artist.name}`, render: () => html`<${MergeSheet} artist=${artist} />` });
 }
 
-// Ce que la bibliothèque garde de l’artiste : un renvoi vers ses titres, filtrés.
+// Les titres likés de l’artiste : une ligne qui mène à leur liste, filtrée sur lui dans la bibliothèque.
 function LibraryLink({ artistId }) {
   const { data } = useApi('/api/tracks' + qs({ artist: artistId, limit: 1 }));
   const n = data ? data.total : 0;
   if (!n) return null;
   return html`<div class="list artist-lib"><a class="li li-link" href=${link('/bibliotheque' + qs({ artiste: artistId }))}>
-    <div class="t">${plural(n, 'titre', 'titres')} dans ta bibliothèque</div><${Icon} name="chevron-right" /></a></div>`;
+    <div class="t"><span class="lib-heart" aria-hidden="true"><${Icon} name="heart-fill" /></span>${plural(n, 'titre liké', 'titres likés')}</div><${Icon} name="chevron-right" /></a></div>`;
 }
 
 export function ArtistView({ params }) {
@@ -194,16 +194,17 @@ export function ArtistView({ params }) {
     bumpLibrary();
   };
   return html`
-    <div class="hero">
+    <div class="hero artist-hero">
       <${Cover} src=${artist.image || artist.cover} title=${artist.name} round eager />
       <div class="info">
         <h1>${artist.name}</h1>
         <div class="actions artist-actions">
           <${PlayButton} label="Lire" onClick=${() => player.playList(allTracks, 0, context)} />
-          <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(allTracks, context)}><${Icon} name="shuffle" /></button>
+          <button class="icon-btn hide-mobile" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(allTracks, context)}><${Icon} name="shuffle" /></button>
           <button class="btn btn-secondary follow-btn" aria-pressed=${follow ? 'true' : 'false'} disabled=${followBusy} onClick=${toggleFollow}>
             <${Icon} name=${follow ? 'bell-on' : 'bell'} />${follow ? 'Suivi' : 'Suivre'}</button>
-          <button class="icon-btn" aria-label="Plus d’options" onClick=${() => openSheet('menu', { title: artist.name, items: [
+          <button class="icon-btn hero-more" aria-label="Plus d’options" onClick=${() => openSheet('menu', { title: artist.name, items: [
+            ...(onPhone() && allTracks.length ? [{ icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(allTracks, context) }] : []),
             { icon: 'link', label: 'Fusionner avec…', onClick: () => setTimeout(() => openMerge(artist), 0) },
           ] })}><${Icon} name="more" /></button>
         </div>

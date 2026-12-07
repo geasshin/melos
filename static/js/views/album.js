@@ -5,12 +5,12 @@ import { html, useState, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { bumpLibrary, openSheet, toast, toastError } from '../store.js';
 import { api } from '../api.js';
-import { useApi, Cover, Tile, Section, Loader, ErrorNotice, PlayButton, Ring } from '../ui.js';
+import { useApi, Cover, Tile, Section, Loader, ErrorNotice, PlayButton, Ring, CoverHeart } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
 import { link, navigate } from '../router.js';
-import { fmtTime, fmtTotal, plural } from '../fmt.js';
+import { albumFacts, fmtTime, fmtTotal, plural } from '../fmt.js';
 import { setLike, trackMenu } from '../actions.js';
 import { keepTrack, likeAlbum, listenAlbum, waitForJob } from './deezer-album.js';
 
@@ -181,19 +181,26 @@ export function AlbumView({ params }) {
   ] });
 
   let seen = -1;
+  const facts = albumFacts(album.year, rows.length, data.duration);
+  // iPhone : le cœur se pose sur la pochette, le play passe au centre sous le titre (aléatoire à
+  // gauche, ⋯ à droite), et l’année, le nombre de titres et la durée descendent sous la tracklist.
+  // Le Mac garde sa rangée (views-extra.css § en-têtes).
   return html`
-    <div class="hero">
-      <${Cover} src=${album.cover} title=${album.title} seed=${album.title} eager />
+    <div class="hero album-hero">
+      <div class="hero-art">
+        <${Cover} src=${album.cover} title=${album.title} seed=${album.title} eager />
+        <${CoverHeart} liked=${album.liked} busy=${likeBusy} onClick=${toggleAlbumLike} />
+      </div>
       <div class="info">
         <h1>${album.title}</h1>
-        <div class="meta"><a href=${link('/artiste/' + album.artist_id)}>${album.artist}</a>${album.year ? ' · ' + album.year : ''} · ${plural(rows.length, 'titre', 'titres')}${data.duration ? ' · ' + fmtTotal(data.duration) : ''}</div>
+        <div class="meta"><a href=${link('/artiste/' + album.artist_id)}>${album.artist}</a><span class="hide-mobile">${album.year ? ' · ' + album.year : ''} · ${plural(rows.length, 'titre', 'titres')}${data.duration ? ' · ' + fmtTotal(data.duration) : ''}</span></div>
         <div class="actions">
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire l’album'} onClick=${listen} />
           <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(present, context)}><${Icon} name="shuffle" /></button>
-          <button class=${'icon-btn heart' + (album.liked ? ' liked' : '')} aria-pressed=${album.liked ? 'true' : 'false'} disabled=${likeBusy}
+          <button class=${'icon-btn heart hide-mobile' + (album.liked ? ' liked' : '')} aria-pressed=${album.liked ? 'true' : 'false'} disabled=${likeBusy}
             aria-label=${album.liked ? 'Retirer l’album de ta bibliothèque' : 'Ajouter l’album à ta bibliothèque'}
             onClick=${toggleAlbumLike}><${Icon} name=${album.liked ? 'heart-fill' : 'heart'} /></button>
-          <button class="icon-btn" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
+          <button class="icon-btn hero-more" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
           <input type="file" ref=${coverInput} accept="image/jpeg,image/png,image/webp" hidden onChange=${pickCover} />
         </div>
       </div>
@@ -205,6 +212,7 @@ export function AlbumView({ params }) {
         current=${ctx.current} playing=${isThis && ctx.playing} onPlay=${playMissing}
         onLike=${likeMissing} />`;
     })}</div>
+    ${facts && html`<p class="tracks-foot hide-desktop">${facts}</p>`}
     ${others.length > 0 && html`<div class="spacer lg"></div><${Section} title=${'Plus de ' + album.artist}>
       <div class="rail">${others.map((a) => html`<${Tile} key=${a.id} href=${link('/album/' + a.id)} cover=${a.cover} title=${a.title} subtitle=${a.year ? String(a.year) : 'Album'} />`)}</div>
     </${Section}>`}
