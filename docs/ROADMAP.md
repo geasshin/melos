@@ -496,7 +496,7 @@ tactiles de 44 px, focus clavier, feuilles et états alignés (`docs/design-pass
 | # | Chantier | Aujourd’hui | Ce que ça change | Taille |
 |---|---|---|---|---|
 | F1 | Écran verrouillé et commandes | Media Session écrit, jamais vu sur un appareil | Pochettes, progression, commandes, reprise après un appel | S, à faire à la main |
-| F2 | Hors ligne en HTTPS | Le service worker exige HTTPS hors localhost | Ouvrir l’app sans le Mac, sur le Wi-Fi comme sur Tailscale (`tailscale serve`) | S |
+| F2 | Hors ligne en HTTPS | Fait côté machine, vérifié le 7 décembre : Tailscale est installé, le Mac et l’iPhone sont appairés, et `tailscale serve` publie déjà Melos en HTTPS sur `https://macbook-pro-de-aurlien-1.tail9cb260.ts.net` vers `127.0.0.1:8642` | Reste à **installer la PWA depuis cette adresse HTTPS sur l’iPhone** et à vérifier qu’elle s’ouvre sans le Mac : c’est le seul chemin qui donne un service worker, donc le hors ligne | S, à faire à la main |
 | F3 | Écran d’accueil | PWA installable, non vérifiée installée | Icône, plein écran, reprise | S, à faire à la main |
 
 ### G. Qualité
@@ -523,9 +523,14 @@ selon ce qu’on fait, et des gestes qui s’appuient dessus. Le milieu se rétr
 
 ### Ce qui dépend de toi, pas du code
 
-Installer la dernière version, vérifier sur l’iPhone réel, installer Tailscale pour l’accès dehors,
-et — seulement si tu veux les playlists Spotify de plus de 100 titres — créer une application Spotify
-gratuite. Les trois premiers débloquent F1, F2, F3 et A1.
+**Fait le 7 décembre** : Tailscale est installé sur le Mac et l’iPhone (deux appareils appairés), et
+`tailscale serve` publie déjà Melos en HTTPS sur le tailnet vers `127.0.0.1:8642` — vérifié en
+interrogeant `serve status` et `/api/health` à travers l’adresse Tailscale (200). Ce n’est donc plus une
+installation à faire, c’est une vérification à faire depuis le téléphone.
+
+**Reste à ta main** : installer la dernière version, vérifier sur l’iPhone réel (F1, F2, F3), et —
+seulement si tu veux les playlists Spotify de plus de 100 titres — créer une application Spotify
+gratuite.
 
 ### Ordre proposé
 
@@ -703,3 +708,29 @@ sans mentir.
 Le nombre de requêtes d’une page est déjà raisonnable, le JS est vendorisé sans build et servi par le
 même processus, et il n’y a ni base distante ni serveur à louer : il n’y a donc **rien à gagner** côté
 infrastructure. Tout le gain possible est dans la bibliothèque à l’échelle et dans le coût de veille.
+
+---
+
+## 12. Revérification : prouver que ce qui est fait est bien fait
+
+Les jalons 9 à 11 disent quoi construire. Celui-ci dit **comment on vérifie ce qui est déjà construit**,
+parce qu’une fonction livrée sans preuve récente est une fonction dont on ne sait rien. Il se déclenche
+avant une release importante (la 0.4) et après toute passe de design.
+
+Rien ici n’est une impression : chaque point rend un **rapport daté**, avec la commande lancée, le
+résultat obtenu et l’écart constaté. Un point sans preuve reste ouvert.
+
+| # | Vérification | Ce qui est en jeu | Comment on prouve | Taille |
+|---|---|---|---|---|
+| R1 | Chaque route de l’API répond à son contrat | Formes JSON, codes d’erreur, pagination : `docs/contrat.md` peut avoir vieilli | Un test par route et par code d’erreur, et une comparaison mécanique du contrat avec le code | M |
+| R2 | Chaque parcours de l’interface fonctionne | Chercher, télécharger, aimer un titre, aimer un album, créer une playlist, y ajouter des titres, lancer un mix, suivre un artiste, lire les paroles, importer un dossier, sauvegarder | Un parcours scripté par geste, sur la bibliothèque fictive et sur une copie de la vraie | M |
+| R3 | Les tests protègent vraiment | Un test qui passe toujours ne protège rien | Casser volontairement chaque règle sensible (like d’album, rétention 30 jours, disponibilité, barrière réseau, refus d’écriture) et vérifier que le test échoue, puis restaurer | M |
+| R4 | Les migrations ne perdent rien | Une base ancienne doit migrer sans perte, du schéma 1 au schéma courant | Fabriquer une base de chaque version, migrer, comparer les lignes avant et après | M |
+| R5 | L’interface ne déborde pas et ne crie pas | Débordements, erreurs JavaScript, cibles trop petites | Les 30 routes en 390 et 1440 px, plus une lecture à l’œil des captures | S |
+| R6 | Les textes disent la vérité | Plus aucun nom de service, plus aucun sous-texte qui explique le mécanisme, plus aucune promesse fausse | Balayage des chaînes affichées (`document.body.innerText` sur chaque route), liste des écarts | S |
+| R7 | L’iPhone réel | Écran verrouillé, commandes, reprise après un appel, hors ligne par le tailnet, ajout à l’écran d’accueil | Un parcours noté à la main, avec la version d’iOS et ce qui a échoué | S, à faire à la main |
+| R8 | Les releases s’installent | Le DMG se monte, l’app se lance, la mise à jour depuis Réglages › Version remplace le bundle | Une installation réelle depuis la page des releases, puis une mise à jour depuis la version précédente | S, à faire à la main |
+
+Ce que ce jalon produit : un document `docs/verification.md` daté, une ligne par point avec **fait**,
+**écart** ou **non fait**, et pour chaque écart un renvoi vers le carnet corrigé (`C-xx`). C’est ce
+document qu’on lit avant de dire qu’une version est stable, pas le nombre de tests verts.
