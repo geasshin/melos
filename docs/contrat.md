@@ -272,6 +272,38 @@ La discographie (`/api/artists/<id>/discography`) n’est plus arrêtée à 100 
 lit les pages suivantes (`next`) jusqu’à épuisement, avec un plafond de sécurité de 1000 albums ou
 10 pages. La forme de `items` ne change pas, et le cache existant s’applique page par page.
 
+## État des longs travaux (schéma 10)
+
+Un import de dossier, une vérification du radar et une mise à jour de yt-dlp écrivent leur état
+dans la table `jobs` (`name` clé primaire, `status`, `state` JSON complet de l’état, `updated_at`)
+en plus de la mémoire. La progression est écrite au plus une fois par seconde et par travail ;
+un changement de `status` s’écrit toujours tout de suite. Au démarrage du serveur, tout travail
+resté en cours (`running`, ou une étape de téléchargement et d’installation d’une mise à jour)
+passe en `interrupted`, son état conservé, et une notice `job_interrupted:<name>` dit ce qui a été
+interrompu : l’import nomme son dossier, le radar annonce qu’il reprendra à la prochaine
+vérification.
+
+```text
+GET  /api/jobs                  → {"jobs": {name: état}}
+POST /api/jobs/<name>/resume    → {"job": état}
+                                  relance un import interrompu sur le même dossier
+                                  (library.start_import) ou une vérification du radar
+                                  (follows.start_check).
+                                  404 job_not_found : ce nom n’existe pas ;
+                                  409 job_running : le travail est déjà en cours ;
+                                  422 job_not_resumable : terminé, ou sans relance possible
+                                  (la mise à jour de yt-dlp).
+```
+
+Statuts d’un travail : `running` puis `done` ou `error`, plus `interrupted` après un redémarrage ;
+`interrupted` et `error` se relancent. `GET /api/library/import` et le champ `job` de
+`GET /api/radar` rendent ces états, `interrupted` compris, sans changer de forme.
+
+Le schéma 10 déclare aussi dans `plays` les colonnes `title`, `artist` et `duration` (la copie du
+titre, de l’artiste et de la durée au moment de l’écoute) : jusqu’ici seule la migration des bases
+d’avant le schéma 5 les créait, donc une base neuve ne les avait pas. Les deux chemins donnent
+désormais la même table.
+
 ## Les lots et leurs fichiers
 
 Chaque lot possède ses fichiers. Il n’en modifie aucun autre. S’il lui manque quelque chose dans un fichier qui ne lui appartient pas, il le signale dans son retour au lieu de l’écrire.

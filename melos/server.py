@@ -5,10 +5,12 @@ iPhone PWA (LAN or Tailscale address). It listens on 0.0.0.0 by default.
 """
 from __future__ import annotations
 
+import json
 import logging
 import logging.handlers
 import os
 import signal
+import sqlite3
 import sys
 import threading
 import re
@@ -16,7 +18,7 @@ import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from . import __version__, access, db
@@ -28,6 +30,14 @@ log = logging.getLogger("melos")
 
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
+# A job writes its whole state to the `jobs` table, progress included. The import reports every
+# batch, so progress is written at most once per second per job; a status change always is.
+JOB_WRITE_INTERVAL = 1.0
+
+# A thread was working when the process died: the job is interrupted, not finished. The statuses of
+# the yt-dlp update are the steps of its download and install, which no restart resumes either.
+IN_FLIGHT_STATUSES = frozenset({"running", "downloading", "verifying", "unpacking", "installing"})
+
 # A permanent server logs for months: one file is capped at 5 MB and three backups are
 # kept, so the log folder never exceeds 20 MB.
 LOG_MAX_BYTES = 5 * 1024 * 1024
@@ -36,28 +46,136 @@ LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
 
 class JobBoard:
-    """Thread-safe in-memory state of long jobs (import, radar check, yt-dlp update)."""
+    """Thread-safe state of long jobs (import, radar check, updates), mirrored in the `jobs` table.
 
-    def __init__(self) -> None:
+    A job lives in memory and on disk: every `set`/`update` writes the whole state to the database
+    through a short connection (never held), so a restart can read it back instead of showing a
+    job that no longer exists. Progress arrives in bursts (the import reports every batch): the
+    write is capped at one per second per job, but a status change is always written at once.
+    """
+
+    def __init__(self, db_path: Path | str | None = None,
+                 clock: Callable[[], float] | None = None) -> None:
         self._lock = threading.Lock()
         self._jobs: dict[str, dict[str, Any]] = {}
+        self._db_path = Path(db_path) if db_path is not None else None
+        self._clock = clock or time.monotonic
+        self._written: dict[str, float] = {}
+        # Writes are serialised apart from the state lock: a slow database must not freeze `get`,
+        # which every HTTP request calls, and the last write must be the freshest state.
+        self._write_lock = threading.Lock()
 
     def get(self, name: str) -> dict[str, Any] | None:
         with self._lock:
             job = self._jobs.get(name)
             return dict(job) if job else None
 
+    def states(self) -> dict[str, dict[str, Any]]:
+        """Every known job, copied: what GET /api/jobs renders."""
+        with self._lock:
+            return {name: dict(state) for name, state in self._jobs.items()}
+
     def set(self, name: str, state: dict[str, Any]) -> None:
         with self._lock:
+            changed = state.get("status") != (self._jobs.get(name) or {}).get("status")
             self._jobs[name] = dict(state)
+        self._persist(name, changed)
 
     def update(self, name: str, **fields: Any) -> None:
         with self._lock:
-            self._jobs.setdefault(name, {}).update(fields)
+            job = self._jobs.setdefault(name, {})
+            changed = "status" in fields and fields["status"] != job.get("status")
+            job.update(fields)
+        self._persist(name, changed)
 
     def running(self, name: str) -> bool:
         with self._lock:
             return (self._jobs.get(name) or {}).get("status") == "running"
+
+    # -------------------------------------------------------------- persistence
+    def recover(self) -> None:
+        """Read the stored states back, then mark interrupted what a restart left in flight.
+
+        Called once when the server starts: a thread killed by a restart could not write its final
+        state, and a screen showing "running" would lie until the next job. The state is kept (the
+        folder of an import) so the job can be relaunched, and a notice tells the user what died.
+        """
+        path = self._db_path
+        if path is None:
+            return
+        interrupted: list[tuple[str, dict[str, Any]]] = []
+        with db.connect(path) as conn:
+            stored: dict[str, dict[str, Any]] = {}
+            for row in conn.execute("SELECT name, state FROM jobs").fetchall():
+                try:
+                    state = json.loads(row["state"])
+                except (TypeError, ValueError):
+                    continue
+                if isinstance(state, dict):
+                    stored[str(row["name"])] = state
+            stamp = db.now_iso()
+            for name, state in stored.items():
+                if state.get("status") not in IN_FLIGHT_STATUSES:
+                    continue
+                state = {**state, "status": "interrupted"}
+                stored[name] = state
+                conn.execute("UPDATE jobs SET status = 'interrupted', state = ?, updated_at = ? "
+                             "WHERE name = ?", (json.dumps(state, ensure_ascii=False), stamp, name))
+                interrupted.append((name, state))
+            for name, state in interrupted:
+                message = _interrupted_message(name, state)
+                if message:
+                    # Import local : notices lit db, l’importer en tête de module bouclerait.
+                    from .notices import push
+                    push(conn, f"job_interrupted:{name}", message)
+        with self._lock:
+            for name, state in stored.items():
+                self._jobs.setdefault(name, state)
+
+    def _persist(self, name: str, status_changed: bool) -> None:
+        path = self._db_path
+        if path is None:
+            return
+        with self._write_lock:
+            now = self._clock()
+            last = self._written.get(name)
+            if not status_changed and last is not None and now - last < JOB_WRITE_INTERVAL:
+                return
+            with self._lock:
+                job = self._jobs.get(name)
+                if not job:
+                    return
+                snapshot = dict(job)
+            # Recorded before the write: a database that refuses the write must not be hammered
+            # on every progress report of the same second.
+            self._written[name] = now
+            try:
+                with db.connect(path) as conn:
+                    conn.execute(
+                        "INSERT INTO jobs (name, status, state, updated_at) VALUES (?, ?, ?, ?) "
+                        "ON CONFLICT(name) DO UPDATE SET status = excluded.status, "
+                        "state = excluded.state, updated_at = excluded.updated_at",
+                        (name, str(snapshot.get("status") or ""),
+                         json.dumps(snapshot, ensure_ascii=False), db.now_iso()))
+            except (sqlite3.Error, TypeError, ValueError) as exc:
+                # A job must keep running even when its state cannot be kept (a value JSON refuses,
+                # a database gone with the test).
+                log.warning("état du travail %s non écrit : %s", name, exc)
+
+
+def _interrupted_message(name: str, state: dict[str, Any]) -> str | None:
+    """The notice of an interrupted job, or None when Melos has nothing useful to say about it."""
+    from .follows import RADAR_JOB
+    from .library import IMPORT_JOB
+    if name == IMPORT_JOB:
+        folder = Path(str(state.get("path") or "")).name
+        subject = f"L’import du dossier {folder}" if folder else "L’import de dossier"
+        return (f"{subject} a été interrompu par un redémarrage. "
+                "Tu peux le relancer depuis la Bibliothèque.")
+    if name == RADAR_JOB:
+        return ("La vérification des nouveautés a été interrompue par un redémarrage. "
+                "Elle reprendra à la prochaine vérification.")
+    return None
 
 
 class MelosApp:
@@ -67,7 +185,8 @@ class MelosApp:
         db.init(config.db_path)
         self.version = __version__
         self.started_at = time.time()
-        self.jobs = JobBoard()
+        self.jobs = JobBoard(config.db_path)
+        self.jobs.recover()
         self.tools = {
             "ffmpeg": find_ffmpeg(),
             "avconvert": find_avconvert(),

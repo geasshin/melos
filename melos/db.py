@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -88,10 +88,25 @@ CREATE TABLE IF NOT EXISTS plays (
     track_id    INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
     played_at   TEXT NOT NULL,
     seconds     REAL,
-    completed   INTEGER NOT NULL DEFAULT 0
+    completed   INTEGER NOT NULL DEFAULT 0,
+    -- Copie du titre, de l’artiste et de la durée au moment de l’écoute : la suppression d’un
+    -- titre ne doit pas effacer son écoute. Une base neuve les déclare ici depuis le schéma 10 ;
+    -- avant, seule la migration des bases d’avant le schéma 5 les ajoutait.
+    title       TEXT,
+    artist      TEXT,
+    duration    REAL
 );
 CREATE INDEX IF NOT EXISTS plays_track ON plays(track_id);
 CREATE INDEX IF NOT EXISTS plays_at ON plays(played_at);
+
+-- L’état des longs travaux (import de dossier, radar, mises à jour) : un redémarrage le relit
+-- au lieu de perdre la progression et d’afficher un travail qui n’existe plus.
+CREATE TABLE IF NOT EXISTS jobs (
+    name        TEXT PRIMARY KEY,
+    status      TEXT NOT NULL,
+    state       TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS playlists (
     id          INTEGER PRIMARY KEY,
@@ -368,6 +383,20 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS unavailable_tracks (title_key TEXT NOT NULL, "
                  "artist_key TEXT NOT NULL, reference_duration REAL, checked_at TEXT NOT NULL, "
                  "PRIMARY KEY (title_key, artist_key))")
+    if version < 10:
+        # L’état des longs travaux quitte la mémoire seule (voir server.JobBoard). Le bloc SCHEMA
+        # la déclare déjà pour toute base ouverte ; la migration la pose aussi pour rester vraie
+        # seule, comme pour unavailable_tracks.
+        conn.execute("CREATE TABLE IF NOT EXISTS jobs (name TEXT PRIMARY KEY, status TEXT NOT NULL, "
+                     "state TEXT NOT NULL, updated_at TEXT NOT NULL)")
+        # Une base neuve n’avait pas la copie du titre, de l’artiste et de la durée dans `plays` :
+        # seul le bloc du schéma 5 les créait, pour les bases d’avant. Une base migrée depuis v4
+        # les avait donc, une base neuve non, et une écoute perdait son titre à la suppression du
+        # morceau. Les deux chemins donnent désormais la même table.
+        play_cols = {r[1] for r in conn.execute("PRAGMA table_info(plays)").fetchall()}
+        for col, kind in (("title", "TEXT"), ("artist", "TEXT"), ("duration", "REAL")):
+            if col not in play_cols:
+                conn.execute(f"ALTER TABLE plays ADD COLUMN {col} {kind}")
     if version < 9:
         # Décision D1 du 7 décembre 2026 : les playlists à règles disparaissent de Melos. La table
         # part ; son compte est dit une fois à l’écran, sinon des playlists s’effaceraient en silence.
