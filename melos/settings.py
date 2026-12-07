@@ -11,7 +11,9 @@ Contract (see docs/contrat.md § Réglages):
         lan_access / auto_update_check / auto_backup: booleans (LAN closed, version check on,
         weekly backup on, by default). normalize_volume: boolean (volume levelled at playback,
         on by default, decision A10).
-    disk_usage(app) -> {"library_bytes", "managed_bytes", "track_count", "free_bytes", "total_bytes"}
+    disk_usage(app) -> {"library_bytes", "managed_bytes", "track_count", "free_bytes", "total_bytes",
+                        "low_space"}
+    low_disk_warning(free_bytes) -> bool            # True sous 5 Go libres ; pure, testable à l'octet
     ytdlp_version() -> str | None                    # version of the yt_dlp module that is loaded
     installed_ytdlp_version(app) -> str | None       # version present in app.config.pylib_dir, if any
     start_ytdlp_update(app) -> dict                  # thread + JobBoard 'ytdlp'
@@ -69,6 +71,7 @@ LAST_UPDATE_SETTING = "ytdlp_last_update_at"
 AUTO_CHECK_SETTING = "auto_update_check"
 AUTO_BACKUP_SETTING = "auto_backup"
 NORMALIZE_SETTING = "normalize_volume"
+LOW_DISK_THRESHOLD_BYTES = 5_000_000_000
 
 PYPI_BASE = "https://pypi.org/pypi"
 USER_AGENT = "Melos (personal music library)"
@@ -332,7 +335,16 @@ def auto_update_ytdlp(app) -> None:
 
 # ---------------------------------------------------------------- disk & settings
 
-def disk_usage(app) -> dict[str, int]:
+def low_disk_warning(free_bytes: int) -> bool:
+    """Faut-il avertir que l’espace libre est faible ? Pur : la décision se teste à l’octet injecté.
+
+    Sous 5 Go (5 × 10^9 octets) ; exactement 5 Go ne déclenche rien, « descendre sous » est strict.
+    L’avertissement ne bloque rien : il informe.
+    """
+    return free_bytes < LOW_DISK_THRESHOLD_BYTES
+
+
+def disk_usage(app) -> dict[str, int | bool]:
     with app.db() as conn:
         row = conn.execute(
             "SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS total, "
@@ -345,6 +357,7 @@ def disk_usage(app) -> dict[str, int]:
         "track_count": int(row["n"] or 0),
         "free_bytes": int(usage.free),
         "total_bytes": int(usage.total),
+        "low_space": low_disk_warning(int(usage.free)),
     }
 
 

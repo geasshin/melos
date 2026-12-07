@@ -164,6 +164,7 @@ button.cover-action:active { transform: scale(.92); }
 .set-err { margin-top: var(--s-2); font-size: var(--t-md); line-height: 1.4; color: var(--danger); overflow-wrap: anywhere; }
 .set-ok { margin-top: var(--s-4); color: var(--new); }
 .set-warn { color: var(--soleil); }
+.set-disk-warn { margin-top: var(--s-3); font-size: var(--t-md); line-height: 1.4; color: var(--soleil); }
 .set-new { color: var(--new); }
 .set-meter { margin: var(--s-5) 0 var(--s-3); }
 .set-line { display: flex; align-items: center; gap: var(--s-6); width: 100%; }
