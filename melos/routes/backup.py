@@ -3,10 +3,11 @@
 POST /api/backup            → écrit une archive datée, puis ne garde que les cinq dernières
 GET  /api/backup            → liste les archives présentes
 POST /api/backup/inspect    → lit le manifeste d’une archive sans rien restaurer
+POST /api/backup/restore    → remet la bibliothèque à l’état d’une archive, après vérification
 
-La restauration est volontairement absente : elle se fait à la main, hors application, en
-remplaçant `melos.db` et `covers` par le contenu de l’archive. `inspect` refuse une archive
-sans manifeste ou écrite dans un format inconnu, pour qu’on ne restaure pas n’importe quoi.
+La restauration passe par `backup.verify` : manifeste, base, `PRAGMA integrity_check`, version
+de schéma et pochettes sont contrôlés avant toute écriture. Une archive de sécurité de l’état
+courant est écrite d’abord, et un téléchargement en cours fait refuser la restauration.
 """
 from __future__ import annotations
 
@@ -38,3 +39,16 @@ def inspect_archive(req):
         return backup.inspect(path)
     except backup.BackupError as exc:
         raise HttpError(422, str(exc), "backup_invalid") from exc
+
+
+@route("POST", "/api/backup/restore")
+def restore(req):
+    data = req.json()
+    name = str(data.get("name") or "").strip()
+    if not name:
+        raise HttpError(422, "Nom d’archive manquant.", "name_missing")
+    try:
+        return backup.restore(req.app, name)
+    except backup.BackupError as exc:
+        raise HttpError(exc.status, str(exc), exc.code) from exc
+

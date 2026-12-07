@@ -1,9 +1,8 @@
 // Sauvegarde : archives de la base et des pochettes, écrites par le Mac dans le dossier de données.
-// La restauration n’existe pas dans l’app, par choix : elle se fait à la main, Melos arrêté.
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
-import { toast, toastError } from '../store.js';
+import { toast, toastError, openSheet } from '../store.js';
 import { useApi, TopBar, Loader, ErrorNotice, BusyLabel } from '../ui.js';
 import { link } from '../router.js';
 import { fmtBytes, plural, pathParts } from '../fmt.js';
@@ -23,6 +22,7 @@ function when(iso) {
 
 function Archive({ item }) {
   const [busy, setBusy] = useState(false);
+  const name = fileName(item.archive);
   const check = async () => {
     setBusy(true);
     try {
@@ -31,10 +31,24 @@ function Archive({ item }) {
     } catch (err) { toastError(err); }
     setBusy(false);
   };
+  const askRestore = () => openSheet('confirm', {
+    title: 'Restaurer cette sauvegarde ?',
+    text: `La bibliothèque revient à l’état du ${when(item.created_at)} ; une sauvegarde de l’état actuel est faite avant.`,
+    confirmLabel: 'Restaurer',
+    onConfirm: async () => {
+      try {
+        await api.post('/api/backup/restore', { name });
+        location.reload();
+      } catch (err) { toastError(err); }
+    },
+  });
   return html`<div class="li">
     <div class="li-main"><div class="t">${when(item.created_at)}</div>
-      <div class="s"><span class="num">${fmtBytes(item.size)}</span> · ${fileName(item.archive)}</div></div>
-    <button class="btn btn-sm btn-secondary" disabled=${busy} onClick=${check}><${BusyLabel} busy=${busy} idle="Vérifier" active="Lecture…" /></button>
+      <div class="s"><span class="num">${fmtBytes(item.size)}</span> · ${name}</div></div>
+    <div style=${{ display: 'flex', gap: 'var(--s-4)' }}>
+      <button class="btn btn-sm btn-ghost" disabled=${busy} onClick=${check}><${BusyLabel} busy=${busy} idle="Vérifier" active="Lecture…" /></button>
+      <button class="btn btn-sm btn-secondary" onClick=${askRestore}>Restaurer</button>
+    </div>
   </div>`;
 }
 
@@ -44,6 +58,7 @@ export function BackupView() {
   const [busy, setBusy] = useState(false);
   const items = (list.data && list.data.items) || [];
   const folder = items.length ? folderOf(items[0].archive) : settings.data && settings.data.data_dir ? settings.data.data_dir + '/backups' : '';
+  const auto = !!(settings.data && settings.data.auto_backup);
   const save = async () => {
     setBusy(true);
     try {
@@ -52,6 +67,13 @@ export function BackupView() {
       list.reload();
     } catch (err) { toastError(err); }
     setBusy(false);
+  };
+  const toggleAuto = async () => {
+    try {
+      const r = await api.patch('/api/settings', { auto_backup: !auto });
+      settings.reload();
+      toast(r.auto_backup ? 'Sauvegarde automatique activée' : 'Sauvegarde automatique coupée');
+    } catch (err) { toastError(err); }
   };
   return html`<${TopBar} title="Sauvegarde" back />
     <div class="view-lead">
@@ -69,13 +91,16 @@ export function BackupView() {
           ${items.map((it) => html`<${Archive} key=${it.archive} item=${it} />`)}
           ${!items.length && html`<div class="li"><div><div class="t">Aucune sauvegarde pour l’instant</div>
             <div class="s">La première prend quelques secondes.</div></div><span></span></div>`}
+          ${folder && html`<div class="li col"><div><div class="t">Dossier des archives</div>
+            <div class="s"><${Path} value=${folder} /></div></div></div>`}
         </div>`}
     </section>
     <section class="section flush">
-      <div class="section-head pad"><h2 class="sec-title">Restauration</h2></div>
-      <div class="list"><div class="li col">
-        ${folder && html`<div><div class="t">Dossier des archives</div><div class="s"><${Path} value=${folder} /></div></div>`}
-        <p class="s restore-text">La restauration se fait à la main, hors de l’app : quitte Melos (⌘Q), ouvre l’archive, puis remplace <b>melos.db</b> et le dossier <b>covers</b> du dossier de données par ceux de l’archive. Relance Melos ensuite.</p>
+      <div class="section-head pad"><h2 class="sec-title">Automatique</h2></div>
+      <div class="list"><div class="li">
+        <div><div class="t">Sauvegarde automatique chaque semaine</div></div>
+        <button class="switch" role="switch" aria-checked=${auto ? 'true' : 'false'}
+          aria-label="Sauvegarde automatique chaque semaine" onClick=${toggleAuto}></button>
       </div></div>
     </section>`;
 }

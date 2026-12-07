@@ -4,14 +4,18 @@ The archive never contains audio files: tracks live in the music folder and stay
 `export` copies SQLite through its online backup API, so a running server can keep writing
 while the copy is taken; `inspect` only reads the manifest, it restores nothing.
 
-Restoring is deliberately manual, outside the app: stop Melos, then replace `melos.db` and
-`covers/` with the archive's contents. An archive without a manifest, or written in a
-manifest format this version does not know, is refused.
+`verify` goes further and checks that an archive can actually be put back: manifest, database,
+`PRAGMA integrity_check`, schema version, covers. `restore` puts one archive back in place
+from the app: it verifies first, writes a safety archive of the current state, copies the
+archived database over the live one with SQLite's backup API then migrates it, and puts the
+archive's covers back. An archive without a manifest, or written in a manifest format this
+version does not know, is refused.
 """
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
 import tempfile
 import zipfile
@@ -20,7 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import __version__
+from . import __version__, db
 
 FORMAT = "melos-backup"
 MANIFEST_VERSION = 1
@@ -31,7 +35,16 @@ MAX_MANIFEST_BYTES = 1_000_000
 
 
 class BackupError(Exception):
-    """A refusal carrying a French message ready to show the user."""
+    """A refusal carrying a French message ready to show the user.
+
+    `status` and `code` let the HTTP route answer with the right status (404 unknown archive,
+    400 refused archive, 409 download running) without guessing from the message.
+    """
+
+    def __init__(self, message: str, status: int = 400, code: str = "backup_invalid"):
+        super().__init__(message)
+        self.status = status
+        self.code = code
 
 
 def backups_dir(app) -> Path:
@@ -226,3 +239,147 @@ def _validate_manifest(data: Any) -> dict[str, Any]:
             or not isinstance(data.get("database"), str) or not data["database"]):
         raise BackupError("Le manifeste de cette archive est incomplet.")
     return data
+
+
+# ---------------------------------------------------------------- verification
+
+def verify(archive: str | Path) -> dict[str, Any]:
+    """Check that an archive can be restored, and describe what it holds.
+
+    Refuses, with a French BackupError: a missing manifest or an unknown manifest format, a
+    database absent from the zip, a database whose `PRAGMA integrity_check` is not "ok", a
+    database written by a newer Melos (its `user_version` above `db.SCHEMA_VERSION`), and
+    covers announced by the manifest but missing from the zip. Returns
+    {created_at, version, tracks, albums, playlists}; `version` is the Melos that wrote it.
+    """
+    path = Path(archive).expanduser()
+    manifest = inspect(path)
+    if manifest["database"] != DATABASE_NAME:
+        raise BackupError("Le manifeste de cette archive annonce une base inconnue.")
+    try:
+        with zipfile.ZipFile(path) as archive_file:
+            announced = manifest.get("covers")
+            present = sum(1 for name in archive_file.namelist()
+                          if name.startswith("covers/") and not name.endswith("/"))
+            if isinstance(announced, int) and present < announced:
+                raise BackupError("Des pochettes annoncées par le manifeste manquent dans cette archive.")
+            with tempfile.TemporaryDirectory(prefix="melos-verify-") as folder:
+                database = _extract_database(archive_file, Path(folder))
+                tracks, albums, playlists = _archived_counts(database)
+    except zipfile.BadZipFile as exc:
+        raise BackupError("Ce fichier n’est pas une archive zip lisible.") from exc
+    except OSError as exc:
+        raise BackupError("Cette archive ne peut pas être lue.") from exc
+    return {"created_at": manifest["created_at"], "version": manifest.get("app_version") or "",
+            "tracks": tracks, "albums": albums, "playlists": playlists}
+
+
+def _extract_database(archive: zipfile.ZipFile, folder: Path) -> Path:
+    """Write the archived database into `folder`, byte for byte."""
+    target = folder / DATABASE_NAME
+    with archive.open(DATABASE_NAME) as source, open(target, "wb") as destination:
+        shutil.copyfileobj(source, destination)
+    return target
+
+
+def _archived_counts(database: Path) -> tuple[int, int, int]:
+    """Check an extracted database and count what a restore would bring back."""
+    try:
+        with closing(sqlite3.connect(str(database))) as conn:
+            check = conn.execute("PRAGMA integrity_check").fetchone()[0]
+            if check != "ok":
+                raise BackupError("La base de cette archive est abîmée : restauration refusée.")
+            version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+            if version > db.SCHEMA_VERSION:
+                raise BackupError("Cette sauvegarde vient d’une version plus récente de Melos. "
+                                  "Mets Melos à jour avant de la restaurer.")
+            tracks = int(conn.execute("SELECT COUNT(*) FROM tracks").fetchone()[0])
+            albums = int(conn.execute("SELECT COUNT(*) FROM albums").fetchone()[0])
+            playlists = int(conn.execute("SELECT COUNT(*) FROM playlists").fetchone()[0])
+    except sqlite3.Error as exc:
+        raise BackupError("La base de cette archive est abîmée : restauration refusée.") from exc
+    return tracks, albums, playlists
+
+
+# ---------------------------------------------------------------- restore
+
+def restore(app, name: str) -> dict[str, Any]:
+    """Put the library back to the state of one archive.
+
+    verify first; refuse while a download runs; write a safety archive of the current state
+    before touching anything; copy the archived database over the live one with SQLite's
+    backup API, migrate it with `db.init`, then put the archive's covers back. Covers with the
+    same name are overwritten, the others stay. Returns {restored, safety}, `safety` being the
+    archive taken just before.
+    """
+    path = _archive_path(app, name)
+    summary = verify(path)
+    if _download_in_progress(app):
+        raise BackupError("Un téléchargement est en cours : attends qu’il finisse avant de restaurer.",
+                          status=409, code="download_in_progress")
+    safety = export(app)
+    with zipfile.ZipFile(path) as archive_file, \
+            tempfile.TemporaryDirectory(prefix="melos-restore-") as folder:
+        database = _extract_database(archive_file, Path(folder))
+        _replace_database(app, database)
+        db.init(app.config.db_path)
+        _restore_covers(app, archive_file)
+    return {"restored": summary, "safety": safety.name}
+
+
+def _archive_path(app, name: str) -> Path:
+    """The archive called `name` inside <data_dir>/backups, never outside it."""
+    raw = str(name or "").strip()
+    if not raw:
+        raise BackupError("Nom de sauvegarde manquant.", status=422, code="name_missing")
+    candidate = Path(raw)
+    folder = backups_dir(app).resolve()
+    path = (folder / candidate).resolve()
+    if candidate.is_absolute() or ".." in candidate.parts or path.parent != folder:
+        raise BackupError("Nom de sauvegarde invalide.", status=400, code="backup_name_invalid")
+    if not path.is_file():
+        raise BackupError("Sauvegarde introuvable : ce fichier n’existe pas.", status=404,
+                          code="backup_not_found")
+    return path
+
+
+def _download_in_progress(app) -> bool:
+    """True while the queue holds a job the downloader may still write with."""
+    from . import dlqueue
+    marks = ", ".join("?" for _ in dlqueue.ACTIVE)
+    try:
+        with app.db() as conn:
+            row = conn.execute(f"SELECT 1 FROM downloads WHERE status IN ({marks}) LIMIT 1",
+                               dlqueue.ACTIVE).fetchone()
+    except sqlite3.Error:
+        return False  # a database too old to have a queue cannot hold a running download
+    return row is not None
+
+
+def _replace_database(app, source: Path) -> None:
+    """Copy an archived database over the live one, then let SQLite flush its WAL."""
+    target = Path(app.config.db_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with db.connect(target) as conn:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    with closing(sqlite3.connect(str(source))) as origin, closing(sqlite3.connect(str(target))) as live:
+        origin.backup(live)
+
+
+def _restore_covers(app, archive: zipfile.ZipFile) -> None:
+    """Write the archive's covers back, overwriting homonyms and keeping the others."""
+    root = Path(app.config.covers_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    for info in archive.infolist():
+        name = info.filename
+        if not name.startswith("covers/") or name.endswith("/") or info.is_dir():
+            continue
+        relative = Path(name[len("covers/"):])
+        if relative.is_absolute() or not relative.parts or ".." in relative.parts:
+            raise BackupError("Cette archive contient un chemin de pochette invalide : "
+                              "restauration refusée.")
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with archive.open(info) as source, open(target, "wb") as destination:
+            shutil.copyfileobj(source, destination)
+

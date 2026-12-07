@@ -1,5 +1,5 @@
-"""Daily background work, in the same process: mixes, radar, retention, covers, yt-dlp and
-the Melos version check.
+"""Daily background work, in the same process: mixes, radar, retention, covers, the weekly
+backup, yt-dlp and the Melos version check.
 
 One thread wakes every minute and runs what is due. Each task records its last run in
 the settings table, so a restart does not repeat the day's work. A failing task is
@@ -23,6 +23,13 @@ UPDATE_EVERY = timedelta(hours=20)
 UPDATE_EARLIEST_HOUR = 11  # local time: the daily version check
 UPDATE_CHECK_SETTING = "sched:update_check_at"      # last attempt, successful or not
 UPDATE_OK_SETTING = "sched:update_check_ok_at"      # last attempt that came back clean
+# One archive a week, five kept (backup.DEFAULT_KEEP). A failed archive waits six hours before
+# the next attempt: a broken disk must not retry every minute, nor skip a whole week.
+BACKUP_EVERY = timedelta(days=7)
+BACKUP_RETRY = timedelta(hours=6)
+BACKUP_ATTEMPT_SETTING = "sched:auto_backup_at"     # last attempt, successful or not
+BACKUP_OK_SETTING = "sched:auto_backup_ok_at"       # last archive that was written
+
 
 
 def local_day() -> str:
@@ -115,6 +122,63 @@ def run_update_check(app, now: datetime | None = None) -> bool:
     return True
 
 
+def _utc(now: datetime | None = None) -> datetime:
+    """The instant a task sees: tests pass an aware or naive UTC moment, production none."""
+    moment = now or datetime.now(timezone.utc)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc)
+
+
+def _stamp(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def backup_due(app, now: datetime | None = None) -> bool:
+    """Should the weekly archive run now?
+
+    Setting `auto_backup` on (default), then no successful archive in the last seven days.
+    A failed attempt is remembered and waits `BACKUP_RETRY` (six hours) before the next try,
+    so a full disk neither retries every minute nor skips a whole week. `now` is injected by
+    tests; recorded stamps stay UTC.
+    """
+    from . import settings
+    with app.db() as conn:
+        if not settings.auto_backup(conn):
+            return False
+        last_ok = _parse(db.get_setting(conn, BACKUP_OK_SETTING))
+        last_try = _parse(db.get_setting(conn, BACKUP_ATTEMPT_SETTING))
+    moment = _utc(now)
+    if last_ok is not None and moment - last_ok < BACKUP_EVERY:
+        return False
+    if last_try is not None and moment - last_try < BACKUP_RETRY:
+        return False
+    return True
+
+
+def run_auto_backup(app, now: datetime | None = None) -> bool:
+    """Weekly task body: write an archive and prune to five, never raise.
+
+    Returns True when an attempt was made. A failure only records the attempt: the success
+    stamp never moves, so the next due time is six hours later, not the following week.
+    """
+    if not backup_due(app, now=now):
+        return False
+    from . import backup
+    at = _stamp(_utc(now))
+    try:
+        backup.export(app)
+        backup.prune(app)
+    except Exception as exc:  # noqa: BLE001 - a scheduled task never takes the server down
+        log.info("auto backup skipped: %s", exc)
+        _write_setting(app, BACKUP_ATTEMPT_SETTING, at)
+        return True
+    with app.db() as conn:
+        db.set_setting(conn, BACKUP_ATTEMPT_SETTING, at)
+        db.set_setting(conn, BACKUP_OK_SETTING, at)
+    return True
+
+
 class Scheduler(threading.Thread):
     def __init__(self, app, first_delay: float = 8.0):
         super().__init__(name="melos-scheduler", daemon=True)
@@ -135,8 +199,8 @@ class Scheduler(threading.Thread):
     # Each task is isolated: one failure never blocks the others.
     def tick(self) -> None:
         for name, fn in (("mixes", self._mixes), ("radar", self._radar), ("retention", self._retention),
-                         ("covers", self._covers), ("ytdlp", self._ytdlp),
-                         ("update_check", self._update_check)):
+                         ("covers", self._covers), ("auto_backup", self._auto_backup),
+                         ("ytdlp", self._ytdlp), ("update_check", self._update_check)):
             try:
                 fn()
             except Exception as exc:
@@ -179,6 +243,10 @@ class Scheduler(threading.Thread):
         from . import covers
         covers.prune_library_covers(self.app)
         self._set("sched:covers_day", day)
+
+    def _auto_backup(self) -> None:
+        """Weekly archive: one a week, five kept (see run_auto_backup)."""
+        run_auto_backup(self.app)
 
     def _ytdlp(self) -> None:
         if not self.app.config.network:

@@ -98,7 +98,19 @@ POST /api/history/playlist            {days} → {playlist_id, created, tracks}
 POST /api/backup                      → {archive, size, created_at}
 GET  /api/backup                      → {items}
 POST /api/backup/inspect              {path} → {manifest}
+POST /api/backup/restore              {name} → {restored: {created_at, version, tracks, albums, playlists},
+                                        safety} ; 404 archive inconnue, 400 archive refusée par la
+                                        vérification, 409 téléchargement en cours
 ```
+
+Une sauvegarde ne contient jamais l’audio. `restore` vérifie l’archive avant toute écriture
+(manifeste et format, base présente, `PRAGMA integrity_check`, `user_version` au plus égal au
+schéma du serveur, pochettes annoncées), refuse tant qu’un téléchargement est en cours, écrit
+d’abord une archive de sécurité de l’état courant (`safety`), puis remet la base et les
+pochettes de l’archive sans toucher aux fichiers audio. `name` est un nom d’archive du dossier
+des sauvegardes : un chemin absolu ou un `..` est refusé. Réglage `auto_backup` (vrai par
+défaut) dans `/api/settings` : le planificateur écrit une archive quand la dernière réussie a
+plus de sept jours, garde les cinq dernières, et attend six heures après un échec.
 
 ```
 PATCH /api/tracks/<id>                {title?, artist?, album?, year?, track_no?, disc_no?} → {track}
