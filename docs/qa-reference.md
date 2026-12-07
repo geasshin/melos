@@ -160,3 +160,14 @@ trou dans le banc.
 différents (`qa-ref-8793` contre `qa-ml`) donnent donc cinq écarts sur cette route, tous de 18,2 px : le
 chemin plus court déplace la section d’une ligne. Ce n’est pas une régression. Pour comparer, relance le
 serveur avec exactement le dossier de la référence ; sinon, enregistre une référence qui va avec ton dossier.
+
+## L’état du lecteur fait partie de l’instrument aussi
+
+`.mini` (le mini-lecteur) apparaît dès qu’un morceau est en cours, et il pousse toute la page de 12 px :
+une capture avec un morceau en lecture contre une référence prise à l’arrêt donne 358 écarts sur 40 mesures.
+Avant chaque capture de référence, vide le lecteur :
+
+    curl -X PUT localhost:8793/api/player -H 'Content-Type: application/json' \
+      -d '{"queue":[],"index":0,"position":0,"playing":false}'
+
+Et vérifie ensuite `curl -s localhost:8793/api/player` : `"queue":[]`.

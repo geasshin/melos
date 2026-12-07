@@ -3,7 +3,7 @@
   "tool": "melos-qa-reference",
   "schema": 1,
   "base": "http://127.0.0.1:8793",
-  "captured_at": "2026-12-07T19:18:10.484Z",
+  "captured_at": "2026-12-07T20:16:58.641Z",
   "routes": [
    "/",
    "/recherche",
@@ -724,13 +724,13 @@
      0,
      0,
      390,
-     793.1
+     832.1
     ],
     ".view": [
      0,
      44,
      390,
-     661.1
+     700.1
     ],
     ".topbar": null,
     ".page-title": null,
@@ -738,20 +738,20 @@
      0,
      44,
      390,
-     421.1
+     425.9
     ],
     ".section": null,
     ".section-head": null,
     ".grid": null,
     ".tracks": [
      0,
-     465.1,
+     469.9,
      390,
      240
     ],
     ".trow": [
      0,
-     465.1,
+     469.9,
      390,
      60
     ],
@@ -787,9 +787,9 @@
    "actions": [],
    "labels": [
     "Retour",
+    "Retirer l’album de ta bibliothèque",
     "Lire l’album",
     "Lecture aléatoire",
-    "Retirer l’album de ta bibliothèque",
     "Plus d’options",
     "Retirer de la bibliothèque",
     "Retirer de la bibliothèque",
@@ -804,7 +804,7 @@
     "w": 390,
     "h": 844,
     "sw": 390,
-    "sh": 1296,
+    "sh": 1292,
     "x": 0,
     "y": 0
    },
@@ -813,7 +813,7 @@
      0,
      0,
      390,
-     1296.1
+     1292.1
     ],
     ".sidebar": [
      0,
@@ -831,13 +831,13 @@
      0,
      0,
      390,
-     1296.1
+     1292.1
     ],
     ".view": [
      0,
      44,
      390,
-     1132.1
+     1128.1
     ],
     ".topbar": null,
     ".page-title": null,
@@ -845,42 +845,42 @@
      0,
      44,
      390,
-     394.9
+     398.9
     ],
     ".section": [
      0,
-     514.9,
+     510.9,
      390,
      276
     ],
     ".section-head": [
      0,
-     514.9,
+     510.9,
      390,
      24
     ],
     ".grid": [
      16,
-     858.9,
+     854.9,
      358,
      212.8
     ],
     ".tracks": [
      0,
-     550.9,
+     546.9,
      390,
      240
     ],
     ".trow": [
      0,
-     550.9,
+     546.9,
      390,
      60
     ],
     ".list": [
-     16,
-     438.9,
-     358,
+     0,
+     442.9,
+     390,
      56
     ],
     ".rail": null,
@@ -921,7 +921,6 @@
    "labels": [
     "Retour",
     "Lire",
-    "Lecture aléatoire",
     "Plus d’options"
    ]
   },
@@ -959,13 +958,13 @@
      0,
      0,
      390,
-     836.6
+     672.4
     ],
     ".view": [
      0,
      44,
      390,
-     704.6
+     540.4
     ],
     ".topbar": null,
     ".page-title": null,
@@ -973,7 +972,7 @@
      0,
      44,
      390,
-     451.1
+     324.9
     ],
     ".section": null,
     ".section-head": null,
@@ -1013,10 +1012,7 @@
     "Chercher"
    ],
    "labels": [
-    "Retour",
-    "Lire la playlist",
-    "Lecture aléatoire",
-    "Plus d’options"
+    "Retour"
    ]
   },
   {
