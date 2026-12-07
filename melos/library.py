@@ -1325,7 +1325,7 @@ def remove_album(app, album_id: int, delete_file: bool = False) -> dict:
     hors du dossier musique survit toujours, seule sa ligne disparaît. Une corbeille qui refuse un
     fichier garde sa ligne, et l'album n'est pas supprimé tant qu'un morceau reste.
     """
-    deleted = files = 0
+    deleted = files = refused_count = 0
     refused: trash.TrashError | None = None
     with app.db() as conn:
         row = conn.execute("SELECT id, title FROM albums WHERE id = ?", (int(album_id),)).fetchone()
@@ -1338,12 +1338,23 @@ def remove_album(app, album_id: int, delete_file: bool = False) -> dict:
                 result = models.delete_track(conn, track_id, app.music_dir(), bool(delete_file))
             except trash.TrashError as exc:
                 refused = exc  # la ligne reste, les autres morceaux continuent leur chemin
+                refused_count += 1
                 continue
             deleted += int(bool(result["deleted"]))
             files += int(bool(result["file_deleted"]))
         if refused is None:
             conn.execute("DELETE FROM albums WHERE id = ?", (int(album_id),))
     if refused is not None:
+        if deleted:
+            # Les autres morceaux sont déjà partis : « rien n’a été supprimé » serait faux.
+            gone = ("1 morceau a été supprimé" if deleted == 1
+                    else f"{deleted} morceaux ont été supprimés")
+            kept = ("1 fichier n’a pas pu aller à la corbeille : son morceau reste dans l’album."
+                    if refused_count == 1 else
+                    f"{refused_count} fichiers n’ont pas pu aller à la corbeille : "
+                    "leurs morceaux restent dans l’album.")
+            raise HttpError(500, f"{gone}. {kept}", "trash_failed",
+                            extra={"deleted": deleted, "files": files}) from refused
         raise HttpError(500, str(refused), "trash_failed")
     return {"deleted": deleted, "files": files, "album": row["title"]}
 

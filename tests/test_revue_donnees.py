@@ -83,3 +83,44 @@ def test_merge_never_replaces_what_the_kept_album_already_had(app, client, tmp_p
     assert album["liked"] == 1 and album["liked_at"] == "2026-03-03T00:00:00Z"
     assert album["cover"] == "gardee.jpg" and album["cover_locked"] == 1
     assert album["year"] == 2001 and album["deezer_id"] == 88
+
+
+# ---------------------------------------------------------------- suppression d’un album
+
+def test_album_deletion_says_what_already_went_when_one_file_is_refused(app, client, monkeypatch):
+    music = Path(app.music_dir())
+    for name in ("a", "b", "c"):
+        add_track(app, _copy(music, f"{name}.m4a"), name.upper(), "Groupe", "Disque", managed=1)
+    album_id = _albums(app)[0]["id"]
+
+    def refuse_b(path):
+        if str(path).endswith("b.m4a"):
+            raise trash.TrashError(trash.MESSAGE)
+        Path(path).unlink()
+
+    monkeypatch.setattr(trash, "move_to_trash", refuse_b)
+
+    status, body = client.delete(f"/api/albums/{album_id}?delete_file=1")
+
+    assert status == 500 and body["error"]["code"] == "trash_failed"
+    message = body["error"]["message"]
+    assert "Rien n’a été supprimé" not in message
+    assert "2 morceaux ont été supprimés" in message
+    assert body["error"]["deleted"] == 2 and body["error"]["files"] == 2
+    with app.db() as conn:
+        assert [r[0] for r in conn.execute("SELECT title FROM tracks")] == ["B"]
+
+
+def test_album_deletion_refused_at_once_still_says_nothing_went(app, client, monkeypatch):
+    music = Path(app.music_dir())
+    add_track(app, _copy(music, "a.m4a"), "A", "Groupe", "Disque", managed=1)
+    album_id = _albums(app)[0]["id"]
+
+    def refuse(path):
+        raise trash.TrashError(trash.MESSAGE)
+
+    monkeypatch.setattr(trash, "move_to_trash", refuse)
+
+    status, body = client.delete(f"/api/albums/{album_id}?delete_file=1")
+
+    assert status == 500 and body["error"]["message"] == trash.MESSAGE
