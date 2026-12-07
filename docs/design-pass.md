@@ -25,3 +25,23 @@ Les captures (`avant/` et `apres/`, nommées `m-<route>.png` et `d-<route>.png`)
 - **Les états de chargement, d’erreur et le focus clavier des feuilles** n’ont pas été parcourus un par un, faute de temps : le parcours se limite aux vingt routes, sans ouvrir les feuilles (options, tri, création, confirmation, choix de version, minuteur, paroles).
 - **Les pages Artiste et Fiche catalogue** affichent des données du catalogue en ligne ; sur la bibliothèque fictive elles restent partielles, et elles n’ont pas été revues au-delà de la mesure des cibles.
 - **Aucun défaut d’API** n’a bloqué un écran.
+
+## Seconde passe : feuilles, états, clavier (7 décembre, en session)
+
+Reprise de ce que la première passe avait laissé : les douze feuilles ouvertes une à une sur la bibliothèque fictive, en 390 et 1440 px ; chaque route en erreur serveur, en chargement lent et sur une bibliothèque vide ; le parcours au clavier. Mesures par le DOM, pas par l’œil.
+
+| Écran | Défaut mesuré | Correctif | Fichiers |
+|---|---|---|---|
+| Feuilles « Corriger les informations », « Nouveau mix », « Minuteur de sommeil », « Paroles » | Titre à 20 px du bord, mais description, champs, grilles et bouton à **0 px** : le contenu touchait les bords de la feuille | Le contenu passe dans le corps commun (`.body`) : tout est à 20 px des deux bords, sur iPhone comme sur Mac | `sheets.js` |
+| Feuille « Paroles », erreur | Bandeau d’erreur maison sans icône, à 32 px du bord quand le titre est à 20 px | Bandeau d’erreur commun (`ErrorNotice`), aligné à 20 px ; pas de « Réessayer » sur un 404 | `sheets.js`, `melos.css` |
+| Texte d’appoint, 12 usages (feuilles, playlists à règles, bilan) | La classe `.small` était utilisée sans jamais avoir été définie : ces textes sortaient à la taille du corps (15 px) | `.small` définie : 13 px, interligne 1,45 | `melos.css` |
+| Minuteur de sommeil | Le choix en cours n’était indiqué nulle part ; sur iPhone, « Fin du morceau » élargissait sa colonne (121 px contre 101) | Le bouton actif est plein (`aria-pressed`) ; deux colonnes égales de 165 px sur iPhone, trois sur Mac | `sheets.js`, `player.js`, `melos.css` |
+| Nouveau mix, Nouvelle playlist | Un artiste ou un genre choisi prenait `--raised`, le fond même de la feuille : seule la bague le distinguait | Fond `--raised-2` pour la sélection ; un champ actif garde son fond dans une feuille | `melos.css` |
+| Toutes les feuilles, clavier | 6 appuis sur Tab sur 14 sortaient de la feuille vers la page masquée ; à l’ouverture à la souris, le premier bouton s’allumait d’un anneau sans avoir été choisi | Tab boucle dans la feuille (0 sur 14 après) ; le focus va au champ s’il y en a un, sinon à la feuille elle-même | `sheets.js` |
+| Album, artiste, playlist supprimés | Bandeau « Album introuvable. » avec un « Réessayer » qui ne peut rien, sur une page vide | Page d’état vide « Album introuvable », une phrase, un bouton vers la bibliothèque | `ui.js` (`ErrorNotice`) |
+| Lignes de titres, clavier | Une ligne prise au clavier gardait son numéro, alors que le survol montre la lecture | Le focus clavier montre le triangle de lecture, comme le survol | `melos.css` |
+| Recherche hors ligne | Message « Le catalogue YouTube Music ne répond pas » : un nom de service à l’écran | « Le catalogue ne répond pas. Réessaie dans un instant. » | `melos/search.py`, test aligné |
+
+Contrôles après correctif : 12 feuilles × 2 tailles sans élément à moins de 8 px d’un bord ni débordement ; 30 routes sans débordement ; 0 Tab sur 14 hors de la feuille, Échap ferme ; 531 tests verts. Le chargement (barre animée et « Chargement… ») et les bandeaux d’erreur des pages étaient déjà cohérents : alignés sur la gouttière, avec « Réessayer » ; rien n’y a été changé.
+
+Reste hors de cette passe : les styles en ligne des vues (chantier de propreté, sans écart visible mesuré), la feuille de choix de version dans Téléchargements (elle demande un téléchargement réel en attente de choix).

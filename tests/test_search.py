@@ -156,7 +156,7 @@ def test_catalog_unavailable(app, client):
     status, body = client.get("/api/search/catalog?q=Daft%20Punk")
     assert status == 503
     assert body["error"]["code"] == "catalog_unavailable"
-    assert body["error"]["message"] == "Le catalogue YouTube Music ne répond pas. Réessaie dans un instant."
+    assert body["error"]["message"] == "Le catalogue ne répond pas. Réessaie dans un instant."
 
 
 def test_catalog_limit_is_bounded(app, client):

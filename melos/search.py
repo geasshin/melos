@@ -44,7 +44,7 @@ from .ytmusic import CatalogUnavailable
 
 log = logging.getLogger("melos.search")
 
-CATALOG_ERROR = "Le catalogue YouTube Music ne répond pas. Réessaie dans un instant."
+CATALOG_ERROR = "Le catalogue ne répond pas. Réessaie dans un instant."
 MAX_SEARCH_ARTISTS = 3
 
 

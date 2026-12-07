@@ -225,7 +225,8 @@ export function jump(i) { if (i >= 0 && i < st().queue.length) load(i); }
 // Met à jour un morceau partout dans la file (like, retrait).
 // Minuteur de sommeil : la lecture s'arrête à l'heure dite, ou à la fin du morceau.
 export function setSleep(minutes) {
-  set({ sleep: { mode: 'timer', endsAt: Date.now() + Math.max(1, minutes) * 60000 } });
+  // `minutes` garde le choix fait, pour que la feuille du minuteur montre lequel est en cours.
+  set({ sleep: { mode: 'timer', minutes, endsAt: Date.now() + Math.max(1, minutes) * 60000 } });
   toast(`Arrêt dans ${minutes} min`);
 }
 export function setSleepTrack() {

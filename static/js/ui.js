@@ -1,7 +1,7 @@
 // Composants partagés. Les vues composent ces briques ; elles n’inventent pas de nouveaux gabarits.
 import { html, useState, useEffect, useRef, useCallback } from './h.js';
 import { Icon } from './icons.js';
-import { api, ApiError } from './api.js';
+import { api } from './api.js';
 import { ui, useStore } from './store.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
@@ -64,9 +64,15 @@ export function Loader({ text = 'Chargement…' }) {
 
 export function ErrorNotice({ error, retry }) {
   if (!error) return null;
-  const offline = error instanceof ApiError && error.code === 'offline';
+  // Un 404 ne se réessaie pas : l’élément n’existe plus. La page le dit et rend un chemin de sortie,
+  // au lieu d’un bandeau d’erreur posé sur une page vide avec un « Réessayer » qui ne peut rien.
+  if (error.status === 404) {
+    const title = String(error.message || 'Introuvable').replace(/[.\s]+$/, '');
+    return html`<${Empty} title=${title} text="Ce lien ne mène plus à rien : l’élément a peut-être été supprimé ou renommé.">
+      <a class="btn btn-secondary" href=${link('/bibliotheque')}><${Icon} name="library" />Bibliothèque</a></${Empty}>`;
+  }
   return html`<div class="notice error" role="alert"><${Icon} name="warning" />
-    <div>${error.message || 'Une erreur est survenue.'}${offline ? '' : ''}</div>
+    <div>${error.message || 'Une erreur est survenue.'}</div>
     ${retry && html`<button class="btn btn-sm btn-ghost" onClick=${retry}>Réessayer</button>`}</div>`;
 }
 

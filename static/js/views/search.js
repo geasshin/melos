@@ -1,4 +1,4 @@
-// Recherche : la bibliothèque d’abord (instantané), puis le catalogue YouTube Music. Un appui télécharge et joue.
+// Recherche : la bibliothèque d’abord (instantané), puis le catalogue. Un appui télécharge et joue.
 import { html, useState, useEffect, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { api, qs } from '../api.js';

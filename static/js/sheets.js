@@ -3,24 +3,41 @@ import { html, useState, useEffect, useRef } from './h.js';
 import { Icon } from './icons.js';
 import { ui, useStore, bumpLibrary, closeSheet, openSheet, toast, toastError } from './store.js';
 import { api } from './api.js';
-import { Cover, useApi, BusyLabel } from './ui.js';
+import { Cover, useApi, BusyLabel, ErrorNotice } from './ui.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
 import * as actions from './actions.js';
 import { navigate } from './router.js';
 
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+
 function Shell({ children, label }) {
   const ref = useRef(null);
   useEffect(() => {
     const prev = document.activeElement;
-    const onKey = (e) => { if (e.key === 'Escape') closeSheet(); };
+    const box = ref.current;
+    // Le clavier reste dans la feuille : Tab boucle sur ses commandes, Échap la ferme.
+    const onKey = (e) => {
+      if (e.key === 'Escape') { closeSheet(); return; }
+      if (e.key !== 'Tab' || !box) return;
+      const items = [...box.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      if (!items.length) { e.preventDefault(); box.focus(); return; }
+      const first = items[0]; const last = items[items.length - 1];
+      const inside = box.contains(document.activeElement);
+      if (e.shiftKey && (document.activeElement === first || !inside || document.activeElement === box)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || !inside)) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener('keydown', onKey);
-    const first = ref.current && ref.current.querySelector('input, button');
-    if (first && window.matchMedia('(pointer: fine)').matches) first.focus();
+    // Un champ reçoit le focus pour qu’on écrive tout de suite ; sinon c’est la feuille elle-même,
+    // pas son premier bouton, qui s’allumerait d’un anneau sans qu’on l’ait choisi.
+    if (box && window.matchMedia('(pointer: fine)').matches) {
+      const field = box.querySelector('input:not([disabled]), textarea');
+      (field || box).focus({ preventScroll: true });
+    }
     return () => { window.removeEventListener('keydown', onKey); if (prev && prev.focus) prev.focus(); };
   }, []);
   return html`<div class="scrim" onClick=${closeSheet}></div>
-    <div class="sheet" role="dialog" aria-modal="true" aria-label=${label} ref=${ref}><div class="grab"></div>${children}</div>`;
+    <div class="sheet" role="dialog" aria-modal="true" aria-label=${label} tabindex="-1" ref=${ref}><div class="grab"></div>${children}</div>`;
 }
 
 function Head({ track }) {
@@ -73,15 +90,16 @@ function Lyrics({ track }) {
   return html`<${Shell} label=${`Paroles de ${track.title}`}>
     <${Head} track=${track} />
     <h2>Paroles</h2>
-    ${loading && !data && html`<p class="muted">Recherche des paroles…</p>`}
-    ${error && html`<div class="notice"><span>${error.message || 'Paroles indisponibles.'}</span>
-      <button class="btn btn-sm btn-secondary" onClick=${reload}>Réessayer</button></div>`}
-    ${data && data.instrumental && html`<p class="muted">Morceau instrumental, pas de paroles à afficher.</p>`}
-    ${data && lines.length > 0 && html`<div class="lyr" ref=${list} aria-live=${playing ? 'off' : 'polite'}>
-      ${lines.map((line, i) => html`<p class=${'lyr-line' + (i === current ? ' on' : '')} key=${i}>${line.text || '·'}</p>`)}
-    </div>`}
-    ${data && !lines.length && data.plain && html`<div class="lyr"><p class="lyr-line on">${data.plain}</p></div>`}
-    ${data && !lines.length && !data.plain && !data.instrumental && html`<p class="muted">Aucune parole pour ce morceau.</p>`}
+    <div class="body">
+      ${loading && !data && html`<p>Recherche des paroles…</p>`}
+      ${error && html`<${ErrorNotice} error=${error} retry=${error.status === 404 ? null : reload} />`}
+      ${data && data.instrumental && html`<p>Morceau instrumental, pas de paroles à afficher.</p>`}
+      ${data && lines.length > 0 && html`<div class="lyr" ref=${list} aria-live=${playing ? 'off' : 'polite'}>
+        ${lines.map((line, i) => html`<p class=${'lyr-line' + (i === current ? ' on' : '')} key=${i}>${line.text || '·'}</p>`)}
+      </div>`}
+      ${data && !lines.length && data.plain && html`<div class="lyr"><p class="lyr-line on">${data.plain}</p></div>`}
+      ${data && !lines.length && !data.plain && !data.instrumental && html`<p>Aucune parole pour ce morceau.</p>`}
+    </div>
   </${Shell}>`;
 }
 
@@ -91,13 +109,19 @@ function Sleep() {
   const pick = (m) => { player.setSleep(m); closeSheet(); };
   return html`<${Shell} label="Minuteur de sommeil">
     <h2>Minuteur de sommeil</h2>
-    <p class="muted small">${sleep.mode === 'off' ? 'La lecture s’arrêtera toute seule.'
-      : sleep.mode === 'track' ? 'La lecture s’arrêtera à la fin de ce morceau.'
-      : `La lecture s’arrêtera dans ${minutes} minute${minutes > 1 ? 's' : ''}.`}</p>
-    <div class="sleep-grid">
-      ${[15, 30, 45, 60].map((m) => html`<button class="btn btn-secondary" key=${m} onClick=${() => pick(m)}>${m} min</button>`)}
-      <button class="btn btn-secondary" onClick=${() => { player.setSleepTrack(); closeSheet(); }}>Fin du morceau</button>
-      <button class="btn btn-secondary" onClick=${() => { player.cancelSleep(); closeSheet(); }} disabled=${sleep.mode === 'off'}>Désactiver</button>
+    <div class="body">
+      <p class="small">${sleep.mode === 'off' ? 'Choisis quand la lecture doit s’arrêter.'
+        : sleep.mode === 'track' ? 'La lecture s’arrêtera à la fin de ce morceau.'
+        : `La lecture s’arrêtera dans ${minutes} minute${minutes > 1 ? 's' : ''}.`}</p>
+      <div class="sleep-grid">
+        ${[15, 30, 45, 60].map((m) => {
+          const on = sleep.mode === 'timer' && sleep.minutes === m;
+          return html`<button class=${'btn ' + (on ? 'btn-primary' : 'btn-secondary')} aria-pressed=${on ? 'true' : 'false'} key=${m} onClick=${() => pick(m)}>${m} min</button>`;
+        })}
+        <button class=${'btn ' + (sleep.mode === 'track' ? 'btn-primary' : 'btn-secondary')} aria-pressed=${sleep.mode === 'track' ? 'true' : 'false'}
+          onClick=${() => { player.setSleepTrack(); closeSheet(); }}>Fin du morceau</button>
+        <button class="btn btn-secondary" onClick=${() => { player.cancelSleep(); closeSheet(); }} disabled=${sleep.mode === 'off'}>Désactiver</button>
+      </div>
     </div>
   </${Shell}>`;
 }
@@ -134,8 +158,8 @@ function EditTrack({ track }) {
   </label>`;
   return html`<${Shell} label="Corriger les informations">
     <h2>Corriger les informations</h2>
-    <p class="muted small">Le fichier audio, son nom et son dossier ne changent jamais.</p>
-    <form onSubmit=${submit} class="edit-form">
+    <form onSubmit=${submit} class="body edit-form">
+      <p class="small">Le fichier audio, son nom et son dossier ne changent jamais.</p>
       ${row('Titre', 'title')}
       ${row('Artiste', 'artist')}
       ${row('Album', 'album')}
@@ -167,8 +191,8 @@ function NewCustomMix() {
   };
   return html`<${Shell} label="Nouveau mix">
     <h2>Nouveau mix</h2>
-    <p class="muted small">Choisis des artistes et donne-lui un nom. Chaque jour, le mix se refait avec les titres que tu aimes chez eux.</p>
-    <form class="mix-form" onSubmit=${submit}>
+    <form class="body mix-form" onSubmit=${submit}>
+      <p class="small">Choisis des artistes et donne-lui un nom. Chaque jour, le mix se refait avec les titres que tu aimes chez eux.</p>
       <input class="input" placeholder="Nom du mix, par exemple « Nuits de rap »" value=${name}
         onInput=${(e) => setName(e.target.value)} maxlength="60" aria-label="Nom du mix" />
       <input class="input" placeholder="Chercher un artiste" value=${q} onInput=${(e) => setQ(e.target.value)} aria-label="Chercher un artiste" />
@@ -202,7 +226,7 @@ function AddToPlaylist({ tracks }) {
       ${editable.length > 0 && html`<div class="sep"></div>`}
       ${editable.map((p) => html`<button onClick=${() => { closeSheet(); actions.addToPlaylist(p.id, tracks, p.name); }}>
         <${Cover} src=${p.covers && p.covers[0]} title=${p.name} class="" />
-        <span class="ellipsis">${p.name}</span><span class="muted" style=${{ fontSize: '13px' }}>${p.track_count}</span></button>`)}
+        <span class="ellipsis">${p.name}</span><span class="count">${p.track_count}</span></button>`)}
     </div>
   </${Shell}>`;
 }
@@ -242,7 +266,7 @@ function NewPlaylist({ tracks = [], open = true }) {
         <${Kind} value="manual" title="Playlist" text="Tu choisis les titres un par un." />
         <${Kind} value="rules" title="Playlist à règles" text="Elle se remplit seule : artistes, années, écoutes." />
       </div>`}
-      <div class="actions-row" style=${{ padding: 0 }}>
+      <div class="actions-row">
         <button type="button" class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
         <button type="submit" class="btn btn-primary" disabled=${!name.trim() || busy}>${kind === 'rules' && !withTracks ? 'Choisir les règles' : 'Créer'}</button>
       </div>
@@ -264,8 +288,8 @@ function NameForm({ title, initial = '', submitLabel, onSubmit }) {
   return html`<${Shell} label=${title}>
     <h2>${title}</h2>
     <form class="body" onSubmit=${submit}>
-      <input class="input" value=${name} onInput=${(e) => setName(e.target.value)} placeholder="Nom de la playlist" maxlength="120" enterkeyhint="done" autocomplete="off" />
-      <div class="actions-row" style=${{ padding: 0 }}>
+      <input class="input" value=${name} onInput=${(e) => setName(e.target.value)} placeholder="Nom de la playlist" maxlength="120" enterkeyhint="done" autocomplete="off" aria-label=${title} />
+      <div class="actions-row">
         <button type="button" class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
         <button type="submit" class="btn btn-primary" disabled=${!name.trim() || busy}>${submitLabel}</button>
       </div>
