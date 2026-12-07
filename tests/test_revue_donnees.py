@@ -241,3 +241,40 @@ def test_restore_refuses_a_bad_cover_path_before_touching_the_database(app, tmp_
         assert sorted(r[0] for r in conn.execute("SELECT title FROM tracks")) == ["Aube", "Brume"]
     assert sorted(p.name for p in backup.backups_dir(app).iterdir()) == before  # aucune archive de sécurité
     assert not (app.config.covers_dir.parent / "hors.jpg").exists()
+
+
+# ---------------------------------------------------------------- relier un fichier
+
+def test_relinking_to_another_file_forgets_the_old_loudness(app, client, tmp_path):
+    first = _copy(tmp_path / "avant", "titre.m4a")
+    track_id = add_track(app, first, "Titre", "Groupe", mtime=first.stat().st_mtime)
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET loudness = -9.0, loudness_at = '2026-12-01T00:00:00Z', "
+                     "duration = NULL WHERE id = ?", (track_id,))
+    first.unlink()
+    other = _copy(tmp_path / "apres", "titre.mp3", "tone-b.mp3")
+
+    status, _ = client.post(f"/api/tracks/{track_id}/relink", {"path": str(other)})
+
+    assert status == 200
+    with app.db() as conn:
+        row = conn.execute("SELECT loudness, loudness_at FROM tracks WHERE id = ?", (track_id,)).fetchone()
+    assert row["loudness"] is None and row["loudness_at"] is None
+
+
+def test_relinking_the_same_moved_file_keeps_its_loudness(app, client, tmp_path):
+    first = _copy(tmp_path / "avant", "titre.m4a")
+    track_id = add_track(app, first, "Titre", "Groupe", mtime=first.stat().st_mtime)
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET loudness = -9.0, loudness_at = '2026-12-01T00:00:00Z', "
+                     "duration = NULL WHERE id = ?", (track_id,))
+    moved = tmp_path / "apres" / "titre.m4a"
+    moved.parent.mkdir()
+    os.rename(first, moved)  # un déplacement garde la taille et la date
+
+    status, _ = client.post(f"/api/tracks/{track_id}/relink", {"path": str(moved)})
+
+    assert status == 200
+    with app.db() as conn:
+        row = conn.execute("SELECT loudness FROM tracks WHERE id = ?", (track_id,)).fetchone()
+    assert row["loudness"] == -9.0
