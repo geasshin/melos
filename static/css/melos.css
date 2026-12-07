@@ -223,7 +223,13 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .trow { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: var(--s-6); min-height: 60px; padding: var(--s-3) var(--gutter);
   position: relative; transition: background var(--d-fast); cursor: default; }
 .trow.no-cover { grid-template-columns: 28px minmax(0, 1fr) auto; }
-.trow .idx { font: 600 var(--t-base)/1 var(--ui); color: var(--ink-2); text-align: center; font-variant-numeric: tabular-nums; }
+.trow .idx { font: 600 var(--t-base)/1 var(--ui); color: var(--ink-2); text-align: center; font-variant-numeric: tabular-nums; position: relative; display: grid; place-items: center; }
+/* Au survol, l'index laisse la place au bouton lecture : un titre se lance d'un clic, il faut le voir. */
+.trow .idx .hover-play { display: none; }
+@media (hover: hover) {
+  .trow:hover .idx .n, .trow:hover .idx .eq { display: none; }
+  .trow:hover .idx .hover-play { display: grid; place-items: center; color: var(--ink); }
+}
 .trow .cover { width: 48px; }
 .trow .txt { min-width: 0; display: grid; gap: 2px; }
 .trow .t { font: 600 var(--t-base)/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

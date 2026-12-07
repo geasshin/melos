@@ -121,8 +121,13 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
     if (isCurrent) { player.toggle(); return; }
     player.playList(list || [track], list ? index : 0, context || null);
   };
+  // L’index d’une ligne numérotée devient un bouton lecture au survol : sans ça, rien n’indique
+  // qu’un titre se lance d’un clic.
   const lead = numbered
-    ? html`<span class="idx">${isCurrent ? html`<${Eq} paused=${!now.playing} />` : (track.track_no || index + 1)}</span>`
+    ? html`<span class="idx">
+        ${isCurrent ? html`<${Eq} paused=${!now.playing} />` : html`<span class="n">${track.track_no || index + 1}</span>`}
+        <span class="hover-play" aria-hidden="true"><${Icon} name=${isCurrent && now.playing ? 'pause' : 'play'} /></span>
+      </span>`
     : html`<${Cover} src=${track.cover} title=${track.album || track.title} seed=${track.album || track.artist} />`;
   return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${isCurrent ? 'playing' : ''}`} role="button" tabindex="0"
       onClick=${play} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }}

@@ -14,7 +14,7 @@ import { setLike, trackMenu } from '../actions.js';
 import { downloadAlbum } from './deezer-album.js';
 
 // Une ligne : possédée, elle se joue et s’aime ; manquante, elle se télécharge.
-function AlbumRow({ row, present, index, context, current, playing, onDownload }) {
+function AlbumRow({ row, present, index, context, current, playing, onPlay, onLike }) {
   const [busy, setBusy] = useState(false);
   if (row.track) {
     const track = row.track;
@@ -23,7 +23,10 @@ function AlbumRow({ row, present, index, context, current, playing, onDownload }
         key=${'t' + track.id}
         onClick=${() => (isCurrent ? player.toggle() : player.playList(present, index, context))}
         onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context }); }}>
-      <span class="idx">${isCurrent ? html`<${Icon} name=${playing ? 'pause' : 'play'} />` : row.position}</span>
+      <span class="idx">
+        ${isCurrent ? html`<${Icon} name=${playing ? 'pause' : 'play'} />` : html`<span class="n">${row.position}</span>`}
+        <span class="hover-play" aria-hidden="true"><${Icon} name=${isCurrent && playing ? 'pause' : 'play'} /></span>
+      </span>
       <div class="txt">
         <div class="t">${row.title}</div>
         <div class="s"><span class="ellipsis">${row.artist || ''}</span></div>
@@ -40,7 +43,8 @@ function AlbumRow({ row, present, index, context, current, playing, onDownload }
       </div>
     </div>`;
   }
-  const run = async () => { setBusy(true); await onDownload(row); setBusy(false); };
+  // Un titre absent se lance comme les autres : le clic le télécharge puis le joue.
+  const run = async () => { if (busy) return; setBusy(true); await onPlay(row); setBusy(false); };
   // Constaté introuvable : la ligne se grise et ne propose plus rien.
   if (row.available === false) {
     return html`<div class="trow no-cover missing unavailable" key=${'u' + row.position + row.title}>
@@ -56,15 +60,20 @@ function AlbumRow({ row, present, index, context, current, playing, onDownload }
       </div>
     </div>`;
   }
-  return html`<div class="trow no-cover missing" key=${'m' + row.position + row.title}>
-    <span class="idx">${row.position}</span>
+  return html`<div class="trow no-cover missing" role="button" tabindex="0" key=${'m' + row.position + row.title}
+      onClick=${run} onKeyDown=${(e) => { if (e.key === 'Enter') run(); }}>
+    <span class="idx">
+      ${busy ? html`<${Ring} size=${15} indeterminate />` : html`<span class="n">${row.position}</span>`}
+      <span class="hover-play" aria-hidden="true"><${Icon} name="play" /></span>
+    </span>
     <div class="txt">
       <div class="t">${row.title}</div>
-      <div class="s"><span class="ellipsis">Absent de ta bibliothèque</span></div>
+      <div class="s"><span class="ellipsis">${busy ? 'Téléchargement…' : 'Absent de ta bibliothèque'}</span></div>
     </div>
     <div class="end">
-      <button class="icon-btn get" aria-label=${'Télécharger ' + row.title} disabled=${busy} onClick=${run}>
-        ${busy ? html`<${Ring} size=${16} indeterminate />` : html`<${Icon} name="download" />`}
+      <button class="icon-btn heart" aria-label=${'Aimer ' + row.title + ' et le garder'}
+        disabled=${busy} onClick=${(e) => { e.stopPropagation(); onLike(row); }}>
+        <${Icon} name="heart" />
       </button>
       <span class="dur">${row.duration ? fmtTime(row.duration) : ''}</span>
       <span class="more-slot"></span>
@@ -87,22 +96,36 @@ export function AlbumView({ params }) {
   const others = more.data ? (more.data.albums || []).filter((a) => a.id !== album.id) : [];
   const missing = data.missing || 0;
 
-  const downloadOne = async (row) => {
+  // Cliquer un titre absent le télécharge et le joue dans la foulée. S'il n'est jamais aimé, il
+  // quittera la bibliothèque au bout de trente jours, comme tout titre écouté sans like.
+  const playMissing = async (row) => {
     try {
-      await api.post('/api/downloads/batch', {
-        source: 'album',
-        items: [{
-          title: row.title, artist: album.artist, album: album.title,
-          duration: row.duration, isrc: row.isrc || null, thumbnail: album.cover_raw || null,
-          track_no: row.position, disc_no: row.disc || 1,
-        }],
+      await player.downloadAndPlay({
+        title: row.title, artist: album.artist, album: album.title, duration: row.duration,
+        isrc: row.isrc || null, thumbnail_raw: album.cover_raw || null,
+        track_no: row.position, disc_no: row.disc || 1, like: false,
       });
       bumpLibrary();
-      toast(`« ${row.title} » part en téléchargement`);
-      setTimeout(reload, 2500);
+      reload();
     } catch (err) {
       toastError(err);
       if (/Version introuvable/.test(err.message || '')) reload();  // la ligne se grise pour de bon
+    }
+  };
+
+  // Aimer un titre absent le télécharge et le garde, comme le cœur d'une fiche d'artiste.
+  const likeMissing = async (row) => {
+    try {
+      await player.downloadAndPlay({
+        title: row.title, artist: album.artist, album: album.title, duration: row.duration,
+        isrc: row.isrc || null, thumbnail_raw: album.cover_raw || null,
+        track_no: row.position, disc_no: row.disc || 1, like: true,
+      });
+      bumpLibrary();
+      reload();
+    } catch (err) {
+      toastError(err);
+      if (/Version introuvable/.test(err.message || '')) reload();
     }
   };
 
@@ -160,7 +183,8 @@ export function AlbumView({ params }) {
       const at = row.track ? ++seen : 0;
       return html`<${AlbumRow} key=${row.track ? 't' + row.track.id : 'm' + row.position + row.title}
         row=${{ ...row, artist: album.artist }} present=${present} index=${at} context=${context}
-        current=${ctx.current} playing=${isThis && ctx.playing} onDownload=${downloadOne} />`;
+        current=${ctx.current} playing=${isThis && ctx.playing} onPlay=${playMissing}
+        onLike=${likeMissing} />`;
     })}</div>
     ${others.length > 0 && html`<div style=${{ height: '32px' }}></div><${Section} title=${'Plus de ' + album.artist}>
       <div class="rail">${others.map((a) => html`<${Tile} key=${a.id} href=${link('/album/' + a.id)} cover=${a.cover} title=${a.title} subtitle=${a.year ? String(a.year) : 'Album'} />`)}</div>
