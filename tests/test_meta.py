@@ -807,6 +807,22 @@ def test_mix_image_refuses_a_bad_file_and_an_unknown_mix(app, client, tmp_path):
     assert body["error"]["code"] == "custom_mix_not_found"
 
 
+def test_cover_cache_never_evicts_a_playlist_or_mix_image(app, client, tmp_path):
+    """Une image choisie compte comme une pochette référencée : le plafond ne l’efface pas."""
+    playlist_id = _playlist(app, client)
+    _post_image(client, f"/api/playlists/{playlist_id}/image", _png(70, 70), "image/png")
+    mix_id, _ = _mix_with_pictures(app, tmp_path)
+    _post_image(client, f"/api/custom-mixes/{mix_id}/image", _png(80, 80), "image/png")
+
+    with app.db() as conn:
+        referenced = covers.referenced_cover_names(conn)
+    stored = {path.name for path in app.config.covers_dir.glob("*")}
+    assert stored and stored <= referenced
+
+    assert covers.prune_covers(app.config.covers_dir, referenced, limit_bytes=1) == []
+    assert {path.name for path in app.config.covers_dir.glob("*")} == stored
+
+
 # ---------------------------------------------------------------- le fichier ne bouge jamais
 
 def test_album_edits_never_move_nor_rename_an_audio_file(app, client, tmp_path, monkeypatch):

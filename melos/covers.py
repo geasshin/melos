@@ -275,11 +275,12 @@ def find_folder_cover(directory: str | Path) -> Path | None:
 
 
 def referenced_cover_names(conn) -> set[str]:
-    """Cover file names still attached to a track or an album in the library."""
+    """Cover file names still attached to a track, an album, a playlist or a mix."""
     names: set[str] = set()
-    for table in ("tracks", "albums"):
+    for table, column in (("tracks", "cover"), ("albums", "cover"),
+                          ("playlists", "image"), ("custom_mixes", "image")):
         rows = conn.execute(
-            f"SELECT DISTINCT cover FROM {table} WHERE cover IS NOT NULL AND cover <> ''"
+            f"SELECT DISTINCT {column} FROM {table} WHERE {column} IS NOT NULL AND {column} <> ''"
         ).fetchall()
         for row in rows:
             value = row[0]
