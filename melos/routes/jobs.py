@@ -36,6 +36,11 @@ def resume_job(app, name: str) -> dict:
     if status not in RESUMABLE:
         raise HttpError(422, "Ce travail est terminé : il n’y a rien à relancer.", "job_not_resumable")
     if name == library.IMPORT_JOB:
+        # Un import à plusieurs sources affiche « <première> et N autres » dans `path` : ce libellé
+        # n’est pas un chemin. Les sources elles-mêmes sont dans `paths`.
+        paths = job.get("paths")
+        if isinstance(paths, list) and len(paths) > 1:
+            return library.start_import(app, paths=[str(p) for p in paths])
         path = job.get("path")
         if not path:
             raise HttpError(422, "Ce travail n’a plus de dossier à relancer.", "job_not_resumable")

@@ -177,3 +177,44 @@ def test_an_import_joining_another_row_keeps_the_cover_chosen_for_it(app, tmp_pa
     [album] = _albums(app)
     assert album["id"] == target
     assert album["cover"] == "choisie.png" and album["cover_locked"] == 1
+
+
+# ---------------------------------------------------------------- reprise d’un import
+
+def test_resume_relaunches_every_source_of_a_multi_source_import(app, tmp_path, monkeypatch):
+    one, two = tmp_path / "un", tmp_path / "deux"
+    one.mkdir()
+    two.mkdir()
+    calls = []
+
+    def fake_start(target, path=None, paths=None):
+        calls.append({"path": path, "paths": paths})
+        return {"status": "running"}
+
+    monkeypatch.setattr(library, "start_import", fake_start)
+    app.jobs.set(library.IMPORT_JOB, {"status": "interrupted",
+                                      "path": library._sources_label([one, two]),
+                                      "paths": [str(one), str(two)]})
+
+    job_routes.resume_job(app, "import")
+
+    assert calls == [{"path": None, "paths": [str(one), str(two)]}]
+
+
+def test_resume_of_a_multi_source_import_really_runs(app, client, tmp_path):
+    """Sans faux : l’état écrit par un vrai import à deux sources se relance tel quel."""
+    one = _tagged_folder(tmp_path / "un", ["Aube"], album="Un")
+    two = _tagged_folder(tmp_path / "deux", ["Brume"], album="Deux")
+    app.jobs.set(library.IMPORT_JOB, {"status": "interrupted",
+                                      "path": library._sources_label([one, two]),
+                                      "paths": [str(one), str(two)]})
+
+    status, body = client.post("/api/jobs/import/resume")
+
+    assert status == 200, body
+    assert body["job"]["paths"] == [str(one), str(two)]
+    deadline = time.monotonic() + 10
+    while (app.jobs.get(library.IMPORT_JOB) or {}).get("status") == "running":
+        assert time.monotonic() < deadline, "l’import relancé ne finit pas"
+        time.sleep(0.05)
+    assert app.jobs.get(library.IMPORT_JOB)["imported"] == 2
