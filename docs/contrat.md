@@ -31,7 +31,7 @@ Produites uniquement par `melos/models.py`, `melos/playlists.py` et `melos/dlque
 ```text
 Track    {id, title, artist, artist_id, artist_credit, album, album_id, track_no, disc_no, year,
           duration (s), cover (url|null), liked, source, yt_id, play_count, added_at, last_played_at,
-          stream ("/api/stream/<id>"), deletable}
+          stream ("/api/stream/<id>"), deletable, gain (1.0 si non mesuré)}
 Album    {id, title, artist, artist_id, year, cover, track_count, duration, added_at}
 Artist   {id, name, image, cover, track_count, album_count, followed, deezer_id}
 Playlist {id, name, kind ('user'|'radar'), description, track_count, duration, covers [≤4], created_at,
@@ -303,6 +303,31 @@ Le schéma 10 déclare aussi dans `plays` les colonnes `title`, `artist` et `dur
 titre, de l’artiste et de la durée au moment de l’écoute) : jusqu’ici seule la migration des bases
 d’avant le schéma 5 les créait, donc une base neuve ne les avait pas. Les deux chemins donnent
 désormais la même table.
+
+## Volume nivelé vers le bas (A10)
+
+Décision A10 du 7 décembre 2026. `tracks.loudness` garde le niveau intégré du fichier en LUFS,
+mesuré par ffmpeg (`ebur128=framelog=quiet`) sans ré-encodage ni modification du fichier ;
+`tracks.loudness_at` date la mesure. Un titre jamais mesuré porte `loudness = NULL` et
+`loudness_at = NULL` ; une mesure sans résultat (silence, fichier illisible, ffmpeg absent) pose
+`loudness_at` avec `loudness = NULL`, pour ne pas réessayer à chaque réveil. Un fichier remplacé
+(taille ou date différente à l’import ou au re-téléchargement) repart sans mesure. Le
+planificateur mesure un lot de dix titres par réveil, hors de toute connexion SQLite.
+
+Cible : -16 LUFS, le repère de Sound Check d’Apple. Gain du titre :
+`10 ** ((cible - niveau) / 20)`, borné à `1.0` (jamais d’amplification) et à `0.25` (plancher,
+environ -12 dB). Un titre non mesuré garde `1.0`.
+
+```text
+Track {…, gain}                          le gain mesuré, 1.0 si le titre n’est pas mesuré
+GET/PATCH /api/settings                  normalize_volume: bool, vrai par défaut
+```
+
+Le serveur rend toujours le gain mesuré : c’est le client qui l’applique, `audio.volume = volume
+de l’utilisateur × gain` quand `normalize_volume` est vrai, au chargement d’un titre et à chaque
+changement de volume. Le lecteur lit `/api/settings` au démarrage et à chaque retour au premier
+plan. Sur iPhone, Safari ignore `audio.volume` : le nivèlement n’y fait rien, sans erreur, et la
+lecture reste entière.
 
 ## Les lots et leurs fichiers
 

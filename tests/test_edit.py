@@ -15,7 +15,7 @@ from melos import models
 TRACK_KEYS = {
     "id", "title", "artist", "artist_id", "artist_credit", "album", "album_id", "track_no",
     "disc_no", "year", "duration", "cover", "liked", "source", "yt_id", "play_count",
-    "added_at", "last_played_at", "stream", "deletable",
+    "added_at", "last_played_at", "stream", "deletable", "gain",
 }
 
 

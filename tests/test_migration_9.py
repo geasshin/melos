@@ -58,7 +58,6 @@ def test_a_new_database_has_no_smart_playlists_table(tmp_path):
     db.init(path)
     with db.connect(path) as conn:
         assert not _table_exists(conn, "smart_playlists")
-        # Le schéma 9 a été suivi d’autres : init pose la version courante, jamais 9 en dur.
         assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
         assert notices.list_notices(conn) == []
 
