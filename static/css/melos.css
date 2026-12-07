@@ -496,6 +496,25 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .np-queue .trow { padding-left: 0; padding-right: 0; }
 /* File vide dans le panneau ou la lecture en cours : une phrase, au pas du texte d’appoint. */
 .queue-none { padding: var(--s-4) 0; font-size: var(--t-md); }
+/* Lecture en cours sur iPhone. Une grille de cinq colonnes (48, reste, 72, reste, 48) porte les
+   commandes, la rangée d’actions et les boutons du titre : chaque icône tombe sur l’axe d’une
+   commande, et le bouton de lecture occupe la colonne du milieu, sur l’axe de la pochette.
+   Le fond est la teinte de la pochette (--np-tone, posée par PlayerSheet), d’un seul dégradé
+   peint par la feuille elle-même : ni calque, ni ombre portée, donc ni cassure ni halo. */
+@media (max-width: 899px) {
+  .np { --np-cols: 48px minmax(0, 1fr) 72px minmax(0, 1fr) 48px; }
+  .sheet-player { background: linear-gradient(to bottom, var(--np-tone, var(--bg)), color-mix(in srgb, var(--np-tone, var(--bg)) 40%, var(--bg))); }
+  .sheet-player .tint { display: none; }
+  .np-art { box-shadow: none; }
+  .np-top .ctx b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .np-meta { grid-template-columns: var(--np-cols); gap: 0; }
+  .np-meta .txt { grid-column: 1 / 4; }
+  .np-meta .icon-btn { width: 48px; height: 48px; justify-self: center; }
+  .np-controls, .np-actions { display: grid; grid-template-columns: var(--np-cols); justify-items: center; gap: 0; }
+  .np-actions .np-sleep { grid-column: 5; }
+  .np-actions .volume { grid-column: 2 / 4; justify-self: stretch; max-width: none; padding: 0 var(--s-4); }
+  .sheet-player .seek .bar { background: color-mix(in srgb, var(--ink) 18%, transparent); }
+}
 
 /* ------------------------------------------------------------------ barre de lecture (bureau) */
 .bar { display: none; }

@@ -8,7 +8,7 @@ import * as actions from './actions.js';
 import { Cover, BandChip, Ring } from './ui.js';
 import { bandFor, fmtTime } from './fmt.js';
 import { link, navigate } from './router.js';
-import { panelStore, togglePanel, showLyrics, showQueue, QueueList } from './panel.js';
+import { panelStore, togglePanel, showLyrics, showQueue, QueueList, useWide } from './panel.js';
 
 // La file d’attente vit avec le panneau ; la page /file l’importe d’ici, comme avant.
 export { QueueList };
@@ -97,7 +97,15 @@ function LikeBtn({ track, size }) {
     <${Icon} name=${track.liked ? 'heart-fill' : 'heart'} /></button>`;
 }
 
-function Controls({ big = false }) {
+function SleepBtn({ cls = '' }) {
+  const mode = useStore(playerStore, (s) => s.sleep.mode);
+  return html`<button class=${'icon-btn' + (mode !== 'off' ? ' on' : '') + (cls ? ' ' + cls : '')} onClick=${() => actions.sleepMenu()}
+      aria-label=${mode === 'off' ? 'Minuteur de sommeil' : 'Minuteur actif'}><${Icon} name="clock" /></button>`;
+}
+
+// `sleep` à faux : la rangée garde ses cinq commandes, le bouton de lecture au milieu (lecture en
+// cours sur iPhone, où le minuteur descend dans la rangée d’actions).
+function Controls({ big = false, sleep = true }) {
   const s = useStore(playerStore, sel);
   const disabled = !s.track;
   return html`<div class=${big ? 'np-controls' : 'ctl'}>
@@ -105,8 +113,7 @@ function Controls({ big = false }) {
     <button class="icon-btn" onClick=${player.prev} disabled=${disabled} aria-label="Précédent"><${Icon} name="prev" /></button>
     <button class="play-btn" onClick=${player.toggle} disabled=${disabled} aria-label=${s.playing ? 'Pause' : 'Lecture'}><${Icon} name=${s.playing ? 'pause' : 'play'} /></button>
     <button class="icon-btn" onClick=${() => player.next()} disabled=${disabled} aria-label="Suivant"><${Icon} name="next" /></button>
-    <button class=${'icon-btn' + (s.sleep.mode !== 'off' ? ' on' : '')} onClick=${() => actions.sleepMenu()}
-      aria-label=${s.sleep.mode === 'off' ? 'Minuteur de sommeil' : 'Minuteur actif'}><${Icon} name="clock" /></button>
+    ${sleep && html`<${SleepBtn} />`}
     <button class=${'icon-btn' + (s.repeat !== 'off' ? ' on' : '')} onClick=${player.cycleRepeat}
       aria-label=${s.repeat === 'one' ? 'Répéter ce titre' : s.repeat === 'all' ? 'Répéter la file' : 'Répétition désactivée'}>
       <${Icon} name=${s.repeat === 'one' ? 'repeat-one' : 'repeat'} /></button>
@@ -178,12 +185,111 @@ export function PlayerBar() {
   </footer>`;
 }
 
+// ------------------------------------------------------------------ teinte de la pochette (iPhone)
+// Le fond de la lecture en cours sur iPhone prend la couleur dominante de la pochette, assombrie
+// jusqu’à ce que le texte secondaire (--ink-2, luminance 0,39) garde au moins 5:1 dessus.
+const TONE_MAX_LUMINANCE = 0.035;
+const toneCache = new Map();
+
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b); const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+
+function hslToRgb(h, s, l) {
+  const k = (n) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  return [f(0), f(8), f(4)].map((v) => Math.round(v * 255));
+}
+
+function luminance(r, g, b) {
+  const c = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * c(r) + 0.7152 * c(g) + 0.0722 * c(b);
+}
+
+function darkTone([r, g, b]) {
+  const [h, s0] = rgbToHsl(r, g, b);
+  const s = Math.min(s0, 0.6);
+  let l = 0.3;
+  let rgb = hslToRgb(h, s, l);
+  while (luminance(...rgb) > TONE_MAX_LUMINANCE && l > 0.04) { l -= 0.01; rgb = hslToRgb(h, s, l); }
+  return `rgb(${rgb.join(', ')})`;
+}
+
+// Couleur dominante : histogramme de teintes pondéré par la chroma, puis moyenne des pixels de la
+// teinte gagnante. Une pochette presque grise garde sa moyenne, donc un fond presque gris.
+function dominantColor(img) {
+  const N = 24;
+  const canvas = document.createElement('canvas');
+  canvas.width = N; canvas.height = N;
+  const cx = canvas.getContext('2d', { willReadFrequently: true });
+  cx.drawImage(img, 0, 0, N, N);
+  const data = cx.getImageData(0, 0, N, N).data;
+  const bins = Array.from({ length: 12 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+  let r0 = 0; let g0 = 0; let b0 = 0; let chroma = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i]; const g = data[i + 1]; const b = data[i + 2];
+    r0 += r; g0 += g; b0 += b;
+    const [h, s, l] = rgbToHsl(r, g, b);
+    const w = s * (1 - Math.abs(2 * l - 1));
+    chroma += w;
+    const bin = bins[Math.floor(h / 30) % 12];
+    bin.w += w; bin.r += r * w; bin.g += g * w; bin.b += b * w;
+  }
+  const n = data.length / 4;
+  if (chroma / n < 0.06) return [r0 / n, g0 / n, b0 / n].map(Math.round);
+  const top = bins.reduce((a, c) => (c.w > a.w ? c : a));
+  return [top.r / top.w, top.g / top.w, top.b / top.w].map(Math.round);
+}
+
+const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+// Pochette de remplacement : la même encre que la bande qu’elle dessine (voir Cover).
+const placeholderTone = (seed) => darkTone(hexRgb(bandFor(seed || '?').lead));
+
+function useCoverTone(src, seed, enabled) {
+  const [tone, setTone] = useState(null);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    if (!src) { setTone(placeholderTone(seed)); return undefined; }
+    if (toneCache.has(src)) { setTone(toneCache.get(src)); return undefined; }
+    let live = true;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      let value;
+      try { value = darkTone(dominantColor(img)); } catch { value = placeholderTone(seed); }
+      toneCache.set(src, value);
+      if (live) setTone(value);
+    };
+    img.onerror = () => { if (live) setTone(placeholderTone(seed)); };
+    img.src = src;
+    return () => { live = false; };
+  }, [src, seed, enabled]);
+  return enabled ? tone : null;
+}
+
 // ------------------------------------------------------------------ lecture en cours (plein écran)
+// Deux compositions, tranchées par la largeur (même seuil que la coque, 900 px) :
+// - Mac : en-tête « Depuis » avec la bande et les options, commandes sur six boutons, rangée
+//   paroles, volume et file. Inchangée.
+// - iPhone : en-tête réduit au nom de la source ; options à droite du titre, à côté du cœur ;
+//   cinq commandes, le bouton de lecture au milieu, sur l’axe de la pochette ; une rangée d’actions
+//   sur la même grille (paroles à gauche, minuteur à droite) ; fond teinté par la pochette.
 export function PlayerSheet() {
   const open = useStore(ui, (st) => st.playerOpen);
   const s = useStore(playerStore, sel);
   const t = s.track;
   const lead = ctxLead(s.context);
+  const wide = useWide();
+  const phone = !wide;
+  const tone = useCoverTone(t ? t.cover : null, t ? (t.album || t.artist) : null, open && phone && !!t);
   const startY = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
@@ -193,15 +299,20 @@ export function PlayerSheet() {
   }, [open]);
   const close = () => ui.set({ playerOpen: false });
   const goto = (path) => { close(); navigate(path); };
-  return html`<div class=${'sheet-player' + (open ? ' open' : '')} style=${{ '--lead': lead || 'var(--ink)' }} aria-hidden=${open ? 'false' : 'true'}
+  const style = phone && tone ? { '--lead': lead || 'var(--ink)', '--np-tone': tone } : { '--lead': lead || 'var(--ink)' };
+  const ctxName = s.context && s.context.name;
+  const more = t && html`<button class="icon-btn" onClick=${() => actions.trackMenu(t)} aria-label="Options du morceau"><${Icon} name="more" /></button>`;
+  return html`<div class=${'sheet-player' + (open ? ' open' : '')} style=${style} aria-hidden=${open ? 'false' : 'true'}
       onTouchStart=${(e) => { startY.current = e.touches[0].clientY; }}
       onTouchEnd=${(e) => { if (startY.current !== null && e.changedTouches[0].clientY - startY.current > 120 && e.currentTarget.scrollTop <= 0) close(); startY.current = null; }}>
     <div class="tint"></div>
     ${open && t && html`<div class="np">
       <div class="np-top">
         <button class="icon-btn" onClick=${close} aria-label="Fermer la lecture en cours"><${Icon} name="chevron-down" /></button>
-        <div class="ctx">${s.context && s.context.name ? html`<small>Depuis</small><b><${BandChip} seed=${s.context.name} hue=${s.context.hue} /><span>${s.context.name}</span></b>` : html`<b>Lecture en cours</b>`}</div>
-        <button class="icon-btn" onClick=${() => actions.trackMenu(t)} aria-label="Options du morceau"><${Icon} name="more" /></button>
+        ${phone
+          ? html`<div class="ctx">${ctxName ? html`<b>${ctxName}</b>` : null}</div>`
+          : html`<div class="ctx">${ctxName ? html`<small>Depuis</small><b><${BandChip} seed=${s.context.name} hue=${s.context.hue} /><span>${s.context.name}</span></b>` : html`<b>Lecture en cours</b>`}</div>
+        ${more}`}
       </div>
       <div class="np-main">
         <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} class="np-art" eager />
@@ -211,14 +322,16 @@ export function PlayerSheet() {
             <div class="s">${t.artist_id ? html`<a href=${link('/artiste/' + t.artist_id)} onClick=${(e) => { e.preventDefault(); goto('/artiste/' + t.artist_id); }}>${t.artist_credit || t.artist}</a>` : t.artist}
               ${t.album && t.album_id ? html` · <a href=${link('/album/' + t.album_id)} onClick=${(e) => { e.preventDefault(); goto('/album/' + t.album_id); }}>${t.album}</a>` : ''}</div>
           </div>
+          ${phone && more}
           <${LikeBtn} track=${t} size="48px" />
         </div>
         <${Seek} />
-        <${Controls} big />
-        <div class=${'np-extra' + (APPLE_TOUCH ? ' solo' : '')}>
+        <${Controls} big sleep=${wide} />
+        <div class=${'np-extra' + (phone ? ' np-actions' : APPLE_TOUCH ? ' solo' : '')}>
           <button class="icon-btn" aria-label="Paroles" onClick=${(e) => showLyrics(t, e)} disabled=${!t.id}><${Icon} name="lyrics" /></button>
           ${!APPLE_TOUCH && html`<${Volume} />
-          <button class="icon-btn" aria-label="File d’attente" onClick=${(e) => showQueue(e)}><${Icon} name="queue" /></button>`}</div>
+          <button class="icon-btn" aria-label="File d’attente" onClick=${(e) => showQueue(e)}><${Icon} name="queue" /></button>`}
+          ${phone && html`<${SleepBtn} cls="np-sleep" />`}</div>
       </div>
       <div class="np-queue"><div class="head"><h2>À suivre</h2></div><${QueueList} limit=${12} /></div>
     </div>`}
