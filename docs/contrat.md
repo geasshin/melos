@@ -267,9 +267,10 @@ GET  /api/custom-mixes/<id>           → {mix, tracks}
 PATCH /api/custom-mixes/<id>          {name?, artist_ids?} → {mix}
 DELETE /api/custom-mixes/<id>         → 204
 GET  /api/stats?period=year&year=      → {period, totals, top, shapes, discoveries, obsessions}
-GET  /api/stats?period=month&month=    → même forme
+GET  /api/stats?period=month&month=    → même forme, plus shapes.days (minutes par jour du mois)
 GET  /api/stats?month=YYYY-MM          → même mois sans `period` ; mois invalide : 422 month_invalid
-POST /api/stats/playlist              {year} → {playlist_id, created, tracks?}
+POST /api/stats/playlist              {year} | {month} → {playlist_id, created, tracks?}
+                                       422 year_empty | month_empty | month_invalid
 GET  /api/history?limit=&before=      → {items, next_before}
 POST /api/history/playlist            {days} → {playlist_id, created, tracks}
 POST /api/backup                      → {archive, size, created_at}
@@ -608,7 +609,10 @@ GET  /api/search/lyrics?q=         → {items: [{track: Track, line}]} ; 30 au p
 ```
 
 Le bilan au mois (`?month=` ou `period=month`) réutilise le calcul de l’année avec des bornes de
-dates : mêmes totaux, classements et formes, bornés au mois. Un mois invalide rend 422
+dates : mêmes totaux, classements et formes, bornés au mois. Il ajoute `shapes.days`, les minutes de
+chaque jour du mois (jours vides compris, 28 à 31 valeurs) : la courbe des douze mois n’y aurait
+qu’une barre. `POST /api/stats/playlist {month}` crée la playlist « Décembre 2026 » des cent titres
+les plus écoutés du mois, figée comme celle de l’année. Un mois invalide rend 422
 `month_invalid` (« Mois attendu au format AAAA-MM. »).
 
 Le mix « En boucle » est le créneau 6 des mixes quotidiens (`kind: "loop"`) : les titres les plus

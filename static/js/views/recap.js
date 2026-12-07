@@ -10,7 +10,7 @@ import { api } from '../api.js';
 import { plural } from '../fmt.js';
 
 // Pochette ou bande : une image absente ne doit pas ressembler à une image cassée.
-function Visuel({ src, seed, title }) {
+export function Visuel({ src, seed, title }) {
   const b = bandFor(seed || title || 'melos');
   const lettre = (title || seed || '').trim().charAt(0).toUpperCase();
   return html`<div class=${'rec-visuel' + (b.light ? ' light' : '')} style=${bandStyle(b)}>
@@ -22,7 +22,7 @@ function Visuel({ src, seed, title }) {
   </div>`;
 }
 
-const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre',
+export const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre',
   'octobre', 'novembre', 'décembre'];
 const MOIS_COURT = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -85,7 +85,7 @@ function poster(data, annee) {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
 }
 
-function heures(minutes) {
+export function heures(minutes) {
   const m = Math.round(minutes || 0);
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);
@@ -93,11 +93,16 @@ function heures(minutes) {
   return rest ? `${h} h ${String(rest).padStart(2, '0')}` : `${h} h`;
 }
 
-function Barres({ values, labels, highlight }) {
+// Une barre par période. Avec `onPick`, chaque barre est un bouton (le bilan de l’année ouvre le mois).
+export function Barres({ values, labels, highlight, onPick }) {
   const max = Math.max(1, ...values);
-  return html`<div class="rec-bars" role="img" aria-label=${labels.filter((_, i) => values[i] > 0).length + ' périodes avec écoute'}>
-    ${values.map((v, i) => html`<div class=${'rec-bar' + (i === highlight ? ' on' : '')} key=${i}
-      title=${`${labels[i]} · ${heures(v)}`} style=${{ '--h': Math.round((v / max) * 100) + '%' }}></div>`)}
+  const style = (v) => ({ '--h': Math.round((v / max) * 100) + '%' });
+  const cls = (i) => 'rec-bar' + (i === highlight ? ' on' : '');
+  return html`<div class="rec-bars" role=${onPick ? 'group' : 'img'} aria-label=${labels.filter((_, i) => values[i] > 0).length + ' périodes avec écoute'}>
+    ${values.map((v, i) => (onPick
+      ? html`<button type="button" class=${cls(i)} key=${i} style=${style(v)} aria-label=${`${labels[i]} · ${heures(v)}`}
+          title=${`${labels[i]} · ${heures(v)}`} onClick=${() => onPick(i)}></button>`
+      : html`<div class=${cls(i)} key=${i} title=${`${labels[i]} · ${heures(v)}`} style=${style(v)}></div>`))}
   </div>`;
 }
 
@@ -192,7 +197,8 @@ export function RecapView() {
 
       <div class="rec-card">
         <div class="rec-label">Tes mois</div>
-        <${Barres} values=${shapes.months} highlight=${moisMax} labels=${MOIS} />
+        <${Barres} values=${shapes.months} highlight=${moisMax} labels=${MOIS}
+          onPick=${(i) => navigate(`/mois/${annee}-${String(i + 1).padStart(2, '0')}`)} />
         <div class="rec-axis">${MOIS_COURT.map((m, i) => html`<span key=${i}>${m}</span>`)}</div>
         <div class="muted small">Le plus écouté : ${MOIS[moisMax]}</div>
       </div>

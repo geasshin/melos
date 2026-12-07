@@ -294,7 +294,9 @@ export function dropTrack(id) {
 let pendingToken = 0;
 function clearPending() { pendingToken++; if (st().pending) set({ pending: null }); }
 
-export async function downloadAndPlay(candidate, { onUpdate } = {}) {
+// `context` : d’où vient le titre (« Depuis … » dans le lecteur). Sans lui, la recherche, qui fut le
+// premier appelant ; une page qui sait d’où elle joue le passe.
+export async function downloadAndPlay(candidate, { onUpdate, context = null } = {}) {
   prime();
   const token = ++pendingToken;
   // Un titre venu de Deezer n'a pas d'identifiant vidéo : le serveur le retrouve par sa requête.
@@ -331,7 +333,7 @@ export async function downloadAndPlay(candidate, { onUpdate } = {}) {
     ui.set((s) => ({ libraryVersion: s.libraryVersion + 1 }));
     if (token === pendingToken) {
       set({ pending: null });
-      playTrack(download.track, { type: 'search', name: 'Recherche' });
+      playTrack(download.track, context || { type: 'search', name: 'Recherche' });
     } else {
       toast(`« ${download.track.title} » est prêt`, { action: { label: 'Écouter', run: () => playTrack(download.track) } });
     }

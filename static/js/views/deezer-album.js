@@ -127,7 +127,7 @@ export async function listenAlbum(deezerId) {
   if (!head.length) {
     let created;
     const queued = new Promise((r) => { created = r; });
-    started = player.downloadAndPlay({ ...itemOf(rows[0]), like: false }, { onUpdate: (d) => created(d) })
+    started = player.downloadAndPlay({ ...itemOf(rows[0]), like: false }, { context, onUpdate: (d) => created(d) })
       .catch(() => null).finally(() => created(null));
     if (!(await queued)) return;
     next = 1;
@@ -300,7 +300,7 @@ export function DeezerAlbumView({ params, query }) {
     setBusy((b) => ({ ...b, [key]: true }));
     try {
       const item = itemFor(row, album);
-      await player.downloadAndPlay({ ...item, thumbnail_raw: item.thumbnail, like: false });
+      await player.downloadAndPlay({ ...item, thumbnail_raw: item.thumbnail, like: false }, { context });
       state.reload();
     } catch (err) { toastError(err); }
     setBusy((b) => ({ ...b, [key]: false }));

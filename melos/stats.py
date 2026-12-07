@@ -228,9 +228,38 @@ def _aggregate(app, start: str, end: str, today: date) -> dict[str, Any]:
     }
 
 
+MONTH_NAMES = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
+               "octobre", "novembre", "décembre")
+
+
+def month_label(month: str) -> str:
+    """« 2026-12 » -> « décembre 2026 » (le mois est supposé déjà validé)."""
+    year, number = str(month).split("-")
+    return f"{MONTH_NAMES[int(number) - 1]} {int(year)}"
+
+
+def _daily_minutes(conn, start: str, end: str) -> list[float]:
+    """Minutes écoutées pour chaque jour de [start, end), dans l'ordre, y compris les jours vides."""
+    first, stop = date.fromisoformat(start), date.fromisoformat(end)
+    days = [0.0] * (stop - first).days
+    for row in conn.execute(
+            """SELECT substr(played_at, 1, 10) AS d, SUM(seconds) FROM plays
+               WHERE played_at >= ? AND played_at < ? GROUP BY d""", (start, end)):
+        try:
+            days[(date.fromisoformat(row[0]) - first).days] = round((row[1] or 0) / 60, 1)
+        except (TypeError, ValueError, IndexError):
+            continue
+    return days
+
+
 def top_track_ids(app, year: int, limit: int = TOP_PLAYLIST) -> list[int]:
     """Les morceaux les plus écoutés d'une année, pour la playlist souvenir."""
     start, end = _bounds(int(year))
+    return top_track_ids_between(app, start, end, limit)
+
+
+def top_track_ids_between(app, start: str, end: str, limit: int = TOP_PLAYLIST) -> list[int]:
+    """Les morceaux les plus écoutés entre deux dates (fin exclue)."""
     with app.db() as conn:
         rows = conn.execute(
             """SELECT p.track_id FROM plays p JOIN tracks t ON t.id = p.track_id
@@ -257,6 +286,9 @@ def month_summary(app, month: str, today: date | None = None) -> dict[str, Any]:
     today = today or date.today()
     start, end = _month_bounds(month)
     payload = _aggregate(app, start, end, today)
+    # Un mois se lit jour par jour : la courbe des douze mois n'y aurait qu'une barre.
+    with app.db() as conn:
+        payload["shapes"]["days"] = _daily_minutes(conn, start, end)
     return {"period": {"kind": "month", "month": month, "from": start, "to": end,
                        "partial": start[:7] == today.strftime("%Y-%m"), "days_covered": None},
             **payload}

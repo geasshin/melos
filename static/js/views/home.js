@@ -9,6 +9,7 @@ import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { link } from '../router.js';
 import { plural } from '../fmt.js';
+import { DiscoveriesSection } from './discoveries.js';
 
 // Mes mix : des artistes choisis, retissés chaque jour par le serveur. Une carte par mix, avec la
 // mosaïque de ses artistes, qui ouvre sa page ; sur Mac, le play au survol le lance d’ici.
@@ -73,13 +74,14 @@ export function HomeView() {
   }
   const radar = d.radar || {};
   return html`<${Header} />
-    ${d.recent && d.recent.length > 0 && html`<${Section} title="Reprendre"><${Quick} tracks=${d.recent} /></${Section}>`}
+    ${d.recent && d.recent.length > 0 && html`<${Section} title="Reprendre" more="Ton mois" href=${link('/mois')}><${Quick} tracks=${d.recent} /></${Section}>`}
     ${d.mixes && d.mixes.length > 0 && html`<${Section} title="Mix du jour">
       <div class="mixes">${d.mixes.map((m) => html`<${MixCard} key=${m.id} mix=${m} />`)}</div></${Section}>`}
     <${MesMix} />
     ${radar.tracks && radar.tracks.length > 0 && html`<${Section} title="Radar" more=${plural(radar.count, 'sortie', 'sorties')} href=${link('/radar')}>
       <div class="rail">${radar.tracks.map((t, i) => html`<${Tile} key=${t.id} href=${link('/radar')} cover=${t.cover} title=${t.title} subtitle=${t.artist}
         seed=${t.album || t.artist} extra=${html`<div class="new">Nouveau</div>`} onPlay=${() => player.playList(radar.tracks, i, { type: 'radar', name: 'Radar' })} />`)}</div></${Section}>`}
+    <${DiscoveriesSection} />
     ${d.added && d.added.length > 0 && html`<${Section} title="Ajouts récents" more="Bibliothèque" href=${link('/bibliotheque?sort=added')}>
       <div class="rail">${d.added.map((t, i) => html`<button key=${t.id} class="tile"
           onClick=${() => player.playList(d.added, i, { type: 'recent-added', name: 'Ajouts récents' })}>

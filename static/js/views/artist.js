@@ -62,7 +62,7 @@ function DeezerTop({ artistId, artistName }) {
   const play = async (t) => {
     if (busy) return;
     setBusy(t.title);
-    try { await player.downloadAndPlay({ ...item(t), like: false }); }
+    try { await player.downloadAndPlay({ ...item(t), like: false }, { context: { type: 'artist', id: artistId, name: artistName } }); }
     catch (err) { if (/Version introuvable/.test(err.message || '')) setAbsent((p) => new Set(p).add(t.title)); }
     finally { setBusy(null); }
   };

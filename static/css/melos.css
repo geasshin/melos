@@ -806,6 +806,27 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .rec-axis { display: flex; justify-content: space-between; color: var(--ink-3); font: 500 10px/1 var(--ui); letter-spacing: .02em; }
 .rec-bar { flex: 1; background: var(--line-2); border-radius: 2px; height: max(2px, var(--h)); transition: height var(--d-base) var(--ease); }
 .rec-bar.on { background: var(--active); }
+/* Barres cliquables (les mois du bilan) : la zone d’appui couvre toute la hauteur, la barre reste dessinée en bas. */
+button.rec-bar { border: 0; padding: 0; cursor: pointer; background-clip: content-box; position: relative; }
+button.rec-bar::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 96px; }
+button.rec-bar:hover:not(.on), button.rec-bar:focus-visible:not(.on) { background-color: var(--ink-3); }
+/* Découvertes : une carte d’accueil qui se télécharge porte son anneau sur la pochette. */
+.tile-art { position: relative; }
+.tile-ring { position: absolute; inset: 0; display: grid; place-items: center; border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--bg) 50%, transparent); }
+.rec-nav { display: flex; gap: var(--s-3); flex: none; }
+.rec-head.month-head { display: grid; gap: 0; }
+.month-title { display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); min-width: 0; }
+.rec-days .rec-axis { justify-content: space-between; }
+/* Listes dans une carte : le classement des titres (numéroté) et les obsessions. */
+.rec-rank, .rec-list { display: grid; }
+.rec-rank { counter-reset: rank; }
+.rec-rank .li, .rec-list .li { grid-template-columns: 48px minmax(0, 1fr); padding: var(--s-4) 0; min-height: 0; color: inherit; text-decoration: none; }
+.rec-rank .li { grid-template-columns: 14px 48px minmax(0, 1fr); column-gap: var(--s-5); }
+.rec-rank .li + .li, .rec-list .li + .li { border-top: 1px solid var(--line); }
+.rec-rank .t, .rec-rank .s, .rec-list .t, .rec-list .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rec-rank .li::before { counter-increment: rank; content: counter(rank); font: 700 var(--t-lg)/1 var(--cond); color: var(--ink-3); text-align: center; }
+.rec-rank .rec-visuel, .rec-list .rec-visuel { width: 48px; height: 48px; }
 .rec-cta { justify-self: start; }
 @media (prefers-reduced-motion: reduce) { .rec-bar { transition: none; } }
 

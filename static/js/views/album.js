@@ -108,7 +108,7 @@ export function AlbumView({ params }) {
         title: row.title, artist: album.artist, album: album.title, duration: row.duration,
         isrc: row.isrc || null, thumbnail_raw: album.cover_raw || null,
         track_no: row.position, disc_no: row.disc || 1, like: false,
-      });
+      }, { context });
       bumpLibrary();
       reload();
     } catch (err) {

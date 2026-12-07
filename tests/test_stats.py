@@ -215,3 +215,38 @@ def test_playlist_from_year_is_frozen(client, library):
 def test_playlist_refused_without_plays(client):
     status, body = client.post("/api/stats/playlist", {"year": 1999})
     assert status == 422 and body["error"]["code"] == "year_empty"
+
+
+def test_month_reads_day_by_day(app, library):
+    """Un mois porte une valeur par jour, jours vides compris : 31 pour mars."""
+    data = stats.month_summary(app, "2026-03", today=TODAY)
+    days = data["shapes"]["days"]
+    assert len(days) == 31
+    # 1er mars : 120 + 120 + 90 s = 5,5 min ; 2 mars : 5 x 60 s ; 3 mars vide ; 4 mars : 200 s
+    assert days[:6] == [5.5, 5.0, 0.0, 3.3, 0.5, 1.7]
+    assert sum(days[6:]) == 0
+    assert len(stats.month_summary(app, "2026-02", today=TODAY)["shapes"]["days"]) == 28
+    # l'année garde sa forme : pas de courbe par jour
+    assert "days" not in stats.summary(app, 2026, today=TODAY)["shapes"]
+
+
+def test_month_label():
+    assert stats.month_label("2026-12") == "décembre 2026"
+    assert stats.month_label("2026-08") == "août 2026"
+
+
+def test_playlist_from_month_is_named_and_frozen(client, library):
+    status, body = client.post("/api/stats/playlist", {"month": "2026-03"})
+    assert status == 200 and body["created"] is True and body["tracks"] == 5
+    first = body["playlist_id"]
+    status, body = client.post("/api/stats/playlist", {"month": "2026-03"})
+    assert body["created"] is False and body["playlist_id"] == first
+    status, detail = client.get(f"/api/playlists/{first}")
+    assert detail["playlist"]["name"] == "Mars 2026"
+    assert detail["tracks"][0]["title"] == "Aube"
+    # l'écoute du 31 décembre 2025 n'entre pas dans mars
+    assert "Ancien" in [t["title"] for t in detail["tracks"]]          # rejoué le 6 mars
+    status, body = client.post("/api/stats/playlist", {"month": "2026-04"})
+    assert status == 422 and body["error"]["code"] == "month_empty"
+    status, body = client.post("/api/stats/playlist", {"month": "2026-4"})
+    assert status == 422 and body["error"]["code"] == "month_invalid"
