@@ -59,7 +59,7 @@ iconutil -c icns "$ICONSET" -o "$RES/AppIcon.icns"
 # ---------------------------------------------------------------- binaire Swift
 echo "Compilation de la coque AppKit/WKWebView…"
 swiftc -O -swift-version 5 -target arm64-apple-macosx13.0 \
-  -framework Cocoa -framework WebKit \
+  -framework Cocoa -framework WebKit -framework UserNotifications \
   "$ROOT/desktop/MelosApp.swift" -o "$MACOS/Melos"
 
 # ---------------------------------------------------------------- Info.plist
