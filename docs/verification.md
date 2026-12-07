@@ -52,6 +52,19 @@ ligne. Il vérifie aussi l’effet propre de chaque migration et qu’une second
 Limite : le schéma 2 a existé sur cinq commits avec un DDL différent ; seul le dernier est testé. Une
 base née d’un commit intermédiaire ne manque que de tables que l’initialisation recrée.
 
+
+**Ajout du 7 décembre, après la vague 3.** Le schéma 13 a sa base de référence
+(`tests/fixtures/schemas/v13.sql`, 34 objets, générée depuis une base neuve et non recopiée), et une
+migration 14 factice prouve qu’une version suivante s’y applique sans perte. Un nouveau test,
+`test_every_migrated_base_ends_like_a_fresh_one`, exige que chaque version migrée ait la structure
+d’une base neuve : colonnes, contraintes, clés étrangères, index.
+
+Ce test a révélé que les références 5 à 8 décrivaient une table `plays` qu’aucune vraie base n’a
+jamais eue (suppression d’un titre en cascade sur ses écoutes, sans copie du titre). Le code publié
+fait passer toute base neuve par la migration 5 : vérifié en lançant `db.init` sur chacun des huit
+commits sources, et sur la base réelle du Mac en lecture seule (schéma 8, `ON DELETE SET NULL`). Les
+quatre fichiers sont corrigés, le seul écart mesuré. Remettre l’ancienne règle dans `v8.sql` fait
+échouer le test en nommant la table.
 ## R1, R2, R5, R6, R7, R8 — non fait
 
 | Point | État | Ce qu’il faut |

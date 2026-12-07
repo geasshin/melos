@@ -56,13 +56,18 @@ CREATE INDEX IF NOT EXISTS tracks_isrc ON tracks(isrc);
 CREATE INDEX IF NOT EXISTS tracks_liked ON tracks(liked, liked_at);
 CREATE INDEX IF NOT EXISTS tracks_added ON tracks(added_at);
 
+-- Table des écoutes telle qu’une base de cette version la porte réellement : la migration 5
+-- la reconstruit à la création (ON DELETE SET NULL), le bloc SCHEMA ne le dit pas.
 CREATE TABLE IF NOT EXISTS plays (
-    id          INTEGER PRIMARY KEY,
-    track_id    INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
-    played_at   TEXT NOT NULL,
-    seconds     REAL,
-    completed   INTEGER NOT NULL DEFAULT 0
-);
+                id          INTEGER PRIMARY KEY,
+                track_id    INTEGER REFERENCES tracks(id) ON DELETE SET NULL,
+                played_at   TEXT NOT NULL,
+                seconds     REAL,
+                completed   INTEGER NOT NULL DEFAULT 0,
+                title       TEXT,
+                artist      TEXT,
+                duration    REAL
+            );
 CREATE INDEX IF NOT EXISTS plays_track ON plays(track_id);
 CREATE INDEX IF NOT EXISTS plays_at ON plays(played_at);
 

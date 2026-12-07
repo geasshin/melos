@@ -232,12 +232,27 @@ def test_a_new_database_has_the_play_columns(tmp_path):
     assert {"title", "artist", "duration"} <= columns
 
 
-def test_a_v9_database_gains_the_play_columns(tmp_path):
-    """Le schéma 9 n’a changé aucune table : son DDL est celui de v8, sa version vaut 9."""
+def test_a_play_table_without_its_copies_gains_them(tmp_path):
+    """Garde-fou de la migration 10 : une table d’écoutes sans copie du titre la reçoit.
+
+    Aucune base réelle n’est dans ce cas (la migration 5 tourne aussi à la création d’une base
+    neuve, voir tests/test_migrations.py) : la table est construite ici à la main, telle que le
+    seul bloc SCHEMA des versions 5 à 9 la décrivait, pour que le garde-fou reste prouvé.
+    """
     path = tmp_path / "v9.db"
     conn = sqlite3.connect(str(path))
     try:
         conn.executescript((SCHEMA_DIR / "v8.sql").read_text(encoding="utf-8"))
+        conn.executescript("""
+            DROP TABLE plays;
+            CREATE TABLE plays (
+                id          INTEGER PRIMARY KEY,
+                track_id    INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                played_at   TEXT NOT NULL,
+                seconds     REAL,
+                completed   INTEGER NOT NULL DEFAULT 0
+            );
+        """)
         conn.execute("PRAGMA user_version = 9")
         conn.execute("INSERT INTO artists (id, name, name_key, created_at) "
                      "VALUES (1, 'Angèle', 'angele', '2026-11-01T10:00:00Z')")

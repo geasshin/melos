@@ -476,10 +476,11 @@ Statuts d’un travail : `running` puis `done` ou `error`, plus `interrupted` ap
 `interrupted` et `error` se relancent. `GET /api/library/import` et le champ `job` de
 `GET /api/radar` rendent ces états, `interrupted` compris, sans changer de forme.
 
-Le schéma 10 déclare aussi dans `plays` les colonnes `title`, `artist` et `duration` (la copie du
-titre, de l’artiste et de la durée au moment de l’écoute) : jusqu’ici seule la migration des bases
-d’avant le schéma 5 les créait, donc une base neuve ne les avait pas. Les deux chemins donnent
-désormais la même table.
+Le bloc SCHEMA déclare aussi, depuis le schéma 10, les colonnes `title`, `artist` et `duration` de
+`plays` (la copie du titre, de l’artiste et de la durée au moment de l’écoute). Aucune base réelle
+n’en manquait : la migration 5 tourne aussi à la création d’une base neuve. La déclaration aligne
+seulement le texte du schéma sur la base que le code fabrique réellement, et
+`tests/test_migrations.py` vérifie que chaque version migrée rejoint une base neuve.
 
 ## Volume nivelé vers le bas (A10)
 

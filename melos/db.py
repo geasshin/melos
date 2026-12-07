@@ -448,10 +448,10 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
         # seule, comme pour unavailable_tracks.
         conn.execute("CREATE TABLE IF NOT EXISTS jobs (name TEXT PRIMARY KEY, status TEXT NOT NULL, "
                      "state TEXT NOT NULL, updated_at TEXT NOT NULL)")
-        # Une base neuve n’avait pas la copie du titre, de l’artiste et de la durée dans `plays` :
-        # seul le bloc du schéma 5 les créait, pour les bases d’avant. Une base migrée depuis v4
-        # les avait donc, une base neuve non, et une écoute perdait son titre à la suppression du
-        # morceau. Les deux chemins donnent désormais la même table.
+        # Garde-fou sans effet sur une base réelle : la migration 5 tourne aussi à la création
+        # d’une base neuve, donc toute base du schéma 5 ou plus porte déjà la copie du titre,
+        # de l’artiste et de la durée (vérifié sur le code publié, 0.3.5 à 0.3.16). Le bloc ne
+        # sert qu’à une table construite à la main depuis le seul bloc SCHEMA.
         play_cols = {r[1] for r in conn.execute("PRAGMA table_info(plays)").fetchall()}
         for col, kind in (("title", "TEXT"), ("artist", "TEXT"), ("duration", "REAL")):
             if col not in play_cols:

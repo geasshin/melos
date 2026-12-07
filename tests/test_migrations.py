@@ -1,8 +1,10 @@
 """Chaque schéma de Melos migre vers le courant sans perte.
 
-Les fichiers `fixtures/schemas/vN.sql` sont le DDL de `melos/db.py` au moment où
-`SCHEMA_VERSION` valait N. Ceux de 1 à 8 viennent de l’historique Git (le commit source est en
-tête de chaque fichier) ; celui de 13 est le DDL d’une base neuve, extrait de `sqlite_master`
+Les fichiers `fixtures/schemas/vN.sql` sont la structure d’une base réelle de la version N. Ceux
+de 1 à 8 viennent de l’historique Git (le commit source est en tête de chaque fichier) : le bloc
+SCHEMA de l’époque, corrigé pour la table `plays` des versions 5 à 8, que la migration 5 reconstruit
+aussi à la création d’une base neuve (vérifié le 7 décembre en lançant `db.init` sur chaque commit
+source : c’est le seul écart) ; celui de 13 est le DDL d’une base neuve, extrait de `sqlite_master`
 et non recopié à la main (voir `test_the_current_reference_base_is_a_fresh_database`).
 Un test par version : on crée la base de cette version, on y pose des lignes représentatives,
 on appelle `melos.db.init`, puis on vérifie que rien n’a disparu, que les valeurs sont intactes
@@ -265,26 +267,15 @@ def test_migration_keeps_every_row_and_every_value(tmp_path: Path, version: int,
         assert [play["track_id"] for play in plays] == [1, 2]
         assert [play["played_at"] for play in plays] == ["2026-11-02T21:00:00Z", "2026-11-03T08:30:00Z"]
         play_columns = _columns(conn, "plays")
-        # Schéma 10 : le bloc SCHEMA ne déclarait pas cette copie, donc une base neuve ne l’avait
-        # pas alors qu’une base migrée depuis v4 l’avait. Après migration, les deux se rejoignent.
         assert {"title", "artist", "duration"} <= play_columns
         for play, track_id in zip(plays, (1, 2)):
             track = TRACKS[track_id - 1]
-            if version < 5:
-                # Reconstruite par la migration du schéma 5, qui recopie le titre depuis `tracks`.
-                assert play["title"] == track[0]
-                assert play["artist"] == "Angèle"
-                assert play["duration"] == pytest.approx(track[8])
-            elif version < 13:
-                # Cette version ne déclarait pas ces colonnes : il n’y a rien à recopier.
-                assert play["title"] is None
-                assert play["artist"] is None
-                assert play["duration"] is None
-            else:
-                # Une base du schéma 13 les porte déjà : la migration ne les réécrit pas.
-                assert play["title"] == track[0]
-                assert play["artist"] == "Angèle"
-                assert play["duration"] == pytest.approx(track[8])
+            # Avant le schéma 5, la migration reconstruit la table et recopie le titre depuis
+            # `tracks` ; à partir du 5, une base réelle porte déjà la copie (la migration 5 tourne
+            # aussi à la création d’une base neuve) et rien ne la réécrit.
+            assert play["title"] == track[0]
+            assert play["artist"] == "Angèle"
+            assert play["duration"] == pytest.approx(track[8])
             assert play["played_at"] and play["seconds"] is not None
 
         # Les albums aimés (schéma 8) : la migration fige ce que la bibliothèque affichait.
@@ -551,3 +542,59 @@ def test_a_later_migration_applies_to_the_reference_base(
     db.init(path)
     assert _contents(path) == after, "une seconde initialisation ne doit rien rejouer"
 
+
+def _structure(path: Path) -> dict[str, Any]:
+    """Ce que le code lit d’une base : colonnes et contraintes, clés étrangères, index, déclencheurs.
+
+    Le texte SQL n’est pas comparé : une colonne ajoutée par ALTER TABLE s’écrit autrement que dans
+    une base neuve, sans rien changer à la base. On compare ce que SQLite applique.
+    """
+    conn = _connect(path)
+    try:
+        out: dict[str, Any] = {}
+        for (name,) in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+                "ORDER BY name"):
+            if name.endswith(SHADOW_TABLES):
+                continue
+            columns = sorted((row[1], (row[2] or "").upper(), row[3], row[4], row[5])
+                             for row in conn.execute(f"PRAGMA table_info({name})"))
+            keys = sorted((row[2], row[3], row[4], row[5], row[6])
+                          for row in conn.execute(f"PRAGMA foreign_key_list({name})"))
+            out[f"table {name}"] = (columns, keys)
+        for kind in ("index", "trigger"):
+            for (name,) in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = ? AND name NOT LIKE 'sqlite_%' "
+                    "ORDER BY name", (kind,)):
+                if kind == "index":
+                    cols = [row[2] for row in conn.execute(f"PRAGMA index_info({name})")]
+                    unique = conn.execute(
+                        "SELECT \"unique\" FROM pragma_index_list(("
+                        "SELECT tbl_name FROM sqlite_master WHERE name = ?)) WHERE name = ?",
+                        (name, name)).fetchone()
+                    out[f"index {name}"] = (cols, unique[0] if unique else None)
+                else:
+                    out[f"trigger {name}"] = True
+        return out
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("version,schema", VERSIONS, ids=[f"v{version}" for version, _ in VERSIONS])
+def test_every_migrated_base_ends_like_a_fresh_one(tmp_path: Path, version: int, schema: Path) -> None:
+    """Une base ancienne migrée et une base neuve ont la même structure : mêmes colonnes, mêmes
+    contraintes, mêmes clés étrangères (dont ce que la suppression d’un titre fait à ses écoutes),
+    mêmes index. Sans ce test, une base réelle peut garder une règle que plus aucun test ne voit.
+    """
+    old = tmp_path / f"v{version}.db"
+    _build_version(old, version)
+    db.init(old)
+    fresh = tmp_path / "neuve.db"
+    db.init(fresh)
+
+    migrated, expected = _structure(old), _structure(fresh)
+    problems = [f"{key} : absent après migration" for key in expected if key not in migrated]
+    problems += [f"{key} : en trop après migration" for key in migrated if key not in expected]
+    problems += [f"{key} : {migrated[key]} au lieu de {expected[key]}"
+                 for key in expected if key in migrated and migrated[key] != expected[key]]
+    assert problems == [], f"v{version} ne rejoint pas une base neuve : " + " ; ".join(problems)
