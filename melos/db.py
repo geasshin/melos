@@ -91,7 +91,9 @@ CREATE INDEX IF NOT EXISTS tracks_added ON tracks(added_at);
 
 CREATE TABLE IF NOT EXISTS plays (
     id          INTEGER PRIMARY KEY,
-    track_id    INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    -- Une écoute survit à la suppression du morceau : c'est la copie du titre qui la raconte,
+    -- et les chiffres de l'année ne doivent pas fondre quand on supprime un fichier.
+    track_id    INTEGER REFERENCES tracks(id) ON DELETE SET NULL,
     played_at   TEXT NOT NULL,
     seconds     REAL,
     completed   INTEGER NOT NULL DEFAULT 0,
