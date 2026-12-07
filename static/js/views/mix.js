@@ -25,7 +25,7 @@ export function MixView({ params }) {
         <div class="band"><i style=${{ background: '#0f1012' }}></i><i style=${{ background: b.second }}></i><i style=${{ background: b.third }}></i></div>
       </div>
       <div class="info">
-        <div class="kind">Mix du jour · renouvelé chaque matin</div>
+        <div class="kind">Mix du jour</div>
         <h1>${mix.name}</h1>
         <div class="meta">${mix.subtitle ? mix.subtitle + ' · ' : ''}${plural(tracks.length, 'titre', 'titres')}${mix.duration ? ' · ' + fmtTotal(mix.duration) : ''}</div>
         <div class="actions">

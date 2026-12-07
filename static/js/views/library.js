@@ -231,7 +231,7 @@ export function LibraryView({ params, query }) {
       <button class="icon-btn solid" aria-label="Importer un dossier" onClick=${openImport}><${Icon} name="folder" /></button>
       <a class="icon-btn solid hide-desktop" href=${link('/reglages')} aria-label="Réglages"><${Icon} name="settings" /></a>
     </header>
-    ${total === 0 ? html`<${Empty} title="Rien ici pour l’instant" text="Cherche un titre pour le télécharger, importe un dossier de musique du Mac, ou reprends une playlist Spotify.">
+    ${total === 0 ? html`<${Empty} title="Rien ici pour l’instant">
         <a class="btn btn-primary" href=${link('/recherche')}><${Icon} name="search" />Chercher un titre</a>
         <a class="btn btn-secondary" href=${link('/import-spotify')}><${Icon} name="spotify" />Importer de Spotify</a></${Empty}>`
     : html`

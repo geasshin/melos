@@ -76,7 +76,7 @@ export function BackupView() {
   };
   return html`<${TopBar} title="Sauvegarde" back />
     <div class="view-lead">
-      <p>Une sauvegarde copie la base (bibliothèque, playlists, likes, écoutes, réglages) et les pochettes dans une archive zip. Les fichiers audio n’y entrent pas : ils restent dans le dossier musique. Melos garde les cinq dernières archives.</p>
+      <p>Les fichiers audio n’y entrent pas : ils restent dans le dossier musique.</p>
     </div>
     <div class="view-actions">
       <button class="btn btn-primary" disabled=${busy} onClick=${save}><${Icon} name="inbox" /><${BusyLabel} busy=${busy} idle="Sauvegarder maintenant" active="Sauvegarde…" /></button>
