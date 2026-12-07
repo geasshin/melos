@@ -3,7 +3,7 @@ import { html, useState, useEffect } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
 import { toast, toastError, openSheet, closeSheet } from '../store.js';
-import { useApi, Loader, ErrorNotice } from '../ui.js';
+import { useApi, Loader, ErrorNotice, BusyLabel } from '../ui.js';
 import { openImport } from './library.js';
 import { fmtBytes, plural, relDays, pathParts } from '../fmt.js';
 
@@ -89,7 +89,7 @@ function YtDlp({ y, reload }) {
         : y.last_update_at ? `Dernière vérification ${relDays(y.last_update_at)}. Une vérification automatique a lieu chaque semaine.`
         : 'L’outil qui télécharge l’audio. YouTube change souvent : une mise à jour règle la plupart des échecs.'}</div></div>
     ${y.restart_required ? html`<button class="btn btn-sm btn-primary" onClick=${restart}><${Icon} name="refresh" />Relancer Melos</button>`
-      : html`<button class="btn btn-sm btn-secondary" disabled=${busy || running} onClick=${update}>${running ? 'En cours…' : 'Mettre à jour'}</button>`}
+      : html`<button class="btn btn-sm btn-secondary" disabled=${busy || running} onClick=${update}><${BusyLabel} busy=${running} idle="Mettre à jour" active="En cours…" /></button>`}
   </div>`;
 }
 
@@ -185,7 +185,7 @@ function Update({ version }) {
       </div>
       <button class="btn btn-sm btn-secondary" title="Vérifier les mises à jour" aria-label="Vérifier les mises à jour"
         disabled=${busy || running} onClick=${() => check(false)}>
-        ${busy && !running ? 'Vérification…' : 'Vérifier'}
+        <${BusyLabel} busy=${busy && !running} idle="Vérifier" active="Vérification…" />
       </button>
     </div>
     ${available && html`<div class="update-box">

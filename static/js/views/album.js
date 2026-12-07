@@ -4,7 +4,7 @@ import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { bumpLibrary, openSheet, toast, toastError } from '../store.js';
 import { api } from '../api.js';
-import { useApi, Cover, Tile, Section, Loader, ErrorNotice, PlayButton, Ring } from '../ui.js';
+import { useApi, Cover, Tile, Section, Loader, ErrorNotice, PlayButton, Ring, BusyLabel } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
@@ -188,7 +188,7 @@ export function AlbumView({ params }) {
         </div>
         ${missing > 0 && data.deezer_id && html`<div class="album-missing">
           <button class="btn btn-sm btn-secondary" disabled=${busy} onClick=${batch}>
-            <${Icon} name="download" />${busy ? 'Envoi…' : missing === 1 ? 'Télécharger le titre manquant' : `Télécharger les ${missing} manquants`}
+            <${Icon} name="download" /><${BusyLabel} busy=${busy} idle=${missing === 1 ? 'Télécharger le titre manquant' : `Télécharger les ${missing} manquants`} active="Envoi…" />
           </button>
         </div>`}
       </div>

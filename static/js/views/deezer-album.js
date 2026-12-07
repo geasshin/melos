@@ -4,7 +4,7 @@ import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
 import { ui, useStore, toast, toastError } from '../store.js';
-import { useApi, Cover, Loader, ErrorNotice, Empty, PlayButton, Ring } from '../ui.js';
+import { useApi, Cover, Loader, ErrorNotice, Empty, PlayButton, Ring, BusyLabel } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { trackMenu } from '../actions.js';
@@ -217,7 +217,7 @@ export function DeezerAlbumView({ params, query }) {
   if (state.missing > 0) {
     const label = state.present + state.pending === 0 ? 'Tout télécharger'
       : state.missing === 1 ? 'Télécharger le titre manquant' : `Télécharger les ${state.missing} manquants`;
-    main = html`<button class="btn btn-primary" disabled=${allBusy} onClick=${downloadAll}><${Icon} name="download" />${allBusy ? 'Envoi…' : label}</button>`;
+    main = html`<button class="btn btn-primary" disabled=${allBusy} onClick=${downloadAll}><${Icon} name="download" /><${BusyLabel} busy=${allBusy} idle=${label} active="Envoi…" /></button>`;
   } else if (state.pending > 0) {
     main = html`<span class="dz-status" role="status"><${Ring} size=${20} indeterminate />${plural(state.pending, 'titre', 'titres')} en téléchargement</span>`;
   } else if (state.libraryAlbumId) {

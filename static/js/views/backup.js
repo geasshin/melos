@@ -4,7 +4,7 @@ import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
 import { toast, toastError } from '../store.js';
-import { useApi, TopBar, Loader, ErrorNotice } from '../ui.js';
+import { useApi, TopBar, Loader, ErrorNotice, BusyLabel } from '../ui.js';
 import { link } from '../router.js';
 import { fmtBytes, plural, pathParts } from '../fmt.js';
 
@@ -34,7 +34,7 @@ function Archive({ item }) {
   return html`<div class="li">
     <div class="li-main"><div class="t">${when(item.created_at)}</div>
       <div class="s"><span class="num">${fmtBytes(item.size)}</span> · ${fileName(item.archive)}</div></div>
-    <button class="btn btn-sm btn-secondary" disabled=${busy} onClick=${check}>${busy ? 'Lecture…' : 'Vérifier'}</button>
+    <button class="btn btn-sm btn-secondary" disabled=${busy} onClick=${check}><${BusyLabel} busy=${busy} idle="Vérifier" active="Lecture…" /></button>
   </div>`;
 }
 
@@ -58,7 +58,7 @@ export function BackupView() {
       <p>Une sauvegarde copie la base (bibliothèque, playlists, likes, écoutes, réglages) et les pochettes dans une archive zip. Les fichiers audio n’y entrent pas : ils restent dans le dossier musique. Melos garde les cinq dernières archives.</p>
     </div>
     <div class="view-actions">
-      <button class="btn btn-primary" disabled=${busy} onClick=${save}><${Icon} name="download" />${busy ? 'Sauvegarde…' : 'Sauvegarder maintenant'}</button>
+      <button class="btn btn-primary" disabled=${busy} onClick=${save}><${Icon} name="download" /><${BusyLabel} busy=${busy} idle="Sauvegarder maintenant" active="Sauvegarde…" /></button>
     </div>
     <section class="section flush">
       <div class="section-head pad"><h2 class="sec-title">Archives</h2>

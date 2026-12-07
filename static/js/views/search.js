@@ -3,7 +3,7 @@ import { html, useState, useEffect, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { api, qs } from '../api.js';
 import { toast, toastError, bumpLibrary } from '../store.js';
-import { Cover, TrackList, Tile, Ring, Loader, ErrorNotice } from '../ui.js';
+import { Cover, TrackList, Tile, Ring, Loader, ErrorNotice, BusyLabel } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
@@ -77,7 +77,7 @@ function BestCard({ c, state, liked, onPick, onLike, reference }) {
       <${Tags} c=${c} />
       <div class="act">
         <button class="btn btn-primary" onClick=${() => onPick(c)} disabled=${busy}>
-          ${busy ? html`<${Ring} value=${state.progress || 0} indeterminate=${!state.progress} size=${18} />Préparation…` : html`<${Icon} name="play" />Écouter`}</button>
+          ${busy ? html`<${Ring} value=${state.progress || 0} indeterminate=${!state.progress} size=${18} />` : html`<${Icon} name="play" />`}<${BusyLabel} busy=${busy} idle="Écouter" active="Préparation…" /></button>
         <${Heart} c=${c} liked=${liked} onLike=${onLike} />
       </div>
     </div>

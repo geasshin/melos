@@ -3,7 +3,7 @@ import { html, useState, useEffect, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
 import { toast, toastError } from '../store.js';
-import { Cover, Loader } from '../ui.js';
+import { Cover, Loader, BusyLabel } from '../ui.js';
 import { navigate } from '../router.js';
 import { fmtTime, plural } from '../fmt.js';
 
@@ -60,7 +60,7 @@ function Preview({ data, onReset }) {
       </div>`;
     })}</div>
     <div class="stickybar"><span>${plural(sel.size, 'titre choisi', 'titres choisis')}</span>
-      <button class="btn btn-sm btn-primary" disabled=${busy || (!sel.size && !owned)} onClick=${submit}><${Icon} name="download" />${busy ? 'Envoi…' : 'Importer'}</button></div>
+      <button class="btn btn-sm btn-primary" disabled=${busy || (!sel.size && !owned)} onClick=${submit}><${Icon} name="download" /><${BusyLabel} busy=${busy} idle="Importer" active="Envoi…" /></button></div>
   `;
 }
 

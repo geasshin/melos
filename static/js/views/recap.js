@@ -2,7 +2,7 @@
 // cette vue ne fait que les mettre en scène.
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
-import { useApi, Loader, ErrorNotice } from '../ui.js';
+import { useApi, Loader, ErrorNotice, BusyLabel } from '../ui.js';
 import { bandFor } from '../fmt.js';
 import { link, navigate } from '../router.js';
 import { toast, toastError } from '../store.js';
@@ -221,7 +221,7 @@ export function RecapView() {
       </div>`}
 
       <button class="btn btn-primary rec-cta" onClick=${creerPlaylist} disabled=${busy}>
-        <${Icon} name="list-plus" />${busy ? 'Création…' : `Créer la playlist « ${annee} »`}
+        <${Icon} name="list-plus" /><${BusyLabel} busy=${busy} idle=${`Créer la playlist « ${annee} »`} active="Création…" />
       </button>
     `}
   </div>`;

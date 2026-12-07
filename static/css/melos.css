@@ -113,7 +113,9 @@ input, textarea, select { font: inherit; font-size: 16px; color: inherit; }
 .tab { display: grid; justify-items: center; align-content: center; gap: 3px; color: var(--ink-3); font: 600 10.5px/1 var(--ui); position: relative; }
 .tab svg { width: 24px; height: 24px; }
 .tab[aria-current="page"] { color: var(--ink); }
-.tab .dot { position: absolute; top: 6px; left: calc(50% + 8px); min-width: 15px; height: 15px; border-radius: 8px; padding: 0 4px; background: var(--soleil); color: var(--ink-inv); font: 700 9.5px/15px var(--ui); text-align: center; }
+.tab .dot, .icon-btn .dot { position: absolute; top: 6px; left: calc(50% + 8px); min-width: 15px; height: 15px; border-radius: 8px; padding: 0 4px; background: var(--soleil); color: var(--ink-inv); font: 700 9.5px/15px var(--ui); text-align: center; font-variant-numeric: tabular-nums; }
+/* Pastille d’un bouton rond (téléchargements en cours, accueil) : même dessin que celle des onglets. */
+.icon-btn .dot { top: -2px; left: auto; right: -2px; }
 
 /* En-tête de page mobile */
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); padding: var(--s-4) var(--gutter) var(--s-6); min-height: 52px; }
@@ -132,6 +134,9 @@ input, textarea, select { font: inherit; font-size: 16px; color: inherit; }
 .section { padding: 0 var(--gutter); margin-bottom: var(--s-10); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-6); margin-bottom: var(--s-6); min-height: 24px; }
 .section-head .more { font: 600 var(--t-md)/1 var(--ui); color: var(--ink-2); white-space: nowrap; }
+/* Un bouton rond dans un en-tête de section ne grandit pas l’en-tête : il déborde dans la marge,
+   son pictogramme aligné sur la gouttière, et le titre garde la même distance à son contenu. */
+.section-head .icon-btn { margin: calc(var(--s-4) * -1) calc(var(--s-4) * -1) calc(var(--s-4) * -1) 0; align-self: center; }
 @media (hover: hover) and (pointer: fine) { .section-head a.more:hover { color: var(--ink); } }
 
 /* ------------------------------------------------------------------ boutons */
@@ -529,7 +534,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .nav-item svg { width: 22px; height: 22px; }
   .nav-item:hover { color: var(--ink); background: var(--surface); }
   .nav-item[aria-current="page"] { color: var(--ink); background: var(--raised); }
-  .nav-item .count { font: 700 11px/18px var(--ui); min-width: 20px; height: 18px; border-radius: 9px; padding: 0 6px; background: var(--soleil); color: var(--ink-inv); text-align: center; }
+  .nav-item .count { font: 700 11px/18px var(--ui); font-variant-numeric: tabular-nums; min-width: 20px; height: 18px; border-radius: 9px; padding: 0 6px; background: var(--soleil); color: var(--ink-inv); text-align: center; }
   .sidebar .lists { flex: 1; min-height: 0; overflow-y: auto; margin: var(--s-6) calc(var(--s-6) * -1) 0; padding: var(--s-6) var(--s-6) 0; border-top: 1px solid var(--line); display: grid; align-content: start; gap: 2px; }
   .sidebar .lists h3 { display: flex; align-items: center; justify-content: space-between; font: 800 14px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); padding: var(--s-2) var(--s-5) var(--s-5); }
   .pl-item { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--s-5); align-items: center; height: 44px; padding: 0 var(--s-4); border-radius: var(--r-md); color: var(--ink-2); font: 500 13.5px/1.2 var(--ui); }
@@ -615,7 +620,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 }
 
 /* ------------------------------------------------------------------ bilan de l’année */
-.recap { display: grid; gap: var(--s-6); padding: var(--s-4) 0 var(--s-10); max-width: 760px; }
+/* Le bilan suit la gouttière commune : sans elle, cartes et bouton de partage touchaient le bord de l’écran. */
+.recap { display: grid; gap: var(--s-6); padding: var(--s-4) var(--gutter) var(--s-10); max-width: calc(760px + 2 * var(--gutter)); }
 .rec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-6); }
 .rec-head h1 { font: 700 var(--t-2xl)/1 var(--cond); letter-spacing: .01em; margin: 2px 0 0; }
 .rec-head .kind { font: 600 var(--t-xs)/1 var(--ui); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
@@ -699,6 +705,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .mix-perso-item .t { font: 650 var(--t-base)/1.2 var(--ui); }
 .mix-perso-item .s { color: var(--ink-3); font: 500 var(--t-sm)/1.3 var(--ui); }
 .mix-perso-item:active { background: var(--raised); }
+.mix-perso-empty { display: grid; justify-items: start; gap: var(--s-6); }
+.mix-perso-empty p { color: var(--ink-2); font-size: var(--t-md); line-height: 1.45; max-width: 56ch; }
 .pick-list { max-height: min(46vh, 320px); overflow-y: auto; display: grid; gap: 2px; padding: 4px 0; }
 .pick { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-sm); color: var(--ink-2); }
 .pick.on { background: var(--raised); color: var(--ink); }
@@ -805,3 +813,27 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .dz-play svg { width: 16px; height: 16px; }
 .dz-play:active { transform: scale(.94); }
 @media (hover: hover) and (pointer: fine) { .dz-row:hover { background: var(--surface); } .dz-play:hover { color: var(--ink); background: var(--raised); } }
+
+/* ------------------------------------------------------------------ attente sans saut */
+/* Le libellé d’attente et le libellé de repos partagent la même case (BusyLabel, ui.js) :
+   le bouton garde la largeur du plus long des deux et rien ne bouge autour de lui au clic. */
+.swap { display: inline-grid; }
+.swap > * { grid-area: 1 / 1; text-align: center; }
+.swap > :last-child, .swap[data-busy="true"] > :first-child { visibility: hidden; }
+.swap[data-busy="true"] > :last-child { visibility: visible; }
+
+/* ------------------------------------------------------------------ cibles tactiles */
+/* Au doigt, toute commande offre au moins 44 × 44 px, sans changer son dessin : une zone
+   invisible centrée sur le bouton prolonge la cible quand le bouton est plus petit. */
+@media (pointer: coarse) {
+  .icon-btn::before, .btn-sm::before, .nav-back::before, .chip-btn::before, .section-head .more::before,
+  .dz-play::before, .hero .meta a::before {
+    content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  .btn-sm, .nav-back, .chip-btn, .section-head .more, .dz-play, .hero .meta a { position: relative; }
+  /* Les onglets de la bibliothèque défilent dans leur pilule, qui rognerait une zone invisible :
+     la rangée entière passe à 44 px, pilule et bouton de tri alignés. */
+  .seg button { height: 38px; }
+  .sort-btn { height: 44px; min-width: 44px; justify-content: center; }
+}

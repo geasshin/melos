@@ -3,7 +3,7 @@ import { html, useState, useEffect, useRef } from './h.js';
 import { Icon } from './icons.js';
 import { ui, useStore, bumpLibrary, closeSheet, openSheet, toast, toastError } from './store.js';
 import { api } from './api.js';
-import { Cover, useApi } from './ui.js';
+import { Cover, useApi, BusyLabel } from './ui.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
 import * as actions from './actions.js';
@@ -140,7 +140,7 @@ function EditTrack({ track }) {
       ${row('Artiste', 'artist')}
       ${row('Album', 'album')}
       <div class="edit-row">${row('Année', 'year', { num: true })}${row('Piste', 'track_no', { num: true })}${row('Disque', 'disc_no', { num: true })}</div>
-      <button class="btn btn-primary" type="submit" disabled=${busy || !form.title.trim()}>${busy ? 'Enregistrement…' : 'Enregistrer'}</button>
+      <button class="btn btn-primary" type="submit" disabled=${busy || !form.title.trim()}><${BusyLabel} busy=${busy} idle="Enregistrer" active="Enregistrement…" /></button>
     </form>
   </${Shell}>`;
 }
@@ -185,7 +185,7 @@ function NewCustomMix() {
       <div class="mix-foot">
         <span class="muted small">${picked.length ? `${picked.length} artiste${picked.length > 1 ? 's' : ''} choisi${picked.length > 1 ? 's' : ''}` : 'Aucun artiste choisi'}</span>
         <button class="btn btn-primary" type="submit" disabled=${busy || !name.trim() || !picked.length}>
-          ${busy ? 'Création…' : 'Créer le mix'}</button>
+          <${BusyLabel} busy=${busy} idle="Créer le mix" active="Création…" /></button>
       </div>
     </form>
   </${Shell}>`;
