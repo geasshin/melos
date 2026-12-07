@@ -21,7 +21,7 @@ export function LikedView() {
       <div class="info">
         <div class="kind">Collection</div>
         <h1>Titres likés</h1>
-        <div class="meta">${plural(tracks.length, 'titre', 'titres')}${total ? ' · ' + fmtTotal(total) : ''} · gardés pour de bon</div>
+        <div class="meta">${plural(tracks.length, 'titre', 'titres')}${total ? ' · ' + fmtTotal(total) : ''}</div>
         <div class="actions">
           <${PlayButton} label="Lire les titres likés" onClick=${() => player.playList(tracks, 0, context)} />
           <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(tracks, context)} disabled=${!tracks.length}><${Icon} name="shuffle" /></button>

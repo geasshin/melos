@@ -50,18 +50,16 @@ export function RadarView() {
         <svg viewBox="0 0 24 24" width="40%" height="40%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/></svg>
       </div>
       <div class="info">
-        <div class="kind">Playlist gérée par Melos</div>
         <h1>Radar</h1>
         <${Band} seed="Radar" />
-        <div class="meta">Les sorties des artistes que tu suis arrivent ici, déjà téléchargées. Un titre sans like disparaît après ${data.retention_days || 30} jours.
-          ${data.last_check_at ? html`<br />Dernière vérification : ${relDays(data.last_check_at)}.` : ''}</div>
+        ${data.last_check_at && html`<div class="meta">Dernière vérification : ${relDays(data.last_check_at)}</div>`}
         <div class="actions">
           <${PlayButton} label="Lire le radar" onClick=${() => player.playList(tracks, 0, context)} />
           <button class="btn btn-secondary" disabled=${checking || !fl.length} onClick=${check}><${Icon} name="refresh" /><${BusyLabel} busy=${checking} idle="Vérifier maintenant" active="Vérification…" /></button>
         </div>
       </div>
     </div>
-    ${!fl.length && html`<${Empty} title="Aucun artiste suivi" text="Ouvre la page d’un artiste de ta bibliothèque et appuie sur « Suivre ». Melos regarde chaque nuit s’il a sorti quelque chose.">
+    ${!fl.length && html`<${Empty} title="Aucun artiste suivi" text="Ouvre la page d’un artiste et appuie sur « Suivre ».">
       <a class="btn btn-secondary" href=${link('/bibliotheque/artistes')}>Voir les artistes</a></${Empty}>`}
     ${tracks.length > 0 && html`<div class="tracks">${tracks.map((t, i) => html`<${TrackRow} key=${t.id} track=${t} list=${tracks} index=${i} context=${context} trailing=${html`<${Days} track=${t} />`} />`)}</div>`}
     ${fl.length > 0 && !tracks.length && html`<p class="muted" style=${{ padding: '0 var(--gutter) 24px' }}>Rien de neuf pour l’instant.</p>`}

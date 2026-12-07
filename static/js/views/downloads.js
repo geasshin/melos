@@ -55,7 +55,6 @@ export function DownloadsView() {
       <h1 class="page-title" style=${{ flex: 1 }}>Téléchargements</h1>
       ${finished > 0 && html`<button class="btn btn-sm btn-secondary" onClick=${clear}>Effacer les terminés</button>`}
     </header>
-    ${data.active > 0 && html`<p class="muted" style=${{ padding: '0 var(--gutter) 12px', fontSize: '13px' }}>Le Mac télécharge un titre à la fois, depuis ton adresse domestique.</p>`}
     ${!items.length ? html`<${Empty} title="Aucun téléchargement" text="Les titres cherchés, les imports Spotify et les nouveautés du radar passent par ici.">
         <a class="btn btn-secondary" href=${link('/recherche')}><${Icon} name="search" />Chercher un titre</a></${Empty}>`
       : html`<div>${items.map((d) => html`<${Row} key=${d.id} d=${d} reload=${reload} />`)}</div>`}

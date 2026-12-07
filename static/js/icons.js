@@ -23,11 +23,12 @@ const ICONS = {
   plus: [S, '<path d="M12 5v14M5 12h14"/>'],
   check: [S, '<path d="m5 12.5 4.5 4.5L19 7.5"/>'],
   'check-circle': [S, '<circle cx="12" cy="12" r="9"/><path d="m8 12.2 2.8 2.8L16.2 9.6"/>'],
-  download: [S, '<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/>'],
+  // Le bac de ce qui arrive : l’entrée de l’écran Téléchargements. La flèche de téléchargement
+  // n’existe plus dans le langage visuel (deux effets : écouter, aimer).
+  inbox: [S, '<path d="M4 13.5 6.2 5.6a1.5 1.5 0 0 1 1.4-1.1h8.8a1.5 1.5 0 0 1 1.4 1.1L20 13.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/><path d="M4 13.5h4.5l1.2 2h4.6l1.2-2H20"/>'],
   close: [S, '<path d="M6 6l12 12M18 6 6 18"/>'],
   'chevron-down': [S, '<path d="m6 9 6 6 6-6"/>'],
   'chevron-left': [S, '<path d="m15 5-7 7 7 7"/>'],
-  'chevron-right': [S, '<path d="m9 5 7 7-7 7"/>'],
   'chevron-right': [S, '<path d="m9 5 7 7-7 7"/>'],
   queue: [S, '<path d="M4 6h11M4 11h11M4 16h7"/><path d="M16 14.5v6l4.5-3z" fill="currentColor"/>'],
   'play-next': [S, '<path d="M4 6h11M4 11h7M4 16h7"/><path d="M14 13l5 3-5 3z" fill="currentColor"/>'],
@@ -61,8 +62,12 @@ const ICONS = {
   clock: [S, '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'],
 };
 
+// Anciens noms encore passés par des fichiers d’autres lots (barre latérale, sauvegarde) : ils
+// dessinent le pictogramme qui les remplace, jamais la flèche retirée.
+const ALIASES = { download: 'inbox' };
+
 export function Icon({ name, label, class: cls }) {
-  const def = ICONS[name] || ICONS.note;
+  const def = ICONS[ALIASES[name] || name] || ICONS.note;
   return html`<svg viewBox="0 0 24 24" class=${cls || ''} aria-hidden=${label ? undefined : 'true'} role=${label ? 'img' : undefined}
     aria-label=${label || undefined} dangerouslySetInnerHTML=${{ __html: def[1] }} ...${attrs(def[0])}></svg>`;
 }

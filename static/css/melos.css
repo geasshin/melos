@@ -134,9 +134,11 @@ input, textarea, select { font: inherit; font-size: 16px; color: inherit; }
 .section { padding: 0 var(--gutter); margin-bottom: var(--s-10); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-6); margin-bottom: var(--s-6); min-height: 24px; }
 .section-head .more { font: 600 var(--t-md)/1 var(--ui); color: var(--ink-2); white-space: nowrap; }
-/* Un bouton rond dans un en-tête de section ne grandit pas l’en-tête : il déborde dans la marge,
-   son pictogramme aligné sur la gouttière, et le titre garde la même distance à son contenu. */
-.section-head .icon-btn { margin: calc(var(--s-4) * -1) calc(var(--s-4) * -1) calc(var(--s-4) * -1) 0; align-self: center; }
+/* Le titre et son action forment un seul bloc à gauche : le + suit le titre, il ne part pas au bout
+   de la colonne où il ne se lit plus comme l’action de cette section. Le bouton ne grandit pas
+   l’en-tête : il déborde au-dessus et au-dessous, le titre garde sa distance au contenu. */
+.section-head:has(> .icon-btn) { justify-content: flex-start; gap: var(--s-2); }
+.section-head .icon-btn { margin: calc(var(--s-4) * -1) 0; align-self: center; }
 @media (hover: hover) and (pointer: fine) { .section-head a.more:hover { color: var(--ink); } }
 
 /* ------------------------------------------------------------------ boutons */
@@ -191,7 +193,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .searchbox input::-webkit-search-cancel-button, .searchbox input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
 .seg { display: inline-flex; gap: var(--s-2); padding: 3px; border-radius: var(--r-pill); background: var(--surface); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }
-.seg button { height: 32px; padding: 0 var(--s-7); border-radius: var(--r-pill); font: 600 13px/1 var(--ui); color: var(--ink-2); white-space: nowrap; transition: background var(--d-fast), color var(--d-fast); }
+.seg button { height: 32px; padding: 0 var(--s-7); border-radius: var(--r-pill); font: 600 13px/1 var(--ui); color: var(--ink-2); white-space: nowrap; text-align: center; transition: background var(--d-fast), color var(--d-fast); }
 .seg button[aria-selected="true"] { background: var(--ink); color: var(--ink-inv); }
 @media (hover: hover) and (pointer: fine) { .seg button:not([aria-selected="true"]):hover { color: var(--ink); } }
 .chips { display: flex; gap: var(--s-3); flex-wrap: wrap; }
@@ -234,10 +236,18 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .trow .idx { font: 600 var(--t-base)/1 var(--ui); color: var(--ink-2); text-align: center; font-variant-numeric: tabular-nums; position: relative; display: grid; place-items: center; }
 /* Au survol, l'index laisse la place au bouton lecture : un titre se lance d'un clic, il faut le voir. */
 .trow .idx .hover-play { display: none; }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .trow:hover .idx .n, .trow:hover .idx .eq { display: none; }
   .trow:hover .idx .hover-play { display: grid; place-items: center; color: var(--ink); }
 }
+/* Même geste sur une ligne à pochette (bibliothèque, recherche, playlists, file) : le triangle se pose
+   sur la pochette au survol. */
+.trow .art { position: relative; display: block; width: 48px; border-radius: var(--r-sm); overflow: hidden; }
+.trow .art .hover-play { position: absolute; inset: 0; display: none; place-items: center; color: var(--ink);
+  background: color-mix(in srgb, var(--bg) 50%, transparent); }
+.trow .art .hover-play svg { width: 20px; height: 20px; }
+@media (hover: hover) and (pointer: fine) { .trow:hover .art .hover-play { display: grid; } }
+.trow:focus-visible .art .hover-play { display: grid; }
 .trow:focus-visible .idx .n, .trow:focus-visible .idx .eq { display: none; }
 .trow:focus-visible .idx .hover-play { display: grid; place-items: center; color: var(--ink); }
 .trow .cover { width: 48px; }
@@ -353,6 +363,11 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .hero .meta a { color: var(--ink); font-weight: 600; }
 .hero .actions { display: flex; align-items: center; gap: var(--s-4); margin-top: var(--s-3); flex-wrap: wrap; }
 .hero .actions .play-btn { margin-left: auto; width: 56px; height: 56px; }
+/* Toutes les commandes d’en-tête offrent 44 px et partagent le même axe. */
+.hero .actions .icon-btn { width: 44px; height: 44px; }
+.hero .actions .btn { height: 44px; }
+/* Artiste, iPhone : « Suivre » s’aligne sur le texte à gauche, lecture et aléatoire sur la gouttière à droite. */
+.hero .actions.artist-actions .follow-btn { order: -1; margin-right: auto; }
 .hero .band { margin-top: var(--s-2); }
 .hero.mixhero .jcard { width: min(62vw, 260px); justify-self: center; aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 14px 16px; background: var(--lead); color: var(--ink-inv); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
 .hero.mixhero .jcard.light { color: var(--ink); }
@@ -389,7 +404,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .mini .s { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini .icon-btn { color: var(--ink); }
 .mini .icon-btn.liked { color: var(--like); }
-.mini .track { position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: rgba(255, 255, 255, .14); border-radius: 1px; overflow: hidden; }
+/* Trait franc : 3 px sur un fond assez clair pour se lire, partie écoutée dans l’encre du contexte. */
+.mini .track { position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; background: color-mix(in srgb, var(--ink) 26%, transparent); border-radius: 2px; overflow: hidden; }
 .mini .track i { position: absolute; inset: 0; transform-origin: left; background: var(--lead, var(--ink)); transform: scaleX(var(--p, 0)); }
 .mini .pending { position: absolute; inset: 0; background: rgba(35, 36, 40, .94); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s-6); padding: 0 var(--s-7); font-size: var(--t-md); }
 
@@ -397,8 +413,9 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .sheet-player { position: fixed; inset: 0; z-index: 60; background: var(--bg); transform: translateY(100%); transition: transform var(--d-slow) var(--ease), visibility 0s linear var(--d-slow);
   visibility: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .sheet-player.open { transform: none; visibility: visible; transition: transform var(--d-slow) var(--ease); }
-.sheet-player .tint { position: absolute; inset: 0 0 auto; height: 70vh; opacity: .22; background: linear-gradient(to bottom, var(--lead, transparent), transparent); pointer-events: none; }
-.np { position: relative; max-width: 520px; margin: 0 auto; padding: calc(var(--safe-t) + var(--s-3)) var(--s-9) calc(var(--safe-b) + var(--s-9)); display: grid; gap: 0; }
+/* Le dégradé commence sous l’en-tête et reste derrière le contenu : « Depuis … » se lit sur le fond net. */
+.sheet-player .tint { position: absolute; inset: calc(var(--safe-t) + var(--s-3) + 48px) 0 auto; z-index: 0; height: 70vh; opacity: .22; background: linear-gradient(to bottom, var(--lead, transparent), transparent); pointer-events: none; }
+.np { position: relative; z-index: 1; max-width: 520px; margin: 0 auto; padding: calc(var(--safe-t) + var(--s-3)) var(--s-9) calc(var(--safe-b) + var(--s-9)); display: grid; gap: 0; }
 .np-top { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; height: 48px; }
 .np-top .ctx { text-align: center; min-width: 0; }
 .np-top .ctx small { display: block; font-size: 11px; color: var(--ink-2); }
@@ -507,6 +524,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .pick .t { font: 600 14.5px/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pick .s { font-size: var(--t-md); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pick.owned { opacity: .55; }
+.stickybar.end { justify-content: flex-end; }
 .stickybar { position: sticky; bottom: calc(var(--tabbar-h) + var(--mini-h) + var(--safe-b) + 22px); margin: var(--s-7) var(--gutter) 0; padding: var(--s-5) var(--s-5) var(--s-5) var(--s-7); border-radius: var(--r-pill); background: var(--raised-2);
   display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); box-shadow: var(--shadow-float); z-index: 5; font-size: var(--t-md); }
 
@@ -598,6 +616,13 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .hero .cover, .hero.mixhero .jcard { width: 232px; justify-self: start; }
   .hero h1 { font-size: clamp(48px, 5.4vw, 88px); }
   .hero .actions .play-btn { margin-left: 0; order: -1; }
+  .hero .actions.artist-actions .follow-btn { order: 0; margin-right: 0; }
+  .trow .art { width: 40px; border-radius: var(--r-xs); }
+  /* Recherche : une colonne recentrée, un champ à taille de champ. */
+  .search-col { max-width: 880px; margin: 0 auto; }
+  .search-col .searchbox { max-width: 560px; }
+  /* Bibliothèque : colonnes bornées, contenu recentré ; la ligne ne s’étale plus sur toute la page. */
+  .lib-col { max-width: 960px; margin: 0 auto; }
 
   /* Quatre colonnes seulement si la ligne porte une cellule album : une tracklist d’album n’en a pas,
      et le groupe de droite se retrouvait dans la colonne centrale, cœurs au milieu de la page. */
@@ -612,6 +637,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .crow { border-radius: var(--r-sm); margin: 0 calc(var(--gutter) - var(--s-6)); padding: var(--s-3) var(--s-6); }
   .np { max-width: 1120px; grid-template-columns: minmax(0, 1fr) 380px; column-gap: var(--s-12); align-items: start; padding-top: var(--s-9); }
   .np-top { grid-column: 1 / -1; }
+  .sheet-player .tint { top: calc(var(--s-9) + 48px); }
   .np-main { display: grid; max-width: 520px; width: 100%; justify-self: center; }
   .np-queue { margin-top: var(--s-8); border-top: 0; padding-top: 0; }
   .pick, .dl { padding-left: var(--gutter); padding-right: var(--gutter); }
@@ -719,8 +745,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .mix-perso-item .t { font: 650 var(--t-base)/1.2 var(--ui); }
 .mix-perso-item .s { color: var(--ink-3); font: 500 var(--t-sm)/1.3 var(--ui); }
 .mix-perso-item:active { background: var(--raised); }
-.mix-perso-empty { display: grid; justify-items: start; gap: var(--s-6); }
-.mix-perso-empty p { color: var(--ink-2); font-size: var(--t-md); line-height: 1.45; max-width: 56ch; }
+/* Section vide : une phrase courte, l’action reste celle de l’en-tête. */
+.section-empty { font-size: var(--t-md); line-height: 1.45; }
 .pick-list { max-height: min(46vh, 320px); overflow-y: auto; display: grid; gap: 2px; padding: 4px 0; }
 .pick { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-sm); color: var(--ink-2); }
 .pick.on { background: var(--raised); color: var(--ink); }

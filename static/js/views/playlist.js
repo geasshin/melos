@@ -42,7 +42,7 @@ function Reorder({ playlist, tracks, done }) {
         <button class="icon-btn" aria-label=${`Descendre ${t.title}`} disabled=${i === order.length - 1} onClick=${() => moveItem(i, 1)}><${Icon} name="down" /></button>
       </div>
     </div>`)}</div>
-    <div class="stickybar"><span>Utilise les flèches pour changer l’ordre.</span>
+    <div class="stickybar end">
       <div style=${{ display: 'flex', gap: '8px' }}><button class="btn btn-sm btn-secondary" onClick=${() => done(false)}>Annuler</button>
       <button class="btn btn-sm btn-primary" disabled=${saving} onClick=${save}>Enregistrer</button></div></div>`;
 }
@@ -75,10 +75,10 @@ export function PlaylistView({ params }) {
     <div class="hero">
       <${Mosaic} covers=${playlist.covers} name=${playlist.name} />
       <div class="info">
-        <div class="kind">${radar ? 'Playlist gérée par Melos' : 'Playlist'}</div>
+        ${!radar && html`<div class="kind">Playlist</div>`}
         <h1>${playlist.name}</h1>
         <${Band} seed=${playlist.name} />
-        <div class="meta">${plural(playlist.track_count, 'titre', 'titres')}${playlist.duration ? ' · ' + fmtTotal(playlist.duration) : ''}${radar ? ' · ' + (playlist.description || '') : ''}</div>
+        <div class="meta">${plural(playlist.track_count, 'titre', 'titres')}${playlist.duration ? ' · ' + fmtTotal(playlist.duration) : ''}</div>
         <div class="actions">
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire la playlist'}
             onClick=${() => (isThis ? player.toggle() : player.playList(tracks, 0, context))} />

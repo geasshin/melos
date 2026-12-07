@@ -5,7 +5,7 @@ import { ui, useStore } from './store.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
 import * as actions from './actions.js';
-import { Cover, BandChip, Ring } from './ui.js';
+import { Cover, BandChip, Ring, RowArt } from './ui.js';
 import { bandFor, fmtTime } from './fmt.js';
 import { link, navigate } from './router.js';
 
@@ -122,7 +122,8 @@ export function MiniPlayer() {
   if (!s.track && !s.pending) return null;
   const t = s.track;
   const lead = ctxLead(s.context);
-  return html`<div class="mini" style=${{ '--lead': lead || '#f1f0ec' }} role="region" aria-label="Lecteur">
+  // Sans contexte, la partie écoutée prend l’encre de ce qui joue (soleil) : le trait reste coloré.
+  return html`<div class="mini" style=${{ '--lead': lead || 'var(--active)' }} role="region" aria-label="Lecteur">
     ${t ? html`
       <button class="tap" style=${{ display: 'contents' }} onClick=${() => ui.set({ playerOpen: true })} aria-label="Ouvrir la lecture en cours">
         <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} />
@@ -172,7 +173,7 @@ export function QueueList({ limit }) {
   return html`<div class="tracks">${upcoming.map((t, k) => {
     const i = index + 1 + k;
     return html`<div class="trow" key=${t.id + ':' + i} role="button" tabindex="0" onClick=${() => player.jump(i)}>
-      <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} />
+      <${RowArt} track=${t} />
       <div class="txt"><div class="t">${t.title}</div><div class="s"><span class="ellipsis">${t.artist_credit || t.artist}</span></div></div>
       <div class="end">
         <button class="icon-btn" aria-label="Monter" onClick=${(e) => { e.stopPropagation(); player.move(i, Math.max(index + 1, i - 1)); }} disabled=${i === index + 1}><${Icon} name="up" /></button>
