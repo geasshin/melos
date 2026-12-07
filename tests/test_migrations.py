@@ -166,7 +166,7 @@ def test_migration_keeps_every_row_and_every_value(tmp_path: Path, version: int,
 
         # Les tables ajoutées depuis, et la colonne du schéma 8.
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert {"unavailable_tracks", "tracks_fts", "settings"} <= tables
+        assert {"unavailable_tracks", "tracks_fts", "settings", "jobs"} <= tables
         assert "smart_playlists" not in tables  # schéma 9 : les playlists à règles n’existent plus
         assert {"liked", "liked_at"} <= _columns(conn, "albums")
         assert {"track_no", "disc_no", "year", "liked"} <= _columns(conn, "downloads")
@@ -211,16 +211,21 @@ def test_migration_keeps_every_row_and_every_value(tmp_path: Path, version: int,
         assert [play["track_id"] for play in plays] == [1, 2]
         assert [play["played_at"] for play in plays] == ["2026-11-02T21:00:00Z", "2026-11-03T08:30:00Z"]
         play_columns = _columns(conn, "plays")
-        if version < 5:
-            # Cette copie n’existe que pour les bases reconstruites par la migration : le bloc
-            # SCHEMA ne la déclare pas, une base neuve au schéma 8 n’a pas ces colonnes.
-            assert {"title", "artist", "duration"} <= play_columns
+        # Schéma 10 : le bloc SCHEMA ne déclarait pas cette copie, donc une base neuve ne l’avait
+        # pas alors qu’une base migrée depuis v4 l’avait. Après migration, les deux se rejoignent.
+        assert {"title", "artist", "duration"} <= play_columns
         for play, track_id in zip(plays, (1, 2)):
             track = TRACKS[track_id - 1]
-            if "title" in play_columns:
+            if version < 5:
+                # Reconstruite par la migration du schéma 5, qui recopie le titre depuis `tracks`.
                 assert play["title"] == track[0]
                 assert play["artist"] == "Angèle"
                 assert play["duration"] == pytest.approx(track[8])
+            else:
+                # Cette version ne déclarait pas ces colonnes : il n’y a rien à recopier.
+                assert play["title"] is None
+                assert play["artist"] is None
+                assert play["duration"] is None
             assert play["played_at"] and play["seconds"] is not None
 
         # Les albums aimés (schéma 8) : la migration fige ce que la bibliothèque affichait.
