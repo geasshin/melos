@@ -522,3 +522,51 @@ gratuite. Les trois premiers débloquent F1, F2, F3 et A1.
 5. **D1, D2, C1** : la file éditable, le mois, la fusion d’artistes.
 6. **D3, D4, G2, G3, G4** : la découverte, les paroles, et le rangement.
 7. **E3** : la notarisation, le jour où l’app doit se donner sans explication.
+
+---
+
+## 10. Jalon correctif : les corrections relevées à l’usage
+
+Ce jalon se remplit **une correction à la fois**, au fil des essais d’Aurélien. Chaque entrée reçoit un
+numéro (`C-xx`), un écran, ce qu’on voit, ce qu’on veut, et sa taille. Une correction faite passe en
+« fait » avec sa version. Rien n’entre ici sans une observation réelle : c’est un carnet de défauts
+constatés, pas une liste d’envies.
+
+### La règle d’ensemble : deux effets, pas trois
+
+Décidée le 7 décembre en même temps que ces corrections, elle s’applique partout et prime sur le reste.
+
+- **Écouter** (un appui sur la ligne, sur le triangle) : le titre ou l’album se télécharge et se joue.
+  Sans like.
+- **Aimer** (le cœur) : le titre ou l’album se télécharge et entre dans la bibliothèque, sans se jouer.
+- **L’icône de téléchargement disparaît** de tout le langage visuel : plus de flèche sur les lignes,
+  plus de bouton « télécharger » à côté d’un nom d’album. L’écran Téléchargements reste, pour suivre
+  ce qui arrive.
+- Aucun texte qui explique le mécanisme : l’interface montre l’action, elle ne la documente pas.
+
+### Les corrections
+
+| # | Écran | Ce qu’on voit | Ce qu’on veut | Taille |
+|---|---|---|---|---|
+| C-01 | Téléphone, lecteur réduit | La ligne de progression est un trait de 2 px à 14 % de blanc sur fond sombre : illisible, seul le point blanc avance | Un trait franc (3 px, contraste suffisant) avec la partie écoutée colorée | S |
+| C-02 | Téléphone, lecteur plein écran | « Depuis la bibliothèque » est voilé : le dégradé de pochette (`.tint`, 70 vh, opacité .22) passe **au-dessus** de l’en-tête | Le dégradé derrière le contenu, ou arrêté sous l’en-tête ; texte net | S |
+| C-03 | Recherche | Aucun historique : chaque recherche repart de zéro | Les artistes récents en cercles, puis les dernières requêtes, d’un appui | M |
+| C-04 | Recherche | Le paragraphe « Ta bibliothèque s’affiche dès la première lettre, le catalogue suit… » | Supprimé | S |
+| C-05 | Téléphone, Bibliothèque | Les libellés des onglets ne sont pas centrés : « Titres » a 10 px à gauche et 23 px à droite | Centrage réel dans le bouton | S |
+| C-06 | Téléphone et Mac | Créer une playlist demande de passer par la Bibliothèque ; rien d’accessible d’un geste | Un « + » dans la barre du bas (mix, playlist, playlist à règles) ; même entrée dans la barre latérale du Mac | M |
+| C-07 | Accueil | La page propose mix, ajouts, titres récents, mais aucune playlist | Deux ou trois playlists récentes, d’un appui | S |
+| C-08 | Fiche artiste, téléphone | Les boutons (lecture, aléatoire, suivre) ne sont pas alignés | Une rangée alignée, cibles de 44 px | S |
+| C-09 | Fiche artiste | L’encart « Artiste » au-dessus du nom et « 8 titres dans ta bibliothèque · un album » | Retirés ou repensés : ces précisions écrites à la main ne disent rien d’utile | S |
+| C-10 | Fiche artiste | Sur une grande discographie, impossible de séparer albums, singles, EP ni de trier par date | Un filtre albums / singles / EP et un tri par date | M |
+| C-11 | Fiche artiste, albums | Un bouton télécharger à côté du like sur chaque album | Le cœur seul : il télécharge et garde ; le play télécharge et joue | S |
+| C-12 | Partout | Il reste des flèches et des boutons de téléchargement dans le langage visuel | Plus aucun (voir la règle d’ensemble) | S |
+| C-13 | Bibliothèque, Recherche, Playlists | Le triangle de lecture n’apparaît pas au survol ; il n’existe que dans les tracklists d’album et la fiche catalogue | Le même survol partout où une ligne se joue | M |
+| C-14 | Mac, Recherche | Le champ de recherche est immense et la page en dessous est vide | Colonne recentrée, champ à taille de champ | S |
+| C-15 | Mac, Bibliothèque | Titre à gauche, album très loin, durée encore plus loin : la ligne s’étale sur toute la page | Colonnes bornées, contenu recentré | S |
+| C-16 | Radar et playlist Radar | L’encart « Playlist gérée par Melos » au-dessus du nom | Retiré | S |
+| C-17 | Radar | Les phrases « Les sorties des artistes que tu suis arrivent ici, déjà téléchargées… » | Une phrase au plus, ou rien : l’écran vide dit déjà « Rien de neuf pour l’instant » | S |
+| C-18 | Toutes les pages | Trop de sous-textes qui expliquent le mécanisme | Les supprimer ; garder ce qui oriente, pas ce qui documente ; revoir le style de ceux qui restent | M |
+
+Ordre proposé : **C-12 avec C-11 et C-13** (un seul chantier, la règle des deux effets), puis les
+corrections d’une ligne (C-04, C-05, C-16, C-17, C-09, C-01, C-02), puis C-06 et C-07, puis C-03,
+C-10, C-14, C-15, et C-18 en dernier parce qu’il touche toutes les pages.
