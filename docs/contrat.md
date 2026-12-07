@@ -34,8 +34,10 @@ Track    {id, title, artist, artist_id, artist_credit, album, album_id, track_no
           stream ("/api/stream/<id>"), deletable, gain (1.0 si non mesuré)}
 Album    {id, title, artist, artist_id, year, cover, track_count, duration, added_at}
 Artist   {id, name, image, cover, track_count, album_count, followed, deezer_id}
-Playlist {id, name, kind ('user'|'radar'), description, track_count, duration, covers [≤4], created_at,
-          updated_at, editable}
+Playlist {id, name, kind ('user'|'radar'), description, image, track_count, duration, covers [≤4],
+          created_at, updated_at, editable}
+CustomMix {id, name, created_at, day, artists [{id, name}], track_count, duration, covers [≤4],
+          image, pictures [≤4]}
 Download {id, status, source, title, artist, album, video_id, thumbnail, progress (0..1), error,
           track_id, track (Track|null), playlist_id, candidates ([Candidate] si status 'choice'),
           created_at, updated_at}
@@ -413,6 +415,66 @@ indexé, texte brut, tokenizer `unicode61 remove_diacritics 2`) ; supprimer un t
 par déclencheur. Au premier démarrage, une passe bornée indexe les caches déjà présents. Le
 planificateur récupère ensuite les paroles des titres aimés qui n’en ont pas, un titre par minute et
 seulement réseau actif ; le cache négatif de sept jours évite de redemander.
+
+## Ajouts du 7 décembre, lot « meta » (schéma 13)
+
+Relier un fichier déplacé, corriger un album, fusionner deux artistes, choisir une pochette :
+toutes ces routes écrivent la base seulement. Aucun fichier audio n’est ouvert, déplacé, renommé,
+retagué ni supprimé, et chaque réponse d’écriture reste dans les formes ci-dessus.
+
+```text
+POST /api/tracks/<id>/relink        {path} → {"track": Track}
+    422 path_invalid (« Fichier introuvable : … », « Ce n’est pas un fichier. »)
+    422 format_unsupported | duration_mismatch
+    409 path_in_use | 404 track_not_found
+POST /api/tracks/relink-folder      {from, to} → {"relinked": n, "missing": n}
+    422 path_invalid
+POST /api/albums/<id>/cover         corps image brut (Content-Type image/*) ou {"url": …}
+                                    → {"album": Album}
+    413 image_too_large | 422 image_invalid | image_missing | image_host_refused |
+        image_unavailable | 404 album_not_found
+PATCH /api/albums/<id>              {title?, artist?, year?} → {"album": Album}
+    422 unknown_field | no_fields | title_invalid | artist_invalid | year_invalid
+    404 album_not_found | 409 album_exists
+GET  /api/artists/<id>/merge-preview?into=<id2>
+                                    → {"from": Artist, "into": Artist, "tracks": n, "albums": n,
+                                       "conflicts": [titres d’albums présents chez les deux]}
+    404 artist_not_found | 422 same_artist | artist_invalid
+POST /api/artists/<id>/merge        {into} → {"artist": Artist}
+    404 artist_not_found | 422 same_artist | artist_invalid
+POST /api/playlists/<id>/image      corps image brut → {"playlist": Playlist}
+DELETE /api/playlists/<id>/image    → {"playlist": Playlist}   (image: null)
+    409 playlist_locked (le Radar est géré par Melos) | 404 playlist_not_found
+POST /api/custom-mixes/<id>/image   corps image brut → {"mix": CustomMix}
+DELETE /api/custom-mixes/<id>/image → {"mix": CustomMix}       (image: null)
+    404 custom_mix_not_found
+```
+
+`relink` relie la ligne existante au fichier qui a bougé : l’identifiant, les likes, les écoutes et
+les playlists ne changent pas, seuls `path`, `size` et `mtime` suivent le fichier. Le nouveau
+fichier doit exister, être d’un format que Melos lit (`audio.PLAYABLE_EXTS`), n’être le fichier
+d’aucun autre titre (même comparaison de chemin réel que l’import, un lien symbolique compris) et
+durer à cinq secondes près de la durée connue quand les deux existent, sinon 422
+« Ce fichier ne semble pas être le même morceau (durée différente). ». Un fichier hors du dossier
+musique laisse `managed = 0` : `models.can_delete_file` refusera ensuite de l’envoyer à la corbeille.
+`relink-folder` fait le même travail pour tous les titres introuvables dont le chemin commence par
+`from`, en essayant `to` suivi du reste du chemin ; `missing` compte les titres visés qui n’ont pas
+pu être reliés (fichier absent, durée différente ou fichier déjà pris), et `relinked + missing`
+couvre exactement les chemins sous `from`.
+
+Les images téléversées (pochette d’album, image de playlist ou de mix) sont validées par leurs
+premiers octets (JPEG `FF D8 FF`, PNG `89 50 4E 47`, WebP `RIFF….WEBP`), refusées à plus de 8 Mo
+(413) et enregistrées dans le dossier des pochettes sous un nom tiré de leur empreinte, servies par
+`/media/covers/<nom>`. `image`, `covers` et `pictures` sont toujours des adresses, jamais un nom de
+fichier : `pictures` passe par `/api/image?u=…` comme toute image distante. Une pochette choisie
+pose `albums.cover_locked = 1` et ses titres la suivent : la réparation automatique des vignettes
+(`library._remember_album`) ne remplace plus une pochette choisie, même non carrée.
+
+Une fusion d’artistes est une transaction : les titres et les albums passent à `into`, un album dont
+le titre normalisé existe chez les deux fusionne ses titres dans celui de `into`, les suivis et les
+mix qui pointaient l’ancien pointent `into` sans doublon, `deezer_id` et `image_url` de `into` sont
+gardés et complétés par ceux de l’ancien s’ils manquaient, puis l’ancien artiste est supprimé.
+`id == into` est un 422 `same_artist`.
 
 ## Les lots et leurs fichiers
 
