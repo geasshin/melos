@@ -813,3 +813,19 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .swap > * { grid-area: 1 / 1; text-align: center; }
 .swap > :last-child, .swap[data-busy="true"] > :first-child { visibility: hidden; }
 .swap[data-busy="true"] > :last-child { visibility: visible; }
+
+/* ------------------------------------------------------------------ cibles tactiles */
+/* Au doigt, toute commande offre au moins 44 × 44 px, sans changer son dessin : une zone
+   invisible centrée sur le bouton prolonge la cible quand le bouton est plus petit. */
+@media (pointer: coarse) {
+  .icon-btn::before, .btn-sm::before, .nav-back::before, .chip-btn::before, .section-head .more::before,
+  .dz-play::before, .hero .meta a::before {
+    content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  .btn-sm, .nav-back, .chip-btn, .section-head .more, .dz-play, .hero .meta a { position: relative; }
+  /* Les onglets de la bibliothèque défilent dans leur pilule, qui rognerait une zone invisible :
+     la rangée entière passe à 44 px, pilule et bouton de tri alignés. */
+  .seg button { height: 38px; }
+  .sort-btn { height: 44px; min-width: 44px; justify-content: center; }
+}
