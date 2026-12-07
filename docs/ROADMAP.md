@@ -2,9 +2,9 @@
 
 **Par où commencer, 7 décembre 2026.** Ce document a deux âges. Les sections **1 à 8** sont le plan
 d’origine (6 décembre) : elles disent pourquoi les choses sont faites comme elles sont, et plusieurs de
-leurs entrées sont **terminées**. Les sections **9 à 13** sont l’état à jour : §9 les chantiers qui
-restent, §10 le carnet de corrections, §11 la performance, §12 la revérification, §13 les décisions en
-attente. **Une session qui implémente commence par §13, puis §9 et §10.** Elle ne relit pas §1 à §8
+leurs entrées sont **terminées**. Les sections **9 à 15** sont l’état à jour : §9 les chantiers qui
+restent, §10 le carnet de corrections, §11 la performance, §12 la revérification, §13 le hors ligne sur
+l’iPhone, §14 l’import, §15 les décisions. **Une session qui implémente commence par §15, puis §9 et §10.** Elle ne relit pas §1 à §8
 comme une liste de tâches.
 
 Ce document dit ce qui reste à faire, dans quel ordre, et à quoi on reconnaîtra que c’est fait. Il
@@ -745,16 +745,76 @@ document qu’on lit avant de dire qu’une version est stable, pas le nombre de
 
 ---
 
-## 13. Décisions prises, et ce qui reste à trancher
+## 13. Hors ligne sur l’iPhone : ce que ça veut dire, et ce qu’on peut faire
 
-Trois choix commandaient plusieurs chantiers. Ils sont tranchés, avec leur conséquence.
+**Le constat.** La musique n’est jamais sur le téléphone. L’iPhone joue une adresse servie par le Mac
+(`/api/stream/<id>`, avec Range), et le service worker n’a jamais le droit de mettre en cache `/api/`
+ni `/media/` (c’est écrit dans `static/sw.js`). Donc : Mac injoignable, ou téléphone sans réseau, et le
+morceau s’arrête au bout des quelques secondes déjà en mémoire. Les fichiers sont bien locaux, mais
+**locaux sur le Mac**, pas sur l’iPhone.
+
+**Conséquence pour le train.** Mac fermé, c’est une mise en veille : le serveur n’existe plus, même si
+le téléphone a de la 4G. Le tailnet tombe avec le Mac. Il n’y a donc pas de réglage magique côté réseau :
+la seule réponse fiable est **d’avoir la musique sur le téléphone avant de partir**.
+
+| # | Chantier | Aujourd’hui | Ce que ça change | Taille |
+|---|---|---|---|---|
+| I1 | Le morceau en cours survit aux coupures | Quelques secondes de tampon seulement : un tunnel coupe la lecture | Le morceau en cours est récupéré **en entier** au démarrage (3 à 4 Mo) et joué depuis la mémoire : un trou de réseau de trente secondes ne s’entend plus | S |
+| I2 | Garder de la musique sur le téléphone | Rien n’est stocké sur l’iPhone | L’action **« Sur cet iPhone »** existe là où la musique se choisit : un album, une playlist, un mix, une sélection de titres, et — en un geste de plus, avec la taille annoncée — toute la bibliothèque. Les fichiers partent dans le stockage du navigateur et se jouent sans réseau | L |
+| I3 | Le petit catalogue local | Sans le Mac, l’interface s’ouvre mais ne sait rien : les pages se remplissent par l’API | Les métadonnées et les pochettes de ce qui est gardé sont enregistrées avec l’audio : la bibliothèque, l’album et la playlist s’affichent **sans réseau**, et les titres non gardés s’annoncent comme tels au lieu de tourner dans le vide | M |
+| I4 | L’écran « Sur cet iPhone » | Aucun endroit ne dit ce qui est sur le téléphone ni la place que ça prend | Un écran qui liste ce qui est gardé, sa taille, l’espace libre du téléphone, et qui permet d’effacer un album, une playlist ou tout. Accessible depuis Réglages et depuis la Bibliothèque | M |
+| I5 | La file de transfert | Rien | Les demandes s’enchaînent une par une, avec une progression visible, la possibilité de mettre en pause et de reprendre ; un transfert interrompu repart au lieu de laisser un fichier à moitié écrit | M |
+| I6 | Le mode train, écrit | Rien n’est dit à l’écran | Une note dans Réglages › Sur l’iPhone : ce qui marche sans réseau, ce qui ne marche pas, ce qu’il faut préparer avant de partir, et `caffeinate -s` **capot ouvert** pour qui préfère le réseau | S |
+| I7 | **Les données du site peuvent être effacées** | C’est une PWA : la musique gardée vit dans le stockage du site. Vider les données du site (Réglages › Safari › Avancé › Données des sites), retirer l’icône de l’écran d’accueil, ou une éviction sous pression de stockage effacent tout, sans que Melos le sache | Melos **le dit** avant le premier téléchargement, **détecte** au lancement ce qui manque et le signale (« 42 titres gardés ont disparu, les reprendre ? »), et propose de retélécharger en un geste. À vérifier sur l’appareil : vider l’historique de Safari ne devrait pas toucher une PWA installée, mais supprimer les données du site, oui | M |
+
+**Le nom du geste est confié à l’agent qui l’implémente** (décidé le 7 décembre) : il choisit le meilleur
+libellé en fonction du comportement réel et du design, le justifie par une capture, et l’inscrit ici.
+Deux pistes, aucune retenue d’avance : « Sur cet iPhone », clair sur le téléphone mais muet ailleurs ;
+« Mode hors ligne », compris partout mais qui ne dit pas que la musique descend sur l’appareil. Une
+variante possible : un libellé qui s’adapte à l’appareil.
+
+Trois choses à tenir pendant l’implémentation, pour que ce soit intégré et pas posé à côté :
+
+- **Un seul titre, deux endroits.** Ce qui est sur le téléphone reste le même titre de la bibliothèque : pas
+  de doublon, pas de seconde fiche. La copie locale est un fichier de plus pour le même identifiant, et le
+  lecteur prend la copie locale quand elle existe.
+- **Le téléchargement du Mac et celui du téléphone ne se mélangent pas** à l’écran : l’écran
+  Téléchargements suit ce que le Mac va chercher sur le catalogue ; l’écran « Sur cet iPhone » suit ce qui
+  est déjà là et part sur le téléphone. Deux choses différentes, deux endroits.
+- **La place n’est pas la contrainte** : l’iPhone d’Aurélien a 128 Go et moins de 30 Go occupés, donc on
+  n’évince rien par défaut. `navigator.storage.persist()` est demandé à l’installation pour que le
+  navigateur ne nettoie pas de lui-même, et l’espace utilisé est affiché, sans politique d’éviction
+  automatique tant que ce n’est pas nécessaire.
+
+Référence de taille : un titre en m4a pèse 3 à 4 Mo, donc 500 titres font environ 2 Go. Toute la
+bibliothèque tient sur l’appareil ; la limite est le temps de transfert, pas le disque.
+
+Ce qui n’est pas une option : garder le Mac éveillé capot fermé demande `sudo pmset -a disablesleep 1`,
+qui fait chauffer la machine et qu’il faut défaire après. À ne pas proposer comme réglage par défaut.
+
+## 14. Importer de la musique, d’un seul geste
+
+Aujourd’hui l’import lit les tags des fichiers et s’arrête là (`library.import_folder`) ; il n’y a
+**pas de lien avec le catalogue à l’import**, et aucun chemin pour faire entrer un fichier isolé. Trois
+besoins, un seul geste : on choisit un dossier ou un fichier, et Melos décide.
+
+| # | Chantier | Aujourd’hui | Ce que ça change | Taille |
+|---|---|---|---|---|
+| J1 | Un bouton, un seul | « Importer un dossier » existe dans la Bibliothèque et les Fichiers ; aucun import de fichier seul, et l’entrée n’est pas au même endroit selon la page | **Un bouton « Importer de la musique »**, toujours au même endroit, qui accepte un dossier ou des fichiers | S |
+| J2 | Un dossier qui est un album | L’album est déduit des tags, sans lien avec le catalogue : pochette du fichier, tracklist réelle inconnue, risque de doublon avec une fiche existante | Détection (même album, même artiste, plusieurs pistes), recherche du **même album au catalogue**, et si trouvé : pochette officielle, tracklist, numéros de piste, rattachement à la fiche existante au lieu d’en créer une seconde. C’est le cas PNL : les fichiers sont locaux, la fiche vient du catalogue | M |
+| J3 | Un dossier de musique en vrac | Importe, mais rien ne dit ce qui est album et ce qui ne l’est pas | Import silencieux en titres, sans création d’album si les tags ne dessinent pas un album cohérent | S |
+| J4 | Un fichier seul, ou un fichier déjà présent | La page « Fichiers sans fiche » ne propose que d’importer un dossier entier (A11) | Accepter un fichier isolé à l’import, et adopter un fichier déjà dans le dossier musique sans créer de doublon | S |
+
+## 15. Décisions prises, et ce qui reste à trancher
+
+Les choix qui commandaient plusieurs chantiers. Ils sont tranchés, avec leur conséquence.
 
 Tranchées par Aurélien le 7 décembre.
 
 | # | Décision | Ce qui en découle |
 |---|---|---|
 | D1 | **Les playlists à règles disparaissent totalement** | C-28 s’applique tel qu’écrit : code, table `smart_playlists`, routes `/api/smart`, tests et entrées de navigation partent. Migration 9, qui supprime la table et se dit à l’écran |
-| D2 | **Supprimer un fichier le met à la corbeille macOS** | A5 change de nature : `unlink` devient un déplacement vers la corbeille (récupérable dans le Finder). Question ouverte, à trancher à l’implémentation : faut-il une vue « récemment supprimés » **dans l’app** ? Sans elle, la restauration se fait dans le Finder, ce qui est acceptable mais moins évident |
+| D2 | **Supprimer un fichier le met à la corbeille macOS** | A5 change de nature : `unlink` devient un déplacement vers la corbeille (récupérable dans le Finder). **Pas de vue « récemment supprimés » dans l’app** : la corbeille du Finder suffit, décidé le 7 décembre. Melos ne garde donc aucune trace des fichiers supprimés, et le message de confirmation le dit (le fichier va dans la corbeille, il se restaure depuis le Finder) |
 | D3 | **Le libellé de contexte (C-27) est un travail de design** | L’agent chargé du design propose la meilleure solution, la justifie par une mesure et une capture, et l’inscrit ici. Aucune des trois options n’est retenue d’avance : le bloc de gauche, le libellé sans rayures et le libellé conditionnel restent des pistes |
 
 ### Ce que j’ajouterais, et qui manquait
@@ -769,10 +829,10 @@ Trouvé en relisant le code, pas en imaginant : ces cinq points ne sont dans auc
 | A8 | La discographie s’arrête à 100 albums | `artist_albums` demande `limit=100`, sans pagination | Lire les pages suivantes : un artiste à 200 sorties reste complet | S |
 | A9 | Réparer le serveur permanent | Si le LaunchAgent casse (mise à jour de macOS, dossier déplacé), aucun écran ne propose de le réinstaller | Un bouton « Réparer le serveur » dans les réglages, qui réécrit le LaunchAgent et le recharge | S |
 
-| A10 | Le volume change d’un morceau à l’autre | Aucune normalisation : un titre venu de YouTube et un fichier importé n’ont pas le même niveau, il faut régler le volume à chaque lecture | Normalisation au moment du téléchargement, ou au rendu (gain calculé une fois, stocké par titre), avec un interrupteur dans les réglages. À mesurer : le gain réel entre deux titres de la bibliothèque | M |
+| A10 | Le volume change d’un morceau à l’autre (**retenu le 7 décembre**) | Aucune normalisation : un titre venu de YouTube et un fichier importé n’ont pas le même niveau | Mesurer le niveau intégré de chaque titre (ffmpeg, analyse sans ré-encodage), le stocker, et **niveler vers le bas** au rendu avec `audio.volume` : le Web Audio reste interdit, il ne joue pas écran verrouillé. Interrupteur dans les réglages, mesure avant/après sur deux titres réels | M |
 | A11 | Adopter un fichier déjà présent | La page « Fichiers sans fiche » ne propose que « Importer un dossier » ; un fichier isolé ne peut pas entrer seul | Un bouton par fichier, ou une adoption de la sélection, qui crée la fiche sans déplacer le fichier | S |
-| A12 | Corriger un album | Un titre s’édite (titre, artiste, album, année), un album non : un nom d’album faux se corrige titre par titre | La même feuille au niveau de l’album : titre, artiste, année, pochette (rejoint C4) | S |
-| A13 | Une file par appareil, ou une seule pour tout le monde ? | La file et la position vivent côté serveur : lancer un morceau sur l’iPhone déplace la lecture du Mac | À trancher : file commune assumée (on reprend sur l’autre appareil) ou file par appareil. Aujourd’hui c’est commun, et ce n’est écrit nulle part | M, dépend d’une décision |
+| A12 | Corriger un album | Un titre s’édite ; un album non : si le nom d’album est faux dans la base, il faut corriger chaque titre. Ça n’a rien à voir avec l’import, c’est de la correction de métadonnées | La même feuille au niveau de l’album : nom, artiste, année, pochette. **Priorité basse** : ça ne gêne que si les tags d’origine sont faux | S |
+| A13 | **Décidé le 7 décembre : la file est commune à tous les appareils.** Lancer un morceau sur l’iPhone déplace la lecture du Mac, et c’est voulu : on reprend où on s’est arrêté, sur l’appareil qu’on a sous la main | Reste à l’écrire à l’écran (une mention discrète suffit) et à le documenter dans `docs/contrat.md`, pour que ce ne soit plus un effet surprise | S |
 
 Et trois points hors périmètre, à dire une fois pour ne pas les redécouvrir : **CarPlay** et **Siri**
 ne sont pas atteignables par une PWA ; **la musique n’est pas disponible hors ligne** (le service

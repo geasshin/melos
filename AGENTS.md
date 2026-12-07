@@ -13,7 +13,7 @@ Version 0.1.0, publiée le 6 décembre 2026 sur https://github.com/geasshin/melo
 `docs/ROADMAP.md` est le document de travail du projet, pas une archive. Toute session qui touche au
 code le lit d’abord et le met à jour ensuite, sans qu’on ait à le demander.
 
-- **Commencer par §13** (décisions), puis **§9** (chantiers), puis **§10** (carnet de corrections). Les
+- **Commencer par §15** (décisions), puis **§9** (chantiers), puis **§10** (carnet de corrections). Les
   sections 1 à 8 sont le plan d’origine du 6 décembre : plusieurs de leurs entrées sont terminées, ce
   n’est pas une liste de tâches.
 - **Un chantier terminé se marque fait** dans sa ligne, avec la version, la date et la preuve (test,
@@ -23,7 +23,7 @@ code le lit d’abord et le met à jour ensuite, sans qu’on ait à le demander
   150 sont faites ne dit plus rien.
 - **Rien n’entre dans la feuille de route sans une observation réelle** : un défaut constaté, une
   mesure, une décision d’Aurélien. Une idée qui ne répond à rien se dit en conversation.
-- **Une décision ne reste pas une option** : elle s’écrit dans §13 avec sa date et ce qu’elle engage,
+- **Une décision ne reste pas une option** : elle s’écrit dans §15 avec sa date et ce qu’elle engage,
   et les entrées qui en dépendaient sont ajustées dans la même passe.
 - Une entrée devenue fausse ou sans objet se supprime, et le commit dit pourquoi.
 
