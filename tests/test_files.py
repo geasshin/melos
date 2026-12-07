@@ -140,6 +140,39 @@ def test_an_imported_file_outside_the_music_folder_never_reaches_the_trash(app, 
     assert moved_to_trash == [] and path.exists()
 
 
+def test_an_imported_file_leaves_and_the_row_goes_wherever_it_lives(app, client, tmp_path,
+                                                                   moved_to_trash):
+    """La règle de suppression, ses trois preuves dans un seul test.
+
+    Un fichier importé n’appartient pas à Melos : même avec `delete_file`, il n’est ni effacé ni
+    envoyé à la corbeille, et la ligne quitte la bibliothèque. Un fichier géré hors du dossier
+    musique, lui, part : c’est `managed` qui autorise, pas le chemin seul.
+    """
+    content = (FIXTURES / "tone-a.m4a").read_bytes()
+    imported = tmp_path / "importes" / "ailleurs.m4a"
+    imported.parent.mkdir()
+    imported.write_bytes(content)
+    imported_id = add_track(app, imported, "Importé", "X")
+
+    status, body = client.delete(f"/api/tracks/{imported_id}?delete_file=1")
+
+    assert status == 200 and body == {"deleted": True, "file_deleted": False}
+    assert moved_to_trash == []
+    assert imported.exists() and imported.read_bytes() == content
+    assert not track_exists(app, imported_id)
+
+    managed = tmp_path / "geres" / "dedans.m4a"  # hors du dossier musique, mais créé par Melos
+    managed.parent.mkdir()
+    managed.write_bytes(content)
+    managed_id = add_track(app, managed, "Téléchargé", "X", managed=1)
+
+    status, body = client.delete(f"/api/tracks/{managed_id}?delete_file=1")
+
+    assert status == 200 and body == {"deleted": True, "file_deleted": True}
+    assert moved_to_trash == [str(managed)] and not managed.exists()
+    assert not track_exists(app, managed_id)
+
+
 def test_a_trash_failure_keeps_the_row_and_the_file(app, fake_track_file, monkeypatch):
     path = fake_track_file()
     track_id = add_track(app, path, "Aube", "Les Fixtures", "Premier Disque")
