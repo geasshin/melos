@@ -584,7 +584,12 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 
   .bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: var(--s-8); position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; height: var(--bar-h);
     padding: 0 var(--s-7); background: var(--bg-2); border-top: 1px solid var(--line); }
-  .bar .now { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--s-6); align-items: center; min-width: 0; }
+  /* Le morceau et ses deux actions forment un bloc : le cœur et les options suivent le texte au lieu
+     de flotter au bord de la colonne, loin d’un titre court. */
+  .bar .now { display: flex; align-items: center; gap: var(--s-6); min-width: 0; }
+  .bar .now-art, .bar .now > .cover { flex: none; }
+  .bar .now-txt { min-width: 0; flex: 0 1 auto; }
+  .bar .now-acts { flex: none; }
   .bar .now .cover { width: 56px; border-radius: var(--r-sm); }
   /* La pochette ouvre la fiche du morceau dans le panneau ; ouverte, elle porte un filet de craie. */
   .bar .now-art { display: block; width: 56px; border-radius: var(--r-sm); transition: box-shadow var(--d-fast) var(--ease); }
