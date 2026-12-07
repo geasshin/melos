@@ -16,7 +16,8 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import db
+from . import db, models
+from .http import HttpError
 from .tags import sniff_image_mime
 
 log = logging.getLogger("melos.covers")
@@ -39,6 +40,9 @@ ALLOWED_IMAGE_HOSTS = (
     "image-cdn-fa.spotifycdn.com",
 )
 MAX_IMAGE_BYTES = 6 * 1024 * 1024
+# Une image téléversée depuis le client (pochette choisie, image de playlist) : 8 Mo suffisent
+# pour une photo de 4000 px, et le serveur refuse au-delà sans lire la suite.
+MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 COVER_MAX_PX = 640
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 _EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
@@ -184,6 +188,58 @@ def save_cover(covers_dir: str | Path, data: bytes, mime: str | None = None) -> 
             f.write(data)
         os.replace(tmp, target)
     return name
+
+
+def save_upload(covers_dir: str | Path, data: bytes | None) -> str:
+    """Enregistre une image téléversée, validée par ses premiers octets, et rend son nom de fichier.
+
+    Le nom vient de l’empreinte du contenu (`save_cover`), comme toute pochette : les mêmes octets
+    n’écrivent jamais deux fichiers. Une image vide, d’un autre format ou trop lourde est refusée
+    par une erreur française, avant que quoi que ce soit n’atteigne le dossier des pochettes.
+    """
+    if not data:
+        raise HttpError(422, "Aucune image reçue.", "image_missing")
+    if len(data) > MAX_UPLOAD_BYTES:
+        limit = MAX_UPLOAD_BYTES // (1024 * 1024)
+        raise HttpError(413, f"L’image est trop lourde ({limit} Mo au maximum).", "image_too_large")
+    if not sniff_image_mime(data):
+        raise HttpError(422, "Ce fichier n’est pas une image (JPEG, PNG ou WebP).", "image_invalid")
+    name = save_cover(covers_dir, data)
+    if not name:  # save_cover ne rend rien pour un format qu’il ne sait pas écrire
+        raise HttpError(422, "Ce fichier n’est pas une image (JPEG, PNG ou WebP).", "image_invalid")
+    return name
+
+
+def set_album_cover(app, album_id: int, data: bytes | None = None, url: str | None = None) -> dict:
+    """Pochette choisie pour un album : un fichier téléversé ou une image d’un hôte autorisé.
+
+    La pochette est ramenée sur le Mac sous un nom d’empreinte (`albums.cover`), les titres de
+    l’album suivent, et `albums.cover_locked` passe à 1 pour que la réparation automatique
+    (`library._remember_album`) ne la remplace plus. Aucun fichier audio n’est ouvert.
+    """
+    album_id = int(album_id)
+    with app.db() as conn:
+        if conn.execute("SELECT 1 FROM albums WHERE id = ?", (album_id,)).fetchone() is None:
+            raise HttpError(404, "Album introuvable.", "album_not_found")
+    if url:
+        if not isinstance(url, str) or not host_allowed(url):
+            raise HttpError(422, "Cette image ne vient pas d’un site autorisé.", "image_host_refused")
+        name, _stored = save_remote_cover(app.config.covers_dir, url)
+        if not name:
+            raise HttpError(422, "Cette image est indisponible.", "image_unavailable")
+    else:
+        name = save_upload(app.config.covers_dir, data)
+    with app.db() as conn:
+        conn.execute("UPDATE albums SET cover = ?, cover_locked = 1 WHERE id = ?", (name, album_id))
+        # Une pochette propre à un titre l’emporterait au rendu (COALESCE(t.cover, al.cover)) :
+        # les titres de l’album suivent donc la pochette choisie pour l’album.
+        conn.execute("UPDATE tracks SET cover = NULL WHERE album_id = ?", (album_id,))
+        row = conn.execute(models.ALBUM_SELECT + " WHERE al.id = ? GROUP BY al.id",
+                           (album_id,)).fetchone()
+    if row is None:  # un album sans aucun titre ne se rend pas ; la pochette est écrite quand même
+        raise HttpError(404, "Album introuvable.", "album_not_found")
+    log.info("pochette choisie pour l’album %s : %s", album_id, name)
+    return models.album_json(row)
 
 
 def save_remote_cover(covers_dir: str | Path, url: str | None) -> tuple[str | None, bytes | None]:

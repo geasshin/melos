@@ -58,7 +58,7 @@ def test_a_new_database_has_no_smart_playlists_table(tmp_path):
     db.init(path)
     with db.connect(path) as conn:
         assert not _table_exists(conn, "smart_playlists")
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 9 == db.SCHEMA_VERSION
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
         assert notices.list_notices(conn) == []
 
 
@@ -70,7 +70,7 @@ def test_migration_9_drops_the_table_and_counts_two_playlists(app, tmp_path):
 
     with app.db() as conn:
         assert not _table_exists(conn, "smart_playlists")
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 9 == db.SCHEMA_VERSION
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
         assert notices.list_notices(conn) == [{
             "id": "smart_playlists_removed",
             "message": "Les playlists à règles n’existent plus dans Melos : 2 ont été retirées. "
@@ -101,5 +101,5 @@ def test_migration_9_says_nothing_when_there_was_no_smart_playlist(app):
     db.init(app.config.db_path)
 
     with app.db() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
         assert notices.list_notices(conn) == []

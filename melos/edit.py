@@ -1,10 +1,24 @@
-"""Track metadata editing: the database row changes, the audio file never does.
+"""Track, album and artist metadata editing: the database row changes, the audio file never does.
 
 Contract:
     update_track(app, track_id, fields) -> Track
         Apply a partial edit to one track and return its Track JSON (see melos/models.py).
         Allowed fields: title, artist, album, year, track_no, disc_no. Anything else is a 422.
         An unknown track is a 404 (track_not_found).
+
+    update_album(app, album_id, fields) -> Album
+        Same idea, one level up. Allowed fields: title, artist, year. An unknown album is a 404
+        (album_not_found); a (artist, title) pair already taken by another album is a 409
+        (album_exists).
+
+    merge_preview(app, artist_id, into_id) -> {"from": Artist, "into": Artist, "tracks": int,
+                                               "albums": int, "conflicts": [str]}
+        What merging `artist_id` into `into_id` would move, and the album titles both artists
+        already own (those albums merge their tracks).
+
+    merge_artists(app, artist_id, into_id) -> Artist
+        Move every track, album, follow and custom mix of `artist_id` to `into_id`, merge the
+        albums whose normalized title exists on both sides, then delete the emptied artist.
 
 Rules:
 - title and artist must be non-empty text. artist is resolved with models.upsert_artist, so an
@@ -16,10 +30,13 @@ Rules:
 - year, track_no and disc_no accept an integer or a string of digits; null or empty clears them.
   A boolean, a float or any other text is refused with a 422.
 - Changing the artist also sets artist_credit to the new name: Track.artist_credit is what the
-  client displays first, and it is not separately editable.
+  client displays first, and it is not separately editable. An album edit does the same for
+  every track of the album.
 - Only the fields present in the request are compared and written; a value identical to the
   stored one is a no-op. Orphan album and artist rows left by a move are pruned.
-- The file behind the track is never opened, moved, renamed, deleted or retagged: an imported
+- A merge is one transaction: either every row moves or none does. Two artists with the same
+  normalized album title share one album afterwards (the tracks keep their own title).
+- The file behind a track is never opened, moved, renamed, deleted or retagged: an imported
   file keeps its path for life. This module imports no filesystem helper; only SQLite is
   written, and each change is journalled in the "melos.edit" logger.
 """
@@ -199,3 +216,235 @@ def update_track(app, track_id: int, fields: Any) -> dict:
     if journal:
         log.info("morceau %s modifié : %s", track_id, ", ".join(_entry(item) for item in journal))
     return track
+
+
+# ---------------------------------------------------------------- albums
+
+ALBUM_EDITABLE_FIELDS = ("title", "artist", "year")
+
+
+def validate_album_fields(fields: Any) -> dict[str, Any]:
+    """Clean subset of an album edit, or a 422 with a French message."""
+    if not isinstance(fields, dict):
+        raise HttpError(422, "Les champs à modifier doivent être un objet JSON.", "fields_invalid")
+    unknown = sorted(set(fields) - set(ALBUM_EDITABLE_FIELDS))
+    if unknown:
+        names = ", ".join(unknown)
+        if len(unknown) == 1:
+            raise HttpError(422, f"Champ non modifiable : {names}.", "unknown_field")
+        raise HttpError(422, f"Champs non modifiables : {names}.", "unknown_field")
+    if not fields:
+        raise HttpError(422, "Aucun champ à modifier.", "no_fields")
+    clean: dict[str, Any] = {}
+    if "title" in fields:
+        clean["title"] = _title(fields["title"])
+    if "artist" in fields:
+        clean["artist"] = _artist(fields["artist"])
+    if "year" in fields:
+        clean["year"] = _number(fields["year"], "L’année doit être un nombre entier valide.",
+                                "year_invalid")
+    return clean
+
+
+def _album_row(conn, album_id: int):
+    return conn.execute(models.ALBUM_SELECT + " WHERE al.id = ? GROUP BY al.id",
+                        (int(album_id),)).fetchone()
+
+
+def update_album(app, album_id: int, fields: Any) -> dict:
+    """Corrige le titre, l’artiste ou l’année d’un album en base, et rend l’Album JSON.
+
+    Les titres de l’album suivent l’artiste choisi (`artist_id` et `artist_credit`, comme pour un
+    titre seul) : sans cela la fiche album montrerait un artiste et ses morceaux un autre. Aucun
+    fichier audio n’est ouvert : seule la base bouge.
+    """
+    album_id = int(album_id)
+    clean = validate_album_fields(fields)
+    journal: list[tuple[str, Any, Any]] = []
+    relinked = False
+
+    with app.db() as conn:
+        row = conn.execute("SELECT id, title, artist_id, year FROM albums WHERE id = ?",
+                           (album_id,)).fetchone()
+        if row is None:
+            raise HttpError(404, "Album introuvable.", "album_not_found")
+        old = dict(row)
+        new_title = clean.get("title", old["title"])
+        artist_id = int(old["artist_id"])
+        old_artist = conn.execute("SELECT name FROM artists WHERE id = ?",
+                                  (artist_id,)).fetchone()["name"]
+        if "artist" in clean and models.name_key(clean["artist"]) != models.name_key(old_artist):
+            artist_id = models.upsert_artist(conn, clean["artist"])
+        if artist_id != int(old["artist_id"]):
+            relinked = True
+        title_key = models.name_key(new_title)
+        taken = conn.execute(
+            "SELECT id FROM albums WHERE artist_id = ? AND title_key = ? AND id <> ?",
+            (artist_id, title_key, album_id)).fetchone()
+        if taken is not None:
+            raise HttpError(409, "Un album de ce nom existe déjà pour cet artiste.", "album_exists")
+
+        values: dict[str, Any] = {}
+        if new_title != old["title"]:
+            values["title"] = new_title
+            values["title_key"] = title_key
+            journal.append(("titre de l’album", old["title"], new_title))
+        if "year" in clean and clean["year"] != old["year"]:
+            values["year"] = clean["year"]
+            journal.append(("année de l’album", old["year"], clean["year"]))
+        new_artist_name = None
+        if relinked:
+            new_artist_name = conn.execute("SELECT name FROM artists WHERE id = ?",
+                                           (artist_id,)).fetchone()["name"]
+            values["artist_id"] = artist_id
+            journal.append(("artiste de l’album", old_artist, new_artist_name))
+
+        if values:
+            conn.execute(
+                f"UPDATE albums SET {', '.join(f'{col} = ?' for col in values)} WHERE id = ?",
+                [*values.values(), album_id])
+        if relinked:
+            # Les titres de l’album suivent le nouvel artiste, crédit compris.
+            conn.execute("UPDATE tracks SET artist_id = ?, artist_credit = ? WHERE album_id = ?",
+                         (artist_id, new_artist_name, album_id))
+            models.prune_orphans(conn)
+        album = _album_row(conn, album_id)
+        if album is None:
+            raise HttpError(404, "Album introuvable.", "album_not_found")
+
+    if journal:
+        log.info("album %s modifié : %s", album_id, ", ".join(_entry(item) for item in journal))
+    return models.album_json(album)
+
+
+# ---------------------------------------------------------------- artist merge
+
+def _artist_json(conn, artist_id: int) -> dict:
+    row = conn.execute(models.ARTIST_SELECT_WITHOUT_TRACKS + " WHERE ar.id = ? GROUP BY ar.id",
+                       (int(artist_id),)).fetchone()
+    if row is None:
+        raise HttpError(404, "Artiste introuvable.", "artist_not_found")
+    return models.artist_json(row)
+
+
+def _artist_row(conn, artist_id: Any) -> tuple[int, Any]:
+    try:
+        value = int(artist_id)
+    except (TypeError, ValueError):
+        raise HttpError(422, "Identifiant d’artiste invalide.", "artist_invalid")
+    row = conn.execute("SELECT id, name, deezer_id, image_url FROM artists WHERE id = ?",
+                       (value,)).fetchone()
+    if row is None:
+        raise HttpError(404, "Artiste introuvable.", "artist_not_found")
+    return value, row
+
+
+def _merge_ids(artist_id: Any, into_id: Any) -> tuple[int, int]:
+    try:
+        source, target = int(artist_id), int(into_id)
+    except (TypeError, ValueError):
+        raise HttpError(422, "Indique l’artiste qui garde les morceaux (into).", "artist_invalid")
+    if source == target:
+        raise HttpError(422, "Choisis un artiste différent pour la fusion.", "same_artist")
+    return source, target
+
+
+def _conflict_titles(conn, source_id: int, target_id: int) -> list[str]:
+    """Titres d’albums que les deux artistes possèdent déjà, dans l’ordre des titres."""
+    target = {r["title_key"]: r["title"] for r in conn.execute(
+        "SELECT title, title_key FROM albums WHERE artist_id = ?", (target_id,)).fetchall()}
+    found = [target[r["title_key"]] for r in conn.execute(
+        "SELECT title, title_key FROM albums WHERE artist_id = ? ORDER BY title_key",
+        (source_id,)).fetchall() if r["title_key"] in target]
+    return found
+
+
+def merge_preview(app, artist_id: Any, into_id: Any) -> dict:
+    """Ce que la fusion déplacerait : les deux fiches, les compteurs et les albums en conflit."""
+    source_id, target_id = _merge_ids(artist_id, into_id)
+    with app.db() as conn:
+        source = _artist_json(conn, source_id)
+        target = _artist_json(conn, target_id)
+        tracks = conn.execute("SELECT COUNT(*) FROM tracks WHERE artist_id = ?",
+                              (source_id,)).fetchone()[0]
+        albums = conn.execute("SELECT COUNT(*) FROM albums WHERE artist_id = ?",
+                              (source_id,)).fetchone()[0]
+        conflicts = _conflict_titles(conn, source_id, target_id)
+        return {"from": source, "into": target, "tracks": int(tracks), "albums": int(albums),
+                "conflicts": conflicts}
+
+
+def merge_artists(app, artist_id: Any, into_id: Any) -> dict:
+    """Fusionne deux artistes en une transaction : tout passe à `into_id`, puis l’ancien s’efface.
+
+    Un album dont le titre normalisé existe chez les deux fusionne ses titres dans celui de
+    `into_id` (les deux lignes portent le même nom, le client n’en verrait qu’une). Les suivis
+    et les mix qui pointaient l’ancien pointent `into_id` sans doublon, et `deezer_id` et
+    `image_url` de `into_id` sont gardés, complétés par ceux de l’ancien s’ils manquaient.
+    """
+    source_id, target_id = _merge_ids(artist_id, into_id)
+    with app.db() as conn:
+        _artist, source = _artist_row(conn, source_id)
+        _target, target = _artist_row(conn, target_id)
+
+        target_albums = {r["title_key"]: int(r["id"]) for r in conn.execute(
+            "SELECT id, title_key FROM albums WHERE artist_id = ?", (target_id,)).fetchall()}
+        moved_albums = merged_albums = 0
+        for album in conn.execute("SELECT id, title_key FROM albums WHERE artist_id = ?",
+                                  (source_id,)).fetchall():
+            other = target_albums.get(album["title_key"])
+            if other is None:
+                conn.execute("UPDATE albums SET artist_id = ? WHERE id = ?",
+                             (target_id, int(album["id"])))
+                target_albums[album["title_key"]] = int(album["id"])
+                moved_albums += 1
+            else:
+                conn.execute("UPDATE tracks SET album_id = ? WHERE album_id = ?",
+                             (other, int(album["id"])))
+                conn.execute("DELETE FROM albums WHERE id = ?", (int(album["id"]),))
+                merged_albums += 1
+        _prune_albums(conn, source_id)
+
+        moved_tracks = conn.execute("UPDATE tracks SET artist_id = ? WHERE artist_id = ?",
+                                    (target_id, source_id)).rowcount
+        # Le crédit affiché était le nom de l’ancien artiste : il prend le nom de celui qui reste.
+        source_key = models.name_key(source["name"])
+        credits = conn.execute(
+            "SELECT id, artist_credit FROM tracks WHERE artist_id = ? AND artist_credit IS NOT NULL",
+            (target_id,)).fetchall()
+        for row in credits:
+            if models.name_key(row["artist_credit"]) == source_key:
+                conn.execute("UPDATE tracks SET artist_credit = ? WHERE id = ?",
+                             (target["name"], int(row["id"])))
+
+        # Suivis : un seul suivi par artiste. Si `into` est déjà suivi, celui de l’ancien est
+        # redondant et partirait en double dans le Radar.
+        followed = conn.execute("SELECT 1 FROM follows WHERE artist_id = ? LIMIT 1",
+                                (target_id,)).fetchone() is not None
+        if followed:
+            conn.execute("DELETE FROM follows WHERE artist_id = ?", (source_id,))
+        else:
+            conn.execute("UPDATE follows SET artist_id = ? WHERE artist_id = ?",
+                         (target_id, source_id))
+        # Mix d’artistes : l’ancien devient `into` sans doublon (clé primaire mix_id, artist_id).
+        conn.execute(
+            "INSERT OR IGNORE INTO custom_mix_artists (mix_id, artist_id) "
+            "SELECT mix_id, ? FROM custom_mix_artists WHERE artist_id = ?",
+            (target_id, source_id))
+        conn.execute("DELETE FROM custom_mix_artists WHERE artist_id = ?", (source_id,))
+
+        conn.execute(
+            "UPDATE artists SET deezer_id = COALESCE(deezer_id, ?), image_url = COALESCE(image_url, ?) "
+            "WHERE id = ?", (source["deezer_id"], source["image_url"], target_id))
+        conn.execute("DELETE FROM artists WHERE id = ?", (source_id,))
+        artist = _artist_json(conn, target_id)
+
+    log.info("artiste %s fusionné dans %s : %s titres, %s albums déplacés, %s albums fusionnés",
+             source_id, target_id, moved_tracks, moved_albums, merged_albums)
+    return artist
+
+
+def _prune_albums(conn, artist_id: int) -> None:
+    """Un album de cet artiste sans aucun titre ne doit pas rester dans la fiche."""
+    conn.execute("DELETE FROM albums WHERE artist_id = ? AND id NOT IN "
+                 "(SELECT DISTINCT album_id FROM tracks WHERE album_id IS NOT NULL)", (artist_id,))

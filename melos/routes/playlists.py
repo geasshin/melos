@@ -65,3 +65,15 @@ def reorder(req):
     with req.app.db() as conn:
         playlists.reorder(conn, req.params["pid"], ids)
     return {"ok": True}
+
+
+@route("POST", "/api/playlists/<int:pid>/image")
+def set_image(req):
+    """Corps brut d’une image (JPEG, PNG ou WebP, 8 Mo au plus) : la playlist prend cette image."""
+    return playlists.set_image(req.app, req.params["pid"], req.body)
+
+
+@route("DELETE", "/api/playlists/<int:pid>/image")
+def clear_image(req):
+    """Revient à la mosaïque des pochettes de la playlist."""
+    return playlists.clear_image(req.app, req.params["pid"])

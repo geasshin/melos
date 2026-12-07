@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 13
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS albums (
     created_at  TEXT NOT NULL,
     liked       INTEGER NOT NULL DEFAULT 0,
     liked_at    TEXT,
+    -- 1 quand une pochette a été choisie à la main : la réparation automatique ne la remplace plus.
+    cover_locked INTEGER NOT NULL DEFAULT 0,
     UNIQUE (artist_id, title_key)
 );
 
@@ -98,6 +100,7 @@ CREATE TABLE IF NOT EXISTS playlists (
     name        TEXT NOT NULL,
     kind        TEXT NOT NULL DEFAULT 'user',
     description TEXT,
+    image       TEXT,
     created_at  TEXT NOT NULL,
     updated_at  TEXT NOT NULL
 );
@@ -187,6 +190,7 @@ CREATE TABLE IF NOT EXISTS mixes (
 CREATE TABLE IF NOT EXISTS custom_mixes (
     id          INTEGER PRIMARY KEY,
     name        TEXT NOT NULL,
+    image       TEXT,
     created_at  TEXT NOT NULL
 );
 
@@ -368,6 +372,18 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS unavailable_tracks (title_key TEXT NOT NULL, "
                  "artist_key TEXT NOT NULL, reference_duration REAL, checked_at TEXT NOT NULL, "
                  "PRIMARY KEY (title_key, artist_key))")
+    if version < 13:
+        # Une pochette choisie à la main ne se fait plus écraser par la réparation automatique, et
+        # une playlist ou un mix porte sa propre image. Trois colonnes additives, rien à déplacer.
+        album_cols = {r[1] for r in conn.execute("PRAGMA table_info(albums)").fetchall()}
+        if "cover_locked" not in album_cols:
+            conn.execute("ALTER TABLE albums ADD COLUMN cover_locked INTEGER NOT NULL DEFAULT 0")
+        playlist_cols = {r[1] for r in conn.execute("PRAGMA table_info(playlists)").fetchall()}
+        if "image" not in playlist_cols:
+            conn.execute("ALTER TABLE playlists ADD COLUMN image TEXT")
+        mix_cols = {r[1] for r in conn.execute("PRAGMA table_info(custom_mixes)").fetchall()}
+        if "image" not in mix_cols:
+            conn.execute("ALTER TABLE custom_mixes ADD COLUMN image TEXT")
     if version < 9:
         # Décision D1 du 7 décembre 2026 : les playlists à règles disparaissent de Melos. La table
         # part ; son compte est dit une fois à l’écran, sinon des playlists s’effaceraient en silence.

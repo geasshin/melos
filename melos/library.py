@@ -742,12 +742,15 @@ def _remember_album(app, album_id: int, deezer_id: int, data: dict) -> str | Non
     pour un album téléchargé, jamais une adresse distante (le client demanderait /media/covers/https…).
     """
     with app.db() as conn:
-        known = conn.execute("SELECT cover FROM albums WHERE id = ?", (int(album_id),)).fetchone()
+        known = conn.execute("SELECT cover, cover_locked FROM albums WHERE id = ?",
+                             (int(album_id),)).fetchone()
     stored_cover = known["cover"] if known else None
+    locked = bool(known["cover_locked"]) if known else False
     # Une pochette absente se ramène ; une pochette qui n’est pas carrée est une vignette de clip
     # arrivée par un téléchargement, elle aussi remplacée par la vraie pochette du catalogue.
+    # Une pochette choisie à la main (`cover_locked`, schéma 13) ne se remplace jamais.
     name = None
-    if not stored_cover or not covers.cover_is_square(app.config.covers_dir, stored_cover):
+    if not locked and (not stored_cover or not covers.cover_is_square(app.config.covers_dir, stored_cover)):
         try:
             name, _ = covers.save_remote_cover(app.config.covers_dir,
                                                covers.bigger_thumbnail(data.get("cover")))
