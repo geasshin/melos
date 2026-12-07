@@ -77,22 +77,19 @@ def create(conn: sqlite3.Connection, name: str, track_ids: Iterable[int] = (), d
 
 
 def rename(conn: sqlite3.Connection, playlist_id: int, name: str) -> None:
-    row = get_row(conn, playlist_id)
-    if row["kind"] != "user":
-        raise HttpError(409, "Cette playlist est gérée par Melos.", "playlist_locked")
+    _editable(conn, playlist_id)
     conn.execute("UPDATE playlists SET name = ?, updated_at = ? WHERE id = ?", (_clean_name(name), now_iso(), playlist_id))
 
 
 def delete(conn: sqlite3.Connection, playlist_id: int) -> None:
-    row = get_row(conn, playlist_id)
-    if row["kind"] != "user":
-        raise HttpError(409, "Cette playlist est gérée par Melos.", "playlist_locked")
+    _editable(conn, playlist_id)
     conn.execute("DELETE FROM playlists WHERE id = ?", (playlist_id,))
 
 
-def add_tracks(conn: sqlite3.Connection, playlist_id: int, track_ids: Iterable[int]) -> int:
+def add_tracks(conn: sqlite3.Connection, playlist_id: int, track_ids: Iterable[int],
+               internal: bool = False) -> int:
     """Append tracks at the end, skipping those already present. Returns how many were added."""
-    get_row(conn, playlist_id)
+    _editable(conn, playlist_id, internal)
     pos = conn.execute("SELECT COALESCE(MAX(position), -1) FROM playlist_tracks WHERE playlist_id = ?",
                        (playlist_id,)).fetchone()[0]
     added = 0
@@ -113,8 +110,9 @@ def add_tracks(conn: sqlite3.Connection, playlist_id: int, track_ids: Iterable[i
     return added
 
 
-def remove_track(conn: sqlite3.Connection, playlist_id: int, track_id: int) -> bool:
-    get_row(conn, playlist_id)
+def remove_track(conn: sqlite3.Connection, playlist_id: int, track_id: int,
+                 internal: bool = False) -> bool:
+    _editable(conn, playlist_id, internal)
     cur = conn.execute("DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?", (playlist_id, track_id))
     if cur.rowcount:
         _renumber(conn, playlist_id)
@@ -122,9 +120,10 @@ def remove_track(conn: sqlite3.Connection, playlist_id: int, track_id: int) -> b
     return bool(cur.rowcount)
 
 
-def reorder(conn: sqlite3.Connection, playlist_id: int, track_ids: list[int]) -> None:
+def reorder(conn: sqlite3.Connection, playlist_id: int, track_ids: list[int],
+            internal: bool = False) -> None:
     """Set the full order. The list must be a permutation of the playlist's tracks."""
-    get_row(conn, playlist_id)
+    _editable(conn, playlist_id, internal)
     current = [r[0] for r in conn.execute(
         "SELECT track_id FROM playlist_tracks WHERE playlist_id = ? ORDER BY position", (playlist_id,)).fetchall()]
     wanted = [int(t) for t in track_ids]
@@ -156,10 +155,15 @@ def detail(conn: sqlite3.Connection, playlist_id: int, music_dir) -> dict:
 
 # ---------------------------------------------------------------- image
 
-def _editable(conn: sqlite3.Connection, playlist_id: int) -> dict:
-    """Une playlist à soi seulement : le Radar est géré par Melos, comme pour son nom."""
+def _editable(conn: sqlite3.Connection, playlist_id: int, internal: bool = False) -> dict:
+    """Une playlist à soi seulement : le Radar est géré par Melos, pas par l’utilisateur.
+
+    `internal` marque les écritures que Melos fait lui-même dans sa propre playlist (la file de
+    téléchargements y verse les sorties trouvées par le Radar) : elles ne sont pas un geste de
+    l’utilisateur, et le verrou ne les concerne pas.
+    """
     row = get_row(conn, playlist_id)
-    if row["kind"] != "user":
+    if not internal and row["kind"] != "user":
         raise HttpError(409, "Cette playlist est gérée par Melos.", "playlist_locked")
     return row
 

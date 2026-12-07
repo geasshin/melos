@@ -670,13 +670,27 @@ def _routes() -> list[Route]:
               {"current": str, "latest": "any", "available": bool, "error": "any"}),
 
         # ------------------------------------------------------------ verify
-        Route("GET", "/api/library/verify", prepare=_verify_waits_for_a_fix),
+        Route("GET", "/api/library/verify", root={"checked": int, "errors": int, "mismatches": list},
+              prepare=_verifiable),
     ]
 
 
-def _verify_waits_for_a_fix(app, monkeypatch, world):
-    pytest.xfail("route cassée : melos/routes/verify.py appelle Response.json(), absent de "
-                 "melos/http.py (500 internal au lieu de 200 {checked, errors, mismatches})")
+def _verifiable(app, monkeypatch, world):
+    """Un titre venu de YouTube et un client qui répond : la route interroge le catalogue."""
+    from melos import models
+    with app.db() as conn:
+        artist_id = models.upsert_artist(conn, "Brume Électrique")
+        album_id = models.upsert_album(conn, "Atlas", artist_id, None)
+        models.save_track(conn, {
+            "title": "Atlas", "artist_id": artist_id, "album_id": album_id,
+            "duration": 231, "path": "/tmp/atlas.m4a", "yt_id": "atlas", "source": "download",
+        })
+
+    class Client:
+        def video(self, video_id):
+            return {"video_id": video_id, "title": "Atlas", "author": "Brume Électrique", "duration": 231}
+
+    app.ytm = Client()
 
 
 def _failures() -> list[Failure]:

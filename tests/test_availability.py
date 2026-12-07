@@ -60,3 +60,11 @@ def test_a_new_verdict_sweeps_the_expired_ones(app):
         rows = conn.execute("SELECT title_key FROM unavailable_tracks").fetchall()
 
     assert [row["title_key"] for row in rows] == ["nouvelle absence"]
+
+
+def test_the_cutoff_has_the_same_shape_as_a_stored_verdict():
+    """Le seuil et les constats se comparent en texte : même forme (« …Z »), sinon l’ordre ment."""
+    from melos.availability import _cutoff
+    from melos.db import now_iso
+    assert _cutoff().endswith("Z") and now_iso().endswith("Z"), (_cutoff(), now_iso())
+    assert _cutoff() < now_iso()

@@ -122,7 +122,7 @@ def _queue_batch(app, source: str, items: list, playlist_name=None, playlist_id=
             if found:
                 already += 1
                 if pid:
-                    playlists.add_tracks(conn, pid, [found])
+                    playlists.add_tracks(conn, pid, [found], internal=True)
                 continue
             if (isrc and isrc.upper() in pending_isrcs) or (name_key(title), name_key(artist)) in pending_pairs:
                 pending += 1
@@ -173,7 +173,7 @@ def create(req):
             existing = dlqueue.find_existing_track(conn, video_id=video_id, isrc=isrc, title=title, artist=artist)
             if existing:
                 if playlist_id:
-                    playlists.add_tracks(conn, playlist_id, [existing])
+                    playlists.add_tracks(conn, playlist_id, [existing], internal=True)
                 dlqueue.apply_liked(conn, existing, like)
                 download_id = dlqueue.create_download(
                     conn, source="search", video_id=video_id, title=title, artist=artist, album=album,

@@ -843,3 +843,40 @@ def test_album_edits_never_move_nor_rename_an_audio_file(app, client, tmp_path, 
 
     assert (_snapshot(first), _snapshot(second)) == before
     assert first.exists() and second.exists()
+
+
+def test_the_radar_playlist_refuses_every_write_not_only_its_name(app, client):
+    """Une playlist gérée par Melos ne se modifie par aucune route : ni nom, ni morceaux, ni ordre."""
+    with app.db() as conn:
+        radar = conn.execute("SELECT id FROM playlists WHERE kind = 'radar'").fetchone()[0]
+        _tid = conn.execute("SELECT id FROM tracks ORDER BY id LIMIT 1").fetchone()
+    track_id = _tid[0] if _tid else 1
+    refusals = [
+        ("PATCH", f"/api/playlists/{radar}", {"name": "Intruse"}),
+        ("POST", f"/api/playlists/{radar}/tracks", {"track_ids": [track_id]}),
+        ("DELETE", f"/api/playlists/{radar}/tracks/{track_id}", None),
+        ("PUT", f"/api/playlists/{radar}/order", {"track_ids": [track_id]}),
+        ("DELETE", f"/api/playlists/{radar}", None),
+    ]
+    for method, path, body in refusals:
+        status, payload = client.request(method, path, body)
+        assert status == 409, (method, path, status, payload)
+        assert payload["error"]["code"] == "playlist_locked", (method, path, payload)
+
+
+def test_the_downloader_itself_may_fill_the_radar(app):
+    """Le verrou vise le geste de l’utilisateur ; la file de Melos verse ses trouvailles dans le Radar."""
+    from melos import playlists
+    from melos.http import HttpError
+    a = add_track(app, Path("/tmp/radar-a.m4a"), "Atlas", "Brume Électrique")
+    b = add_track(app, Path("/tmp/radar-b.m4a"), "Méridien", "Brume Électrique")
+    with app.db() as conn:
+        radar = conn.execute("SELECT id FROM playlists WHERE kind = 'radar'").fetchone()[0]
+        ids = [r[0] for r in conn.execute(
+            "SELECT t.id FROM tracks t WHERE t.id NOT IN (SELECT track_id FROM playlist_tracks "
+            "WHERE playlist_id = ?) LIMIT 2", (radar,)).fetchall()]
+        assert sorted(ids) == sorted([a, b])
+        assert playlists.add_tracks(conn, radar, [ids[0]], internal=True) == 1
+        with pytest.raises(HttpError) as refused:
+            playlists.add_tracks(conn, radar, [ids[1]])
+    assert refused.value.code == "playlist_locked"
