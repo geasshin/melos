@@ -337,7 +337,9 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter) var(--s-2); scrollbar-width: none; overscroll-behavior-x: contain; }
 .rail::-webkit-scrollbar { display: none; }
 .rail > * { scroll-snap-align: start; }
-.tile { display: grid; gap: var(--s-4); min-width: 0; position: relative; }
+/* Colonne bornée : une colonne `auto` prend la largeur du titre entier (il ne passe pas à la ligne), et un
+   nom long poussait la carte hors de la grille sans jamais montrer l’ellipse. */
+.tile { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; position: relative; }
 .tile .cover { width: 100%; border-radius: var(--r-md); }
 .tile .t { font: 600 var(--t-md)/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .s { font-size: var(--t-sm); color: var(--ink-2); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

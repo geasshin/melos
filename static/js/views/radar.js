@@ -45,7 +45,7 @@ export function RadarView() {
     try { await api.post('/api/radar/check'); } catch (err) { setChecking(false); toastError(err); }
   };
   return html`
-    <div class="hero">
+    <div class="hero radar-hero">
       <div class="cover emblem radar">
         <svg viewBox="0 0 24 24" width="40%" height="40%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/></svg>
       </div>

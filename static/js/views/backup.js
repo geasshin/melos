@@ -41,7 +41,7 @@ function Archive({ item }) {
       } catch (err) { toastError(err); }
     },
   });
-  return html`<div class="li">
+  return html`<div class="li archive">
     <div class="li-main"><div class="t">${when(item.created_at)}</div>
       <div class="s"><span class="num">${fmtBytes(item.size)}</span> · ${name}</div></div>
     <div class="btn-row">

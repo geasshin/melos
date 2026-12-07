@@ -13,10 +13,12 @@ export function QueueView() {
   const s = useStore(playerStore, (st) => ({ queue: st.queue, index: st.index, playing: st.playing, context: st.context }));
   const cur = s.queue[s.index];
   const upcoming = s.queue.length - s.index - 1;
+  const save = () => openSheet('add-to-playlist', { tracks: s.queue.slice(s.index) });
   return html`
     <header class="topbar">
       <h1 class="page-title grow">File d’attente</h1>
-      ${upcoming > 1 && html`<button class="btn btn-sm btn-secondary" onClick=${() => openSheet('add-to-playlist', { tracks: s.queue.slice(s.index) })}>Enregistrer en playlist</button>`}
+      ${upcoming > 1 && html`<button class="btn btn-sm btn-secondary hide-mobile" onClick=${save}>Enregistrer en playlist</button>
+        <button class="icon-btn hide-desktop" aria-label="Enregistrer en playlist" onClick=${save}><${Icon} name="list-plus" /></button>`}
     </header>
     ${!cur ? html`<${Empty} title="Rien en lecture" text="Lance un album, une playlist, un mix ou un titre : la suite s’affichera ici.">
         <a class="btn btn-secondary" href=${link('/bibliotheque')}>Ouvrir la bibliothèque</a></${Empty}>` : html`

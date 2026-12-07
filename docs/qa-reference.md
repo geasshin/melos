@@ -66,7 +66,7 @@ est un écart même s’il ne déplace rien.
 | `actions` | textes des boutons d’action (`a.btn`, `button.btn`) |
 | `labels` | libellés d’accessibilité des boutons d’action, hors menus « Options pour … » de chaque ligne |
 
-Tout est arrondi à 0,1 px. Les tailles sont 390 × 844 (iPhone déclaré, `isMobile`, x2) et
+Tout est arrondi à 0,1 px. Les tailles sont 402 × 874 (iPhone 17 déclaré, `isMobile`, x2 ; 390 × 844 jusqu’au 7 décembre) et
 1440 × 900 (bureau), comme dans `qa_capture.js`.
 
 Un sélecteur absent vaut `null`, et son apparition ou sa disparition est un écart : c’est ainsi

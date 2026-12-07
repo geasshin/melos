@@ -4,8 +4,9 @@
 async (page) => {
   const BASE = 'http://127.0.0.1:8777';
   const OUT = '/Users/aurelientrouble/.hermes/profiles/promethee/cache/scratch/melos-ui5/shots';
-  const ROUTES = '/,/recherche?q=PNL,/bibliotheque,/bibliotheque/albums,/bibliotheque/artistes,/bibliotheque/playlists,/album/9,/artiste/1,/playlist/1,/radar,/telechargements,/reglages,/reglages?s=musique,/reglages?s=lecture,/reglages?s=reseau,/reglages?s=application,/reglages?s=avance,/import-spotify,/fichiers,/bilan'.split(',');
-  const SIZES = 'm:390x844,d:1440x900'.split(',').map((s) => {
+  const ROUTES = '/,/recherche?q=PNL,/bibliotheque,/bibliotheque/albums,/bibliotheque/artistes,/bibliotheque/playlists,/album/5,/artiste/1,/playlist/1,/radar,/telechargements,/reglages,/reglages?s=musique,/reglages?s=lecture,/reglages?s=reseau,/reglages?s=application,/reglages?s=avance,/import-spotify,/fichiers,/bilan'.split(',');
+  // 402 × 874 : l’iPhone 17 d’Aurélien, en PWA. Pour un contrôle à 390 × 844, ajoute « s:390x844 ».
+  const SIZES = 'm:402x874,d:1440x900'.split(',').map((s) => {
     const [name, dim] = s.split(':'); const [w, h] = dim.split('x').map(Number); return { name, w, h };
   });
   const browser = page.context().browser();

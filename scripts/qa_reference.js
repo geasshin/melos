@@ -17,7 +17,8 @@ async (page) => {
     '/radar', '/telechargements', '/reglages', '/bilan', '/import-spotify', '/file',
     '/historique', '/sauvegarde', '/fichiers',
   ];
-  const SIZES = '390x844,1440x900'.split(',').map((dim) => {
+  // 402 × 874 : l’iPhone 17 d’Aurélien, en PWA. La référence mobile se prend à sa taille (M-16).
+  const SIZES = '402x874,1440x900'.split(',').map((dim) => {
     const [w, h] = dim.split('x').map(Number); return { w, h };
   });
   // Vide en temps normal. Voir docs/qa-reference.md § « Prouver que le comparateur mord » pour les
