@@ -20,7 +20,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from .models import cover_url, image_proxy_url
+from .models import TRACK_COVER_SQL, cover_url, image_proxy_url
 
 TOP = 5
 TOP_PLAYLIST = 100
@@ -46,14 +46,15 @@ def _month_bounds(month: str) -> tuple[str, str]:
 
 def _tops(conn, start: str, end: str) -> dict[str, list[dict]]:
     artists = conn.execute(
-        """SELECT ar.id, ar.name, ar.image_url, COUNT(*) AS plays, SUM(p.seconds) AS seconds,
-                  MAX(t.cover) AS cover
+        f"""SELECT ar.id, ar.name, ar.image_url, COUNT(*) AS plays, SUM(p.seconds) AS seconds,
+                  MAX({TRACK_COVER_SQL}) AS cover
            FROM plays p JOIN tracks t ON t.id = p.track_id JOIN artists ar ON ar.id = t.artist_id
+           LEFT JOIN albums al ON al.id = t.album_id
            WHERE p.played_at >= ? AND p.played_at < ?
            GROUP BY ar.id ORDER BY plays DESC, seconds DESC, ar.name LIMIT ?""",
         (start, end, TOP)).fetchall()
     tracks = conn.execute(
-        """SELECT t.id, t.title, ar.name AS artist, al.title AS album, t.cover, t.album_id,
+        f"""SELECT t.id, t.title, ar.name AS artist, al.title AS album, {TRACK_COVER_SQL}, t.album_id,
                   COUNT(*) AS plays, SUM(p.seconds) AS seconds
            FROM plays p JOIN tracks t ON t.id = p.track_id
            JOIN artists ar ON ar.id = t.artist_id LEFT JOIN albums al ON al.id = t.album_id
@@ -133,8 +134,9 @@ def _discoveries(conn, start: str, end: str) -> dict[str, Any]:
     known = {row[0] for row in conn.execute(
         "SELECT DISTINCT track_id FROM plays WHERE played_at < ?", (start,))}
     played = conn.execute(
-        """SELECT t.id, t.title, ar.id, ar.name, COUNT(*) AS plays, t.cover
+        f"""SELECT t.id, t.title, ar.id, ar.name, COUNT(*) AS plays, {TRACK_COVER_SQL}
            FROM plays p JOIN tracks t ON t.id = p.track_id JOIN artists ar ON ar.id = t.artist_id
+           LEFT JOIN albums al ON al.id = t.album_id
            WHERE p.played_at >= ? AND p.played_at < ?
            GROUP BY t.id ORDER BY plays DESC""", (start, end)).fetchall()
     fresh = [row for row in played if row[0] not in known]
@@ -159,7 +161,8 @@ def _obsessions(conn, start: str, end: str) -> list[dict]:
     result = []
     for track_id, day, count in rows:
         meta = conn.execute(
-            """SELECT t.title, ar.name, t.cover FROM tracks t JOIN artists ar ON ar.id = t.artist_id
+            f"""SELECT t.title, ar.name, {TRACK_COVER_SQL} FROM tracks t
+               JOIN artists ar ON ar.id = t.artist_id LEFT JOIN albums al ON al.id = t.album_id
                WHERE t.id = ?""", (track_id,)).fetchone()
         if meta:
             result.append({"id": track_id, "title": meta[0], "artist": meta[1], "cover": cover_url(meta[2]),

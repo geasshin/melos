@@ -321,3 +321,25 @@ def test_a_playlist_mosaic_shows_the_cover_chosen_for_the_album(app, client, tmp
 
     assert status == 200
     assert body["playlist"]["covers"] == ["/media/covers/choisie.jpg"]
+
+
+def test_the_listening_recap_keeps_the_covers_after_an_album_cover_is_chosen(app, tmp_path):
+    """Choisir une pochette efface celle des titres : le bilan, qui ne lisait que celle du titre,
+    les montrait ensuite sans image."""
+    from datetime import date
+
+    from melos import covers, stats
+
+    track_id = add_track(app, _copy(tmp_path, "a.m4a"), "Aube", "Groupe", "Disque", cover="integree.jpg")
+    album_id = _albums(app)[0]["id"]
+    with app.db() as conn:
+        conn.executemany("INSERT INTO plays (track_id, played_at, seconds, completed) VALUES (?, ?, 60, 1)",
+                         [(track_id, f"2026-03-02T{h:02d}:00:00") for h in range(8, 14)])
+    chosen = covers.set_album_cover(app, album_id, data=_png(64, 64))["cover"]
+
+    recap = stats.summary(app, 2026, today=date(2026, 3, 6))
+
+    assert recap["top"]["tracks"][0]["cover"] == chosen
+    assert recap["top"]["artists"][0]["cover"] == chosen
+    assert recap["discoveries"]["revelation"]["cover"] == chosen
+    assert [o["cover"] for o in recap["obsessions"]] == [chosen]
