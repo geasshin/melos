@@ -682,7 +682,7 @@ données (nom d’artiste, compteur, durée) qui n’ont rien à voir.
 | # | Endroit | Texte ou doublon | Ce qu’on en fait |
 |---|---|---|---|
 | C-32i | Réglages, yt-dlp (`settings.js:90`) | **Fait le 7 décembre (0.4.1)** : yt-dlp se réduit à sa version et à un bouton « Mettre à jour ». « L’outil qui télécharge l’audio. YouTube change souvent… » | Réduit à une ligne d’état (version installée), sans explication |
-| C-32j | Réglages, Spotify (`settings.js:108`) | « Sans eux, le lien d’une playlist publique donne ses 100 premiers titres… » | Disparaît avec C-22 |
+| C-32j | Réglages, Spotify (`settings.js:108`) | **Fait le 7 décembre (0.4.1)** : le sous-texte a disparu avec le rangement du bloc Spotify dans Avancé. « Sans eux, le lien d’une playlist publique donne ses 100 premiers titres… » | Disparaît avec C-22 |
 
 À garder, avec leur raison : `files.js:52` et `files.js:73` (ce que la liste contient, sinon on ne
 comprend pas pourquoi ces fichiers sont là), `downloads.js:35` (« Plusieurs versions se ressemblent. Laquelle garder ? »
@@ -828,7 +828,7 @@ besoins, un seul geste : on choisit un dossier ou un fichier, et Melos décide.
 | J1 | Un bouton, un seul | **Serveur fait le 7 décembre** : `POST /api/library/import` accepte `{path}` (dossier ou fichier) et `{paths}` mêlés, un seul job ; `GET /api/fs` distingue dossiers et fichiers, la feuille de la page Fichiers les propose. **Reste le bouton unique dans la Bibliothèque** |
 | J2 | Un dossier qui est un album | **Serveur fait le 7 décembre, non publié** : après l’écriture des lignes, un groupe de trois pistes au même album et au même artiste est cherché au catalogue (artiste et titre par `name_key`, mentions d’édition retirées) ; s’il est trouvé, `deezer_id`, pochette, année et numéros de piste sont posés, et les pistes rejoignent la fiche existante au lieu d’en créer une seconde. Trois preuves de mutation (seuil de trois pistes, contrôle d’artiste, rattachement). Jamais exercé contre le vrai catalogue |
 | J3 | Un dossier de musique en vrac | **Serveur fait le 7 décembre, non publié** : aucune recherche catalogue hors album cohérent (moins de trois pistes, titres d’album tous différents) ; le comportement d’import existant est conservé, aucun album n’est créé à partir du nom du dossier |
-| J4 | Un fichier seul, ou un fichier déjà présent | **Adoption faite le 7 décembre** (voir A11). **Reste** le fichier isolé à l’import, avec J1 | Accepter un fichier isolé à l’import, et adopter un fichier déjà dans le dossier musique sans créer de doublon | S |
+| J4 | Un fichier seul, ou un fichier déjà présent | **Fait le 7 décembre (0.4.1)** : `tests/test_import_single_file.py` prouve l’import d’un m4a isolé (album créé, fichier d’origine intact par taille, date et SHA-256), le second import « inchangé », et le refus net d’une extension illisible. **Adoption faite le 7 décembre** (voir A11). **Reste** le fichier isolé à l’import, avec J1 | Accepter un fichier isolé à l’import, et adopter un fichier déjà dans le dossier musique sans créer de doublon | S |
 
 ## 15. Décisions prises, et ce qui reste à trancher
 
