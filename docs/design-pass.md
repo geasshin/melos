@@ -87,3 +87,93 @@ Contrôles d’ensemble, 23 routes × 2 tailles : 0 débordement, 0 erreur JavaS
 | Discographie, débordement | `views-extra.css` | Un titre long élargissait sa tuile hors de l’écran (`scrollWidth` > largeur sur `/artiste/9`, avant comme avant ce lot) → 0 débordement | `after/m-artiste_9.png` |
 
 Les six textes que l’inventaire garde sont toujours là : `files.js:52`, `files.js:73`, `backup.js:78`, `downloads.js:35`, la phrase de conséquence de `sheets.js` au moment de supprimer, et les conséquences des réglages.
+
+## Contraste mesuré (7 décembre 2026, lot `contraste`)
+
+G1 : les contrastes de l’interface n’avaient jamais été mesurés. Ce relevé part des couples réellement employés, pas d’une palette théorique : les couleurs viennent du bloc `:root` de `static/css/melos.css` et de `static/js/fmt.js` (`INKS`, `LIGHT_TEXT` pour la jaquette des mix), et chaque couple est tiré d’un sélecteur qui l’applique. La formule est celle de WCAG 2.1 (luminance relative, sRGB) ; une opacité de texte est composée en sRGB, un fond `rgba` est composé sur `--bg`.
+
+Quarante-trois couples sont employés : quarante passent leur seuil, trois sont déclarés bas, et deux écarts mesurés restent hors du test faute d’un fond statique (la teinte d’un en-tête de collection, les fonds translucides posés sur une pochette). `tests/test_contrast.py` recalcule ces rapports à chaque exécution et refuse un couple sous son seuil qui ne serait pas déclaré, comme une déclaration devenue inutile. Aucune couleur n’a été changée dans ce lot : les écarts se déclarent et se décident, ils ne se corrigent pas en passant.
+
+Les numéros de ligne renvoient à `static/css/melos.css`, sauf mention d’un autre fichier. « Déclaré bas » veut dire inscrit dans `KNOWN_LOW` du test avec son rapport et sa raison.
+
+| Couple | Texte | Fond | Rapport | Seuil | Verdict | Preuve |
+|---|---|---|---|---|---|---|
+| ink/bg | `#f1f0ec` (`--ink`) | `#0f1012` (`--bg`) | 16,69 | 4,5 | passe | `body` (73) |
+| ink-2/bg | `#a6a7ae` (`--ink-2`) | `#0f1012` (`--bg`) | 7,94 | 4,5 | passe | `.muted`, `.trow .s`, `.empty p` (87, 256, 383) |
+| ink-3/bg | `#85868e` (`--ink-3`) | `#0f1012` (`--bg`) | 5,26 | 4,5 | passe | `.tab`, `.lyr-line` (113, 736) |
+| ink/bg-2 | `#f1f0ec` (`--ink`) | `#131417` (`--bg-2`) | 16,15 | 4,5 | passe | `.bar .now .t` (585) |
+| ink-2/bg-2 | `#a6a7ae` (`--ink-2`) | `#131417` (`--bg-2`) | 7,68 | 4,5 | passe | `.nav-item`, `.bar .now .s` (561, 587) |
+| ink/surface | `#f1f0ec` (`--ink`) | `#17181b` (`--surface`) | 15,57 | 4,5 | passe | `.li .t`, `.dz-row .t`, `.trow:hover` (499, 852, 270) |
+| ink-2/surface | `#a6a7ae` (`--ink-2`) | `#17181b` (`--surface`) | 7,41 | 4,5 | passe | `.li .s`, `.best .s`, `.chip-btn` (500, 304, 200) |
+| ink-3/surface | `#85868e` (`--ink-3`) | `#17181b` (`--surface`) | 4,90 | 4,5 | passe | `.trow.missing .idx`, `.trow .end .heart` (838, 840) |
+| ink/raised | `#f1f0ec` (`--ink`) | `#1f2024` (`--raised`) | 14,27 | 4,5 | passe | `.btn-ghost`, `.sheet`, `.menu button` (151, 462, 480) |
+| ink-2/raised | `#a6a7ae` (`--ink-2`) | `#1f2024` (`--raised`) | 6,79 | 4,5 | passe | `.tag`, `.sheet .body p`, `.days` (285, 472, 549) |
+| ink-3/raised | `#85868e` (`--ink-3`) | `#1f2024` (`--raised`) | 4,49 | 4,5 | **déclaré bas** | `.field span`, `.pick-round` (760, 772) |
+| ink/raised-2 | `#f1f0ec` (`--ink`) | `#27282d` (`--raised-2`) | 12,90 | 4,5 | passe | `.pick.on`, `.icon-btn.add-one` (752, 806) |
+| ink/mini | `#f1f0ec` (`--ink`) | `#232428` sans jeton | 13,60 | 4,5 | passe | `.mini .t` (400, 403) |
+| ink-2/mini | `#a6a7ae` (`--ink-2`) | `#232428` sans jeton | 6,47 | 4,5 | passe | `.mini .s` (404) |
+| active/bg | `#ffc83d` (`--soleil`) | `#0f1012` (`--bg`) | 12,31 | 4,5 | passe | `.trow.playing .t`, `.qitem.playing .t` (261, 351) |
+| active/surface | `#ffc83d` (`--soleil`) | `#17181b` (`--surface`) | 11,48 | 4,5 | passe | rangée en lecture survolée (261, 270) |
+| danger/bg | `#ff6a4d` (`--danger`) | `#0f1012` (`--bg`) | 6,73 | 4,5 | passe | `.btn-danger` sur une page (152) |
+| danger/raised | `#ff6a4d` (`--danger`) | `#1f2024` (`--raised`) | 5,75 | 4,5 | passe | `.btn-danger` dans une feuille (`sheets.js:295, 309, 320`) |
+| new/bg | `#2fd69a` (`--menthe`) | `#0f1012` (`--bg`) | 10,16 | 4,5 | passe | `.add-banner .count`, `.trow .s .ok` (809, 257) |
+| like/bg | `#ff4dae` (`--fuchsia`) | `#0f1012` (`--bg`) | 6,28 | 4,5 | passe | `.icon-btn.liked`, `.trow .end .heart.liked` (167, 841) |
+| soleil/raised | `#ffc83d` (`--soleil`) | `#1f2024` (`--raised`) | 10,53 | 4,5 | passe | `.update-box a` (504, 506) |
+| new/tag | `#2fd69a` (`--menthe`) | `#122420` (`--new` à 10 % sur `--bg`) | 8,63 | 4,5 | passe | `.tag.good` (286) |
+| danger/tag | `#ff6a4d` (`--danger`) | `#271918` (`--danger` à 10 % sur `--bg`) | 5,99 | 4,5 | passe | `.tag.bad` (288) |
+| like/days | `#ff4dae` (`--fuchsia`) | `#271622` (`--like` à 10 % sur `--bg`) | 5,66 | 4,5 | passe | `.days.kept` (551) |
+| ink-inv/ink | `#111214` (`--ink-inv`) | `#f1f0ec` (`--ink`) | 16,44 | 4,5 | passe | `.btn-primary`, `.play-btn`, `.toast` (149, 170, 489) |
+| ink-inv/soleil | `#111214` (`--ink-inv`) | `#ffc83d` (`--soleil`) | 12,12 | 4,5 | passe | `.dot`, `.nav-item .count` (116, 565) |
+| ink-inv/menthe | `#111214` (`--ink-inv`) | `#2fd69a` (`--menthe`) | 10,00 | 4,5 | passe | `.icon-btn.add-one.done` (808) |
+| toast-error | `#ffd9d1` sans jeton | `#3a1712` sans jeton | 12,28 | 4,5 | passe | `.toast.error` (491) |
+| focus/bg | `#7fd3ff` (`--focus`) | `#0f1012` (`--bg`) | 11,48 | 3 | passe | `:focus-visible` (84) |
+| focus/surface | `#7fd3ff` (`--focus`) | `#17181b` (`--surface`) | 10,71 | 3 | passe | rangée survolée au clavier (84, 270) |
+| focus/raised | `#7fd3ff` (`--focus`) | `#1f2024` (`--raised`) | 9,81 | 3 | passe | feuille au clavier (84, 462) |
+| band:vermillon | `#111214` (`--ink-inv`) | `#ff5b3a` (`--vermillon`) | 6,08 | 4,5 | passe | jaquette et pochette de remplacement (333, `fmt.js:3-18`) |
+| band:vermillon@80% | `#111214` à 80 %, soit `#41211c` | `#ff5b3a` (`--vermillon`) | 4,67 | 4,5 | passe | libellé de contexte de la jaquette (336) |
+| band:soleil | `#111214` (`--ink-inv`) | `#ffc83d` (`--soleil`) | 12,12 | 4,5 | passe | idem (333, `fmt.js`) |
+| band:soleil@80% | `#111214` à 80 %, soit `#41361c` | `#ffc83d` (`--soleil`) | 7,68 | 4,5 | passe | idem (336) |
+| band:cobalt | `#f1f0ec` (`--ink`) | `#3e63ff` (`--cobalt`) | 4,15 | 4,5 | **déclaré bas** | idem (333, `fmt.js:5` choisit la craie) |
+| band:cobalt@80% | `#f1f0ec` à 80 %, soit `#cdd4f0` | `#3e63ff` (`--cobalt`) | 3,22 | 4,5 | **déclaré bas** | idem (336) |
+| band:menthe | `#111214` (`--ink-inv`) | `#2fd69a` (`--menthe`) | 10,00 | 4,5 | passe | idem (333, `fmt.js`) |
+| band:menthe@80% | `#111214` à 80 %, soit `#17392f` | `#2fd69a` (`--menthe`) | 6,74 | 4,5 | passe | idem (336) |
+| band:fuchsia | `#111214` (`--ink-inv`) | `#ff4dae` (`--fuchsia`) | 6,18 | 4,5 | passe | idem (333, `fmt.js`) |
+| band:fuchsia@80% | `#111214` à 80 %, soit `#411e33` | `#ff4dae` (`--fuchsia`) | 4,75 | 4,5 | passe | idem (336) |
+| band:glacier | `#111214` (`--ink-inv`) | `#7fd3ff` (`--glacier`) | 11,30 | 4,5 | passe | idem (333, `fmt.js`) |
+| band:glacier@80% | `#111214` à 80 %, soit `#273943` | `#7fd3ff` (`--glacier`) | 7,23 | 4,5 | passe | idem (336) |
+
+### Les trois écarts, et ce qu’il faut décider
+
+1. **`--ink-3` sur `--raised`, 4,49:1.** Les étiquettes de champ en capitales 11 px de « Corriger les informations » et le nom d’artiste des pastilles de « Nouveau mix » sont à un centième du seuil. Il faut choisir entre éclaircir `--ink-3` (ce qui remonte aussi les onglets inactifs et le libellé d’artiste d’une ligne) et assombrir `--raised` (ce qui change le fond de toutes les feuilles) : une seule des deux valeurs ne peut pas servir les deux fonds.
+2. **`--ink` sur `--cobalt`, 4,15:1.** Sur cette encre, aucun des deux textes n’atteint 4,5 : craie 4,15, encre inverse 3,96, et `LIGHT_TEXT` a retenu la craie parce qu’elle est la moins mauvaise. Le numéro de mix est du grand texte et passe à 3:1 ; c’est le petit libellé de contexte qui manque. Il faut décider d’un cobalt plus sombre pour la seule jaquette, ou d’un fond posé derrière ce libellé.
+3. **`--ink` à 80 % sur `--cobalt`, 3,22:1.** L’opacité de 80 % du libellé de contexte retire près d’un point au couple précédent. C’est la même décision que le point 2 : l’opacité ne peut pas être le remède, elle est la cause.
+
+### Ce qui n’a pas pu être mesuré
+
+- **Les dégradés sous du texte** : `.hero-tint` (teinte de la collection à 30 %, dégradé vers le transparent sur 420 px) et `.sheet-player .tint` (22 %, 70 vh). Mesuré aux bornes du dégradé, avec la teinte la plus claire : le petit texte `--ink-2` de `.hero .meta` et de `.hero .kind` va de 3,77:1 en haut du dégradé (soleil) à 7,94:1 sur le fond net, selon la place qu’il occupe ; le titre, en `--ink` et en grand texte, reste au-dessus de 7,92 partout. La décision porte donc sur `.hero .meta` : baisser l’opacité de la teinte sous 20 %, ou passer ce texte en `--ink`. Le test ne le garde pas, la position du texte dans le dégradé ne se lit pas dans le CSS.
+- **Les images derrière du texte ou un pictogramme** : `.nav-back` (`--raised-2` à 72 % sur une pochette), `.trow .art .hover-play` (fond à 50 % sur une pochette), `.crow-play` (45 %, 30 % au doigt), `.badge-own` (`rgba(15, 16, 18, .82)` sur une pochette). Le fond réel dépend de l’image : seul un contrôle sur des pochettes réelles le dirait.
+- **Le verre dépoli** : `.navbar.stuck` (`--bg` à 84 % avec flou d’arrière-plan). Ce qui défile dessous change le fond effectif.
+- **Les états désactivés par opacité** : `.btn[disabled]` 0,45, `.trow.unavailable` 0,45 et 0,5, `.pick.owned` 0,55, `.hist-btn:disabled` 0,35. WCAG ne demande rien pour un contrôle désactivé, et un texte composé sous une opacité n’a pas de couleur fixe à déclarer.
+- **Le voile d’attente du mini-lecteur** : `.mini .pending` (`rgba(35, 36, 40, .94)` sur `#232428`) ne change le fond que de 0,03 de rapport, la mesure ne dit rien d’utile.
+- **Le texte dessiné dans un canevas** : `views/recap.js` peint les libellés de l’image de partage avec `#f1f0ec`, `#a6a7ae` et `#85868e` sur un dégradé `#17181b` vers `#0f1012`. Le calcul sur les deux extrémités du dégradé donne 16,15 / 7,68 / 5,09 au plus clair, donc au-dessus des seuils, mais ce texte n’existe que dans une image exportée, hors du document.
+
+### Limites de composant, mesurées mais non gardées
+
+Le test ne garde que du texte et l’anneau de focus. Quatre limites de composant méritent une décision d’interface, chiffrées ici pour ne pas les redécouvrir :
+
+| Élément | Couple | Rapport |
+|---|---|---|
+| Champ `.input` au repos | `--surface` (#17181b) sur `--bg` (#0f1012), filet `--line` (#2a2b30) sur `--surface` | 1,07 et 1,26 |
+| Champ `.input` au focus | `--raised` (#1f2024) sur `--bg`, filet `--line-2` (#393a40) sur `--raised` | 1,17 et 1,44 |
+| Commutateur `.switch` au repos | piste `--line-2` sur `--raised` | 1,44 |
+| Séparateurs `.list`, `.menu .sep` | `--line` sur `--surface` et sur `--raised` | 1,26 et 1,15 |
+
+La forme d’un champ ne se lit aujourd’hui que par son remplissage à 1,07 du fond de page et son filet à 1,26 : c’est le seul endroit où l’écart touche la compréhension d’un composant et pas seulement son confort. Décision à prendre : éclaircir `--line` pour les champs, ou assumer un champ sans bord visible. Le commutateur, lui, se lit par son bouton `--ink` (9,94:1 sur la piste) et par la menthe allumée (8,68:1 sur la feuille) : sa piste n’est pas l’indice nécessaire. Les séparateurs ne portent aucun état.
+
+### Couleurs écrites hors des jetons
+
+Trois couples vivent hors du bloc `:root` : le fond du mini-lecteur `#232428` (400), le toast d’erreur `#3a1712` et `#ffd9d1` (491), l’erreur de téléchargement `#ff9a85` (536, et en style en ligne dans `views/files.js:167` et `views/library.js:187`). Tous passent largement (13,60, 12,28, 9,26 sur `--bg`), mais aucun ne suivra un changement de jeton : la pochette de remplacement et le bilan écrivent de même `#0f1012`, `#f1f0ec` et `#111214` en dur (`ui.js:50-51`, `views/recap.js:18-21`). Décision : les ramener aux jetons à la prochaine passe d’interface, ou garder ce constat écrit.
+
+### Preuve du test
+
+Trois essais de mutation, chacun suivi d’un `git checkout -- static/css/melos.css` et d’un `git status` propre : `--ink-2` assombri à `#5d5e66` fait échouer `test_couples_meet_their_threshold` en nommant cinq couples (2,41 à 2,95:1) ; `--ink-3` éclairci à `#b9bac2` fait échouer `test_known_low_is_up_to_date` (« ink-3/raised : 8,42:1, au-dessus du seuil 4,5:1, à retirer de KNOWN_LOW ») ; `--cobalt` décalé à `#4a5cff` fait échouer `test_band_inks_are_tokens` et signale les deux rapports déclarés devenus faux. Les trois tests repassent une fois la couleur restaurée.
