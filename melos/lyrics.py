@@ -1,23 +1,37 @@
 """Lyrics on demand from LRCLIB, cached under `<data_dir>/lyrics/<track_id>.json`.
 
-No library sweep: a track's lyrics are fetched the first time the client asks for
-them, then served from the local cache. A miss is remembered for seven days
-(negative cache), so a track LRCLIB does not know is not asked again on every
-play. The audio file is never read, moved or written.
+A track's lyrics are fetched the first time somebody asks for them, then served from the
+local cache. A miss is remembered for seven days (negative cache), so a track LRCLIB does
+not know is not asked again on every play. The audio file is never read, moved or written.
 
-- `fetch(app, track, client=None, now=None)` returns a state dict and never
-  raises for network problems. `client` is an HTTP client exposing
-  `get_json(path, params) -> (status, payload)`; tests inject a fake one, while
-  the real app uses the shared `LrclibClient`.
-- `best_match(rows, track)` picks the closest record: title and artist close,
-  duration within ±5 s, synchronized lyrics preferred over plain ones.
-- `parse_lrc(text)` returns `[{"time": seconds, "text": line}]` and tolerates
-  malformed input instead of raising.
+- `fetch(app, track, client=None, now=None)` returns a state dict and never raises for
+  network problems. `client` is an HTTP client exposing `get_json(path, params) ->
+  (status, payload)`; tests inject a fake one, while the real app uses the shared
+  `LrclibClient`.
+- `best_match(rows, track)` picks the closest record: title and artist close, duration
+  within ±5 s, synchronized lyrics preferred over plain ones.
+- `parse_lrc(text)` returns `[{"time": seconds, "text": line}]` and tolerates malformed
+  input instead of raising.
 
 States:
     found        {synced, plain, instrumental, source}   cached forever
     missing      {expires_at}                             cached for seven days
     unavailable  {reason: offline|rate_limited|network}   never cached
+
+Search index (schema 12): a found entry is written to `lyrics_fts` under a short
+connection, `track_id` plus the raw text (synced lines joined, else plain). Deleting a
+track drops its row through the `lyrics_fts_delete` trigger. `backfill_index(app)` indexes
+the cache files written before the index existed, in one bounded pass at startup.
+
+Polite sweep: `sweep(app, after_id)` fetches the lyrics of liked tracks that have none
+cached yet, one track per wake-up (the scheduler calls it every minute), only while the
+network is on, and walks the library by id so every liked track gets its turn. The
+seven-day negative cache is the brake: a track LRCLIB does not know is not asked again
+before it expires.
+
+`search(app, query)` returns `[{"track": Track, "line": ...}]` for liked tracks whose
+indexed lyrics contain every word of the query, accents and case ignored. The line is the
+first one holding all the words.
 """
 from __future__ import annotations
 
@@ -26,6 +40,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import threading
 import time
 import urllib.error
@@ -35,7 +50,7 @@ from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__
+from . import __version__, models
 from .models import UNKNOWN_ARTIST, name_key
 
 log = logging.getLogger("melos.lyrics")
@@ -53,9 +68,17 @@ RATE_WINDOW = 60.0
 MIN_TITLE_SCORE = 0.7
 MIN_ARTIST_SCORE = 0.4
 
+# Recherche par paroles et balayage poli (schéma 12).
+SEARCH_MIN_CHARS = 3
+SEARCH_LIMIT = 30
+SWEEP_PER_TICK = 1
+SWEEP_SCAN = 50
+BACKFILL_LIMIT = 500
+
 _TIMESTAMP_RE = re.compile(r"\[(\d{1,3}):([0-5]?\d)(?:[.:](\d{1,3}))?\]")
 _WORD_TIMESTAMP_RE = re.compile(r"<\d{1,3}:[0-5]?\d(?:[.:]\d{1,3})?>")
 _OFFSET_RE = re.compile(r"^\[offset:\s*([+-]?\d+)\s*\]$", re.IGNORECASE)
+_WORD_RE = re.compile(r"[^\W_]+", re.UNICODE)
 _ARTIST_SPLIT_RE = re.compile(r"\s*(?:,|;|/|&|\band\b|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b)\s*",
                               re.IGNORECASE)
 
@@ -413,4 +436,169 @@ def fetch(app, track: dict, client=None, now: float | None = None) -> dict:
             return {**entry, "cached": False}
         entry = _found_entry(track_id, match, when)
         _write_cache(path, entry)
+        index_entry(app, track_id, entry)
         return {**entry, "cached": False}
+
+
+# ---------------------------------------------------------------- search index
+
+def _index_text(entry: dict) -> str:
+    """The raw text of a found entry: synced lines, one per line, else the plain lyrics."""
+    lines = [_text(line.get("text")) for line in entry.get("synced") or [] if isinstance(line, dict)]
+    text = "\n".join(line for line in lines if line)
+    if text:
+        return text
+    plain = entry.get("plain")
+    return plain.strip() if isinstance(plain, str) else ""
+
+
+def index_entry(app, track_id: int, entry: dict) -> bool:
+    """Write (or replace) one track's row in `lyrics_fts`. Never raises.
+
+    Only a track still present in `tracks` gets a row: the search joins the two tables, so an
+    orphan would never surface and would linger forever.
+    """
+    if not isinstance(entry, dict) or entry.get("status") != "found":
+        return False
+    try:
+        track_id = int(track_id)
+    except (TypeError, ValueError):
+        return False
+    text = _index_text(entry)
+    if not text:
+        return False
+    try:
+        with app.db() as conn:
+            if conn.execute("SELECT 1 FROM tracks WHERE id = ?", (track_id,)).fetchone() is None:
+                return False
+            conn.execute("DELETE FROM lyrics_fts WHERE track_id = ?", (track_id,))
+            conn.execute("INSERT INTO lyrics_fts (track_id, text) VALUES (?, ?)", (track_id, text))
+        return True
+    except Exception as exc:  # noqa: BLE001 - an index problem must never break a lyrics request
+        log.info("lyrics index write failed: %s", exc)
+        return False
+
+
+def backfill_index(app, limit: int = BACKFILL_LIMIT, after: str = "") -> dict:
+    """Index the cached lyrics written before schema 12, in bounded passes.
+
+    Reads at most `limit` cache files starting after the `after` file name and returns
+    `{"indexed": n, "cursor": next_file, "done": bool}`. The caller stores the cursor and
+    calls again at the next wake-up, so a large cache folder is caught up without ever
+    holding the scheduler for long.
+    """
+    folder = Path(app.config.data_dir) / "lyrics"
+    try:
+        paths = [path for path in sorted(folder.glob("*.json")) if path.name > after]
+    except OSError:
+        return {"indexed": 0, "cursor": "", "done": True}
+    batch = paths[:max(0, int(limit))]
+    now = time.time()
+    indexed = 0
+    for path in batch:
+        try:
+            track_id = int(path.stem)
+        except ValueError:
+            continue
+        entry = _read_cache(path, now)
+        if entry is not None and entry.get("status") == "found" and index_entry(app, track_id, entry):
+            indexed += 1
+    done = len(paths) <= len(batch)
+    return {"indexed": indexed, "cursor": "" if done else batch[-1].name, "done": done}
+
+
+_SWEEP_QUERY = """
+SELECT t.id, t.title, t.artist_credit, ar.name AS artist, al.title AS album, t.duration
+FROM tracks t JOIN artists ar ON ar.id = t.artist_id
+LEFT JOIN albums al ON al.id = t.album_id
+WHERE t.liked = 1 AND t.id > ? ORDER BY t.id LIMIT ?
+"""
+
+
+def _sweep_rows(app, after_id: int) -> list:
+    with app.db() as conn:
+        return conn.execute(_SWEEP_QUERY, (int(after_id), SWEEP_SCAN)).fetchall()
+
+
+def sweep(app, after_id: int = 0, limit: int = SWEEP_PER_TICK, client=None,
+          now: float | None = None) -> dict:
+    """Fetch the lyrics of liked tracks that have no usable cache yet.
+
+    One track per wake-up by default (`limit`), never on a dead network, and never twice in
+    a row: the walk goes by id from `after_id` and the caller stores the returned `cursor`.
+    A found or still-valid negative cache costs nothing. Returns
+    `{"fetched": n, "cursor": next_id}`; a cursor of 0 means the walk reached the end.
+    """
+    result = {"fetched": 0, "cursor": max(0, int(after_id or 0))}
+    if not getattr(app.config, "network", True):
+        return result
+    when = time.time() if now is None else float(now)
+    rows = _sweep_rows(app, result["cursor"])
+    if not rows and result["cursor"]:
+        result["cursor"] = 0
+        rows = _sweep_rows(app, 0)
+    for row in rows:
+        track = dict(row)
+        result["cursor"] = int(track["id"])
+        if _read_cache(cache_path(app, track["id"]), when) is not None:
+            continue
+        fetch(app, track, client=client, now=when)
+        result["fetched"] += 1
+        if result["fetched"] >= max(1, int(limit)):
+            break
+    if len(rows) < SWEEP_SCAN:
+        result["cursor"] = 0
+    return result
+
+
+# ---------------------------------------------------------------- search
+
+def _terms(query: str) -> list[str]:
+    return [word for word in _WORD_RE.findall(query or "") if word]
+
+
+def _match_expression(terms: list[str]) -> str:
+    """FTS5 query: every word, quoted so punctuation cannot be read as syntax."""
+    return " AND ".join('"' + term.replace('"', "") + '"' for term in terms)
+
+
+def _best_line(text: str, terms: list[str]) -> str:
+    """First line holding every word, accents and case ignored; else the first close one."""
+    lines = [line.strip() for line in str(text or "").splitlines() if line.strip()]
+    if not lines:
+        return ""
+    wanted = [word for word in (name_key(term) for term in terms) if word]
+    keys = [set(name_key(line).split()) for line in lines]
+    if wanted:
+        for line, words in zip(lines, keys):
+            if all(word in words for word in wanted):
+                return line
+        for line, words in zip(lines, keys):
+            if any(word in words for word in wanted):
+                return line
+    return lines[0]
+
+
+def search(app, query: str, limit: int = SEARCH_LIMIT) -> list[dict]:
+    """Liked tracks whose indexed lyrics contain every word of `query`, kept to `limit`."""
+    query = (query or "").strip()
+    if len(query) < SEARCH_MIN_CHARS:
+        return []
+    terms = _terms(query)
+    if not terms:
+        return []
+    try:
+        with app.db() as conn:
+            rows = conn.execute(
+                "SELECT lyrics_fts.track_id AS track_id, lyrics_fts.text AS text "
+                "FROM lyrics_fts JOIN tracks t ON t.id = lyrics_fts.track_id "
+                "WHERE lyrics_fts MATCH ? AND t.liked = 1 "
+                "ORDER BY bm25(lyrics_fts), t.id LIMIT ?",
+                (_match_expression(terms), min(SEARCH_LIMIT, max(1, int(limit))))).fetchall()
+            tracks = models.get_tracks(conn, [row["track_id"] for row in rows], app.music_dir())
+    except sqlite3.OperationalError as exc:
+        log.info("lyrics search failed: %s", exc)
+        return []
+    by_id = {track["id"]: track for track in tracks}
+    return [{"track": by_id[row["track_id"]], "line": _best_line(row["text"], terms)}
+            for row in rows if row["track_id"] in by_id]

@@ -1,8 +1,12 @@
-"""Lyrics on demand: GET /api/tracks/<id>/lyrics. OWNER: lot « paroles ».
+"""Lyrics on demand: GET /api/tracks/<id>/lyrics and GET /api/search/lyrics. OWNER: lot « paroles ».
 
 Serves the local cache when it exists, otherwise asks LRCLIB once. The response is
 {track_id, synced: [{time, text}], plain, instrumental, source, cached}; a miss is a
-404 with a French message, a transport problem a 502/503. No library sweep.
+404 with a French message, a transport problem a 502/503.
+
+The search reads the full-text index (schema 12) and never touches the network:
+{items: [{track: Track, line}]}, liked tracks only, 30 at most. A query shorter than
+three characters is an empty list, not an error.
 """
 from __future__ import annotations
 
@@ -45,3 +49,9 @@ def track_lyrics(req):
         "cached": bool(entry.get("cached")),
     }
     return json_response(body, headers={"Cache-Control": "private, max-age=3600"})
+
+
+@route("GET", "/api/search/lyrics")
+def search_lyrics(req):
+    query = (req.q("q") or "").strip()
+    return {"items": lyrics.search(req.app, query)}

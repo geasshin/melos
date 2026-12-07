@@ -1,5 +1,5 @@
-"""Daily background work, in the same process: mixes, radar, retention, covers, the weekly
-backup, yt-dlp and the Melos version check.
+"""Daily background work, in the same process: mixes, discoveries, radar, retention, covers, the
+weekly backup, lyrics, yt-dlp and the Melos version check.
 
 One thread wakes every minute and runs what is due. Each task records its last run in
 the settings table, so a restart does not repeat the day's work. A failing task is
@@ -29,6 +29,13 @@ BACKUP_EVERY = timedelta(days=7)
 BACKUP_RETRY = timedelta(hours=6)
 BACKUP_ATTEMPT_SETTING = "sched:auto_backup_at"     # last attempt, successful or not
 BACKUP_OK_SETTING = "sched:auto_backup_ok_at"       # last archive that was written
+# Découvertes : une sélection par semaine ISO, construite le lundi. Paroles : une passe
+# d'indexation bornée au premier démarrage, puis un titre aimé par réveil (lyrics.sweep).
+DISCOVERIES_SETTING = "sched:discoveries_week"
+DISCOVERIES_WEEKDAY = 0  # lundi
+LYRICS_INDEX_SETTING = "sched:lyrics_index_at"
+LYRICS_INDEX_CURSOR = "sched:lyrics_index_after"   # reprise d'une passe d'indexation
+LYRICS_SWEEP_SETTING = "sched:lyrics_sweep_after"
 
 
 
@@ -198,9 +205,10 @@ class Scheduler(threading.Thread):
 
     # Each task is isolated: one failure never blocks the others.
     def tick(self) -> None:
-        for name, fn in (("mixes", self._mixes), ("radar", self._radar), ("retention", self._retention),
-                         ("covers", self._covers), ("auto_backup", self._auto_backup),
-                         ("ytdlp", self._ytdlp), ("update_check", self._update_check)):
+        for name, fn in (("mixes", self._mixes), ("discoveries", self._discoveries), ("radar", self._radar),
+                         ("retention", self._retention), ("covers", self._covers), ("lyrics", self._lyrics),
+                         ("auto_backup", self._auto_backup), ("ytdlp", self._ytdlp),
+                         ("update_check", self._update_check)):
             try:
                 fn()
             except Exception as exc:
@@ -215,6 +223,38 @@ class Scheduler(threading.Thread):
     def _mixes(self) -> None:
         from . import mixes
         mixes.ensure_today(self.app)
+
+    def _discoveries(self) -> None:
+        """Sélection de la semaine : construite une fois, le lundi."""
+        if not self.app.config.network:
+            return
+        from . import discoveries
+        current = discoveries.week()
+        if self._get(DISCOVERIES_SETTING) == current:
+            return
+        if datetime.now().weekday() != DISCOVERIES_WEEKDAY:
+            return
+        discoveries.ensure(self.app, current)
+        self._set(DISCOVERIES_SETTING, current)
+
+    def _lyrics(self) -> None:
+        """Index des paroles : passes bornées au premier démarrage, puis un titre par réveil."""
+        from . import lyrics
+        if not self._get(LYRICS_INDEX_SETTING):
+            result = lyrics.backfill_index(self.app, after=self._get(LYRICS_INDEX_CURSOR) or "")
+            if result["done"]:
+                self._set(LYRICS_INDEX_SETTING, db.now_iso())
+                self._set(LYRICS_INDEX_CURSOR, "")
+            else:
+                self._set(LYRICS_INDEX_CURSOR, result["cursor"])
+                return
+        if not self.app.config.network:
+            return
+        cursor = self._get(LYRICS_SWEEP_SETTING) or 0
+        result = lyrics.sweep(self.app, after_id=int(cursor),
+                              client=getattr(self.app, "lyrics_client", None))
+        if result["cursor"] != cursor:
+            self._set(LYRICS_SWEEP_SETTING, result["cursor"])
 
     def _radar(self) -> None:
         if not self.app.config.network:
