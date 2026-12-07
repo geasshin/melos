@@ -193,18 +193,16 @@ def test_download_checks_the_sum_and_unpacks(tmp_path, monkeypatch):
     assert (script.parent / "unpacked" / "Melos.app" / "Contents" / "MacOS" / "Melos").read_text() == "nouvelle version"
 
 
-def test_swap_script_replaces_the_bundle_and_restores_on_failure(tmp_path):
-    """Le script remplace l’app, supprime l’ancienne, et relance (open factice dans le PATH)."""
-    app = _fake_bundle(tmp_path / "Applications", "ancienne")
-    # Comme le bundle livré : des fichiers dans des dossiers en lecture seule.
+def test_the_swap_replaces_the_bundle_and_relaunches(tmp_path):
+    """Le script remplace l’app (même avec des dossiers en lecture seule dedans) et relance."""
+    app = _signed_bundle(tmp_path / "Applications", "ancienne")
+    # Comme le bundle livré : des fichiers dans des dossiers en lecture seule (sceau de signature).
     inner = app / "Contents" / "Resources" / "server"
     inner.mkdir(parents=True)
     (inner / "__init__.py").write_text("x")
     (app / "Contents" / "Resources" / "server").chmod(0o555)
     (app / "Contents" / "Resources").chmod(0o555)
-    new_root = tmp_path / "new"
-    new_app = _fake_bundle(new_root, "nouvelle")
-    dead_pid = 999999
+    new_app = _signed_bundle(tmp_path / "new", "nouvelle")
     bindir = tmp_path / "bin"
     bindir.mkdir()
     opened = tmp_path / "opened.txt"
@@ -213,27 +211,37 @@ def test_swap_script_replaces_the_bundle_and_restores_on_failure(tmp_path):
     script = tmp_path / "install.sh"
     script.write_text(updates.SWAP_SCRIPT)
     log = tmp_path / "install.log"
-
     env = {**os.environ, "PATH": f"{bindir}:/usr/bin:/bin"}
-    done = subprocess.run(["/bin/sh", str(script), str(app), str(new_app), str(dead_pid), str(log)],
-                          env=env, capture_output=True, text=True, timeout=60)
-    assert done.returncode == 0, done.stderr
-    assert (app / "Contents" / "MacOS" / "Melos").read_text() == "nouvelle"
-    assert not (tmp_path / "Applications" / "Melos.app.old").exists()
-    assert (opened).read_text().strip() == str(app)
 
-    # Deuxième passage : la destination est en lecture seule, le script rend l’ancienne version.
-    ro = tmp_path / "ro"
-    ro.mkdir()
-    app2 = _fake_bundle(ro, "ancienne")
-    (ro).chmod(0o555)
+    done = subprocess.run(["/bin/sh", str(script), str(app), str(new_app), "999999", str(log)],
+                          env=env, capture_output=True, text=True, timeout=120)
+
+    assert done.returncode == 0, log.read_text()
+    assert _marque(app) == "nouvelle"
+    assert not (tmp_path / "Applications" / "Melos.app.ancienne").exists()
+    assert not (tmp_path / "Applications" / "Melos-nouveau.app").exists()
+    assert opened.read_text().strip() == str(app)
+
+
+def test_a_swap_that_cannot_place_the_new_bundle_keeps_the_old_one(tmp_path):
+    """Dossier non modifiable : l’ancienne application reste en place, et le message le dit."""
+    root = tmp_path / "verrou"
+    root.mkdir()
+    app = _signed_bundle(root, "ancienne")
+    new_app = _signed_bundle(tmp_path / "new", "nouvelle")
+    script = tmp_path / "install.sh"
+    script.write_text(updates.SWAP_SCRIPT)
+    log = tmp_path / "install.log"
+    root.chmod(0o555)
     try:
-        done = subprocess.run(["/bin/sh", str(script), str(app2), str(new_app), str(dead_pid), str(log)],
-                              env=env, capture_output=True, text=True, timeout=60)
-        assert done.returncode != 0
-        assert (app2 / "Contents" / "MacOS" / "Melos").read_text() == "ancienne"
+        done = subprocess.run(["/bin/sh", str(script), str(app), str(new_app), "999999", str(log)],
+                              capture_output=True, text=True, timeout=120)
     finally:
-        (ro).chmod(0o755)
+        root.chmod(0o755)
+
+    assert done.returncode != 0
+    assert _marque(app) == "ancienne"
+    assert "n’a pas été modifiée" in (tmp_path / "install.log.message").read_text()
 
 
 # ---------------------------------------------------------------- routes
@@ -435,3 +443,90 @@ def test_the_server_sweeps_the_cache_when_it_starts(app, monkeypatch):
         time.sleep(0.02)
 
     assert called == [app]
+
+# ---------------------------------------------------------------- le remplacement du bundle
+
+def _signed_bundle(root: Path, marque: str) -> Path:
+    """Un paquet signé ad hoc qui survit à une copie `ditto` : l’exécutable est un vrai binaire.
+
+    Le marqueur est un fichier de `Contents` écrit AVANT la signature : ajouté après, il ferait
+    échouer `codesign --verify` (« not signed at all »). Un exécutable en script shell ne suffit
+    pas non plus : `ditto` perd alors la signature, ce que le vrai Melos.app ne fait pas (vérifié).
+    """
+    app = root / "Melos.app"
+    (app / "Contents" / "MacOS").mkdir(parents=True)
+    shutil.copy("/bin/echo", app / "Contents" / "MacOS" / "Melos")
+    # Un Info.plist complet : sans CFBundleExecutable ni CFBundlePackageType, une copie sous un
+    # autre nom que Melos.app perd sa signature aux yeux de codesign.
+    (app / "Contents" / "Info.plist").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>'
+        '<key>CFBundleExecutable</key><string>Melos</string>'
+        '<key>CFBundleIdentifier</key><string>fr.aurelientrouble.melos.test</string>'
+        '<key>CFBundlePackageType</key><string>APPL</string>'
+        f'<key>CFBundleShortVersionString</key><string>{marque}</string>'
+        '</dict></plist>')
+    done = subprocess.run(["/usr/bin/codesign", "--force", "-s", "-", str(app)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return app
+
+
+def _marque(app: Path) -> str:
+    """Le marqueur du paquet : la version inscrite dans son Info.plist."""
+    info = (app / "Contents" / "Info.plist").read_text()
+    return info.split("<key>CFBundleShortVersionString</key><string>")[1].split("</string>")[0]
+
+
+def _run_swap(tmp_path: Path, app: Path, new: Path):
+    """Exécute le vrai script du produit, avec un `open` factice : rien ne doit se lancer en test."""
+    shim = tmp_path / "bin"
+    shim.mkdir()
+    opened = shim / "open"
+    opened.write_text("#!/bin/sh\necho \"$1\" >> \"" + str(tmp_path / "open.log") + "\"\n")
+    opened.chmod(0o755)
+    script = tmp_path / "install.sh"
+    script.write_text(updates.SWAP_SCRIPT)
+    log = tmp_path / "install.log"
+    env = {**os.environ, "PATH": str(shim) + ":" + os.environ.get("PATH", "")}
+    done = subprocess.run(["/bin/sh", str(script), str(app), str(new), "999999", str(log)],
+                          capture_output=True, text=True, env=env)
+    return done, log
+
+
+def test_the_new_bundle_replaces_the_old_one(tmp_path):
+    app = _signed_bundle(tmp_path / "apps", "ancienne")
+    new = _signed_bundle(tmp_path / "neuf", "nouvelle")
+
+    done, log = _run_swap(tmp_path, app, new)
+
+    assert done.returncode == 0, log.read_text()
+    assert _marque(app) == "nouvelle"
+    assert not (tmp_path / "apps" / "Melos-nouveau.app").exists()
+    assert not (tmp_path / "apps" / "Melos.app.ancienne").exists()
+    assert (tmp_path / "open.log").read_text().strip() == str(app)
+
+
+def test_a_failed_copy_leaves_the_app_untouched(tmp_path):
+    """Le défaut du 7 décembre : l’application avait été retirée avant que la copie réussisse."""
+    app = _signed_bundle(tmp_path / "apps", "ancienne")
+
+    done, log = _run_swap(tmp_path, app, tmp_path / "absent" / "Melos.app")
+
+    assert done.returncode != 0
+    assert _marque(app) == "ancienne", "l’application en place doit rester intacte"
+    assert not (tmp_path / "open.log").exists(), "rien ne se lance quand rien n’a été posé"
+    assert "n’a pas été modifiée" in (tmp_path / "install.log.message").read_text()
+
+
+def test_a_bundle_that_cannot_be_verified_leaves_the_app_untouched(tmp_path):
+    app = _signed_bundle(tmp_path / "apps", "ancienne")
+    faux = tmp_path / "faux" / "Melos.app"
+    (faux / "Contents" / "MacOS").mkdir(parents=True)
+    exe = faux / "Contents" / "MacOS" / "Melos"
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+
+    done, _ = _run_swap(tmp_path, app, faux)
+
+    assert done.returncode != 0
+    assert _marque(app) == "ancienne"

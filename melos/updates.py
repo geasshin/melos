@@ -251,6 +251,11 @@ def _expected_sum(text: str, filename: str) -> str | None:
 SWAP_SCRIPT = """#!/bin/sh
 # Remplace Melos.app par la version téléchargée, puis relance.
 # $1 bundle à remplacer · $2 nouveau bundle · $3 pid de l'app à attendre · $4 journal
+#
+# Règle absolue : l’application en place n’est touchée qu’une fois la nouvelle copiée, complète et
+# signée, à côté d’elle. Une copie qui échoue laisse l’ancienne intacte ; un échec de mise en place
+# la remet. Le 7 décembre, la version précédente de ce script a supprimé l’application d’Aurélien
+# parce qu’elle la déplaçait avant de copier et que sa restauration ne pouvait plus aboutir.
 APP="$1"; NEW="$2"; PID="$3"; LOG="$4"
 exec >>"$LOG" 2>&1
 echo "[$(date -u +%FT%TZ)] attente de la fin du processus $PID"
@@ -265,28 +270,57 @@ if kill -0 "$PID" 2>/dev/null; then
   echo "Melos n’a pas pu quitter ; mets à jour depuis le DMG." > "$LOG.message"
   exit 1
 fi
-OLD="$APP.old"
-# Le bundle est livré avec des dossiers en lecture seule (sceau de signature) : rm -rf échoue
-# sans ça, et l’ancienne version resterait sur le disque.
+# La copie en attente garde l’extension `.app`, sinon `codesign --verify` ne voit plus un paquet
+# et répond « not signed at all » : le contrôle de signature deviendrait un refus systématique.
+BASE=$(basename "$APP" .app)
+STAGE="$(dirname "$APP")/$BASE-nouveau.app"
+OLD="$APP.ancienne"
+echo "[$(date -u +%FT%TZ)] copie à côté, dans $STAGE"
+chmod -R u+w "$STAGE" 2>/dev/null
+rm -rf "$STAGE"
+if ! ditto "$NEW" "$STAGE"; then
+  chmod -R u+w "$STAGE" 2>/dev/null
+  rm -rf "$STAGE"
+  echo "copie impossible ; l’application n’a pas été touchée"
+  echo "Melos n’a pas pu se remplacer. Ton application n’a pas été modifiée ; mets à jour depuis le DMG." > "$LOG.message"
+  exit 1
+fi
+/usr/bin/xattr -dr com.apple.quarantine "$STAGE" 2>/dev/null
+# Contrôle de la copie : elle doit avoir la même tête que la source, et si la source porte une
+# signature valide, la copie doit la porter aussi. (La signature a déjà été vérifiée côté Python
+# avant l’appel ; ce second regard attrape une copie tronquée.)
+if [ ! -x "$STAGE/Contents/MacOS/Melos" ] || [ ! -f "$STAGE/Contents/Info.plist" ]; then
+  echo "copie incomplète ; l’application n’a pas été touchée"
+  chmod -R u+w "$STAGE" 2>/dev/null
+  rm -rf "$STAGE"
+  echo "La copie s’est mal passée. Ton application n’a pas été modifiée." > "$LOG.message"
+  exit 1
+fi
+if /usr/bin/codesign --verify --deep "$NEW" 2>/dev/null && ! /usr/bin/codesign --verify --deep "$STAGE" 2>/dev/null; then
+  echo "la copie a perdu la signature de la source ; l’application n’a pas été touchée"
+  chmod -R u+w "$STAGE" 2>/dev/null
+  rm -rf "$STAGE"
+  echo "La copie s’est mal passée. Ton application n’a pas été modifiée." > "$LOG.message"
+  exit 1
+fi
+echo "[$(date -u +%FT%TZ)] deux renommages dans $(dirname "$APP")"
 chmod -R u+w "$OLD" 2>/dev/null
 rm -rf "$OLD"
 if ! mv "$APP" "$OLD"; then
+  rm -rf "$STAGE"
   echo "déplacement impossible (droits ?)"
-  echo "Dossier Applications non modifiable ; mets à jour depuis le DMG." > "$LOG.message"
+  echo "Le dossier Applications n’est pas modifiable ; mets à jour depuis le DMG." > "$LOG.message"
   exit 1
 fi
-if ditto "$NEW" "$APP"; then
-  /usr/bin/xattr -dr com.apple.quarantine "$APP" 2>/dev/null
-  chmod -R u+w "$OLD" 2>/dev/null
-  rm -rf "$OLD"
-  echo "mise à jour posée"
-else
-  chmod -R u+w "$APP" 2>/dev/null
-  rm -rf "$APP"
+if ! mv "$STAGE" "$APP"; then
   mv "$OLD" "$APP"
-  echo "échec de copie, ancienne version restaurée"
-  echo "La copie a échoué ; l’ancienne version a été restaurée." > "$LOG.message"
+  echo "mise en place impossible, ancienne version remise"
+  echo "La mise à jour a échoué ; ton ancienne version est toujours là." > "$LOG.message"
+  exit 1
 fi
+chmod -R u+w "$OLD" 2>/dev/null
+rm -rf "$OLD"
+echo "mise à jour posée"
 open "$APP"
 """
 
