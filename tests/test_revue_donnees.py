@@ -218,3 +218,26 @@ def test_resume_of_a_multi_source_import_really_runs(app, client, tmp_path):
         assert time.monotonic() < deadline, "l’import relancé ne finit pas"
         time.sleep(0.05)
     assert app.jobs.get(library.IMPORT_JOB)["imported"] == 2
+
+
+# ---------------------------------------------------------------- restauration
+
+def test_restore_refuses_a_bad_cover_path_before_touching_the_database(app, tmp_path):
+    add_track(app, tmp_path / "t1.m4a", "Aube", "Alpha")
+    archive = backup.export(app)
+    add_track(app, tmp_path / "t2.m4a", "Brume", "Alpha")
+    bad = backup.backups_dir(app) / "melos-chemin.zip"
+    with zipfile.ZipFile(archive) as source, zipfile.ZipFile(bad, "w") as target:
+        for info in source.infolist():
+            target.writestr(info, source.read(info))
+        target.writestr("covers/../hors.jpg", b"\xff\xd8\xff")
+    before = sorted(p.name for p in backup.backups_dir(app).iterdir())
+
+    with pytest.raises(backup.BackupError) as err:
+        backup.restore(app, bad.name)
+
+    assert "pochette invalide" in str(err.value)
+    with app.db() as conn:
+        assert sorted(r[0] for r in conn.execute("SELECT title FROM tracks")) == ["Aube", "Brume"]
+    assert sorted(p.name for p in backup.backups_dir(app).iterdir()) == before  # aucune archive de sécurité
+    assert not (app.config.covers_dir.parent / "hors.jpg").exists()
