@@ -229,6 +229,12 @@ Si la corbeille refuse le fichier, rien n’est supprimé : la ligne reste en ba
            "message": "Impossible de mettre le fichier à la corbeille. Rien n’a été supprimé."}}
 ```
 
+Une sélection s’arrête au premier refus. Si des morceaux sont déjà partis, le message le dit et le
+corps porte les compteurs : `{"error": {"code": "trash_failed", "message": "2 morceaux sont déjà partis
+dans la corbeille. Le suivant n’a pas pu y aller : la suppression s’est arrêtée là.", "deleted": 2,
+"files": 2}}`. Un album suit la même logique : les morceaux acceptés partent, l’album reste tant qu’un
+morceau refusé y demeure.
+
 `models.can_delete_file` ne change pas : un fichier importé hors du dossier musique n’est jamais envoyé
 à la corbeille, seule sa ligne disparaît.
 

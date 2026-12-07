@@ -167,6 +167,7 @@ def test_migration_keeps_every_row_and_every_value(tmp_path: Path, version: int,
         # Les tables ajoutées depuis, et la colonne du schéma 8.
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert {"unavailable_tracks", "tracks_fts", "settings"} <= tables
+        assert "smart_playlists" not in tables  # schéma 9 : les playlists à règles n’existent plus
         assert {"liked", "liked_at"} <= _columns(conn, "albums")
         assert {"track_no", "disc_no", "year", "liked"} <= _columns(conn, "downloads")
 

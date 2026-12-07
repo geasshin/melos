@@ -48,6 +48,9 @@ from .scheduler import local_day
 log = logging.getLogger("melos.follows")
 
 MAX_RELEASES_PER_CHECK = 6
+# Le Radar cherche des sorties récentes : une page de discographie (la plus récente) suffit.
+# La fiche artiste, elle, lit toutes les pages (deezer.ALBUMS_MAX_PAGES).
+RADAR_ALBUMS = 100
 MAX_TRACKS_PER_RELEASE = 12
 DEFAULT_RETENTION_DAYS = 30
 RADAR_JOB = "radar"
@@ -230,7 +233,7 @@ def follow(app, artist_id: int | None = None, name: str | None = None, deezer_id
     albums = []
     if client is not None:
         try:
-            albums = client.artist_albums(deezer_key) or []
+            albums = client.artist_albums(deezer_key, max_albums=RADAR_ALBUMS) or []
         except Exception:
             albums = []
     today = _today()
@@ -285,7 +288,7 @@ def check_all(app) -> dict:
         albums = []
         if client is not None:
             try:
-                albums = client.artist_albums(int(followed["deezer_id"])) or []
+                albums = client.artist_albums(int(followed["deezer_id"]), max_albums=RADAR_ALBUMS) or []
             except Exception:
                 albums = []
         baseline = followed.get("last_release_date") or ""
@@ -497,7 +500,7 @@ def discography(app, artist_id: int) -> dict:
     albums = []
     if client is not None:
         try:
-            albums = client.artist_albums(deezer_id, limit=100) or []
+            albums = client.artist_albums(deezer_id) or []
         except Exception:
             albums = []
 

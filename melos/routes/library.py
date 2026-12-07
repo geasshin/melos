@@ -84,6 +84,13 @@ def delete_tracks(req):
         try:
             result = library.remove_track(req.app, int(track_id), delete_file=delete_file)
         except HttpError as exc:
+            if exc.code == "trash_failed" and deleted:
+                # La corbeille ne se vide pas par programme : ce qui est parti est parti, on le dit.
+                already = ("1 morceau est déjà parti" if deleted == 1
+                           else f"{deleted} morceaux sont déjà partis")
+                raise HttpError(500, f"{already} dans la corbeille. Le suivant n’a pas pu y aller : "
+                                     "la suppression s’est arrêtée là.", "trash_failed",
+                                extra={"deleted": deleted, "files": files}) from exc
             if exc.status != 404:
                 raise
             continue

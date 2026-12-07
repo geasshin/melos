@@ -176,6 +176,32 @@ def test_the_bulk_delete_route_answers_trash_failed(app, client, fake_track_file
     assert path.exists() and track_exists(app, track_id)
 
 
+def test_a_bulk_delete_stopped_midway_says_how_many_already_left(app, client, fake_track_file,
+                                                                 monkeypatch):
+    """La corbeille ne se vide pas par programme : on ne prétend pas que rien n’est parti."""
+    first, second = fake_track_file("un.m4a"), fake_track_file("deux.m4a")
+    first_id = add_track(app, first, "Un", "Groupe", "Disque")
+    second_id = add_track(app, second, "Deux", "Groupe", "Disque")
+    calls: list[str] = []
+
+    def trash_once(path):
+        calls.append(str(path))
+        if len(calls) > 1:
+            raise trash.TrashError(MESSAGE_CORBEILLE)
+        Path(path).unlink()
+
+    monkeypatch.setattr(trash, "move_to_trash", trash_once)
+
+    status, body = client.post("/api/tracks/delete", {"ids": [first_id, second_id], "delete_file": True})
+
+    assert status == 500 and body["error"]["code"] == "trash_failed"
+    assert body["error"]["message"] == ("1 morceau est déjà parti dans la corbeille. Le suivant n’a pas "
+                                        "pu y aller : la suppression s’est arrêtée là.")
+    assert body["error"]["deleted"] == 1
+    assert not track_exists(app, first_id)
+    assert second.exists() and track_exists(app, second_id)
+
+
 def test_deleting_an_album_sends_every_file_to_the_trash(app, client, fake_track_file, moved_to_trash):
     paths = [fake_track_file("un.m4a"), fake_track_file("deux.m4a")]
     for n, path in enumerate(paths):

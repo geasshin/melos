@@ -26,6 +26,7 @@ class FakeDeezer:
         self.tracks: dict[int, list[dict]] = {}
         self.related: dict[int, list[dict]] = {}
         self.calls: list[tuple] = []
+        self.album_ceilings: list[int | None] = []  # max_albums reçu par chaque artist_albums
 
     def search_artist(self, name: str, limit: int = 5) -> list[dict]:
         self.calls.append(("search_artist", name))
@@ -41,9 +42,11 @@ class FakeDeezer:
                 return dict(artist)
         return None
 
-    def artist_albums(self, deezer_id: int, limit: int = 100) -> list[dict]:
+    def artist_albums(self, deezer_id: int, limit: int = 100, max_albums: int | None = None) -> list[dict]:
         self.calls.append(("artist_albums", deezer_id))
-        return [dict(a) for a in self.albums.get(deezer_id, [])][:limit]
+        self.album_ceilings.append(max_albums)
+        rows = [dict(a) for a in self.albums.get(deezer_id, [])]
+        return rows[:max_albums] if max_albums else rows
 
     def album_tracks(self, album_id: int) -> list[dict]:
         self.calls.append(("album_tracks", album_id))
@@ -322,9 +325,9 @@ def test_check_all_calls_deezer_without_an_open_database(app, tmp_path):
                 active["count"] -= 1
 
     class StrictFake:
-        def artist_albums(self, deezer_id: int, limit: int = 100) -> list[dict]:
+        def artist_albums(self, deezer_id: int, limit: int = 100, max_albums: int | None = None) -> list[dict]:
             assert active["count"] == 0, "a SQLite connection is open during artist_albums"
-            return fake.artist_albums(deezer_id, limit)
+            return fake.artist_albums(deezer_id, limit, max_albums=max_albums)
 
         def album_tracks(self, album_id: int) -> list[dict]:
             assert active["count"] == 0, "a SQLite connection is open during album_tracks"
@@ -472,6 +475,20 @@ def test_discography_marks_albums_in_the_library(app, tmp_path):
     assert discovery["cover"].startswith("/api/image?u=")
     assert discovery["year"] == 2001 and discovery["release_date"] == "2001-03-12"
     assert homework["in_library"] is False and homework["album_id"] is None
+
+
+def test_the_radar_reads_one_page_while_the_discography_reads_them_all(app, tmp_path):
+    """Le Radar cherche des sorties récentes : une page suffit, dix par artiste et par jour non."""
+    fake, local_id = _setup(app, tmp_path)
+    _follow(app, fake, local_id, [_album(1, "Discovery", "2001-03-12")])
+    fake.album_ceilings.clear()
+
+    follows.check_all(app)
+    assert fake.album_ceilings == [follows.RADAR_ALBUMS]
+
+    fake.album_ceilings.clear()
+    follows.discography(app, local_id)
+    assert fake.album_ceilings == [None]
 
 
 def test_discography_without_deezer_artist(app, tmp_path):
