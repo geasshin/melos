@@ -111,6 +111,7 @@ Chaque ligne a sa preuve ; « vérifié par l’orchestrateur » veut dire que l
 | C-18 | Textes qui documentaient le moteur | cinq passages supprimés, cinq chaînes interdites par `tests/test_settings_texts.py` |
 | P3 | Première peinture de la Bibliothèque | 104,5 ms médiane à 2 000 titres, 124,2 ms à 5 000 en 390 px ; `docs/perf-liste.md` et `scripts/measure_first_paint.js` |
 | G2 | Référence de géométrie | régénérée le 7 décembre après les réglages : elle annonçait 64 écarts sur `/reglages` (8 sections devenues 1) ; nouvelle capture, puis « Aucun écart » sur une seconde capture |
+| — | Effets du lot iPhone sur le Mac | sans déplacer un pixel : la ligne d’un artiste dit « titres likés » avec son cœur, le menu d’une playlist vide n’offre plus export ni file d’attente, « Réordonner » n’apparaît qu’à partir de deux titres. Le rectangle « PLAYLIST » et « N titres en téléchargement » restent sur le Mac |
 | A1 | Le Mac qui ne répond plus | bandeau posé en 7,6 s, lecture mise en pause à 10,3 s, reprise à 10,1 → même document (`performance.timeOrigin` inchangé), like refusé en 0,96 s sans rien écrire |
 | J4 | Importer un fichier seul | `tests/test_import_single_file.py` : album créé, fichier d’origine identique (taille, date, SHA-256), second import « inchangé », `.opus` refusé en 422 avant tout travail |
 | P2, P8 | Les chiffres du débit et de l’espace | 39,6 ms par morceau hors réseau (2 182 ms avec avconvert au lieu de ffmpeg), 3,83 Go pour 1 000 titres, 19,16 Go pour 5 000, décision « pas de parallélisme » ; `docs/perf.md` §7 et §8 |
