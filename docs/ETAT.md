@@ -42,7 +42,7 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 
 | 25 | Hygiène du serveur permanent | PRAGMA vérifiés, WAL borné à 16 Mo puis remis à 0, pochettes plafonnées avec éviction, journal tournant à 5 Mo × 3, 5 tests |
 | 26 | ~~Radio à partir d’un titre~~ | **Retirée** : peu utile, remplacée par la boucle de file. Ses 13 tests sont supprimés |
-| 27 | Playlists à règles | module + 5 routes, règles artistes, décennie, années, likés, écoutes, inactivité, durée, 25 tests |
+| 27 | ~~Playlists à règles~~ | **Retirées le 7 décembre** (décision D1) : code, table, routes, vue et tests partent ; la migration 9 supprime la table et, s’il y en avait, le dit une fois à l’écran par une notice (`/api/notices`). Retirer le `DROP` fait échouer neuf tests de migration |
 | 28 | Historique d’écoute | pagination sans doublon, playlist depuis l’historique idempotente, 8 tests |
 | 29 | Sauvegarde | archive datée avec manifeste, copie sans corruption avec écrivain ouvert, 5 archives gardées, 14 tests |
 | 30 | Mix personnels à l’écran | création par artistes filtrés, apparition sur l’accueil, lecture mesurée en WebKit |
@@ -64,7 +64,7 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 | 42 | Fiche d’un album Deezer | `#/disque/11524812`, 17 pistes dans l’ordre officiel (mesuré sur la vraie API : Deezer ne donne pas de numéro, l’ordre reçu fait foi), tout télécharger ou titre par titre, titres déjà présents reconnus par ISRC ou titre et artiste |
 | 43 | Bibliothèque : une rangée de filtres, tri dans un menu, playlists réunies | Mesuré en WebKit, 390 × 844 et 1280 × 860 : quatre onglets et un bouton de tri, aucun débordement ; « Nouvelle playlist » propose playlist ou playlist à règles ; mode « Ajouter des titres » coché en base après appui |
 
-Autres preuves transverses : **531 tests** sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+Autres preuves transverses : **531 tests** (591 sur la branche d’intégration du 7 décembre) sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
 ## Train 0.3.x, du 6 au 7 décembre
 
@@ -80,17 +80,33 @@ Chaque point a été exercé sur une bibliothèque jetable ou sur une copie de l
 | 0.3.14 | Passe design d’Opus 5.5 : boutons d’attente à largeur stable, cibles de 44 px au doigt, gouttière du Bilan, en-tête « Mes mix », pastilles de compte | 20 routes × 2 tailles, `docs/design-pass.md` |
 | 0.3.15 | Feuilles alignées sur leur titre, `.small` défini, minuteur qui montre son choix, sélection visible, Tab qui reste dans la feuille, page « introuvable » sur un 404, focus clavier d’une ligne | 12 feuilles × 2 tailles, 0 Tab sur 14 hors de la feuille, `docs/design-pass.md` |
 
+## Vague du 7 décembre, branche `roadmap/integration` (non publiée)
+
+Chaque ligne a sa preuve ; « vérifié par l’orchestrateur » veut dire que la règle a été retirée du code, que son test a échoué, puis qu’elle a été remise.
+
+| Point | Ce qui a changé | Preuve |
+|---|---|---|
+| C-28, D1 | Playlists à règles retirées, notice à l’écran si la migration en supprime | `tests/test_migration_9.py`, `tests/test_notices.py` ; `/api/smart-playlists` répond 404 |
+| C-38, R4 | Chaque schéma de 1 à 8 migre jusqu’au schéma courant sans perdre une ligne ni une valeur, et une seconde initialisation ne change rien | `tests/test_migrations.py` (DDL de chaque version recopié de l’historique Git, `tests/fixtures/schemas/`) ; retirer la mise à jour des albums aimés ou la copie des titres dans les écoutes fait échouer 7 et 4 tests |
+| A5, D2 | Supprimer un fichier le met à la corbeille du Mac | voir la ligne A5 de la feuille de route ; essai réel, fichier retrouvé dans `~/.Trash` |
+| A2, A3 | Job interrompu repris, disque plein et fichier illisible refusés | `tests/test_files.py` |
+| B1, B2, B3 | Restauration depuis l’app après vérification, sauvegarde hebdomadaire | `tests/test_backup.py` (34 tests), restauration réelle au curl |
+| A8, A9, A11, C3, C5 | Discographie paginée (Radar sur une page), route de réparation du serveur, adoption d’un fichier, doublons par lien symbolique, filtre par artiste côté serveur | `tests/test_deezer.py`, `test_service.py`, `test_library.py`, `test_follows.py` |
+| P1, P3, P4, P7 | Banc de 2 000 et 5 000 titres, temps des routes de lecture, réveils au repos | `docs/perf.md` |
+| C-11, C-12, C-13 | La règle des deux effets dans toute l’interface : plus aucune flèche ni bouton « Télécharger », le cœur garde sans jouer, le triangle joue sans garder, triangle au survol sur toutes les lignes à pochette (passe d’Opus 5.5) | 23 routes × 2 tailles, 0 flèche de téléchargement (avant : 1 à 40 par route) ; requêtes de chaque geste relevées (`like:false` pour l’écoute, `/api/albums/download` pour le cœur) ; `docs/design-pass.md` |
+| C-01, C-02, C-04, C-05, C-08, C-09, C-14 à C-17 | Corrections d’une ligne et mise en page Mac : trait de progression à 3 px, dégradé sous l’en-tête, onglets centrés, rangée de l’artiste à 44 px, recherche en colonne de 880 px, Bibliothèque en colonne bornée, encarts retirés | une mesure DOM par correction dans `docs/design-pass.md` ; ligne de Bibliothèque remesurée par l’orchestrateur : 920 px, 136 px de marge de chaque côté |
+| C-32 (sauf i et j), C-33, C-34 | Onze sous-textes retirés, le `+` de « Mes mix » collé à son titre, une seule action par section | texte absent de `innerText` mesuré avant et après ; écart titre-`+` de 267 à 4 px |
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.
 - **Tailscale** : installé et appairé sur le Mac et l’iPhone (vérifié le 7 décembre : `serve status` publie `https://macbook-pro-de-aurlien-1.tail9cb260.ts.net` vers `127.0.0.1:8642`, et `/api/health` répond 200 à travers cette adresse).
 - **API Spotify** : sans identifiants, seul le chemin page publique et CSV a été exercé. Le chemin API (liste complète, ISRC) est écrit et testé avec un faux serveur, jamais contre le vrai Spotify. Les applications Spotify récentes se voient parfois refuser des endpoints : à vérifier le jour où des identifiants sont enregistrés.
 - **Page publique Spotify** : plafonnée à 100 titres, sans album ni ISRC. Au-delà, il faut un CSV ou des identifiants.
-- **Discographie Deezer** : première page seulement (jusqu’à 100 albums par artiste).
+- **Discographie paginée** : écrite et testée avec un faux client qui reproduit la forme documentée, jamais exercée contre la vraie API.
 - **Hors ligne sur iPhone** : un service worker exige localhost ou HTTPS. L’installation se fait donc par l’adresse HTTPS du tailnet, et non par l’IP locale ; en HTTP, la PWA joue mais ne s’ouvre pas hors ligne.
 - **Dépendance à YouTube** : un changement côté YouTube peut casser les téléchargements jusqu’à la mise à jour de yt-dlp (bouton dans les réglages, vérification automatique chaque semaine).
 - **Signature** : ad hoc, sans notarisation. macOS demande une confirmation au premier lancement (clic droit › Ouvrir). App arm64 seulement, macOS 13 ou plus.
-- **Doublons d’import** : un même fichier atteint par deux chemins différents (lien symbolique) peut entrer deux fois.
 - **État des jobs** : la progression d’un import et du radar vit en mémoire ; elle est perdue au redémarrage du serveur (la bibliothèque, elle, est en base).
 
 ## Ce qu’il te reste à faire à la main
@@ -106,5 +122,5 @@ Chaque point a été exercé sur une bibliothèque jetable ou sur une copie de l
 
 - Réglages › dossier musique : changeable à tout moment ; les morceaux existants ne bougent pas.
 - Réglages › yt-dlp : « Mettre à jour » puis « Relancer Melos » quand un téléchargement échoue par refus de YouTube.
-- Sauvegarde : copier `~/Library/Application Support/Melos` et `~/Music/Melos`.
+- Sauvegarde : une archive par semaine (base et pochettes, jamais l’audio), restaurable depuis la vue Sauvegarde. La musique elle-même se sauvegarde en copiant `~/Music/Melos`.
 - Journal : `~/Library/Logs/Melos/server.log` (application macOS) et `~/Library/Application Support/Melos/logs/melos.log` (serveur).

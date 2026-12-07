@@ -23,14 +23,21 @@ repassent au vert.
 d’écriture quand l’en-tête `Origin` désigne un autre site, et l’interdiction de supprimer un fichier
 non géré par Melos. Ce sont les trois règles dont la casse aurait le plus de conséquences.
 
-## R4. Les migrations ne perdent-elles rien ? — écart, vérification insuffisante
+## R4. Les migrations ne perdent-elles rien ? — fait le 7 décembre
 
-Un seul test touche `user_version` (`tests/test_search_local.py`), et il part du **schéma 2**. Rien ne
-vérifie qu’une base au schéma 1, 3, 4, 5, 6 ou 7 migre sans perte, ni qu’une base **peuplée** d’avant
-le like d’album (schéma 7) conserve ses titres et ses albums après la migration 8.
+`tests/test_migrations.py` fabrique une base de chaque schéma de 1 à 8 à partir du DDL de l’époque
+(recopié de l’historique Git dans `tests/fixtures/schemas/`), la peuple (titres importés et téléchargés,
+aimés ou non, écoutes, playlists, réglages, suivis), migre jusqu’au schéma courant et compare ligne par
+ligne. Il vérifie aussi l’effet propre de chaque migration et qu’une seconde initialisation ne change rien.
 
-C’est un trou réel : les migrations de cette semaine (7 → 8) ont été vérifiées une fois, à la main, sur
-une copie de la vraie bibliothèque, pas par un test. À couvrir avant la 0.4.
+| Règle cassée | Résultat |
+|---|---|
+| Mise à jour des albums aimés (migration 8) retirée | 7 échecs (v1 à v7) |
+| Copie du titre dans les écoutes (migration 5) retirée | 4 échecs (v1 à v4) |
+| Suppression de la table des playlists à règles (migration 9) retirée | 9 échecs |
+
+Limite : le schéma 2 a existé sur cinq commits avec un DDL différent ; seul le dernier est testé. Une
+base née d’un commit intermédiaire ne manque que de tables que l’initialisation recrée.
 
 ## R1, R2, R5, R6, R7, R8 — non fait
 
