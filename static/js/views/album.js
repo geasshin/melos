@@ -145,7 +145,7 @@ export function AlbumView({ params }) {
     { icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(present, context) },
     { icon: 'trash', label: 'Supprimer l’album…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
       title: 'Supprimer l’album ?',
-      text: `${album.title} et ses ${present.length} morceau${present.length > 1 ? 'x' : ''} quittent la bibliothèque. Les fichiers téléchargés par Melos sont effacés du disque ; un fichier importé ailleurs est seulement retiré de la liste.`,
+      text: `${album.title} et ses ${present.length} morceau${present.length > 1 ? 'x' : ''} quittent la bibliothèque. Les fichiers téléchargés par Melos partent dans la corbeille du Mac ; un fichier importé ailleurs reste sur le disque.`,
       confirmLabel: 'Supprimer',
       onConfirm: async () => {
         try {

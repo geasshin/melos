@@ -80,7 +80,7 @@ export function BackupView() {
       <p>Une sauvegarde copie la base (bibliothèque, playlists, likes, écoutes, réglages) et les pochettes dans une archive zip. Les fichiers audio n’y entrent pas : ils restent dans le dossier musique. Melos garde les cinq dernières archives.</p>
     </div>
     <div class="view-actions">
-      <button class="btn btn-primary" disabled=${busy} onClick=${save}><${Icon} name="download" /><${BusyLabel} busy=${busy} idle="Sauvegarder maintenant" active="Sauvegarde…" /></button>
+      <button class="btn btn-primary" disabled=${busy} onClick=${save}><${Icon} name="inbox" /><${BusyLabel} busy=${busy} idle="Sauvegarder maintenant" active="Sauvegarde…" /></button>
     </div>
     <section class="section flush">
       <div class="section-head pad"><h2 class="sec-title">Archives</h2>

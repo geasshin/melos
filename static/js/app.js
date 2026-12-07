@@ -92,7 +92,7 @@ function Sidebar({ route }) {
       ${!playlists.some((p) => p.kind === 'user') && html`<p class="muted" style=${{ fontSize: '13px', padding: '0 10px', lineHeight: 1.45 }}>Aucune playlist. Crée-en une, ou importe une playlist Spotify.</p>`}
     </div>
     <div class="foot">
-      <${NavItem} path="/telechargements" icon="download" label="Téléchargements" current=${is('downloads')} count=${(dl.active || 0) + (dl.choice || 0)} />
+      <${NavItem} path="/telechargements" icon="inbox" label="Téléchargements" current=${is('downloads')} count=${(dl.active || 0) + (dl.choice || 0)} />
       <${NavItem} path="/import-spotify" icon="spotify" label="Importer de Spotify" current=${is('spotify')} />
       <${NavItem} path="/reglages" icon="settings" label="Réglages" current=${is('settings', 'backup', 'files')} />
     </div>

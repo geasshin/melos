@@ -287,7 +287,7 @@ function Unliked({ track, canDelete }) {
     <${Head} track=${track} />
     <div class="body">
       <p>${canDelete
-        ? 'Retiré de ta bibliothèque. Le fichier reste sur le Mac quelques semaines, au cas où tu changerais d’avis, puis s’efface tout seul.'
+        ? 'Retiré de ta bibliothèque. Le fichier reste sur le Mac quelques semaines, au cas où tu changerais d’avis, puis part dans la corbeille.'
         : 'Retiré de ta bibliothèque. Ce fichier vient d’un dossier importé : Melos ne le supprime jamais.'}</p>
     </div>
     <div class="actions-row">

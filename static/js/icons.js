@@ -62,12 +62,9 @@ const ICONS = {
   clock: [S, '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'],
 };
 
-// Anciens noms encore passés par des fichiers d’autres lots (barre latérale, sauvegarde) : ils
-// dessinent le pictogramme qui les remplace, jamais la flèche retirée.
-const ALIASES = { download: 'inbox' };
 
 export function Icon({ name, label, class: cls }) {
-  const def = ICONS[ALIASES[name] || name] || ICONS.note;
+  const def = ICONS[name] || ICONS.note;
   return html`<svg viewBox="0 0 24 24" class=${cls || ''} aria-hidden=${label ? undefined : 'true'} role=${label ? 'img' : undefined}
     aria-label=${label || undefined} dangerouslySetInnerHTML=${{ __html: def[1] }} ...${attrs(def[0])}></svg>`;
 }

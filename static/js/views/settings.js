@@ -237,7 +237,7 @@ export function SettingsView() {
       <div class="li"><div><div class="t">Conversion audio</div><div class="s">${s.tools && s.tools.ffmpeg ? 'ffmpeg trouvé : la remise au format iPhone est instantanée.' : s.tools && s.tools.avconvert ? 'avconvert de macOS remet les fichiers au format iPhone, sans réencodage.' : 'Aucun outil de conversion trouvé.'}</div></div><span></span></div>
     </${Group}>
     <${Group} title="Radar">
-      <div class="li"><div><div class="t">Garder un titre sans like</div><div class="s">Au-delà, un titre du radar que tu n’as pas liké est supprimé, fichier compris.</div></div>
+      <div class="li"><div><div class="t">Garder un titre sans like</div><div class="s">Au-delà, un titre du radar que tu n’as pas liké part dans la corbeille.</div></div>
         <div style=${{ display: 'flex', gap: '6px', alignItems: 'center' }}>
           <input class="input num" style=${{ width: '74px', height: '36px', textAlign: 'right' }} type="number" min="7" max="365" inputmode="numeric"
             value=${days !== null ? days : s.radar_days} onInput=${(e) => setDays(e.target.value)} aria-label="Nombre de jours" />
