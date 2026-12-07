@@ -8,7 +8,6 @@ import * as actions from '../actions.js';
 import * as player from '../player.js';
 import { link, navigate } from '../router.js';
 import { plural } from '../fmt.js';
-import { SmartTiles } from './smart.js';
 
 const TABS = [['titres', 'Titres'], ['albums', 'Albums'], ['artistes', 'Artistes'], ['playlists', 'Playlists']];
 const SORTS = {
@@ -113,10 +112,8 @@ function Artists({ sort }) {
 
 function Playlists() {
   const { data, error, loading, reload } = useApi('/api/playlists');
-  const smart = useApi('/api/smart-playlists');
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
-  const rules = (smart.data && smart.data.items) || [];
   return html`<div class="section">
     <div style=${{ display: 'flex', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' }}>
       <button class="btn btn-sm btn-primary" onClick=${() => openSheet('new-playlist', {})}><${Icon} name="plus" />Nouvelle playlist</button>
@@ -124,8 +121,7 @@ function Playlists() {
       <a class="btn btn-sm btn-secondary" href=${link('/bilan')}><${Icon} name="wave" />Ton année</a>
     </div>
     <div class="grid">${data.items.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} cover=${p.covers && p.covers[0]} title=${p.name}
-      subtitle=${(p.kind === 'radar' ? 'Radar · ' : '') + plural(p.track_count, 'titre', 'titres')} />`)}
-      <${SmartTiles} items=${rules} /></div></div>`;
+      subtitle=${(p.kind === 'radar' ? 'Radar · ' : '') + plural(p.track_count, 'titre', 'titres')} />`)}</div></div>`;
 }
 
 // ------------------------------------------------------------------ import d’un dossier

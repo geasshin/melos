@@ -231,23 +231,15 @@ function AddToPlaylist({ tracks }) {
   </${Shell}>`;
 }
 
-// Créer une playlist : un nom, puis le genre. Une playlist se remplit à la main ; une playlist à
-// règles se remplit seule et ouvre la page de ses règles. Depuis « Ajouter à une playlist… », seule
-// la première a un sens : le choix n’apparaît pas.
+// Créer une playlist : un nom, et elle se remplit à la main.
 function NewPlaylist({ tracks = [], open = true }) {
   const [name, setName] = useState('');
-  const [kind, setKind] = useState('manual');
   const [busy, setBusy] = useState(false);
   const withTracks = tracks.length > 0;
   const submit = async (e) => {
     e.preventDefault();
     const clean = name.trim();
     if (!clean || busy) return;
-    if (kind === 'rules' && !withTracks) {
-      closeSheet();
-      navigate('/regles/nouvelle?nom=' + encodeURIComponent(clean));
-      return;
-    }
     setBusy(true);
     const pl = await actions.createPlaylist(clean, tracks);
     setBusy(false);
@@ -255,20 +247,14 @@ function NewPlaylist({ tracks = [], open = true }) {
     closeSheet();
     if (open && !withTracks) navigate('/playlist/' + pl.id);
   };
-  const Kind = ({ value, title, text }) => html`<button type="button" class="kind" role="radio" aria-checked=${kind === value ? 'true' : 'false'}
-    onClick=${() => setKind(value)}><span class="t">${title}</span><span class="s">${text}</span></button>`;
   return html`<${Shell} label="Nouvelle playlist">
     <h2>Nouvelle playlist</h2>
     <form class="body" onSubmit=${submit}>
       <input class="input" value=${name} onInput=${(e) => setName(e.target.value)} placeholder="Nom de la playlist" maxlength="120"
         enterkeyhint="done" autocomplete="off" aria-label="Nom de la playlist" />
-      ${!withTracks && html`<div class="kinds" role="radiogroup" aria-label="Genre de playlist">
-        <${Kind} value="manual" title="Playlist" text="Tu choisis les titres un par un." />
-        <${Kind} value="rules" title="Playlist à règles" text="Elle se remplit seule : artistes, années, écoutes." />
-      </div>`}
       <div class="actions-row">
         <button type="button" class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
-        <button type="submit" class="btn btn-primary" disabled=${!name.trim() || busy}>${kind === 'rules' && !withTracks ? 'Choisir les règles' : 'Créer'}</button>
+        <button type="submit" class="btn btn-primary" disabled=${!name.trim() || busy}>Créer</button>
       </div>
     </form>
   </${Shell}>`;

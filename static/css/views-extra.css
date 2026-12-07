@@ -1,4 +1,4 @@
-/* Melos · écrans du cinquième lot : historique, playlists à règles, sauvegarde, état des fichiers.
+/* Melos · écrans du cinquième lot : historique, sauvegarde, état des fichiers.
    Chargée par app.js après melos.css. Aucune valeur propre : tout vient des jetons (DESIGN.md). */
 
 /* ------------------------------------------------------------------ communs */
@@ -22,36 +22,8 @@
 .hist-at { font-size: var(--t-sm); color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: var(--s-3); }
 .more-row { padding: var(--s-8) var(--gutter) 0; }
 
-/* ------------------------------------------------------------------ playlists à règles */
-.smart-shelf { margin-top: var(--s-4); }
-.smart-shelf .section-head { align-items: center; }
-.rule-tags { display: flex; flex-wrap: wrap; gap: var(--s-3); }
-.rule-tags .tag { height: auto; padding: var(--s-2) var(--s-4); font-size: var(--t-sm); white-space: normal; text-align: left; line-height: 1.25; }
-.rule-form { display: grid; gap: var(--s-9); padding: 0 var(--gutter); max-width: 680px; }
-.rule-group { display: grid; gap: var(--s-5); min-width: 0; }
-.rule-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-6); align-items: end; }
-.rule-grid .field { min-width: 0; }
-.select-wrap { position: relative; display: block; }
-.select-wrap select.input { -webkit-appearance: none; appearance: none; padding-right: var(--s-11); }
-.select-wrap svg { position: absolute; right: var(--s-6); top: 50%; width: var(--t-xl); height: var(--t-xl); margin-top: calc(var(--t-xl) / -2); color: var(--ink-2); pointer-events: none; }
-.rule-form input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
-.rule-form input[type="number"]::-webkit-inner-spin-button, .rule-form input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-.rule-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); padding: var(--s-5) var(--s-7); border-radius: var(--r-md); background: var(--surface); }
-.rule-switch .t { font: 600 var(--t-base)/1.25 var(--ui); }
-.rule-switch .s { font-size: var(--t-md); color: var(--ink-2); line-height: 1.4; margin-top: var(--s-1); }
-.rule-form .pick-list { background: var(--surface); border-radius: var(--r-md); padding: var(--s-2); }
-.rule-form .pick { cursor: pointer; }
-.rule-form .pick .ellipsis { flex: 1; }
-.pick-count { font-size: var(--t-sm); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.pick-empty { padding: var(--s-4) var(--s-5); }
-.rule-preview { display: grid; gap: var(--s-4); }
-.rule-preview .label { font: 600 var(--t-xs)/1.2 var(--ui); color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; }
-.rule-form .notice { margin: 0; }
+/* ------------------------------------------------------------------ formulaires */
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-4); }
-.hero .rule-tags { margin-top: var(--s-2); }
-@media (min-width: 900px) {
-  .rule-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 
 /* ------------------------------------------------------------------ sauvegarde */
 .restore-text { margin-top: var(--s-4); max-width: 68ch; }

@@ -93,11 +93,6 @@ DELETE /api/custom-mixes/<id>         → 204
 GET  /api/stats?period=year&year=      → {period, totals, top, shapes, discoveries, obsessions}
 GET  /api/stats?period=month&month=    → même forme
 POST /api/stats/playlist              {year} → {playlist_id, created, tracks?}
-GET  /api/smart-playlists             → {items}
-POST /api/smart-playlists             {name, rules} → {playlist}
-GET  /api/smart-playlists/<id>        → {playlist, tracks}
-PATCH /api/smart-playlists/<id>       {name?, rules?} → {playlist}
-DELETE /api/smart-playlists/<id>      → 204
 GET  /api/history?limit=&before=      → {items, next_before}
 POST /api/history/playlist            {days} → {playlist_id, created, tracks}
 POST /api/backup                      → {archive, size, created_at}
@@ -177,8 +172,17 @@ ajouter un titre, seulement à retirer de la lecture sans effacer le fichier. Ex
 qui reste une boîte de suggestions (`liked = 0` tant que rien n'est aimé). Le mix « Redécouvertes »
 se fonde désormais sur l'écoute et non sur le like.
 
-Règles des playlists à règles : `artists`, `decade`, `year_min`, `year_max`, `liked`, `min_plays`,
-`not_played_days`, `max_duration`. Une règle inconnue est refusée en 422.
+## Notices
+
+```text
+GET    /api/notices            → {"notices": [{"id", "message"}]}
+DELETE /api/notices/<id>       → {"ok": true}      idempotent, un id inconnu répond aussi ok
+```
+
+Une notice est un message que le serveur doit à l’utilisateur une seule fois : une migration qui
+retire quelque chose (les playlists à règles au schéma 9, par exemple) en dépose une. Le client lit
+`/api/notices` au démarrage, affiche chaque message, puis acquitte chaque id. Le stockage est la clé
+de réglage `notices` (liste JSON de `{id, message}`), pas une table ; un même id ne s’empile pas.
 
 ## Les lots et leurs fichiers
 

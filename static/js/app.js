@@ -1,9 +1,9 @@
 // Coque de l’app : navigation (barre latérale sur Mac, onglets sur iPhone), vues, lecteur, feuilles, toasts.
 import { html, render } from './h.js';
 import { Icon } from './icons.js';
-import { HistoryArrows, NavBar, useApi } from './ui.js';
+import { HistoryArrows, NavBar } from './ui.js';
 import { api } from './api.js';
-import { ui, useStore, bumpLibrary, openSheet } from './store.js';
+import { ui, useStore, bumpLibrary, openSheet, toast } from './store.js';
 import { startRouter, link, forward as forwardHistory } from './router.js';
 import * as player from './player.js';
 import { playerStore } from './player.js';
@@ -28,7 +28,6 @@ import { SpotifyView } from './views/spotify.js';
 import { RecapView } from './views/recap.js';
 import { QueueView } from './views/queue.js';
 import { HistoryView } from './views/history.js';
-import { SmartListView, SmartView, SmartEditView } from './views/smart.js';
 import { BackupView, MaintenanceGroup } from './views/backup.js';
 import { FilesView } from './views/files.js';
 
@@ -44,13 +43,13 @@ const VIEWS = {
   home: HomeView, search: SearchView, library: LibraryView, album: AlbumView, deezerAlbum: DeezerAlbumView, artist: ArtistView, recap: RecapView,
   playlist: PlaylistView, mix: MixView, liked: LikedView, radar: RadarView, downloads: DownloadsView,
   settings: SettingsView, spotify: SpotifyView, queue: QueueView,
-  history: HistoryView, smartList: SmartListView, smart: SmartView, smartEdit: SmartEditView, backup: BackupView, files: FilesView,
+  history: HistoryView, backup: BackupView, files: FilesView,
 };
 
 const TABS = [
   { name: 'home', path: '/', label: 'Accueil', icon: 'home-line', active: ['home', 'mix', 'radar', 'downloads', 'settings', 'queue', 'history', 'backup', 'files'] },
   { name: 'search', path: '/recherche', label: 'Recherche', icon: 'search', active: ['search'] },
-  { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'library', active: ['library', 'album', 'deezerAlbum', 'artist', 'playlist', 'liked', 'spotify', 'smartList', 'smart', 'smartEdit'] },
+  { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'library', active: ['library', 'album', 'deezerAlbum', 'artist', 'playlist', 'liked', 'spotify'] },
 ];
 
 function TabBar({ route }) {
@@ -67,8 +66,6 @@ function NavItem({ path, icon, label, current, count }) {
 
 function Sidebar({ route }) {
   const playlists = useStore(ui, (s) => s.playlists);
-  const smart = useApi('/api/smart-playlists', { watchLibrary: true });
-  const rules = (smart.data && smart.data.items) || [];
   const dl = useStore(ui, (s) => s.downloads);
   const ctx = useStore(playerStore, (s) => s.context);
   const is = (...names) => names.includes(route.name);
@@ -92,10 +89,7 @@ function Sidebar({ route }) {
       ${playlists.filter((p) => p.kind === 'user').map((p) => html`<a class=${'pl-item' + (ctx && ctx.type === 'playlist' && ctx.id === p.id ? ' playing' : '')} href=${link('/playlist/' + p.id)}
           aria-current=${route.name === 'playlist' && String(route.params.id) === String(p.id) ? 'page' : undefined}>
         <${Cover} src=${p.covers && p.covers[0]} title=${p.name} /><span class="ellipsis">${p.name}</span></a>`)}
-      ${rules.map((p) => html`<a class="pl-item" href=${link('/regles/' + p.id)} key=${'r' + p.id}
-          aria-current=${route.name === 'smart' && String(route.params.id) === String(p.id) ? 'page' : undefined}>
-        <${Cover} title=${p.name} seed=${p.name} /><span class="ellipsis">${p.name}</span></a>`)}
-      ${!playlists.some((p) => p.kind === 'user') && !rules.length && html`<p class="muted" style=${{ fontSize: '13px', padding: '0 10px', lineHeight: 1.45 }}>Aucune playlist. Crée-en une, ou importe une playlist Spotify.</p>`}
+      ${!playlists.some((p) => p.kind === 'user') && html`<p class="muted" style=${{ fontSize: '13px', padding: '0 10px', lineHeight: 1.45 }}>Aucune playlist. Crée-en une, ou importe une playlist Spotify.</p>`}
     </div>
     <div class="foot">
       <${NavItem} path="/telechargements" icon="download" label="Téléchargements" current=${is('downloads')} count=${(dl.active || 0) + (dl.choice || 0)} />
@@ -184,6 +178,18 @@ async function reloadOnceAfterUpdate() {
   } catch { /* serveur muet : rien à comparer */ }
 }
 
+// Les notices du serveur (une migration qui retire quelque chose, par exemple) se disent une fois :
+// chaque message s’affiche avec la durée des messages longs, puis s’efface côté serveur.
+async function showNotices() {
+  try {
+    const data = await api.get('/api/notices');
+    for (const notice of data.notices || []) {
+      toast(notice.message, { duration: notice.message.length > 80 ? 9000 : 5000 });
+      await api.del('/api/notices/' + encodeURIComponent(notice.id));
+    }
+  } catch { /* serveur muet au démarrage : la notice reste due, on réessaie */ setTimeout(showNotices, 15000); }
+}
+
 if (window.melosNative && window.melosNative.platform === 'macos') document.documentElement.classList.add('in-mac-app');
 
 // ⌘[ et ⌘] : reculer et avancer, comme dans Safari et le Finder.
@@ -202,4 +208,4 @@ refreshPlaylists();
 player.restore();
 pollDownloads();
 registerServiceWorker();
-
+showNotices();
