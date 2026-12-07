@@ -30,7 +30,7 @@ function SortButton({ tab, sort, setSort }) {
     <${Icon} name="sort" /><span class="hide-mobile">${current}</span></button>`;
 }
 
-function Tracks({ sort, addTo = null }) {
+function Tracks({ sort, addTo = null, artist = null }) {
   // En mode ajout, les titres déjà présents dans la playlist arrivent cochés.
   const [added, setAdded] = useState(() => new Set((addTo && addTo.present) || []));
   const version = useStore(ui, (s) => s.libraryVersion);
@@ -42,19 +42,19 @@ function Tracks({ sort, addTo = null }) {
   const loadPage = useCallback(async (offset) => {
     setBusy(true);
     try {
-      const res = await api.get('/api/tracks' + qs({ sort, order, limit: PAGE, offset }));
+      const res = await api.get('/api/tracks' + qs({ sort, order, limit: PAGE, offset, artist }));
       setItems((prev) => (offset === 0 ? res.items : [...prev, ...res.items]));
       setTotal(res.total);
       setError(null);
     } catch (err) { setError(err); }
     setBusy(false);
-  }, [sort, order]);
+  }, [sort, order, artist]);
   useEffect(() => { loadPage(0); }, [loadPage, version]);
   const more = useCallback(() => { if (!busy && total !== null && items.length < total) loadPage(items.length); }, [busy, total, items.length, loadPage]);
   const sentinel = useInfinite(more, total !== null && items.length < total);
   if (error && !items.length) return html`<${ErrorNotice} error=${error} retry=${() => loadPage(0)} />`;
   if (total === null) return html`<${Loader} />`;
-  if (!total) return null;
+  if (!total) return artist ? html`<p class="hint pad">Aucun titre de cet artiste dans ta bibliothèque.</p>` : null;
   const context = { type: 'library', name: 'Bibliothèque' };
   if (addTo) {
     // La coche suffit comme confirmation : pas de notification qui recouvrirait l’en-tête.
@@ -200,8 +200,18 @@ function ImportSheet() {
 
 export function openImport() { openSheet('custom', { label: 'Importer un dossier', render: () => html`<${ImportSheet} />` }); }
 
+// Le filtre par artiste : une puce dans la barre, qu’un clic retire.
+function ArtistChip({ id }) {
+  const { data } = useApi('/api/artists/' + id, { watchLibrary: false });
+  const name = data && data.artist ? data.artist.name : '…';
+  return html`<button class="chip-btn filter-chip" aria-pressed="true" aria-label=${`Retirer le filtre Artiste : ${name}`}
+    onClick=${() => navigate('/bibliotheque', { replace: true })}>
+    <span class="ellipsis">Artiste : ${name}</span><${Icon} name="close" /></button>`;
+}
+
 export function LibraryView({ params, query }) {
   const tab = TABS.some(([k]) => k === params.tab) ? params.tab : 'titres';
+  const artistId = tab === 'titres' && query && /^\d+$/.test(query.get('artiste') || '') ? query.get('artiste') : null;
   const [sort, setSort] = useState((query && query.get('sort')) || (tab === 'artistes' ? 'name' : 'title'));
   const counts = useApi('/api/home');
   useEffect(() => { if (query && query.get('import') === '1') openImport(); }, []);
@@ -226,14 +236,15 @@ export function LibraryView({ params, query }) {
         <a class="btn btn-secondary" href=${link('/import-spotify')}><${Icon} name="spotify" />Importer de Spotify</a></${Empty}>`
     : html`
       <div class="section" style=${{ marginBottom: '16px' }}>
-        <div class="lib-bar">
+        <div class=${'lib-bar' + (artistId ? ' filtered' : '')}>
           <div class="seg seg-fill" role="tablist" aria-label="Sections de la bibliothèque">
             ${TABS.map(([k, label]) => html`<button role="tab" aria-selected=${tab === k ? 'true' : 'false'} onClick=${() => navigate('/bibliotheque' + (k === 'titres' ? '' : '/' + k), { replace: true })}>${label}</button>`)}
           </div>
+          ${artistId && html`<${ArtistChip} id=${artistId} />`}
           <${SortButton} tab=${tab} sort=${sort} setSort=${setSort} />
         </div>
       </div>
-      ${tab === 'titres' && html`<${Tracks} sort=${sort} />`}
+      ${tab === 'titres' && html`<${Tracks} sort=${sort} artist=${artistId} />`}
       ${tab === 'albums' && html`<${Albums} sort=${sort} />`}
       ${tab === 'artistes' && html`<${Artists} sort=${sort} />`}
       ${tab === 'playlists' && html`<${Playlists} />`}`}

@@ -1,12 +1,13 @@
 // Page d’un artiste : titres populaires, albums de la bibliothèque, suivi, discographie complète (Deezer).
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
-import { bumpLibrary, toastError } from '../store.js';
-import { useApi, Cover, TrackList, Tile, Section, Loader, ErrorNotice, PlayButton, Ring } from '../ui.js';
+import { bumpLibrary, closeSheet, openSheet, toast, toastError } from '../store.js';
+import { useApi, Cover, TrackList, Tile, Section, Loader, ErrorNotice, PlayButton, Ring, BusyLabel } from '../ui.js';
 import * as player from '../player.js';
 import * as actions from '../actions.js';
-import { api } from '../api.js';
-import { link } from '../router.js';
+import { api, qs } from '../api.js';
+import { link, navigate } from '../router.js';
+import { FormError } from '../sheets.js';
 import { plural, fmtDay, fmtTime } from '../fmt.js';
 import { KIND, keepTrack, likeAlbum, listenAlbum, useAlbumJobs, useDeezerAlbum } from './deezer-album.js';
 
@@ -105,6 +106,77 @@ function Discography({ artistId, artistName }) {
   </${Section}>`;
 }
 
+// Fusionner deux fiches d’un même artiste : choisir l’autre, lire ce qui va bouger, confirmer.
+function MergeSheet({ artist }) {
+  const { data } = useApi('/api/artists?limit=500', { watchLibrary: false });
+  const [q, setQ] = useState('');
+  const [target, setTarget] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const key = q.trim().toLowerCase();
+  const others = ((data && data.items) || []).filter((a) => a.id !== artist.id && (!key || a.name.toLowerCase().includes(key)));
+  const choose = async (a) => {
+    setTarget(a); setPreview(null); setError(null);
+    try { setPreview(await api.get(`/api/artists/${artist.id}/merge-preview` + qs({ into: a.id }))); }
+    catch (err) { setError(err); }
+  };
+  const back = () => { setTarget(null); setPreview(null); setError(null); };
+  const merge = async () => {
+    setBusy(true);
+    try {
+      const res = await api.post(`/api/artists/${artist.id}/merge`, { into: target.id });
+      bumpLibrary();
+      closeSheet();
+      toast(`« ${artist.name} » a rejoint « ${res.artist.name} »`);
+      navigate('/artiste/' + res.artist.id, { replace: true });
+    } catch (err) { setError(err); setBusy(false); }
+  };
+  if (!target) {
+    return html`<h2>Fusionner « ${artist.name} » avec…</h2>
+      <div class="body">
+        <input class="input" type="search" placeholder="Chercher un artiste" value=${q} onInput=${(e) => setQ(e.target.value)}
+          aria-label="Chercher un artiste" autocomplete="off" />
+      </div>
+      <div class="menu merge-list">
+        ${others.slice(0, 60).map((a) => html`<button key=${a.id} onClick=${() => choose(a)}>
+          <${Cover} src=${a.image || a.cover} title=${a.name} seed=${a.name} round />
+          <span class="ellipsis">${a.name}</span><span class="count">${plural(a.track_count, 'titre', 'titres')}</span></button>`)}
+        ${data && !others.length && html`<p class="hint merge-none">Aucun autre artiste ne correspond.</p>`}
+      </div>`;
+  }
+  const moved = preview && [
+    ['Titres', preview.tracks],
+    ['Albums', preview.albums],
+    ...(preview.from && preview.from.followed ? [['Suivi', `passe à « ${target.name} »`]] : []),
+  ];
+  return html`<h2>Fusionner avec « ${target.name} »</h2>
+    <div class="body merge-preview">
+      ${!preview && !error && html`<${Loader} />`}
+      ${preview && html`<p>« ${artist.name} » disparaît. Ce qui lui appartient rejoint « ${target.name} » :</p>
+        <dl class="kv">${moved.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>
+        ${preview.conflicts.length > 0 && html`<p class="small">Réunis avec l’album du même nom : ${preview.conflicts.join(', ')}.</p>`}`}
+      <${FormError} error=${error} />
+    </div>
+    <div class="actions-row">
+      <button class="btn btn-secondary" onClick=${back} disabled=${busy}>Choisir un autre</button>
+      <button class="btn btn-danger" onClick=${merge} disabled=${!preview || busy}><${BusyLabel} busy=${busy} idle="Fusionner" active="Fusion…" /></button>
+    </div>`;
+}
+
+function openMerge(artist) {
+  openSheet('custom', { label: `Fusionner ${artist.name}`, render: () => html`<${MergeSheet} artist=${artist} />` });
+}
+
+// Ce que la bibliothèque garde de l’artiste : un renvoi vers ses titres, filtrés.
+function LibraryLink({ artistId }) {
+  const { data } = useApi('/api/tracks' + qs({ artist: artistId, limit: 1 }));
+  const n = data ? data.total : 0;
+  if (!n) return null;
+  return html`<div class="list artist-lib"><a class="li li-link" href=${link('/bibliotheque' + qs({ artiste: artistId }))}>
+    <div class="t">${plural(n, 'titre', 'titres')} dans ta bibliothèque</div><${Icon} name="chevron-right" /></a></div>`;
+}
+
 export function ArtistView({ params }) {
   const { data, error, loading, reload } = useApi(`/api/artists/${params.id}`);
   const [showAll, setShowAll] = useState(false);
@@ -131,10 +203,14 @@ export function ArtistView({ params }) {
           <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(allTracks, context)}><${Icon} name="shuffle" /></button>
           <button class="btn btn-secondary follow-btn" aria-pressed=${follow ? 'true' : 'false'} disabled=${followBusy} onClick=${toggleFollow}>
             <${Icon} name=${follow ? 'bell-on' : 'bell'} />${follow ? 'Suivi' : 'Suivre'}</button>
+          <button class="icon-btn" aria-label="Plus d’options" onClick=${() => openSheet('menu', { title: artist.name, items: [
+            { icon: 'link', label: 'Fusionner avec…', onClick: () => setTimeout(() => openMerge(artist), 0) },
+          ] })}><${Icon} name="more" /></button>
         </div>
         ${follow && html`<p class="hint">Ses nouvelles sorties arrivent dans Radar${follow.last_release_date ? ` (dernière connue : ${fmtDay(follow.last_release_date)})` : ''}.</p>`}
       </div>
     </div>
+    <${LibraryLink} artistId=${artist.id} />
     ${top.length > 0 && html`<section class="section" style=${{ paddingLeft: 0, paddingRight: 0 }}>
       <div class="section-head" style=${{ padding: '0 var(--gutter)' }}><h2 class="sec-title">Populaires</h2></div>
       <${TrackList} tracks=${showAll ? top : top.slice(0, 5)} context=${context} />

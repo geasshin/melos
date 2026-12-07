@@ -47,6 +47,44 @@
 @media (min-width: 900px) {
   .frow { border-radius: var(--r-sm); margin: 0 calc(var(--gutter) - var(--s-6)); padding: var(--s-3) var(--s-6); width: auto; }
 }
+/* Morceau introuvable : la case et le texte se cochent d’un appui, « Retrouver le fichier » est l’autre geste.
+   iPhone : le bouton passe sous le texte, aligné sur le titre, pour laisser au chemin toute la largeur. */
+.frow.missing { grid-template-columns: minmax(0, 1fr); row-gap: var(--s-3); }
+.frow.missing > .btn { justify-self: start; margin-left: calc(22px + var(--s-6)); }
+@media (min-width: 900px) {
+  .frow.missing { grid-template-columns: minmax(0, 1fr) auto; }
+  .frow.missing > .btn { margin-left: 0; }
+}
+.frow-pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s-6); min-width: 0; text-align: left; cursor: pointer; }
+.frow.missing:has(.frow-pick:active) { background: var(--surface); }
+@media (hover: hover) and (pointer: fine) { .frow.missing:hover { background: var(--surface); } }
+.relink-side { display: grid; gap: var(--s-2); justify-items: start; }
+.relink-label { font: 600 var(--t-base)/1.25 var(--ui); }
+.relink-path .path { font-size: var(--t-sm); color: var(--ink-3); overflow-wrap: anywhere; }
+.relink .folder-list { max-height: 40dvh; }
+.relink .folder-list button[aria-pressed="true"] { background: var(--raised-2); }
+.relink .folder-list button[aria-pressed="true"] svg { color: var(--ink); }
+
+/* ------------------------------------------------------------------ fiches : artiste, bibliothèque, lecture */
+.artist-lib { margin-bottom: var(--s-8); }
+.merge-list .cover.round { border-radius: 50%; }
+.merge-none { padding: 0 var(--s-8) var(--s-6); }
+.merge-preview .kv { max-width: 320px; }
+/* La puce d’un filtre : son libellé, une croix ; un appui la retire. */
+.filter-chip { display: inline-flex; align-items: center; gap: var(--s-3); min-width: 0; max-width: 100%; padding-right: var(--s-5); }
+.filter-chip svg { width: var(--t-md); height: var(--t-md); flex: none; }
+/* iPhone : la puce passe sous les onglets, qui gardent toute leur largeur. */
+.lib-bar.filtered { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--s-6); }
+.lib-bar.filtered .seg { grid-row: 1; grid-column: 1; }
+.lib-bar.filtered .sort-btn { grid-row: 1; grid-column: 2; }
+.lib-bar.filtered .filter-chip { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
+/* Lecture en cours sur iPhone et iPad : il ne reste que les paroles, sur l’axe du bouton de lecture. */
+.np-extra.solo { justify-content: center; }
+@media (min-width: 900px) {
+  .artist-lib { max-width: 480px; }
+  .lib-bar.filtered { display: flex; }
+  .lib-bar.filtered .filter-chip { margin-right: auto; }
+}
 
 /* ------------------------------------------------------------------ albums
    Discographie : pochette entière cliquable, cœur dans le coin (aimer = télécharger et garder),

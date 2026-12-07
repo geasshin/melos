@@ -149,6 +149,49 @@ function EditTrack({ track }) {
   </${Shell}>`;
 }
 
+// Une erreur de formulaire reste dans la feuille, sous les champs : le message du serveur, tel quel.
+export function FormError({ error }) {
+  if (!error) return null;
+  return html`<div class="notice error" role="alert"><${Icon} name="warning" /><div>${error.message || 'Une erreur est survenue.'}</div><span></span></div>`;
+}
+
+// Corriger un album : titre, artiste, année. Les titres suivent, le fichier audio ne bouge pas.
+function EditAlbum({ album, onSaved }) {
+  const [form, setForm] = useState({
+    title: album.title || '', artist: album.artist || '', year: album.year == null ? '' : String(album.year),
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const field = (k) => (e) => { setForm({ ...form, [k]: e.target.value }); setError(null); };
+  const submit = async (e) => {
+    e.preventDefault();
+    if (busy || !form.title.trim() || !form.artist.trim()) return;
+    const body = {};
+    if (form.title.trim() !== album.title) body.title = form.title.trim();
+    if (form.artist.trim() !== album.artist) body.artist = form.artist.trim();
+    if (form.year.trim() !== (album.year == null ? '' : String(album.year))) body.year = form.year.trim();
+    if (!Object.keys(body).length) { closeSheet(); return; }
+    setBusy(true);
+    try {
+      const res = await api.patch(`/api/albums/${album.id}`, body);
+      bumpLibrary();
+      closeSheet();
+      toast('Album corrigé');
+      if (onSaved) onSaved(res.album);
+    } catch (err) { setError(err); } finally { setBusy(false); }
+  };
+  return html`<${Shell} label="Corriger l’album">
+    <h2>Corriger l’album</h2>
+    <form onSubmit=${submit} class="body edit-form">
+      <label class="field"><span>Titre</span><input class="input" value=${form.title} onInput=${field('title')} /></label>
+      <label class="field"><span>Artiste</span><input class="input" value=${form.artist} onInput=${field('artist')} /></label>
+      <label class="field"><span>Année</span><input class="input" value=${form.year} onInput=${field('year')} inputmode="numeric" /></label>
+      <${FormError} error=${error} />
+      <button class="btn btn-primary" type="submit" disabled=${busy || !form.title.trim() || !form.artist.trim()}><${BusyLabel} busy=${busy} idle="Enregistrer" active="Enregistrement…" /></button>
+    </form>
+  </${Shell}>`;
+}
+
 function NewCustomMix() {
   const { data } = useApi('/api/artists?limit=500');
   const [name, setName] = useState('');
@@ -318,6 +361,7 @@ export function SheetHost() {
     case 'lyrics': return html`<${Lyrics} ...${p} />`;
     case 'new-custom-mix': return html`<${NewCustomMix} ...${p} />`;
     case 'edit-track': return html`<${EditTrack} ...${p} />`;
+    case 'edit-album': return html`<${EditAlbum} ...${p} />`;
     case 'sleep': return html`<${Sleep} ...${p} />`;
     case 'add-to-playlist': return html`<${AddToPlaylist} ...${p} />`;
     case 'new-playlist': return html`<${NewPlaylist} ...${p} />`;
