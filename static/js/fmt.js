@@ -44,6 +44,12 @@ export function fmtBytes(b) {
 
 export function plural(n, one, many) { return `${new Intl.NumberFormat('fr-FR').format(n)} ${n > 1 ? many : one}`; }
 
+// Pied de tracklist d’un album sur iPhone : « 2023 · 7 titres · 17 min ».
+export function albumFacts(year, count, duration) {
+  return [year ? String(year) : '', count ? plural(count, 'titre', 'titres') : '', duration ? fmtTotal(duration) : '']
+    .filter(Boolean).join(' · ');
+}
+
 export function fmtDay(iso) {
   if (!iso) return '';
   const d = new Date(iso.length === 10 ? iso + 'T12:00:00' : iso);

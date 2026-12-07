@@ -4,13 +4,13 @@
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
-import { ui, useStore, toast, toastError, bumpLibrary } from '../store.js';
-import { useApi, Cover, Loader, ErrorNotice, Empty, PlayButton, Ring } from '../ui.js';
+import { ui, useStore, toast, toastError, bumpLibrary, openSheet } from '../store.js';
+import { useApi, Cover, Loader, ErrorNotice, Empty, PlayButton, Ring, CoverHeart } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { trackMenu } from '../actions.js';
-import { back, link } from '../router.js';
-import { fmtTime, fmtTotal, plural } from '../fmt.js';
+import { back, link, navigate } from '../router.js';
+import { albumFacts, fmtTime, fmtTotal, plural } from '../fmt.js';
 
 export const KIND = { album: 'Album', single: 'Single', ep: 'EP', compile: 'Compilation' };
 const ACTIVE = ['queued', 'searching', 'downloading', 'processing', 'choice'];
@@ -337,25 +337,38 @@ export function DeezerAlbumView({ params, query }) {
     } catch (err) { toastError(err); }
     setBusy((b) => ({ ...b, [key]: false }));
   };
+  // iPhone : même en-tête que la page d’album (cœur sur la pochette, play au centre, faits en pied de
+  // tracklist) ; « Ouvrir l’album » passe dans le ⋯, le compteur d’attente disparaît.
+  const facts = albumFacts(year, rows.length, total);
+  const menuItems = [
+    ...(state.libraryAlbumId ? [{ icon: 'disc', label: 'Ouvrir l’album', onClick: () => navigate('/album/' + state.libraryAlbumId) }] : []),
+    ...(artistId ? [{ icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + artistId) }] : []),
+  ];
   return html`
-    <div class="hero">
-      <${Cover} src=${proxied(album.cover)} title=${album.title} seed=${album.title} eager />
+    <div class="hero album-hero">
+      <div class="hero-art">
+        <${Cover} src=${proxied(album.cover)} title=${album.title} seed=${album.title} eager />
+        <${CoverHeart} liked=${!!album.liked} busy=${likeBusy} onClick=${toggleAlbumLike} />
+      </div>
       <div class="info">
         <h1>${album.title}</h1>
-        <div class="meta">${artistId ? html`<a href=${link('/artiste/' + artistId)}>${album.artist}</a>` : html`<b class="dz-artist">${album.artist}</b>`}${year ? ' · ' + year : ''}
-          · ${plural(rows.length, 'titre', 'titres')}${total ? ' · ' + fmtTotal(total) : ''}${state.present ? ` · ${state.present} dans ta bibliothèque` : ''}</div>
+        <div class="meta">${artistId ? html`<a href=${link('/artiste/' + artistId)}>${album.artist}</a>` : html`<b class="dz-artist">${album.artist}</b>`}<span class="hide-mobile">${year ? ' · ' + year : ''}
+          · ${plural(rows.length, 'titre', 'titres')}${total ? ' · ' + fmtTotal(total) : ''}${state.present ? ` · ${state.present} dans ta bibliothèque` : ''}</span></div>
         <div class="actions">
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire l’album'} onClick=${listen} />
-          <button class=${'icon-btn heart' + (album.liked ? ' liked' : '')} aria-pressed=${album.liked ? 'true' : 'false'} disabled=${likeBusy}
+          <button class=${'icon-btn heart hide-mobile' + (album.liked ? ' liked' : '')} aria-pressed=${album.liked ? 'true' : 'false'} disabled=${likeBusy}
             aria-label=${album.liked ? 'Retirer l’album de ta bibliothèque' : 'Ajouter l’album à ta bibliothèque'}
             onClick=${toggleAlbumLike}><${Icon} name=${album.liked ? 'heart-fill' : 'heart'} /></button>
-          ${state.libraryAlbumId && html`<a class="btn btn-secondary" href=${link('/album/' + state.libraryAlbumId)}><${Icon} name="disc" />Ouvrir l’album</a>`}
-          ${state.pending > 0 && html`<span class="dz-status" role="status"><${Ring} size=${20} indeterminate />${plural(state.pending, 'titre', 'titres')} en téléchargement</span>`}
+          ${state.libraryAlbumId && html`<a class="btn btn-secondary hide-mobile" href=${link('/album/' + state.libraryAlbumId)}><${Icon} name="disc" />Ouvrir l’album</a>`}
+          ${menuItems.length > 0 && html`<button class="icon-btn hero-more hide-desktop" aria-label="Plus d’options"
+            onClick=${() => openSheet('menu', { title: album.title, items: menuItems })}><${Icon} name="more" /></button>`}
+          ${state.pending > 0 && html`<span class="dz-status hide-mobile" role="status"><${Ring} size=${20} indeterminate />${plural(state.pending, 'titre', 'titres')} en téléchargement</span>`}
         </div>
       </div>
     </div>
     <div class="tracks">${rows.map((r, i) => html`<${Row} key=${(r.dz.id || r.dz.title) + ':' + i} row=${r} index=${i} numbered=${numbered}
       context=${context} onPlay=${playOwned} busy=${!!busy[r.dz.id || r.dz.title]}
       onFetch=${fetchAndPlay} onLike=${likeTrack} />`)}</div>
+    ${facts && html`<p class="tracks-foot hide-desktop">${facts}</p>`}
   `;
 }

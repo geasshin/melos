@@ -106,6 +106,18 @@ export function PlayButton({ onClick, playing = false, label, class: cls = '' })
     <${Icon} name=${playing ? 'pause' : 'play'} /></button>`;
 }
 
+// Sur iPhone, l’en-tête d’une collection n’a plus d’icône d’aléatoire : le menu ⋯ la reprend.
+// Lu au moment d’ouvrir le menu, la largeur décide comme le CSS (`max-width: 899px`).
+export const onPhone = () => window.matchMedia('(max-width: 899px)').matches;
+
+// Le cœur d’un album posé sur sa pochette d’en-tête, comme sur les albums de la discographie.
+// iPhone seulement : sur Mac, le cœur reste dans la rangée d’actions (`.hide-desktop`).
+export function CoverHeart({ liked = false, busy = false, onClick }) {
+  return html`<button class=${'cover-action heart hero-heart hide-desktop' + (liked ? ' liked' : '')} aria-pressed=${liked ? 'true' : 'false'}
+    disabled=${busy} aria-label=${liked ? 'Retirer l’album de ta bibliothèque' : 'Ajouter l’album à ta bibliothèque'}
+    onClick=${onClick}><${Icon} name=${liked ? 'heart-fill' : 'heart'} /></button>`;
+}
+
 // ------------------------------------------------------------------ morceaux
 function Eq({ paused }) { return html`<span class=${'eq' + (paused ? ' paused' : '')} aria-hidden="true"><i></i><i></i><i></i></span>`; }
 

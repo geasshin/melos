@@ -2,7 +2,7 @@
 import { html, useState, useEffect } from '../h.js';
 import { Icon } from '../icons.js';
 import { openSheet } from '../store.js';
-import { useApi, Cover, TrackList, Loader, ErrorNotice, PlayButton, Empty, Band } from '../ui.js';
+import { useApi, Cover, TrackList, Loader, ErrorNotice, PlayButton, Empty, Band, onPhone } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
@@ -60,21 +60,30 @@ export function PlaylistView({ params }) {
   const isThis = ctx.c && ctx.c.type === context.type && ctx.c.id === playlist.id;
   // Ajouter des titres est une action de l’en-tête, à côté de Lire : un seul chemin, toujours visible.
   const canAdd = playlist.editable && !radar;
+  const empty = !tracks.length;
+  // Vide, rien ne s’écoute, ne se mélange ni ne s’exporte : le menu ne garde que ce qui sert.
   const menu = () => openSheet('menu', { title: playlist.name, items: [
-    { icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
-    { icon: 'file', label: 'Exporter en M3U', href: `/api/playlists/${playlist.id}/export.m3u` },
-    { icon: 'file', label: 'Exporter en CSV', href: `/api/playlists/${playlist.id}/export.csv` },
+    ...(empty ? [{ icon: 'search', label: 'Chercher des titres', onClick: () => navigate('/recherche') }] : [
+      ...(onPhone() ? [{ icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(tracks, context) }] : []),
+      { icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
+      { icon: 'file', label: 'Exporter en M3U', href: `/api/playlists/${playlist.id}/export.m3u` },
+      { icon: 'file', label: 'Exporter en CSV', href: `/api/playlists/${playlist.id}/export.csv` },
+    ]),
     ...(playlist.editable ? [
       { icon: 'edit', label: 'Renommer…', onClick: () => setTimeout(() => openSheet('rename-playlist', { id: playlist.id, name: playlist.name }), 0) },
-      { icon: 'sort', label: 'Réordonner', onClick: () => setEditing(true) },
+      ...(tracks.length > 1 ? [{ icon: 'sort', label: 'Réordonner', onClick: () => setEditing(true) }] : []),
       '-',
       { icon: 'trash', label: 'Supprimer la playlist…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
         title: 'Supprimer la playlist ?', text: `« ${playlist.name} » disparaît. Les morceaux restent dans ta bibliothèque.`, confirmLabel: 'Supprimer',
         onConfirm: async () => { if (await actions.deletePlaylist(playlist.id)) navigate('/bibliotheque/playlists'); } }), 0) },
     ] : []),
   ] });
+  // iPhone : ni étiquette « Playlist » ni bande sous le titre (la pochette porte déjà l’encre de la
+  // playlist) ; ajouter, lire et ⋯ sur une rangée, l’aléatoire et le tri passent dans le ⋯. Vide,
+  // l’en-tête ne garde que la pochette et le nom, et l’état vide offre une action, ajouter des titres,
+  // avec le ⋯ à côté.
   return html`
-    <div class="hero">
+    <div class=${'hero pl-hero' + (empty ? ' is-empty' : '')}>
       <${Mosaic} covers=${playlist.covers} name=${playlist.name} />
       <div class="info">
         ${!radar && html`<div class="kind">Playlist</div>`}
@@ -85,15 +94,17 @@ export function PlaylistView({ params }) {
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire la playlist'}
             onClick=${() => (isThis ? player.toggle() : player.playList(tracks, 0, context))} />
           ${canAdd && html`<a class="icon-btn solid add-btn" href=${link('/bibliotheque?ajouter=' + playlist.id)} aria-label="Ajouter des titres" title="Ajouter des titres"><${Icon} name="plus" /></a>`}
-          <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(tracks, context)} disabled=${!tracks.length}><${Icon} name="shuffle" /></button>
-          ${playlist.editable && html`<button class="icon-btn" aria-label="Réordonner" onClick=${() => setEditing(true)} disabled=${tracks.length < 2}><${Icon} name="sort" /></button>`}
-          <button class="icon-btn" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
+          <button class="icon-btn hide-mobile" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(tracks, context)} disabled=${!tracks.length}><${Icon} name="shuffle" /></button>
+          ${playlist.editable && html`<button class="icon-btn hide-mobile" aria-label="Réordonner" onClick=${() => setEditing(true)} disabled=${tracks.length < 2}><${Icon} name="sort" /></button>`}
+          <button class="icon-btn hero-more" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
         </div>
       </div>
     </div>
-    ${!tracks.length && html`<${Empty} title=${radar ? 'Rien de neuf pour l’instant' : 'Playlist vide'}
+    ${empty && html`<${Empty} title=${radar ? 'Rien de neuf pour l’instant' : 'Playlist vide'}
       text=${radar ? 'Suis des artistes depuis leur page : leurs nouvelles sorties arriveront ici.' : 'Pioche dans ta bibliothèque, ou cherche de nouveaux titres.'}>
-      <a class="btn btn-secondary" href=${link('/recherche')}><${Icon} name="search" />Chercher</a></${Empty}>`}
+      ${canAdd && html`<a class="btn btn-primary hide-desktop" href=${link('/bibliotheque?ajouter=' + playlist.id)}><${Icon} name="plus" />Ajouter des titres</a>`}
+      ${canAdd && html`<button class="icon-btn hide-desktop" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>`}
+      <a class=${'btn btn-secondary' + (canAdd ? ' hide-mobile' : '')} href=${link('/recherche')}><${Icon} name="search" />Chercher</a></${Empty}>`}
     ${editing ? html`<${Reorder} playlist=${playlist} tracks=${tracks} done=${(changed) => { setEditing(false); if (changed) reload(); }} />`
       : html`<${TrackList} tracks=${tracks} context=${context} menu=${{ playlistId: playlist.id, playlistEditable: playlist.editable }} />`}
   `;
