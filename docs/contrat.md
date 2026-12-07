@@ -232,6 +232,40 @@ Si la corbeille refuse le fichier, rien n’est supprimé : la ligne reste en ba
 `models.can_delete_file` ne change pas : un fichier importé hors du dossier musique n’est jamais envoyé
 à la corbeille, seule sa ligne disparaît.
 
+## Ajouts du 7 décembre
+
+```
+GET  /api/tracks?artist=<id>              → {items, total}
+                                            filtre par artiste ; se combine avec sort, order, q,
+                                            limit et offset ; le total suit le filtre. Un id non
+                                            entier : 400 artist_invalid. Un artiste inconnu :
+                                            200 {items: [], total: 0}, jamais une erreur.
+POST /api/service/repair                  → status du serveur permanent (même forme que
+                                            /api/service) : réécrit le LaunchAgent et le recharge.
+                                            Hors de Melos.app (MELOS_BUNDLE absent) :
+                                            409 not_bundle, « La réparation n’est possible que
+                                            depuis l’application Melos. »
+POST /api/library/adopt  {paths: [...]}   → {added: [track ids], skipped: [{path, reason}]}
+                                            raisons : « Chemin invalide. », « Fichier introuvable. »,
+                                            « Ce n’est pas un fichier. », « Format non pris en
+                                            charge. », « Déjà dans la bibliothèque. »,
+                                            « Fichier illisible. »
+```
+
+`artist=` s’applique à la bibliothèque telle qu’elle est (titres aimés uniquement), comme le reste de
+`/api/tracks` : les écoutes de passage ne sortent pas, même quand l’artiste est le bon.
+
+`/api/library/adopt` importe exactement les chemins donnés, sans jamais les déplacer, les renommer ni
+les modifier. Chaque fichier entre comme un import de dossier : aimé, `source = "import"`,
+`managed = 0`, mêmes métadonnées lues (tags, repli sur le nom du fichier, pochette intégrée ou du
+dossier), et les albums apportés sont aimés. Un fichier déjà en bibliothèque est refusé, y compris
+atteint par un lien symbolique : l’import de dossier compare les chemins réels, donc un même fichier
+vu par deux chemins ne crée qu’une ligne et compte comme déjà présent.
+
+La discographie (`/api/artists/<id>/discography`) n’est plus arrêtée à 100 albums : le client Deezer
+lit les pages suivantes (`next`) jusqu’à épuisement, avec un plafond de sécurité de 1000 albums ou
+10 pages. La forme de `items` ne change pas, et le cache existant s’applique page par page.
+
 ## Les lots et leurs fichiers
 
 Chaque lot possède ses fichiers. Il n’en modifie aucun autre. S’il lui manque quelque chose dans un fichier qui ne lui appartient pas, il le signale dans son retour au lieu de l’écrire.

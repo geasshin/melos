@@ -109,3 +109,39 @@ def test_route_shape_and_refusal(client):
     status, body = client.post("/api/service/install", {})
     assert status == 422
     assert body["error"]["code"] == "service_refused"
+
+
+# ---------------------------------------------------------------- réparation (A9)
+
+def test_repair_refuses_outside_the_app(client, monkeypatch):
+    """Sans MELOS_BUNDLE, rien ne prouve qu’un bundle livré tourne : la route refuse en 409."""
+    monkeypatch.delenv("MELOS_BUNDLE", raising=False)
+    status, body = client.post("/api/service/repair", {})
+    assert status == 409
+    assert body["error"]["code"] == "not_bundle"
+    assert body["error"]["message"] == "La réparation n’est possible que depuis l’application Melos."
+
+
+def test_repair_rewrites_the_plist_and_reloads_the_agent(fake, monkeypatch):
+    monkeypatch.setenv("MELOS_BUNDLE", "1")
+    path = fake["tmp"] / "LaunchAgents" / f"{service.LABEL}.plist"
+
+    status = service.repair(_app(fake["tmp"]))
+
+    assert path.exists()
+    with open(path, "rb") as handle:
+        payload = plistlib.load(handle)
+    assert payload["Label"] == service.LABEL
+    assert payload["ProgramArguments"][-2:] == ["--port", "8642"]
+    commands = [call[1] for call in fake["calls"]]
+    assert commands.count("bootout") == 1 and commands.count("bootstrap") == 1
+    assert status["enabled"] is True
+
+
+def test_repair_route_from_the_app_writes_the_agent(fake, client, monkeypatch):
+    monkeypatch.setenv("MELOS_BUNDLE", "1")
+
+    status, body = client.post("/api/service/repair", {})
+
+    assert status == 200 and body["label"] == service.LABEL
+    assert (fake["tmp"] / "LaunchAgents" / f"{service.LABEL}.plist").exists()

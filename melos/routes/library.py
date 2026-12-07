@@ -1,6 +1,8 @@
 """OWNER: lot « bibliothèque ».
 
-GET    /api/tracks?sort=&order=&q=&limit=&offset=   → library.list_tracks (q ≥ 2: full-text search, relevance order)
+GET    /api/tracks?sort=&order=&q=&artist=&limit=&offset=
+                                                    → library.list_tracks (q ≥ 2: full-text search,
+                                                      relevance order; artist: filtre par identifiant)
 GET    /api/tracks/<id>                             → {"track": Track}
 DELETE /api/tracks/<id>?delete_file=0|1             → library.remove_track
 POST   /api/tracks/<id>/like   {liked: bool}        → library.set_like
@@ -15,6 +17,7 @@ GET    /api/artists/<id>/top                        → library.artist_top_track
 GET    /api/liked                                   → library.liked_tracks
 POST   /api/library/import    {path}                → {"job": state}
 GET    /api/library/import                          → {"job": state | None}
+POST   /api/library/adopt     {paths: [...]}        → {"added": [ids], "skipped": [{path, reason}]}
 GET    /api/fs?path=                                → library.fs_list
 GET    /api/search/local?q=                         → library.local_search
 """
@@ -28,6 +31,12 @@ _TRUTHY = ("1", "true", "yes", "on")
 
 @route("GET", "/api/tracks")
 def list_tracks(req):
+    artist = req.q("artist")
+    if artist is not None:
+        try:
+            artist = int(artist)
+        except (TypeError, ValueError):
+            raise HttpError(400, "Identifiant d’artiste invalide.", "artist_invalid")
     return library.list_tracks(
         req.app,
         sort=req.q("sort", "title"),
@@ -35,6 +44,7 @@ def list_tracks(req):
         q=req.q("q"),
         limit=req.q("limit", cast=int),
         offset=req.q("offset", 0, int),
+        artist_id=artist,
     )
 
 
@@ -141,6 +151,11 @@ def liked(req):
 @route("POST", "/api/library/import")
 def start_import(req):
     return {"job": library.start_import(req.app, req.json().get("path"))}
+
+
+@route("POST", "/api/library/adopt")
+def adopt(req):
+    return library.adopt_files(req.app, req.json().get("paths"))
 
 
 @route("GET", "/api/library/import")

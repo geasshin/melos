@@ -14,10 +14,19 @@ Contract (see docs/contrat.md § Bibliothèque):
         re-linked: resolve artist and album BEFORE the "already exists" branch.
         Imported files are never moved, renamed or modified: source='import', managed=0.
 
+    adopt_files(app, paths: list[str]) -> {"added": [int], "skipped": [{path, reason}]}
+        Imports exactly these files, never moving, renaming or modifying them. A missing path, an
+        unsupported format, a file already in the library (same real-path rule as the folder
+        import) or an unreadable file is skipped with a French reason, not an error. Each adopted
+        file enters like a folder import: liked, source 'import', same tag reading.
+
     list_tracks(app, sort='title'|'artist'|'album'|'added'|'plays', order='asc'|'desc', q=None,
-                limit=None, offset=0) -> {"items": [Track], "total": int}
+                limit=None, offset=0, artist_id=None) -> {"items": [Track], "total": int}
         A q of two characters or more goes through search_local (relevance order, sort ignored);
-        a one-character q keeps the LIKE filter so a single letter stays usable.
+        a one-character q keeps the LIKE filter so a single letter stays usable. `artist_id`
+        filters on the track artist and combines with sort, q, limit and offset; an unknown id
+        returns an empty list, never an error.
+
     search_local(app, query, limit=50, offset=0) -> [Track]
         Full-text search over title, artist and album (tracks_fts, FTS5, accent- and
         case-insensitive), best match first then title order. Empty list for an empty library,
@@ -110,6 +119,31 @@ def _walk_audio(folder: Path) -> tuple[list[Path], int]:
 def _known_tracks(app) -> dict[str, tuple[Any, Any]]:
     with app.db() as conn:
         return {r["path"]: (r["size"], r["mtime"]) for r in conn.execute("SELECT path, size, mtime FROM tracks")}
+
+
+def _real_path(path: str | os.PathLike | None) -> str | None:
+    """Chemin réel d'un fichier : les liens symboliques sont résolus, le reste est normalisé."""
+    if not path:
+        return None
+    try:
+        return os.path.normpath(os.path.realpath(str(path)))
+    except (OSError, ValueError):
+        return None
+
+
+def _known_real_paths(known: dict[str, tuple[Any, Any]]) -> dict[str, str]:
+    """realpath -> chemin stocké, pour reconnaître le même fichier atteint par un autre chemin.
+
+    Un fichier importé ne se déplace ni ne se renomme : deux entrées de dossier qui se recoupent
+    par un lien symbolique désignent le même fichier sur le disque, et ne doivent pas produire
+    deux lignes. Le chemin stocké reste celui de la première rencontre.
+    """
+    real: dict[str, str] = {}
+    for path in known:
+        resolved = _real_path(path)
+        if resolved is not None and resolved not in real:
+            real[resolved] = path
+    return real
 
 
 def _filename_parts(stem: str) -> tuple[str | None, str]:
@@ -238,6 +272,7 @@ def import_folder(app, path: str, progress: Callable[..., None] | None = None) -
     emit(path=str(folder), **counters, errors=list(errors))
 
     known = _known_tracks(app)
+    known_real = _known_real_paths(known)
     cover_cache: dict[str, str | None] = {}
     batch: list[dict] = []
     for file in supported:
@@ -254,6 +289,12 @@ def import_folder(app, path: str, progress: Callable[..., None] | None = None) -
             counters["unchanged"] += 1
             emit(**counters, errors=list(errors))
             continue
+        real = _real_path(file)
+        if previous is None and real is not None and real in known_real:
+            # Le même fichier, atteint par un autre chemin (lien symbolique) : déjà en base.
+            counters["unchanged"] += 1
+            emit(**counters, errors=list(errors))
+            continue
         try:
             record = _read_record(app, file, stat, cover_cache)
         except (ValueError, OSError) as exc:
@@ -261,6 +302,8 @@ def import_folder(app, path: str, progress: Callable[..., None] | None = None) -
             emit(**counters, errors=list(errors))
             continue
         record["new"] = previous is None
+        if real is not None:
+            known_real[real] = str(file)
         batch.append(record)
         if len(batch) >= BATCH_SIZE:
             imported, updated = _write_batch(app, batch)
@@ -332,6 +375,64 @@ def start_import(app, path: str) -> dict:
     return app.jobs.get(IMPORT_JOB) or dict(state)
 
 
+def adopt_files(app, paths: Any) -> dict:
+    """Adopte des fichiers déjà sur le disque, sans jamais les déplacer, renommer ni modifier.
+
+    Chaque fichier entre comme un import de dossier : aimé, `source = 'import'`, mêmes métadonnées
+    lues par `_read_record`, et la même règle de doublon (chemin réel : un lien symbolique vers un
+    fichier déjà en bibliothèque n'entre pas). Les refus sont rendus, pas levés, pour que la page
+    « Fichiers sans fiche » puisse en ajouter plusieurs d'un coup et dire lequel a été écarté.
+    """
+    if not isinstance(paths, list) or not paths:
+        raise HttpError(422, "Indique les fichiers à ajouter.", "paths_required")
+    added: list[int] = []
+    skipped: list[dict] = []
+    known = _known_tracks(app)
+    known_real = _known_real_paths(known)
+    cover_cache: dict[str, str | None] = {}
+    records: list[dict] = []
+    for raw in paths[:500]:
+        if not isinstance(raw, (str, os.PathLike)) or not str(raw).strip():
+            skipped.append({"path": str(raw), "reason": "Chemin invalide."})
+            continue
+        path = Path(os.path.expanduser(str(raw)))
+        shown = str(path)
+        real = _real_path(path)
+        if not path.exists():
+            skipped.append({"path": shown, "reason": "Fichier introuvable."})
+            continue
+        if not path.is_file():
+            skipped.append({"path": shown, "reason": "Ce n’est pas un fichier."})
+            continue
+        if path.suffix.lower() not in audio.PLAYABLE_EXTS:
+            skipped.append({"path": shown, "reason": "Format non pris en charge."})
+            continue
+        if shown in known or (real is not None and real in known_real):
+            skipped.append({"path": shown, "reason": "Déjà dans la bibliothèque."})
+            continue
+        try:
+            stat = path.stat()
+            record = _read_record(app, path, stat, cover_cache)
+        except (ValueError, OSError) as exc:
+            log.info("adopt failed for %s: %s", path, exc)
+            skipped.append({"path": shown, "reason": "Fichier illisible."})
+            continue
+        record["new"] = True
+        if real is not None:
+            known_real[real] = shown
+        records.append(record)
+
+    if records:
+        _write_batch(app, records)
+        with app.db() as conn:  # `_write_batch` rend des compteurs, la route rend les identifiants
+            for record in records:
+                row = conn.execute("SELECT id FROM tracks WHERE path = ?",
+                                   (record["path"],)).fetchone()
+                if row is not None:
+                    added.append(int(row["id"]))
+    return {"added": added, "skipped": skipped}
+
+
 # ---------------------------------------------------------------- queries
 
 # Below this length a query stays on the LIKE path: one letter matches most of the
@@ -345,20 +446,23 @@ def _register_keys(conn) -> None:
     conn.create_function("melos_key", 1, models.name_key, deterministic=True)
 
 
-def search_local(app, query: str | None, limit: int | None = 50, offset: int = 0) -> list[dict]:
+def search_local(app, query: str | None, limit: int | None = 50, offset: int = 0,
+                 artist_id: int | None = None) -> list[dict]:
     """Full-text search over titles, artists and albums, best match first.
 
     The index lives in SQLite (tracks_fts, FTS5, unicode61 remove_diacritics 2), so
     "angele" finds "Angèle" and "bruxelles" finds "Bruxelles" without scanning the
     library in memory. Results are complete Track dicts, ranked by relevance then
     title. An empty library or a query with no letter or digit returns [].
+
+    `artist_id` restreint la recherche à un artiste, comme le filtre de `/api/tracks`.
     """
     expression = _fts_expression(query)
     if expression is None:
         return []
     with app.db() as conn:
         _register_keys(conn)
-        ids = _fts_ids(conn, expression, limit=limit, offset=offset)
+        ids = _fts_ids(conn, expression, limit=limit, offset=offset, artist_id=artist_id)
         return models.get_tracks(conn, ids, app.music_dir())
 
 
@@ -374,15 +478,20 @@ def _fts_expression(query: str | None) -> str | None:
     return " AND ".join(f'"{token}"*' for token in tokens)
 
 
-def _fts_ids(conn, expression: str, limit: int | None = None, offset: int = 0) -> list[int]:
+def _fts_ids(conn, expression: str, limit: int | None = None, offset: int = 0,
+             artist_id: int | None = None) -> list[int]:
     """Track ids matching the expression, best match first, then title, then id.
 
     Seuls les titres aimés sortent : la bibliothèque, ce sont les likes, une écoute de passage
-    n'y apparaît pas même quand son fichier est là."""
+    n'y apparaît pas même quand son fichier est là. `artist_id` ajoute le filtre par artiste."""
+    where = "tracks_fts MATCH ? AND t.liked = 1"
+    params: list[Any] = [expression]
+    if artist_id is not None:
+        where += " AND t.artist_id = ?"
+        params.append(int(artist_id))
     sql = ("SELECT tracks_fts.rowid AS id FROM tracks_fts "
            "JOIN tracks t ON t.id = tracks_fts.rowid "
-           f"WHERE tracks_fts MATCH ? AND t.liked = 1 ORDER BY {FTS_RANK}, melos_key(t.title), t.id")
-    params: list[Any] = [expression]
+           f"WHERE {where} ORDER BY {FTS_RANK}, melos_key(t.title), t.id")
     offset = max(0, int(offset or 0))
     if limit is not None or offset:
         sql += " LIMIT ? OFFSET ?"
@@ -390,10 +499,14 @@ def _fts_ids(conn, expression: str, limit: int | None = None, offset: int = 0) -
     return [int(r[0]) for r in conn.execute(sql, params).fetchall()]
 
 
-def _fts_total(conn, expression: str) -> int:
-    return int(conn.execute("SELECT COUNT(*) FROM tracks_fts JOIN tracks t ON t.id = tracks_fts.rowid "
-                            "WHERE tracks_fts MATCH ? AND t.liked = 1",
-                            (expression,)).fetchone()[0])
+def _fts_total(conn, expression: str, artist_id: int | None = None) -> int:
+    sql = ("SELECT COUNT(*) FROM tracks_fts JOIN tracks t ON t.id = tracks_fts.rowid "
+           "WHERE tracks_fts MATCH ? AND t.liked = 1")
+    params: list[Any] = [expression]
+    if artist_id is not None:
+        sql += " AND t.artist_id = ?"
+        params.append(int(artist_id))
+    return int(conn.execute(sql, params).fetchone()[0])
 
 
 def _direction(order: str | None, sort: str) -> str:
@@ -405,11 +518,11 @@ def _direction(order: str | None, sort: str) -> str:
 
 
 def list_tracks(app, sort: str = "title", order: str | None = None, q: str | None = None,
-                limit: int | None = None, offset: int = 0) -> dict:
+                limit: int | None = None, offset: int = 0, artist_id: int | None = None) -> dict:
     sort = sort if sort in ("title", "artist", "album", "added", "plays") else "title"
     direction = _direction(order, sort)
     # La bibliothèque, ce sont les titres aimés : une écoute de passage n'y figure pas.
-    where = "t.liked = 1"
+    filters = ["t.liked = 1"]
     params: list[Any] = []
     if q is not None and str(q).strip():
         text = str(q).strip()
@@ -417,18 +530,23 @@ def list_tracks(app, sort: str = "title", order: str | None = None, q: str | Non
             expression = _fts_expression(text)
             if expression is None:
                 return {"items": [], "total": 0}
-            items = search_local(app, text, limit=limit, offset=offset)
+            items = search_local(app, text, limit=limit, offset=offset, artist_id=artist_id)
             if limit is None and not offset:
                 return {"items": items, "total": len(items)}
             with app.db() as conn:
-                total = _fts_total(conn, expression)
+                total = _fts_total(conn, expression, artist_id)
             return {"items": items, "total": total}
         key = models.name_key(text)
         if not key:
             return {"items": [], "total": 0}
         like = f"%{key}%"
-        where = "t.liked = 1 AND (melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ?)"
-        params = [like, like, like]
+        filters.append("(melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ?)")
+        params += [like, like, like]
+    if artist_id is not None:
+        # Un artiste inconnu n'est pas une erreur : le filtre ne rend simplement aucun titre.
+        filters.append("t.artist_id = ?")
+        params.append(int(artist_id))
+    where = " AND ".join(filters)
     orders = {
         "title": f"melos_key(t.title) {direction}, ar.name_key {direction}, t.id {direction}",
         "artist": (f"ar.name_key {direction}, COALESCE(al.title_key, '') {direction}, "
