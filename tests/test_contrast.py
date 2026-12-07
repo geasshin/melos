@@ -184,6 +184,21 @@ def all_couples() -> list[dict]:
     return COUPLES + _band_couples()
 
 
+def compose(couple: dict, tokens: dict[str, str]) -> tuple[str, str]:
+    """Les deux couleurs effectives d’un couple : opacité du texte et fond translucide composés."""
+    fg = tokens.get(couple["fg"], couple["fg"])
+    bg = tokens.get(couple["bg"], couple["bg"])
+    if couple.get("bg_alpha") is not None:
+        bg = _hex(_over(_rgb(bg), _rgb(tokens[couple["base"]]), couple["bg_alpha"]))
+    if couple.get("alpha") is not None:
+        fg = _hex(_over(_rgb(fg), _rgb(bg), couple["alpha"]))
+    return fg, bg
+
+
+def measure(couple: dict, tokens: dict[str, str]) -> float:
+    return contrast(*compose(couple, tokens))
+
+
 # ---------------------------------------------------------------- couples déclarés bas
 
 # Un couple sous son seuil, son rapport mesuré tel quel, et la raison. Une entrée qui repasse
@@ -250,17 +265,12 @@ def test_couples_meet_their_threshold():
     tokens = _tokens()
     failures = []
     for couple in all_couples():
-        fg = tokens.get(couple["fg"], couple["fg"])
-        bg = tokens.get(couple["bg"], couple["bg"])
-        if couple.get("bg_alpha") is not None:
-            bg = _hex(_over(_rgb(bg), _rgb(tokens[couple["base"]]), couple["bg_alpha"]))
-        if couple.get("alpha") is not None:
-            fg = _hex(_over(_rgb(fg), _rgb(bg), couple["alpha"]))
-        ratio = contrast(fg, bg)
+        ratio = measure(couple, tokens)
         if ratio >= couple["min"]:
             continue
         if couple["key"] in KNOWN_LOW:
             continue
+        fg, bg = compose(couple, tokens)
         failures.append(
             f"  {couple['key']} : {fg} sur {bg} = {ratio:.2f}:1, seuil {couple['min']}:1 "
             f"({couple['where']})"
@@ -283,13 +293,7 @@ def test_known_low_is_up_to_date():
     stale, drifted = [], []
     for key, entry in KNOWN_LOW.items():
         couple = couples[key]
-        fg = tokens.get(couple["fg"], couple["fg"])
-        bg = tokens.get(couple["bg"], couple["bg"])
-        if couple.get("bg_alpha") is not None:
-            bg = _hex(_over(_rgb(bg), _rgb(tokens[couple["base"]]), couple["bg_alpha"]))
-        if couple.get("alpha") is not None:
-            fg = _hex(_over(_rgb(fg), _rgb(bg), couple["alpha"]))
-        ratio = contrast(fg, bg)
+        ratio = measure(couple, tokens)
         if ratio >= couple["min"]:
             stale.append(f"  {key} : {ratio:.2f}:1, au-dessus du seuil {couple['min']}:1, à retirer de KNOWN_LOW")
         elif abs(ratio - entry["ratio"]) > 0.05:
@@ -328,10 +332,5 @@ def test_jacket_picks_the_readable_text():
 if __name__ == "__main__":  # lecture rapide du tableau sans pytest
     tokens = _tokens()
     for couple in all_couples():
-        fg = tokens.get(couple["fg"], couple["fg"])
-        bg = tokens.get(couple["bg"], couple["bg"])
-        if couple.get("bg_alpha") is not None:
-            bg = _hex(_over(_rgb(bg), _rgb(tokens[couple["base"]]), couple["bg_alpha"]))
-        if couple.get("alpha") is not None:
-            fg = _hex(_over(_rgb(fg), _rgb(bg), couple["alpha"]))
+        fg, bg = compose(couple, tokens)
         print(f"{couple['key']:22s} {fg} sur {bg} {contrast(fg, bg):6.2f}  seuil {couple['min']}")
