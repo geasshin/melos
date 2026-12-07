@@ -430,3 +430,95 @@ abonnement.
 - **Mix personnels** : uniquement les titres likés, comme demandé, ou complétés par les plus écoutés
   des mêmes artistes quand il y en a moins de cinq ?
 - **Régénération des mix** : à minuit local, ou au premier lancement de la journée ?
+
+---
+
+## 9. Ce qui reste, état au 7 décembre 2026 (0.3.15)
+
+Le §5 garde le détail de chaque point ; cette section dit ce qui est fait, ce qui reste, et dans quel
+ordre. Taille : **S** une séance courte, **M** une grosse séance, **L** un chantier à découper.
+
+### Fait depuis l’écriture de cette feuille
+
+Les douze points du brief, plus : migrations de schéma versionnées (`user_version`, schéma 8),
+recherche locale FTS5, métadonnées éditables, file d’attente conservée, sauvegarde en archive,
+export M3U et CSV, contrôle quotidien des mises à jour, serveur permanent launchd, écoute de passage
+et rétention, paroles synchronisées, mix personnels, playlists à règles, bilan annuel, cibles
+tactiles de 44 px, focus clavier, feuilles et états alignés (`docs/design-pass.md`).
+
+### A. Robustesse, ce qui sépare de la 1.0
+
+| # | Chantier | Aujourd’hui | Ce que ça change | Taille |
+|---|---|---|---|---|
+| A1 | Coupure réseau et retour | Bandeau « Le Mac ne répond pas » et nouvelle tentative toutes les 5 s (`api.js`, `app.js`) ; jamais mesuré sur une vraie coupure | L’écran dit ce qui se passe et reprend seul, sans rechargement | S |
+| A2 | Téléchargement interrompu | Le dossier de travail `.melos-tmp` et les `.part` sont ignorés au scan ; reprise non exercée | Un fichier partiel n’entre jamais dans la bibliothèque, et se reprend ou se nettoie | S |
+| A3 | Disque plein, fichier corrompu | Rien : aucune détection `ENOSPC`, aucune vérification d’intégrité avant écriture | Refus propre, message clair, jamais d’écriture à moitié | M |
+| A4 | Le Mac s’endort pendant la lecture | La reprise de position existe ; le réveil n’est pas mesuré | Le morceau reprend là où il était, l’iPhone se rebranche seul | S |
+
+### B. Sauvegarde et restauration
+
+| # | Chantier | Aujourd’hui | Ce que ça change | Taille |
+|---|---|---|---|---|
+| B1 | Restauration guidée | L’archive datée et son manifeste existent ; rien ne les remet en place | Réinstaller une bibliothèque après un disque perdu, sans ligne de commande | M |
+| B2 | Vérification avant remise | Aucune | Refuser une archive incomplète avant d’écraser quoi que ce soit | S |
+| B3 | Sauvegarde automatique | Manuelle (bouton Réglages) | Une archive par semaine, gardées 5, sans y penser | S |
+
+### C. Bibliothèque
+
+| # | Chantier | Aujourd’hui | Ce que ça change | Taille |
+|---|---|---|---|---|
+| C1 | Fusion d’artistes | Deux écritures d’un même artiste font deux pages | Une seule page, avec aperçu avant application | M |
+| C2 | Import par glisser-déposer | Le chemin ou le sélecteur natif | Un dossier lâché sur la fenêtre, et c’est importé | S |
+| C3 | Doublons d’import | Un lien symbolique peut faire entrer deux fois le même fichier | Détection par empreinte, fusion proposée | S |
+| C4 | Pochettes : choix manuel | Réparation automatique des vignettes 16:9 seulement | Remplacer une pochette fausse depuis la fiche | S |
+
+### D. Écoute et découverte
+
+| # | Chantier | Aujourd’hui | Ce que ça change | Taille |
+|---|---|---|---|---|
+| D1 | File d’attente éditable | Conservée après rechargement ; réordonner à la main n’existe pas | Glisser un titre, retirer, insérer ensuite | M |
+| D2 | Vue mensuelle et « en boucle » | Le bilan annuel est fait | Les mêmes chiffres au mois, et une playlist « en boucle » | S |
+| D3 | Découvertes de la semaine | Mix quotidiens et radar | Une sélection hebdomadaire qui ne répète pas la semaine d’avant | M |
+| D4 | Recherche par paroles | Paroles synchronisées par titre | Trouver un morceau en tapant une phrase | M |
+
+### E. Application macOS
+
+| # | Chantier | Aujourd’hui | Ce que ça change | Taille |
+|---|---|---|---|---|
+| E1 | Menu et raccourcis de lecture | Menu présent ; peu de raccourcis clavier | Espace, précédent, suivant, volume, recherche | S |
+| E2 | Notification de fin de téléchargement | Aucune | Une notification discrète quand un album est prêt | S |
+| E3 | Signature et notarisation | Ad hoc, clic droit au premier lancement | Plus d’avertissement macOS | M, dépend d’un compte Apple payant |
+
+### F. iPhone réel
+
+| # | Chantier | Aujourd’hui | Ce que ça change | Taille |
+|---|---|---|---|---|
+| F1 | Écran verrouillé et commandes | Media Session écrit, jamais vu sur un appareil | Pochettes, progression, commandes, reprise après un appel | S, à faire à la main |
+| F2 | Hors ligne en HTTPS | Le service worker exige HTTPS hors localhost | Ouvrir l’app sans le Mac, sur le Wi-Fi comme sur Tailscale (`tailscale serve`) | S |
+| F3 | Écran d’accueil | PWA installable, non vérifiée installée | Icône, plein écran, reprise | S, à faire à la main |
+
+### G. Qualité
+
+| # | Chantier | Aujourd’hui | Ce que ça change | Taille |
+|---|---|---|---|---|
+| G1 | Contrastes mesurés | Cibles et focus traités ; contrastes non mesurés | Texte lisible partout, y compris en plein soleil | S |
+| G2 | QA visuelle avec référence | 30 captures sans débordement ni erreur JS | Comparer à une référence et voir ce qui a bougé | M |
+| G3 | Couverture des routes | 531 tests ; codes d’erreur non couverts un par un | Un test par route et par code, mutation vérifiée | M |
+| G4 | Styles en ligne des vues | Une quarantaine de valeurs en pixels dans le JS | Tout par les jetons, plus simple à faire évoluer | M, sans gain visible |
+
+### Ce qui dépend de toi, pas du code
+
+Installer la dernière version, vérifier sur l’iPhone réel, installer Tailscale pour l’accès dehors,
+et — seulement si tu veux les playlists Spotify de plus de 100 titres — créer une application Spotify
+gratuite. Les trois premiers débloquent F1, F2, F3 et A1.
+
+### Ordre proposé
+
+1. **A1, A2, A4** : la coupure, le fichier partiel, le réveil. Ce sont les seuls cas où l’app peut
+   laisser devant un écran mort, et le serveur tourne en permanence.
+2. **B1, B2, B3** : sauvegarder ne sert à rien tant que la remise en place n’existe pas.
+3. **E1, E2, C2, C4** : les gestes du quotidien sur le Mac, une séance chacun.
+4. **A3, G1** : disque plein et contrastes, avant d’ouvrir l’app à d’autres appareils.
+5. **D1, D2, C1** : la file éditable, le mois, la fusion d’artistes.
+6. **D3, D4, G2, G3, G4** : la découverte, les paroles, et le rangement.
+7. **E3** : la notarisation, le jour où l’app doit se donner sans explication.
