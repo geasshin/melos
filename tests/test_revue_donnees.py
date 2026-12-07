@@ -124,3 +124,56 @@ def test_album_deletion_refused_at_once_still_says_nothing_went(app, client, mon
     status, body = client.delete(f"/api/albums/{album_id}?delete_file=1")
 
     assert status == 500 and body["error"]["message"] == trash.MESSAGE
+
+
+# ---------------------------------------------------------------- catalogue et pochette choisie
+
+def _imported_album_with_a_chosen_cover(app, tmp_path) -> Path:
+    """Un album importé hors réseau, dont la pochette a été choisie à la main (et n’est pas carrée)."""
+    app.config.network = False
+    folder = _tagged_folder(tmp_path / "album", ["Menace", "Autre temps", "Fin"], album="Deux frères")
+    library.import_folder(app, str(folder))
+    app.config.covers_dir.mkdir(parents=True, exist_ok=True)
+    (app.config.covers_dir / "choisie.png").write_bytes(_png(400, 225))
+    with app.db() as conn:
+        conn.execute("UPDATE albums SET cover = 'choisie.png', cover_locked = 1")
+    for path in sorted(folder.glob("*.m4a")):  # un fichier retouché : l’import relit ses tags
+        stat = path.stat()
+        os.utime(path, (stat.st_atime + 5, stat.st_mtime + 5))
+    return folder
+
+
+def test_the_catalogue_never_replaces_a_cover_chosen_by_hand(app, tmp_path, monkeypatch):
+    folder = _imported_album_with_a_chosen_cover(app, tmp_path)
+    monkeypatch.setattr(library.covers, "save_remote_cover",
+                        lambda covers_dir, url: ("catalogue.jpg", b"jpg"))
+    app.config.network = True
+    app.deezer = FakeCatalogue([_catalogue_payload(tracks=["Menace", "Autre temps", "Fin"])])
+
+    result = library.import_folder(app, str(folder))
+
+    assert result["matched"] == 1
+    [album] = _albums(app)
+    assert album["deezer_id"] == 11524812
+    assert album["cover"] == "choisie.png" and album["cover_locked"] == 1
+
+
+def test_an_import_joining_another_row_keeps_the_cover_chosen_for_it(app, tmp_path, monkeypatch):
+    """L’album importé rejoint la fiche d’un téléchargement : la pochette choisie part avec lui."""
+    folder = _imported_album_with_a_chosen_cover(app, tmp_path)
+    with app.db() as conn:
+        other_artist = models.upsert_artist(conn, "PNL (téléchargé)")
+        conn.execute("INSERT INTO albums (title, title_key, artist_id, cover, deezer_id, created_at) "
+                     "VALUES ('Deux frères (Deluxe)', 'deux freres deluxe', ?, 'telechargee.jpg', "
+                     "11524812, '2026-01-01T00:00:00Z')", (other_artist,))
+        target = conn.execute("SELECT id FROM albums WHERE deezer_id = 11524812").fetchone()[0]
+    monkeypatch.setattr(library.covers, "save_remote_cover",
+                        lambda covers_dir, url: ("catalogue.jpg", b"jpg"))
+    app.config.network = True
+    app.deezer = FakeCatalogue([_catalogue_payload(tracks=["Menace", "Autre temps", "Fin"])])
+
+    library.import_folder(app, str(folder))
+
+    [album] = _albums(app)
+    assert album["id"] == target
+    assert album["cover"] == "choisie.png" and album["cover_locked"] == 1

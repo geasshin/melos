@@ -707,12 +707,17 @@ def _apply_catalogue_album(app, album_id: int, data: dict, cover_name: str | Non
             (deezer_id, int(album_id))).fetchone()
         if target is not None:
             # Une fiche du même album existe déjà (créée par un téléchargement, sous un titre un peu
-            # différent) : les pistes importées la rejoignent, et la ligne de l'import s'efface vide.
+            # différent) : les pistes importées la rejoignent, et la ligne de l'import s'efface vide,
+            # après avoir passé à l'autre son like et sa pochette choisie.
             target_id = int(target["id"])
+            models.absorb_album(conn, int(album_id), target_id)
             conn.execute("UPDATE tracks SET album_id = ? WHERE album_id = ?", (target_id, int(album_id)))
             album_id = target_id
+        # Une pochette choisie à la main (`cover_locked`) ne se remplace jamais, même non carrée :
+        # la condition est lue dans la même écriture, après l'appel réseau.
         conn.execute(
-            "UPDATE albums SET deezer_id = COALESCE(deezer_id, ?), cover = COALESCE(?, cover), "
+            "UPDATE albums SET deezer_id = COALESCE(deezer_id, ?), "
+            "cover = CASE WHEN cover_locked = 1 THEN cover ELSE COALESCE(?, cover) END, "
             "year = COALESCE(year, ?), liked = 1, liked_at = COALESCE(liked_at, ?) WHERE id = ?",
             (deezer_id, cover_name, year, now_iso(), int(album_id)))
         for record in records:
