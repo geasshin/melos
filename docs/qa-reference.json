@@ -3,7 +3,7 @@
   "tool": "melos-qa-reference",
   "schema": 1,
   "base": "http://127.0.0.1:8793",
-  "captured_at": "2026-12-07T20:16:58.641Z",
+  "captured_at": "2026-12-07T20:47:30.036Z",
   "routes": [
    "/",
    "/recherche",
@@ -2322,7 +2322,7 @@
      71.5
     ],
     ".page-title": [
-     436,
+     737,
      24,
      214.1,
      51.5
