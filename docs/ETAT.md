@@ -105,6 +105,12 @@ Chaque ligne a sa preuve ; « vérifié par l’orchestrateur » veut dire que l
 | C-21, C-23, C-24, C-32i, A9, A13 | Réglages en sections | cinq pages chargées à 1440, `scrollWidth` égal à `innerWidth` partout, zéro erreur JS ; les textes retirés n’existent plus dans `static/` |
 | — | La mise à jour en place ne peut plus effacer l’application | `SWAP_SCRIPT` copie dans `Melos-nouveau.app`, vérifie signature et exécutable, puis échange par deux renommages ; cinq tests, dont un qui casse la copie et exige que l’application reste intacte. La 0.4.0 avait supprimé `/Applications/Melos.app` le 7 décembre à 18 h 04 |
 | — | Barre de lecture du Mac | le titre, les options puis le cœur forment un bloc à gauche : le texte ne prend que sa largeur, les deux icônes le suivent à 12 px (titre court : 75 px plus près qu’avant), aucun débordement avec un titre long |
+| C-39 | Fermeture de l’app macOS | cinq tests ; un vrai serveur sous-processus lancé avec `MELOS_PARENT_PID` meurt seul en moins de 10 s, le même sans la variable survit ; mutation sur `parent_alive` : 2 tests rouges |
+| G4 | Styles en ligne des vues | 129 → 18 `style=${…}`, toutes calculées ; `qa_compare.py` : zéro écart de géométrie, 42 captures sans débordement ; jeton `--danger-soft` ajouté |
+| P8 | Espace disque annoncé | Réglages › Musique dit « 147 Go libres », avertit sous 5 Go ; décision testée à l’octet, mutation du seuil vérifiée |
+| C-18 | Textes qui documentaient le moteur | cinq passages supprimés, cinq chaînes interdites par `tests/test_settings_texts.py` |
+| P3 | Première peinture de la Bibliothèque | 104,5 ms médiane à 2 000 titres, 124,2 ms à 5 000 en 390 px ; `docs/perf-liste.md` et `scripts/measure_first_paint.js` |
+| G2 | Référence de géométrie | régénérée le 7 décembre après les réglages : elle annonçait 64 écarts sur `/reglages` (8 sections devenues 1) ; nouvelle capture, puis « Aucun écart » sur une seconde capture |
 | A1 | Le Mac qui ne répond plus | bandeau posé en 7,6 s, lecture mise en pause à 10,3 s, reprise à 10,1 → même document (`performance.timeOrigin` inchangé), like refusé en 0,96 s sans rien écrire |
 | J4 | Importer un fichier seul | `tests/test_import_single_file.py` : album créé, fichier d’origine identique (taille, date, SHA-256), second import « inchangé », `.opus` refusé en 422 avant tout travail |
 | P2, P8 | Les chiffres du débit et de l’espace | 39,6 ms par morceau hors réseau (2 182 ms avec avconvert au lieu de ffmpeg), 3,83 Go pour 1 000 titres, 19,16 Go pour 5 000, décision « pas de parallélisme » ; `docs/perf.md` §7 et §8 |

@@ -3,7 +3,7 @@
   "tool": "melos-qa-reference",
   "schema": 1,
   "base": "http://127.0.0.1:8793",
-  "captured_at": "2026-12-07T17:11:45.024Z",
+  "captured_at": "2026-12-07T19:18:10.484Z",
   "routes": [
    "/",
    "/recherche",
@@ -1435,7 +1435,7 @@
     "w": 390,
     "h": 844,
     "sw": 390,
-    "sh": 2747,
+    "sh": 844,
     "x": 0,
     "y": 0
    },
@@ -1444,7 +1444,7 @@
      0,
      0,
      390,
-     2746.6
+     844
     ],
     ".sidebar": [
      0,
@@ -1462,13 +1462,13 @@
      0,
      0,
      390,
-     2746.6
+     519.5
     ],
     ".view": [
      0,
      44,
      390,
-     2582.6
+     355.5
     ],
     ".topbar": [
      0,
@@ -1479,7 +1479,7 @@
     ".page-title": [
      16,
      52,
-     358,
+     131.3,
      36.8
     ],
     ".hero": null,
@@ -1487,7 +1487,7 @@
      0,
      100.8,
      390,
-     332.9
+     298.7
     ],
     ".section-head": null,
     ".grid": null,
@@ -1495,9 +1495,9 @@
     ".trow": null,
     ".list": [
      16,
-     133.8,
+     100.8,
      358,
-     299.9
+     298.7
     ],
     ".rail": null,
     ".mixes": null,
@@ -1510,45 +1510,28 @@
     ]
    },
    "counts": {
-    ".section": 8,
+    ".section": 1,
     ".section-head": 0,
     ".tile": 0,
     ".mixcard": 0,
     ".trow": 0,
-    ".li": 17,
+    ".li": 5,
     ".rail": 0,
     ".grid": 0,
-    ".list": 8,
+    ".list": 1,
     ".icon-btn": 9
    },
    "rows": {
-    "total": 17,
-    "visible": 6,
-    "height": 78.4
+    "total": 5,
+    "visible": 5,
+    "height": 58.9
    },
    "titles": [
-    "Réglages",
-    "Musique",
-    "Téléchargement",
-    "Radar",
-    "Spotify",
-    "Sécurité",
-    "Sur l’iPhone",
-    "Application",
-    "Entretien"
+    "Réglages"
    ],
-   "actions": [
-    "Changer",
-    "Importer",
-    "Mettre à jourEn cours…",
-    "Enregistrer",
-    "VérifierVérification…"
-   ],
+   "actions": [],
    "labels": [
-    "Retour",
-    "Accès depuis le Wi-Fi local",
-    "Chercher les mises à jour",
-    "Vérifier les mises à jour"
+    "Retour"
    ]
   },
   {
@@ -1670,13 +1653,13 @@
      0,
      0,
      390,
-     463.9
+     406.4
     ],
     ".view": [
      0,
      44,
      390,
-     299.9
+     242.4
     ],
     ".topbar": [
      0,
@@ -1695,7 +1678,7 @@
      0,
      100.8,
      390,
-     243.1
+     185.6
     ],
     ".section-head": null,
     ".grid": null,
@@ -1705,7 +1688,7 @@
      16,
      230.4,
      358,
-     113.5
+     56
     ],
     ".rail": null,
     ".mixes": null,
@@ -1732,7 +1715,7 @@
    "rows": {
     "total": 1,
     "visible": 1,
-    "height": 113.5
+    "height": 56
    },
    "titles": [
     "Importer de Spotify"
@@ -1975,13 +1958,13 @@
      0,
      0,
      390,
-     723.6
+     684.6
     ],
     ".view": [
      0,
      44,
      390,
-     559.6
+     520.6
     ],
     ".topbar": [
      0,
@@ -1998,13 +1981,13 @@
     ".hero": null,
     ".section": [
      0,
-     266.8,
+     227.8,
      390,
      211.3
     ],
     ".section-head": [
      0,
-     266.8,
+     227.8,
      390,
      24
     ],
@@ -2013,7 +1996,7 @@
     ".trow": null,
     ".list": [
      16,
-     302.8,
+     263.8,
      358,
      175.3
     ],
@@ -3735,7 +3718,7 @@
     "w": 1440,
     "h": 900,
     "sw": 1440,
-    "sh": 2231,
+    "sh": 900,
     "x": 0,
     "y": 0
    },
@@ -3744,7 +3727,7 @@
      0,
      0,
      1440,
-     2230.6
+     900
     ],
     ".sidebar": [
      0,
@@ -3762,32 +3745,32 @@
      248,
      0,
      1192,
-     2230.6
+     558.2
     ],
     ".view": [
      248,
      24,
      1192,
-     2042.6
+     370.2
     ],
     ".topbar": [
      248,
      24,
-     1192,
+     720,
      71.5
     ],
     ".page-title": [
      280,
      24,
-     1128,
+     183.8,
      51.5
     ],
     ".hero": null,
     ".section": [
      248,
      95.5,
-     1192,
-     266.1
+     720,
+     298.7
     ],
     ".section-head": null,
     ".grid": null,
@@ -3795,9 +3778,9 @@
     ".trow": null,
     ".list": [
      280,
-     131.5,
-     1128,
-     230.1
+     95.5,
+     656,
+     298.7
     ],
     ".rail": null,
     ".mixes": null,
@@ -3810,47 +3793,30 @@
     ]
    },
    "counts": {
-    ".section": 8,
+    ".section": 1,
     ".section-head": 0,
     ".tile": 0,
     ".mixcard": 0,
     ".trow": 0,
-    ".li": 17,
+    ".li": 5,
     ".rail": 0,
     ".grid": 0,
-    ".list": 8,
+    ".list": 1,
     ".icon-btn": 10
    },
    "rows": {
-    "total": 17,
-    "visible": 7,
-    "height": 59.6
+    "total": 5,
+    "visible": 5,
+    "height": 58.9
    },
    "titles": [
-    "Réglages",
-    "Musique",
-    "Téléchargement",
-    "Radar",
-    "Spotify",
-    "Sécurité",
-    "Sur l’iPhone",
-    "Application",
-    "Entretien"
+    "Réglages"
    ],
-   "actions": [
-    "Changer",
-    "Importer",
-    "Mettre à jourEn cours…",
-    "Enregistrer",
-    "VérifierVérification…"
-   ],
+   "actions": [],
    "labels": [
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
-    "Accès depuis le Wi-Fi local",
-    "Chercher les mises à jour",
-    "Vérifier les mises à jour",
     "Lecture aléatoire",
     "Précédent",
     "Lecture",
@@ -3994,13 +3960,13 @@
      248,
      0,
      1192,
-     466.2
+     445.1
     ],
     ".view": [
      248,
      24,
      1192,
-     278.2
+     257.1
     ],
     ".topbar": [
      248,
@@ -4019,7 +3985,7 @@
      248,
      95.5,
      640,
-     206.7
+     185.6
     ],
     ".section-head": null,
     ".grid": null,
@@ -4029,7 +3995,7 @@
      280,
      225.1,
      576,
-     77.1
+     56
     ],
     ".rail": null,
     ".mixes": null,
@@ -4056,7 +4022,7 @@
    "rows": {
     "total": 1,
     "visible": 1,
-    "height": 77.1
+    "height": 56
    },
    "titles": [
     "Importer de Spotify"
@@ -4335,13 +4301,13 @@
      248,
      0,
      1192,
-     685.5
+     646.5
     ],
     ".view": [
      248,
      24,
      1192,
-     497.5
+     458.5
     ],
     ".topbar": [
      248,
@@ -4358,13 +4324,13 @@
     ".hero": null,
     ".section": [
      248,
-     242,
+     203,
      1192,
      155.5
     ],
     ".section-head": [
      248,
-     242,
+     203,
      1192,
      24
     ],
@@ -4373,7 +4339,7 @@
     ".trow": null,
     ".list": [
      280,
-     278,
+     239,
      1128,
      119.5
     ],
