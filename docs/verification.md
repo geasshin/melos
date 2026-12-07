@@ -19,9 +19,22 @@ restaurer (`git checkout`). Un test qui passe avec la règle retirée ne protèg
 Code restauré après chaque essai : `git status` ne montre aucun fichier de code modifié. Les 531 tests
 repassent au vert.
 
-À faire dans cette catégorie : la disponibilité d’un titre (`unavailable_tracks`), le refus
-d’écriture quand l’en-tête `Origin` désigne un autre site, et l’interdiction de supprimer un fichier
-non géré par Melos. Ce sont les trois règles dont la casse aurait le plus de conséquences.
+Les trois règles restantes ont été traitées le 7 décembre, chacune avec sa preuve de mutation.
+
+- **La disponibilité d’un titre** (`melos/availability.py`). `tests/test_availability.py` : retirer
+  la comparaison avec le seuil fait échouer deux tests (le titre reste grisé après le délai) ;
+  remplacer par `None` le verdict faux en fait échouer trois.
+- **Le refus d’écriture venue d’un autre site** (`melos/server.py`, `bad_origin`). Retirer le
+  contrôle laisse réellement une page étrangère créer une playlist (200 au lieu de 403), et le test
+  le dit. Le même garde couvre `Sec-Fetch-Site: cross-site` et `Origin: null`.
+- **L’interdiction de supprimer un fichier non géré** (`models.can_delete_file`). Autoriser tout
+  envoie un fichier importé à la corbeille ; ne garder que le dossier musique refuse le fichier
+  géré d’ailleurs. Les deux mutations échouent sur le même test.
+
+Deux défauts trouvés en chemin, et corrigés : la file de lecture ne consulte jamais la disponibilité
+(seul l’affichage grise le titre, aucun test ne pouvait donc porter sur la file), et deux formats
+d’horodatage cohabitaient (`…Z` pour les constats, `…+00:00` pour le seuil), ce qui rendait un
+constat expiré encore frais pendant une seconde.
 
 ## R4. Les migrations ne perdent-elles rien ? — fait le 7 décembre
 
