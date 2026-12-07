@@ -70,11 +70,40 @@ def test_static_index_and_traversal(client):
     assert status == 404
 
 
-def test_cross_origin_write_refused(client):
-    status, body = client.post("/api/playlists", {"name": "X"}, headers={"Origin": "http://evil.example"})
-    assert status == 403 and body["error"]["code"] == "bad_origin"
+def test_writes_from_another_site_are_refused_and_reads_pass(client):
+    """Le garde d’origine : une page d’un autre site ne peut pas écrire dans la bibliothèque.
+
+    Le serveur n’a pas de mot de passe : sans ce refus, un site visité par hasard pourrait créer,
+    renommer ou supprimer une playlist depuis le navigateur. Une lecture reste permise, et une
+    requête sans Origin (curl, l’app macOS) passe : c’est ce qui distingue un client d’une page.
+    """
+    foreign = {"Origin": "http://evil.example"}
+    # Une lecture passe, même depuis une origine étrangère : le garde ne vise que les écritures.
+    assert client.get("/api/health", headers=foreign)[0] == 200
+    # Une écriture sans Origin passe : curl et l’app macOS n’en envoient pas.
+    status, body = client.post("/api/playlists", {"name": "Route"})
+    assert status == 200
+    pid = body["playlist"]["id"]
+    # Les quatre méthodes d’écriture sont refusées avant d’atteindre leur route.
+    for method, path, payload in (("POST", "/api/playlists", {"name": "Intruse"}),
+                                  ("PUT", "/api/queue", {"track_ids": []}),
+                                  ("PATCH", f"/api/playlists/{pid}", {"name": "Renommée"}),
+                                  ("DELETE", f"/api/playlists/{pid}", None)):
+        status, body = client.request(method, path, body=payload, headers=foreign)
+        assert status == 403 and body["error"]["code"] == "bad_origin", (method, body)
+    # Rien n’est passé : la playlist existe toujours sous son nom.
+    status, body = client.get(f"/api/playlists/{pid}")
+    assert status == 200 and body["playlist"]["name"] == "Route"
+    # Même sanction pour une page qui se déclare cross-site sans Origin, et pour Origin « null ».
+    assert client.post("/api/playlists", {"name": "X"},
+                       headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
+    assert client.post("/api/playlists", {"name": "X"}, headers={"Origin": "null"})[0] == 403
+
+
+def test_a_same_origin_write_passes(client):
     status, body = client.post("/api/playlists", {"name": "X"},
-                               headers={"Origin": f"http://127.0.0.1:{client.port}", "Host": f"127.0.0.1:{client.port}"})
+                               headers={"Origin": f"http://127.0.0.1:{client.port}",
+                                        "Host": f"127.0.0.1:{client.port}"})
     assert status == 200
 
 

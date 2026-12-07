@@ -5,6 +5,7 @@ import os
 import shutil
 import time
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ from conftest import FIXTURES, add_track
 
 from melos import db as _db_module, models
 from melos.models import image_proxy_url
-from melos import library
+from melos import availability, library
 from melos.http import HttpError
 from melos.tags import write_m4a_tags
 
@@ -827,6 +828,31 @@ def test_a_track_known_unavailable_is_flagged_in_the_tracklist(app, client, tmp_
     by_title = {row["title"]: row for row in body["rows"]}
     assert by_title["Autre temps"]["available"] is False
     assert by_title["Fin"]["available"] is None
+
+
+def test_a_track_whose_verdict_expired_is_proposed_again(app, client, tmp_path):
+    """Le constat d’absence n’est pas éternel : passé le délai, le morceau redevient proposable.
+
+    C’est la seconde moitié de la règle : un titre qui revient dans le catalogue ne doit pas rester
+    grisé pour toujours à cause d’une recherche malchanceuse.
+    """
+    add_track(app, tmp_path / "menace.m4a", "Menace", "PNL", "Deux frères")
+    album_id = _album_id(app, "Deux frères")
+    old = (datetime.now(timezone.utc)
+           - timedelta(days=availability.TTL_DAYS + 1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with app.db() as conn:
+        availability.remember(conn, "Autre temps", "PNL", 200)
+        conn.execute("UPDATE unavailable_tracks SET checked_at = ?", (old,))
+        conn.commit()
+    app.deezer = FakeAlbumDeezer(
+        matches=[{"id": 11524812, "title": "Deux frères", "artist": {"name": "PNL"}}],
+        album=_deezer_album_payload())
+
+    status, body = client.get(f"/api/albums/{album_id}/tracklist")
+
+    assert status == 200
+    by_title = {row["title"]: row for row in body["rows"]}
+    assert by_title["Autre temps"]["available"] is None
 
 
 def test_a_wide_cover_is_replaced_by_the_catalogue_cover(app, client, tmp_path, monkeypatch):
