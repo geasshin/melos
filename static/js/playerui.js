@@ -64,10 +64,21 @@ export function Seek({ compact = false }) {
   return html`<div>${bar}<div class="times"><span>${fmtTime(shown)}</span><span>−${fmtTime(Math.max(0, duration - shown))}</span></div></div>`;
 }
 
+// iPhone et iPad : le volume appartient aux boutons de l’appareil. Safari accepte l’écriture de
+// audio.volume et la relit sans l’appliquer, donc la relecture ne prouve rien ; c’est la plateforme
+// qui décide. L’iPad se présente en « MacIntel » : il se reconnaît à ses points de contact.
+export const APPLE_TOUCH = (() => {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const platform = navigator.platform || '';
+  if (/iPhone|iPad|iPod/.test(ua) || /^(iPhone|iPad|iPod)/.test(platform)) return true;
+  return platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1;
+})();
+
 function Volume() {
   const { volume, canSetVolume } = useStore(playerStore, (s) => ({ volume: s.volume, canSetVolume: s.canSetVolume }));
   const lastRef = useRef(1);
-  if (!canSetVolume) return null;
+  if (APPLE_TOUCH || !canSetVolume) return null;
   const toggleMute = () => {
     if (volume > 0) { lastRef.current = volume; player.setVolume(0); } else player.setVolume(lastRef.current || 1);
   };
@@ -204,10 +215,10 @@ export function PlayerSheet() {
         </div>
         <${Seek} />
         <${Controls} big />
-        <div class="np-extra">
+        <div class=${'np-extra' + (APPLE_TOUCH ? ' solo' : '')}>
           <button class="icon-btn" aria-label="Paroles" onClick=${(e) => showLyrics(t, e)} disabled=${!t.id}><${Icon} name="lyrics" /></button>
-          <${Volume} />
-          <button class="icon-btn" aria-label="File d’attente" onClick=${(e) => showQueue(e)}><${Icon} name="queue" /></button></div>
+          ${!APPLE_TOUCH && html`<${Volume} />
+          <button class="icon-btn" aria-label="File d’attente" onClick=${(e) => showQueue(e)}><${Icon} name="queue" /></button>`}</div>
       </div>
       <div class="np-queue"><div class="head"><h2>À suivre</h2></div><${QueueList} limit=${12} /></div>
     </div>`}

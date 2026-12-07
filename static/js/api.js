@@ -14,7 +14,11 @@ const OFFLINE = 'Le Mac ne répond pas. Vérifie qu’il est allumé et sur le m
 async function request(method, path, body, opts = {}) {
   const init = { method, headers: {}, signal: opts.signal };
   if (body !== undefined && body !== null) {
-    if (typeof body === 'string') {
+    if (typeof Blob !== 'undefined' && body instanceof Blob) {
+      // Un fichier choisi part tel quel (une image, par exemple), avec son propre type.
+      init.headers['Content-Type'] = body.type || 'application/octet-stream';
+      init.body = body;
+    } else if (typeof body === 'string') {
       init.headers['Content-Type'] = opts.contentType || 'text/plain; charset=utf-8';
       init.body = body;
     } else {
@@ -45,6 +49,7 @@ export const api = {
   put: (path, body = {}, opts) => request('PUT', path, body, opts),
   patch: (path, body = {}, opts) => request('PATCH', path, body, opts),
   del: (path, opts) => request('DELETE', path, null, opts),
+  upload: (path, file, opts) => request('POST', path, file, opts),
 };
 
 export function qs(params) {

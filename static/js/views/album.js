@@ -1,7 +1,7 @@
 // Page d’un album : en-tête, tracklist entière (celle du catalogue quand il connaît l’album), autres albums.
 // Deux effets, partout : la ligne ou le triangle écoute (télécharge et joue), le cœur garde (télécharge
 // sans jouer). Aucune flèche de téléchargement.
-import { html, useState } from '../h.js';
+import { html, useState, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { bumpLibrary, openSheet, toast, toastError } from '../store.js';
 import { api } from '../api.js';
@@ -90,6 +90,7 @@ export function AlbumView({ params }) {
   const more = useApi(artistId ? `/api/artists/${artistId}` : null);
   const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing, current: s.current }));
   const [likeBusy, setLikeBusy] = useState(false);
+  const coverInput = useRef(null);
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
   const { album, rows } = data;
@@ -141,8 +142,23 @@ export function AlbumView({ params }) {
     player.playList(present, 0, context);
   };
 
+  // Une image choisie sur l’appareil devient la pochette de l’album, et la garde.
+  const pickCover = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      await api.upload(`/api/albums/${album.id}/cover`, file);
+      bumpLibrary();
+      toast('Pochette changée');
+    } catch (err) { toastError(err); }
+  };
+
   const menu = () => openSheet('menu', { title: album.title, items: [
     { icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(present, context) },
+    { icon: 'edit', label: 'Corriger l’album', onClick: () => setTimeout(() => openSheet('edit-album', { album }), 0) },
+    // Le sélecteur de fichier doit s’ouvrir dans le geste même : pas de setTimeout ici.
+    { icon: 'disc', label: 'Changer la pochette…', onClick: () => coverInput.current && coverInput.current.click() },
     { icon: 'trash', label: 'Supprimer l’album…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
       title: 'Supprimer l’album ?',
       text: `${album.title} et ses ${present.length} morceau${present.length > 1 ? 'x' : ''} quittent la bibliothèque. Les fichiers téléchargés par Melos partent dans la corbeille du Mac ; un fichier importé ailleurs reste sur le disque.`,
@@ -178,6 +194,7 @@ export function AlbumView({ params }) {
             aria-label=${album.liked ? 'Retirer l’album de ta bibliothèque' : 'Ajouter l’album à ta bibliothèque'}
             onClick=${toggleAlbumLike}><${Icon} name=${album.liked ? 'heart-fill' : 'heart'} /></button>
           <button class="icon-btn" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
+          <input type="file" ref=${coverInput} accept="image/jpeg,image/png,image/webp" hidden onChange=${pickCover} />
         </div>
       </div>
     </div>
