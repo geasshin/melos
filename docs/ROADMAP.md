@@ -611,6 +611,32 @@ numéro (`C-xx`), un écran, ce qu’on voit, ce qu’on veut, et sa taille. Une
 « fait » avec sa version. Rien n’entre ici sans une observation réelle : c’est un carnet de défauts
 constatés, pas une liste d’envies.
 
+### Refonte mobile, confiée à Opus 5.5 (captures d’un iPhone 17, 7 décembre au soir)
+
+Aurélien a relevé ces défauts sur son téléphone, en PWA, sur la 0.4.1. Ce lot se confie **entier à Opus
+5.5**, d’un bloc : la composition se juge sur l’ensemble d’un écran, pas correctif par correctif. La
+taille de référence est celle d’un **iPhone 17** (402 × 874 points), pas XL, ni Pro, ni Max. Chaque
+écran se vérifie en capture avant et après, à cette taille, et sur les autres largeurs courantes.
+
+| # | Écran | Ce qu’on voit | Ce qu’on veut | Taille |
+|---|---|---|---|---|
+| M-01 | Lecture en cours | L’icône Paroles se retrouve seule sur sa ligne, sous le bouton play : la colonne est décalée et le play n’est plus dans l’axe du titre ni de la pochette | Une seule rangée d’actions sous les commandes, aucune icône orpheline, tout sur un axe | M |
+| M-02 | Lecture en cours | Les trois points sont en haut à droite, loin du morceau | Les rapprocher du titre, à sa droite, ou les descendre dans la rangée des commandes ; la composition est à trancher par Opus | S |
+| M-03 | Lecture en cours, en-tête | « Depuis », une pastille et le nom, avec un dégradé qui rend le texte flou | Garder le seul nom de la source (playlist, album, mix), sans « Depuis », sans pastille ni logo ; rien quand il n’y a pas de source | S |
+| M-04 | Lecture en cours, fond | Dégradé marron derrière la pochette, cassure nette vers le noir, flou en haut | Un fond continu tiré de la pochette, sans cassure ni flou | S |
+| M-05 | Page album | Composition décalée : rien n’est centré, les lignes partent de travers | En-tête repris : pochette, titre et artiste sur un axe, boutons groupés | M |
+| M-06 | Page album | Le cœur et le play vivent dans une rangée de boutons sous l’en-tête | Le cœur sur la pochette, comme sur la fiche artiste ; le play seul à côté du titre | S |
+| M-07 | Page album | « 7 titres en téléchargement » occupe l’en-tête | Retirer : les titres se voient déjà arriver dans la liste | S |
+| M-08 | Page album | Année, nombre de titres et minutes dans l’en-tête | Les descendre en pied de tracklist | S |
+| M-09 | Bibliothèque | Un bouton « Ton année » | Supprimer : le récap n’existe qu’en décembre | S |
+| M-10 | Bibliothèque, playlists | Deux lignes « Nouvelle playlist » et « Importer de Spotify », mal centrées | Un seul « + » dans la barre du haut, qui ouvre les deux choix ; revoir cette barre (réglages, import d’un dossier) | M |
+| M-11 | Fiche artiste | Photo, titre non centré, rangée de boutons mal agencée | Recomposer l’en-tête | M |
+| M-12 | Fiche artiste | « 8 titres dans ta bibliothèque » dans un encadré carré | Dire « 8 titres likés » avec le cœur comme repère visuel, et rendre la ligne cliquable vers cette liste | S |
+| M-13 | Playlist | Un grand rectangle portant « PLAYLIST » sous la pochette | Supprimer | S |
+| M-14 | Playlist | Les rayures reviennent plusieurs fois sur un même écran (sous le titre, au-dessus de « playlist vide ») | Une occurrence au plus par écran : le motif reste un accent, pas un fond | S |
+| M-15 | Playlist vide | Les boutons posés en vrac sur une ligne | Recomposer : une action principale, le reste derrière un menu | S |
+| M-16 | Toutes les pages mobiles | Mise en page pensée pour un Mac, réduite tant bien que mal ; les captures de QA se font à 390 × 844 (iPhone 14/15) | Reprendre le responsive à la taille d’un iPhone 17, en PWA, écran par écran, et passer `scripts/qa_capture.js` à 402 × 874 pour la référence mobile | L |
+
 ### La règle d’ensemble : deux effets, pas trois
 
 Décidée le 7 décembre en même temps que ces corrections, elle s’applique partout et prime sur le reste.

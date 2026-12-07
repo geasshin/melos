@@ -163,8 +163,8 @@ export function PlayerBar() {
             ? html` · ${t.album_id ? html`<a href=${link('/album/' + t.album_id)}>${t.album}</a>` : t.album}` : ''}</span></div>
         </div>
         <div class="now-acts">
-          <${LikeBtn} track=${t} />
           <button class="icon-btn" aria-label="Options du morceau" onClick=${() => actions.trackMenu(t)}><${Icon} name="more" /></button>
+          <${LikeBtn} track=${t} />
         </div>` : s.pending ? html`<${Ring} value=${s.pending.progress || 0} indeterminate=${!s.pending.progress} />
         <div class="t ellipsis">Téléchargement · ${s.pending.title}</div><span></span>` : html`<span></span><div class="s">Rien en lecture</div><span></span>`}
     </div>

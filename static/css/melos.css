@@ -595,7 +595,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .bar .now-art { display: block; width: 56px; border-radius: var(--r-sm); transition: box-shadow var(--d-fast) var(--ease); }
   .bar .now-art[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
   .bar .now-txt { min-width: 0; }
-  /* Le cœur et les options suivent le morceau : c’est lui qu’ils concernent. */
+  /* Les options collent au morceau (c’est lui qu’elles concernent), le cœur vient après. */
   .bar .now-acts { display: flex; align-items: center; }
   .bar .now .t { font: 600 14px/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bar .now .t a:hover, .bar .now .s a:hover { text-decoration: underline; text-underline-offset: 3px; }

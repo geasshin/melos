@@ -1,7 +1,7 @@
 // Service worker de Melos : garde la coque de l’app (HTML, JS, CSS, polices, icônes) pour qu’elle
 // s’ouvre même quand le Mac ne répond pas. L’API et l’audio ne sont jamais mis en cache ici.
 // Il ne s’active que dans un contexte sécurisé (localhost ou HTTPS) ; en HTTP sur le Wi-Fi, l’iPhone s’en passe.
-const VERSION = 'melos-shell-1.0.37';
+const VERSION = 'melos-shell-1.0.38';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/css/melos.css', '/css/views-extra.css',
   '/js/app.js', '/js/h.js', '/js/api.js', '/js/store.js', '/js/router.js', '/js/fmt.js', '/js/icons.js', '/js/player.js',
