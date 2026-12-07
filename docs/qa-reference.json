@@ -2,8 +2,8 @@
  "meta": {
   "tool": "melos-qa-reference",
   "schema": 1,
-  "base": "http://127.0.0.1:8793",
-  "captured_at": "2026-12-07T20:47:30.036Z",
+  "base": "http://127.0.0.1:8811",
+  "captured_at": "2026-12-07T20:53:49.859Z",
   "routes": [
    "/",
    "/recherche",
@@ -613,13 +613,13 @@
      0,
      0,
      390,
-     548.8
+     460.8
     ],
     ".view": [
      0,
      8,
      390,
-     420.8
+     332.8
     ],
     ".topbar": [
      0,
@@ -643,7 +643,7 @@
     ".section-head": null,
     ".grid": [
      16,
-     216,
+     128,
      358,
      212.8
     ],
@@ -680,14 +680,11 @@
    "titles": [
     "Bibliothèque"
    ],
-   "actions": [
-    "Nouvelle playlist",
-    "Importer de Spotify",
-    "Ton année"
-   ],
+   "actions": [],
    "labels": [
     "Importer un dossier",
-    "Réglages"
+    "Réglages",
+    "Créer une playlist ou un mix"
    ]
   },
   {
@@ -2865,8 +2862,7 @@
    ],
    "actions": [
     "Nouvelle playlist",
-    "Importer de Spotify",
-    "Ton année"
+    "Importer de Spotify"
    ],
    "labels": [
     "Page précédente",

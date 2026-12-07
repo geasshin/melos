@@ -119,6 +119,16 @@ async (page) => {
       ...(mobile ? { userAgent: UA } : {}),
     });
     const p = await ctx.newPage();
+    // Date figée : certaines pages changent selon le mois (« Ton année » n’existe qu’en décembre). Une
+    // référence capturée en décembre cesserait d’être juste en janvier. On mesure toujours le 12 juin.
+    await p.addInitScript(() => {
+      const V = Date;
+      class Figee extends V {
+        constructor(...a) { if (a.length) super(...a); else super(2026, 5, 12, 10, 0, 0); }
+        static now() { return new V(2026, 5, 12, 10, 0, 0).getTime(); }
+      }
+      window.Date = Figee;
+    });
     const errors = [];
     p.on('pageerror', (e) => errors.push(String(e)));
     p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

@@ -171,3 +171,9 @@ Avant chaque capture de référence, vide le lecteur :
       -d '{"queue":[],"index":0,"position":0,"playing":false}'
 
 Et vérifie ensuite `curl -s localhost:8793/api/player` : `"queue":[]`.
+
+## La date est figée au 12 juin
+
+Certaines pages changent selon le mois : « Ton année » n’existe qu’en décembre. Une référence capturée en
+décembre cesserait donc d’être juste en janvier, sans qu’aucun code n’ait bougé. `scripts/qa_reference.js`
+remplace `Date` par le 12 juin 2026 dans chaque page ; garde ce bloc quand tu copies le script ailleurs.
