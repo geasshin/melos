@@ -3,7 +3,7 @@ import { html, useState, useEffect, useCallback } from '../h.js';
 import { Icon } from '../icons.js';
 import { api, qs } from '../api.js';
 import { ui, useStore, openSheet, closeSheet, toast, toastError, bumpLibrary } from '../store.js';
-import { useApi, Cover, TrackList, TrackRow, Tile, Loader, ErrorNotice, Empty, useInfinite } from '../ui.js';
+import { useApi, Cover, Artwork, TrackList, TrackRow, Tile, Loader, ErrorNotice, Empty, useInfinite } from '../ui.js';
 import * as actions from '../actions.js';
 import * as player from '../player.js';
 import { link, navigate } from '../router.js';
@@ -127,8 +127,8 @@ function Playlists() {
       <a class="btn btn-sm btn-secondary hide-mobile" href=${link('/import-spotify')}><${Icon} name="spotify" />Importer de Spotify</a>
       ${recap && html`<a class="btn btn-sm btn-secondary" href=${link('/bilan')}><${Icon} name="wave" />Ton année</a>`}
     </div>
-    <div class="grid">${data.items.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} cover=${p.covers && p.covers[0]} title=${p.name}
-      subtitle=${(p.kind === 'radar' ? 'Radar · ' : '') + plural(p.track_count, 'titre', 'titres')} />`)}</div></div>`;
+    <div class="grid">${data.items.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} title=${p.name}
+      art=${html`<${Artwork} image=${p.image} covers=${p.covers} name=${p.name} />`} subtitle=${(p.kind === 'radar' ? 'Radar · ' : '') + plural(p.track_count, 'titre', 'titres')} />`)}</div></div>`;
 }
 
 // ------------------------------------------------------------------ import d’un dossier

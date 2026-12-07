@@ -167,21 +167,24 @@ button.cover-action:active { transform: scale(.92); }
 .lib-heart { display: inline-grid; flex: none; color: var(--like); }
 .lib-heart svg { width: var(--t-base); height: var(--t-base); }
 @media (max-width: 899px) {
-  .album-hero, .artist-hero, .pl-hero { gap: var(--s-8); justify-items: center; }
+  .album-hero, .artist-hero, .pl-hero, .cmix-hero { gap: var(--s-8); justify-items: center; }
   .album-hero .hero-art { display: block; position: relative; width: min(62vw, 260px); }
   .album-hero .hero-art .cover { width: 100%; }
   .hero-art .hero-heart { top: var(--s-5); right: var(--s-5); width: var(--s-11); height: var(--s-11); }
   .hero-art .hero-heart svg { width: var(--t-xl); height: var(--t-xl); }
   .hero-art .hero-heart[disabled] { opacity: .6; }
-  .album-hero > .info, .artist-hero > .info, .pl-hero > .info { width: 100%; justify-items: center; text-align: center; gap: var(--s-3); }
+  .album-hero > .info, .artist-hero > .info, .pl-hero > .info, .cmix-hero > .info { width: 100%; justify-items: center; text-align: center; gap: var(--s-3); }
   .album-hero .meta { font-size: var(--t-base); }
-  .album-hero .actions, .artist-hero .actions, .pl-hero .actions {
+  .album-hero .actions, .artist-hero .actions, .pl-hero .actions, .cmix-hero .actions {
     display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: var(--s-8);
     width: 100%; margin-top: var(--s-6); }
-  .album-hero .actions > *, .artist-hero .actions > *, .pl-hero .actions > * { grid-row: 1; }
-  .album-hero .actions .icon-btn, .artist-hero .actions .follow-btn, .pl-hero .actions .add-btn { grid-column: 1; justify-self: end; }
-  .album-hero .actions .play-btn, .artist-hero .actions .play-btn, .pl-hero .actions .play-btn { grid-column: 2; margin: 0; }
-  .album-hero .actions .hero-more, .artist-hero .actions .hero-more, .pl-hero .actions .hero-more { grid-column: 3; justify-self: start; }
+  .album-hero .actions > *, .artist-hero .actions > *, .pl-hero .actions > *, .cmix-hero .actions > * { grid-row: 1; }
+  .album-hero .actions .icon-btn, .artist-hero .actions .follow-btn, .pl-hero .actions .add-btn, .cmix-hero .actions .hero-shuffle { grid-column: 1; justify-self: end; }
+  .album-hero .actions .play-btn, .artist-hero .actions .play-btn, .pl-hero .actions .play-btn, .cmix-hero .actions .play-btn { grid-column: 2; margin: 0; }
+  .album-hero .actions .hero-more, .artist-hero .actions .hero-more, .pl-hero .actions .hero-more, .cmix-hero .actions .hero-more { grid-column: 3; justify-self: start; }
+  /* Mix d’artistes : ni étiquette « Mon mix » ; vide, le ⋯ reste seul, au centre, sous les artistes. */
+  .cmix-hero .kind { display: none; }
+  .cmix-hero.is-empty .actions .hero-more { grid-column: 2; justify-self: center; }
   .artist-hero .actions.artist-actions .follow-btn { order: 0; margin: 0; }
   /* Les deux cases autour du play pèsent le même poids : le + perd son aplat. */
   .pl-hero .actions .add-btn { background: none; color: var(--ink-2); }

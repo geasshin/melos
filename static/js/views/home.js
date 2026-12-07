@@ -4,13 +4,22 @@ import { Icon } from '../icons.js';
 import { ui, useStore, openSheet } from '../store.js';
 import { api } from '../api.js';
 import { toast, toastError } from '../store.js';
-import { useApi, Section, MixCard, Tile, Cover, Loader, ErrorNotice, Empty } from '../ui.js';
+import { useApi, Section, MixCard, Tile, Cover, Artwork, Loader, ErrorNotice, Empty } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { link } from '../router.js';
 import { plural } from '../fmt.js';
 
-// Mes mix : des artistes choisis, retissés chaque jour par le serveur.
+// Mes mix : des artistes choisis, retissés chaque jour par le serveur. Une carte par mix, avec la
+// mosaïque de ses artistes, qui ouvre sa page ; sur Mac, le play au survol le lance d’ici.
+async function playCustomMix(m) {
+  try {
+    const d = await api.get(`/api/custom-mixes/${m.id}`);
+    if (!d.tracks || !d.tracks.length) { toast('Ce mix est vide pour l’instant'); return; }
+    player.playList(d.tracks, 0, { type: 'custom-mix', id: m.id, name: m.name });
+  } catch (err) { toastError(err); }
+}
+
 function MesMix() {
   const { data } = useApi('/api/custom-mixes');
   const items = (data && data.items) || [];
@@ -19,17 +28,10 @@ function MesMix() {
       <h2 class="sec-title">Mes mix</h2>
       <button class="icon-btn" aria-label="Nouveau mix" onClick=${() => openSheet('new-custom-mix', {})}><${Icon} name="plus" /></button>
     </div>
-    ${items.length ? html`<div class="mix-perso">${items.map((m) => html`
-      <button class="mix-perso-item" key=${m.id} onClick=${async () => {
-        try {
-          const d = await api.get(`/api/custom-mixes/${m.id}`);
-          if (!d.tracks || !d.tracks.length) { toast('Ce mix est vide pour l’instant'); return; }
-          player.playList(d.tracks, 0, { type: 'custom-mix', id: m.id, name: m.name });
-        } catch (err) { toastError(err); }
-      }}>
-        <div class="t">${m.name}</div>
-        <div class="s ellipsis">${(m.artists || []).map((a) => a.name).join(', ') || 'Sans artiste'} · ${plural(m.track_count || 0, 'titre', 'titres')}</div>
-      </button>`)}</div>`
+    ${items.length ? html`<div class="rail">${items.map((m) => html`<${Tile} key=${m.id} href=${link('/mes-mix/' + m.id)} title=${m.name}
+        art=${html`<${Artwork} image=${m.image} pictures=${m.pictures} covers=${m.covers} name=${m.name} />`}
+        subtitle=${(m.artists || []).map((a) => a.name).join(', ') || plural(m.track_count || 0, 'titre', 'titres')}
+        onPlay=${m.track_count ? () => playCustomMix(m) : null} />`)}</div>`
       : html`<p class="muted section-empty">Aucun mix pour l’instant.</p>`}
   </div>`;
 }
@@ -84,7 +86,7 @@ export function HomeView() {
         <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} />
         <div><div class="t">${t.title}</div><div class="s">${t.artist}</div></div></button>`)}</div></${Section}>`}
     ${d.playlists && d.playlists.length > 0 && html`<${Section} title="Tes playlists" more="Toutes" href=${link('/bibliotheque/playlists')}>
-      <div class="rail">${d.playlists.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} cover=${p.covers && p.covers[0]} title=${p.name}
-        subtitle=${plural(p.track_count, 'titre', 'titres')} />`)}</div></${Section}>`}
+      <div class="rail">${d.playlists.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} title=${p.name}
+        art=${html`<${Artwork} image=${p.image} covers=${p.covers} name=${p.name} />`} subtitle=${plural(p.track_count, 'titre', 'titres')} />`)}</div></${Section}>`}
   `;
 }

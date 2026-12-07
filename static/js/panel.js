@@ -110,7 +110,7 @@ export function showQueue(e = null) {
 
 export function contextHref(c) {
   if (!c || !c.type) return null;
-  const map = { album: '/album/', artist: '/artiste/', playlist: '/playlist/', mix: '/mix/' };
+  const map = { album: '/album/', artist: '/artiste/', playlist: '/playlist/', mix: '/mix/', 'custom-mix': '/mes-mix/' };
   if (map[c.type] && c.id) return map[c.type] + c.id;
   if (c.type === 'liked') return '/likes';
   if (c.type === 'radar') return '/radar';

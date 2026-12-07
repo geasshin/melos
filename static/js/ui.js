@@ -195,9 +195,23 @@ export function TrackList({ tracks, context, numbered = false, showCover = true,
 }
 
 // ------------------------------------------------------------------ tuiles
-export function Tile({ href, cover, title, subtitle, round = false, seed, extra, onPlay, artist = false }) {
+// Image d’une collection (playlist, mix d’artistes), la même sur la carte et sur la page : l’image
+// choisie à la main d’abord ; sinon les photos des artistes, en une à quatre cases ; sinon quatre
+// pochettes en mosaïque ; sinon la première pochette, ou la bande de couleur au nom.
+export function Artwork({ image, pictures, covers, name, eager = false }) {
+  const tile = (src) => html`<img src=${src} alt="" loading=${eager ? 'eager' : 'lazy'} decoding="async" />`;
+  if (image) return html`<${Cover} src=${image} title=${name} seed=${name} eager=${eager} />`;
+  const p = (pictures || []).filter(Boolean).slice(0, 4);
+  if (p.length > 1) return html`<div class=${'cover mosaic n' + p.length}>${p.map(tile)}</div>`;
+  if (p.length === 1) return html`<${Cover} src=${p[0]} title=${name} seed=${name} eager=${eager} />`;
+  const c = (covers || []).filter(Boolean);
+  if (c.length >= 4) return html`<div class="cover mosaic n4">${c.slice(0, 4).map(tile)}</div>`;
+  return html`<${Cover} src=${c[0]} title=${name} seed=${name} eager=${eager} />`;
+}
+
+export function Tile({ href, cover, art, title, subtitle, round = false, seed, extra, onPlay, artist = false }) {
   return html`<a class=${'tile' + (artist ? ' artist' : '')} href=${href}>
-    <${Cover} src=${cover} title=${title} seed=${seed || title} round=${round} />
+    ${art || html`<${Cover} src=${cover} title=${title} seed=${seed || title} round=${round} />`}
     ${onPlay && html`<button class="play-btn hover-play hide-mobile" aria-label=${`Lire ${title}`} onClick=${(e) => { e.preventDefault(); e.stopPropagation(); onPlay(); }}><${Icon} name="play" /></button>`}
     <div><div class="t">${title}</div>${subtitle && html`<div class="s">${subtitle}</div>`}${extra}</div>
   </a>`;

@@ -1,16 +1,16 @@
 // Service worker de Melos : garde la coque de l’app (HTML, JS, CSS, polices, icônes) pour qu’elle
 // s’ouvre même quand le Mac ne répond pas. L’API et l’audio ne sont jamais mis en cache ici.
 // Il ne s’active que dans un contexte sécurisé (localhost ou HTTPS) ; en HTTP sur le Wi-Fi, l’iPhone s’en passe.
-const VERSION = 'melos-shell-1.0.46';
+const VERSION = 'melos-shell-1.0.47';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/css/melos.css', '/css/views-extra.css',
   '/js/app.js', '/js/h.js', '/js/api.js', '/js/store.js', '/js/router.js', '/js/fmt.js', '/js/icons.js', '/js/player.js',
-  '/js/actions.js', '/js/ui.js', '/js/sheets.js', '/js/playerui.js',
+  '/js/actions.js', '/js/ui.js', '/js/sheets.js', '/js/playerui.js', '/js/panel.js',
   '/js/views/home.js', '/js/views/search.js', '/js/views/library.js', '/js/views/album.js', '/js/views/deezer-album.js', '/js/views/artist.js',
-  '/js/views/playlist.js', '/js/views/mix.js', '/js/views/liked.js', '/js/views/radar.js', '/js/views/downloads.js',
+  '/js/views/playlist.js', '/js/views/mix.js', '/js/views/custom-mix.js', '/js/views/liked.js', '/js/views/radar.js', '/js/views/downloads.js',
   '/js/views/settings.js', '/js/views/spotify.js', '/js/views/queue.js', '/js/views/recap.js',
   '/js/views/history.js', '/js/views/backup.js', '/js/views/files.js',
-  '/js/vendor/preact.mjs', '/js/vendor/hooks.mjs', '/js/vendor/htm.mjs',
+  '/js/vendor/preact.mjs', '/js/vendor/hooks.mjs', '/js/vendor/htm.mjs', '/js/vendor/qrcode.mjs',
   '/fonts/melos-cond-latin.woff2', '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png',
 ];
 

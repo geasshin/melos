@@ -177,3 +177,12 @@ Et vérifie ensuite `curl -s localhost:8793/api/player` : `"queue":[]`.
 Certaines pages changent selon le mois : « Ton année » n’existe qu’en décembre. Une référence capturée en
 décembre cesserait donc d’être juste en janvier, sans qu’aucun code n’ait bougé. `scripts/qa_reference.js`
 remplace `Date` par le 12 juin 2026 dans chaque page ; garde ce bloc quand tu copies le script ailleurs.
+
+## Le mix du jour change à minuit, côté serveur
+
+La date figée du navigateur ne touche pas le serveur : le mix du jour (`/mix/1`) se recalcule chaque jour
+avec une autre sélection. Le lendemain d’un enregistrement, la comparaison signale `/mix/1` aux deux tailles
+(nombre de lignes, hauteurs de `.tracks`, `.view`, `.main`), sans qu’aucun code n’ait bougé : le
+8 décembre à 0 h 07, 32 lignes sont devenues 27. Pour trancher, remesure sans tes modifications
+(`git stash -u`, mesure, `git stash pop`) : si les mêmes écarts reviennent, ils viennent du jour, et la
+référence se réenregistre avec `--record --force`.

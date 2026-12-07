@@ -1,22 +1,15 @@
 // Page d’une playlist : lecture, renommer, supprimer, retirer, réordonner. La playlist Radar est gérée par Melos.
-import { html, useState, useEffect } from '../h.js';
+import { html, useState, useEffect, useRef } from '../h.js';
 import { Icon } from '../icons.js';
-import { openSheet } from '../store.js';
-import { useApi, Cover, TrackList, Loader, ErrorNotice, PlayButton, Empty, Band, onPhone } from '../ui.js';
+import { openSheet, bumpLibrary, toast, toastError } from '../store.js';
+import { api } from '../api.js';
+import { useApi, Cover, Artwork, TrackList, Loader, ErrorNotice, PlayButton, Empty, Band, onPhone } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
 import * as actions from '../actions.js';
 import { link, navigate } from '../router.js';
 import { fmtTime, fmtTotal, plural } from '../fmt.js';
-
-function Mosaic({ covers, name }) {
-  const c = (covers || []).filter(Boolean);
-  if (c.length >= 4) {
-    return html`<div class="cover mosaic">${c.slice(0, 4).map((src) => html`<img src=${src} alt="" />`)}</div>`;
-  }
-  return html`<${Cover} src=${c[0]} title=${name} seed=${name} eager />`;
-}
 
 function Reorder({ playlist, tracks, done }) {
   const [order, setOrder] = useState(tracks);
@@ -50,6 +43,7 @@ function Reorder({ playlist, tracks, done }) {
 export function PlaylistView({ params }) {
   const { data, error, loading, reload } = useApi(`/api/playlists/${params.id}`);
   const [editing, setEditing] = useState(false);
+  const imageInput = useRef(null);
   const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing }));
   useEffect(() => setEditing(false), [params.id]);
   if (loading && !data) return html`<${Loader} />`;
@@ -61,6 +55,25 @@ export function PlaylistView({ params }) {
   // Ajouter des titres est une action de l’en-tête, à côté de Lire : un seul chemin, toujours visible.
   const canAdd = playlist.editable && !radar;
   const empty = !tracks.length;
+  const canImage = playlist.editable && !radar;
+  // Une image choisie sur l’appareil remplace la mosaïque, sur la page comme sur la carte.
+  const pickImage = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      await api.upload(`/api/playlists/${playlist.id}/image`, file);
+      bumpLibrary();
+      toast('Image changée');
+    } catch (err) { toastError(err); }
+  };
+  const clearImage = async () => {
+    try {
+      await api.del(`/api/playlists/${playlist.id}/image`);
+      bumpLibrary();
+      toast('Image retirée');
+    } catch (err) { toastError(err); }
+  };
   // Vide, rien ne s’écoute, ne se mélange ni ne s’exporte : le menu ne garde que ce qui sert.
   const menu = () => openSheet('menu', { title: playlist.name, items: [
     ...(empty ? [{ icon: 'search', label: 'Chercher des titres', onClick: () => navigate('/recherche') }] : [
@@ -72,6 +85,9 @@ export function PlaylistView({ params }) {
     ...(playlist.editable ? [
       { icon: 'edit', label: 'Renommer…', onClick: () => setTimeout(() => openSheet('rename-playlist', { id: playlist.id, name: playlist.name }), 0) },
       ...(tracks.length > 1 ? [{ icon: 'sort', label: 'Réordonner', onClick: () => setEditing(true) }] : []),
+      // Le sélecteur de fichier doit s’ouvrir dans le geste même : pas de setTimeout ici.
+      ...(canImage ? [{ icon: 'disc', label: 'Changer l’image…', onClick: () => imageInput.current && imageInput.current.click() }] : []),
+      ...(canImage && playlist.image ? [{ icon: 'refresh', label: 'Revenir à la mosaïque', onClick: clearImage }] : []),
       '-',
       { icon: 'trash', label: 'Supprimer la playlist…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
         title: 'Supprimer la playlist ?', text: `« ${playlist.name} » disparaît. Les morceaux restent dans ta bibliothèque.`, confirmLabel: 'Supprimer',
@@ -84,7 +100,7 @@ export function PlaylistView({ params }) {
   // avec le ⋯ à côté.
   return html`
     <div class=${'hero pl-hero' + (empty ? ' is-empty' : '')}>
-      <${Mosaic} covers=${playlist.covers} name=${playlist.name} />
+      <${Artwork} image=${playlist.image} covers=${playlist.covers} name=${playlist.name} eager />
       <div class="info">
         ${!radar && html`<div class="kind">Playlist</div>`}
         <h1>${playlist.name}</h1>
@@ -97,6 +113,7 @@ export function PlaylistView({ params }) {
           <button class="icon-btn hide-mobile" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(tracks, context)} disabled=${!tracks.length}><${Icon} name="shuffle" /></button>
           ${playlist.editable && html`<button class="icon-btn hide-mobile" aria-label="Réordonner" onClick=${() => setEditing(true)} disabled=${tracks.length < 2}><${Icon} name="sort" /></button>`}
           <button class="icon-btn hero-more" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
+          ${canImage && html`<input type="file" ref=${imageInput} accept="image/jpeg,image/png,image/webp" hidden onChange=${pickImage} />`}
         </div>
       </div>
     </div>

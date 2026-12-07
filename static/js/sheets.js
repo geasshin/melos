@@ -206,10 +206,11 @@ function NewCustomMix() {
     if (busy || !name.trim() || !picked.length) return;
     setBusy(true);
     try {
-      await api.post('/api/custom-mixes', { name: name.trim(), artist_ids: picked });
+      const { mix } = await api.post('/api/custom-mixes', { name: name.trim(), artist_ids: picked });
       bumpLibrary();
       closeSheet();
       toast('Mix créé');
+      if (mix && mix.id) navigate('/mes-mix/' + mix.id);
     } catch (err) { toastError(err); } finally { setBusy(false); }
   };
   return html`<${Shell} label="Nouveau mix">
@@ -223,7 +224,7 @@ function NewCustomMix() {
             class=${'pick-round' + (picked.includes(a.id) ? ' on' : '')}
             aria-pressed=${picked.includes(a.id) ? 'true' : 'false'} aria-label=${a.name}
             onClick=${() => toggle(a.id)}>
-          <${Cover} src=${a.cover} title=${a.name} seed=${a.name} round />
+          <${Cover} src=${a.image || a.cover} title=${a.name} seed=${a.name} round />
           <span class="ellipsis">${a.name}</span>
         </button>`)}
         ${!artists.length && html`<p class="muted small">Aucun artiste ne correspond.</p>`}
@@ -247,7 +248,7 @@ function AddToPlaylist({ tracks }) {
       <${Item} icon="plus" label="Nouvelle playlist…" onClick=${() => setTimeout(() => openSheet('new-playlist', { tracks }), 0)} />
       ${editable.length > 0 && html`<div class="sep"></div>`}
       ${editable.map((p) => html`<button onClick=${() => { closeSheet(); actions.addToPlaylist(p.id, tracks, p.name); }}>
-        <${Cover} src=${p.covers && p.covers[0]} title=${p.name} class="" />
+        <${Cover} src=${p.image || (p.covers && p.covers[0])} title=${p.name} class="" />
         <span class="ellipsis">${p.name}</span><span class="count">${p.track_count}</span></button>`)}
     </div>
   </${Shell}>`;
@@ -282,7 +283,7 @@ function NewPlaylist({ tracks = [], open = true }) {
   </${Shell}>`;
 }
 
-function NameForm({ title, initial = '', submitLabel, onSubmit }) {
+function NameForm({ title, initial = '', submitLabel, onSubmit, placeholder = 'Nom de la playlist', maxLength = 120 }) {
   const [name, setName] = useState(initial);
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
@@ -296,7 +297,7 @@ function NameForm({ title, initial = '', submitLabel, onSubmit }) {
   return html`<${Shell} label=${title}>
     <h2>${title}</h2>
     <form class="body" onSubmit=${submit}>
-      <input class="input" value=${name} onInput=${(e) => setName(e.target.value)} placeholder="Nom de la playlist" maxlength="120" enterkeyhint="done" autocomplete="off" aria-label=${title} />
+      <input class="input" value=${name} onInput=${(e) => setName(e.target.value)} placeholder=${placeholder} maxlength=${maxLength} enterkeyhint="done" autocomplete="off" aria-label=${title} />
       <div class="actions-row">
         <button type="button" class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
         <button type="submit" class="btn btn-primary" disabled=${!name.trim() || busy}>${submitLabel}</button>
@@ -365,6 +366,10 @@ export function SheetHost() {
     case 'sleep': return html`<${Sleep} ...${p} />`;
     case 'add-to-playlist': return html`<${AddToPlaylist} ...${p} />`;
     case 'new-playlist': return html`<${NewPlaylist} ...${p} />`;
+    case 'rename-mix': return html`<${NameForm} title="Renommer le mix" initial=${p.name} submitLabel="Renommer" placeholder="Nom du mix" maxLength=${60}
+      onSubmit=${async (name) => {
+        try { await api.patch(`/api/custom-mixes/${p.id}`, { name }); bumpLibrary(); return true; } catch (err) { toastError(err); return false; }
+      }} />`;
     case 'rename-playlist': return html`<${NameForm} title="Renommer la playlist" initial=${p.name} submitLabel="Renommer"
       onSubmit=${async (name) => !!(await actions.renamePlaylist(p.id, name))} />`;
     case 'unliked': return html`<${Unliked} ...${p} />`;
