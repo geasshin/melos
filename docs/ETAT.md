@@ -193,7 +193,7 @@ Mesuré par `scripts/qa_flow_sleep.js` (relais `scripts/qa_sleep.py` : `SIGSTOP`
 
 Écoutes : gardées sur l’appareil (`static/js/plays.js`, `localStorage`) avec leur heure et un identifiant, envoyées au retour du Mac (0 s après son retour, mesuré), au lancement et à chaque nouvelle écoute ; le Mac les compte une fois (cinq écoutes faites pendant un sommeil de 3 min, toutes reçues à leur heure). App relancée pendant le sommeil : ouverte en 3,1 s par la coque gardée (23 s avant, au réveil), l’écoute gardée part au réveil, comptée une fois à son heure (il y a deux heures).
 
-Preuves : 24 parcours verts sur le code final (Chromium et WebKit, iPhone et Mac, 30 et 180 s) ; suite 1324 ; mutations vues rouges : `play_id` retiré de l’insertion (3 tests), reprise à la frontière retirée (3 contrôles du parcours), envoi au retour retiré (parcours, sommeil de 45 s), coque d’avant (ouverture à 23 s).
+Preuves : 26 parcours verts sur le code final (Chromium et WebKit, iPhone et Mac, 30 et 180 s) ; suite 1324 ; mutations vues rouges : `play_id` retiré de l’insertion (3 tests), reprise à la frontière retirée (3 contrôles du parcours), envoi au retour retiré (parcours, sommeil de 45 s), coque d’avant (ouverture à 23 s).
 
 Non fait dans ce lot : la référence de géométrie (`qa_reference.js` + `qa_compare.py`) et les 48 captures (`qa_capture.js`) n’ont pas été rejouées, faute de temps ; une seule ligne d’interface est née (« Lecture interrompue », visible seulement après un refus).
 
