@@ -20,6 +20,11 @@
 //
 // Bibliothèque : copie de la bibliothèque fictive (scripts/qa_library.py) ; l’album 5 (« Après minuit »,
 // quatre titres, 1,6 Mo) passe en seize secondes à 100 Ko/s.
+//
+// Navigateur : Chromium pour la phase « failed ». WebKit de Playwright vide les réserves (Cache Storage)
+// à chaque rechargement de la page alors qu’IndexedDB reste : le relancement y perd les titres gardés,
+// et c’est vrai aussi sur le code d’avant D7 (mesuré le 8 décembre sur 9b235b8). Les autres phases
+// passent dans les deux moteurs.
 async (page) => {
   const PHASE = 'mac';
   const BASE = 'http://localhost:8853';
@@ -85,8 +90,9 @@ async (page) => {
   }
 
   if (PHASE === 'mac-read') {
+    const t0 = Date.now();
     const halted = await waitFor(async () => { const l = await line(); return l && /halted/.test(l.cls) ? l : null; }, 30000);
-    check('Mac arrêté : « Transfert interrompu · N titres restants »', halted && /^Transfert interrompu · \d+ titres? restants?$/.test(halted.title), halted);
+    check('Mac arrêté : « Transfert interrompu · N titres restants »', halted && /^Transfert interrompu · \d+ titres? restants?$/.test(halted.title), { ...halted, after_ms: Date.now() - t0 });
     check('Mac arrêté : le geste est « Reprendre »', halted && /Reprendre/.test(halted.button), halted);
     const s = await state();
     check('Mac arrêté : rien n’a été retiré de la file', s.queue > 0 && s.failed === 0, s);
@@ -185,7 +191,9 @@ async (page) => {
     await shot('failed-resumed');
   }
 
-  const errs = errors.filter((e) => !/Failed to fetch|NetworkError|AbortError|aborted/.test(e));
+  // Une requête coupée par un rechargement ou un relais arrêté : « Failed to fetch » dans Chromium,
+  // « … due to access control checks » dans WebKit. Le reste compte.
+  const errs = errors.filter((e) => !/Failed to fetch|NetworkError|AbortError|aborted|due to access control checks/.test(e));
   check('aucune erreur JavaScript', !errs.length, errs);
   return JSON.stringify({ phase: PHASE, ok: !fail.length, fail, log, state: await state() }, null, 1);
 }
