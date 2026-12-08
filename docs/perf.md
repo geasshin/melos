@@ -606,3 +606,29 @@ ne le verrait pas.
 - **Le poids des fichiers non m4a** : la bibliothèque réelle n’en contient aucun ; l’import
   accepte pourtant le FLAC, le MP3 et le WAV, qui pèsent autrement.
 
+## 8. De la frappe à l’affichage, dans la recherche (P4)
+
+Mesuré le 8 décembre par un worker DeepSeek, relu par l’orchestrateur. Bibliothèque fictive de
+2 000 titres (`scripts/qa_library.py --tracks 2000`), serveur d’essai sur le port 8817, Chromium
+piloté par Playwright en iPhone (402 × 874, tactile) et en Mac (1440 × 900). Frappe au clavier à
+120 ms entre touches, chronomètre parti de la dernière touche ; dix essais par taille.
+
+| Mesure | iPhone | Mac |
+|---|---|---|
+| Résultat local, médiane | 319 ms | 311 ms |
+| Résultat local, pire | 377 ms | 407 ms |
+| Catalogue, médiane | 1 468 ms (réseau) | 591 ms (cache du serveur) |
+| Catalogue, pire | 3 538 ms | 666 ms |
+| Requêtes pendant la frappe | 0 à 2 locales, 0 au catalogue | idem |
+
+Ce que fait le temps local : l’attente de 180 ms (`static/js/views/search.js`, `useDebounced(…, 180)`),
+puis 6 à 18 ms de requête et environ 1 ms de rendu ; le reste vient de la planification du minuteur
+sur une machine chargée (charge moyenne 7,3 pendant la séance). Dans 16 essais sur 20, le titre était
+déjà affiché avant la dernière touche, la recherche répondant sur les préfixes.
+
+Décision : les attentes sont gardées. À 120 ms entre touches, une attente sous 100 ms enverrait une
+requête par touche, ce que la cible interdisait. Le catalogue dépend du service distant (736 à
+3 028 ms par appel, mesurés) : l’interface n’y peut rien de plus que ne pas l’appeler à chaque touche.
+
+Ce que la mesure ne dit pas : Safari sur un vrai iPhone, et le temps par le tailnet.
+

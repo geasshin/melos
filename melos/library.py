@@ -573,9 +573,18 @@ def _contains_word_run(longer: str, shorter: str) -> bool:
     return any(haystack[i:i + len(needle)] == needle for i in range(len(haystack) - len(needle) + 1))
 
 
+# Une parenthèse, un crochet, ou une fin après « - », qui porte une mention d'édition : ce morceau du
+# titre part en entier, année et ordinal compris (« (Remastered 2011) », « [20th Anniversary Edition] »,
+# « - Deluxe Version »). Sans ça, « Discovery (Remastered 2011) » restait « discovery 2011 » et ne
+# reconnaissait plus « Discovery ».
+_TITLE_GROUP = re.compile(r"\([^()]*\)|\[[^\[\]]*\]|\s[-–—]\s.*$")
+
+
 def _editionless_key(title: str | None) -> str:
     """Le titre normalisé, mentions d'édition retirées : « Deluxe », « Remastered 2011 », « Édition »."""
-    return " ".join(_EDITION_WORDS.sub(" ", models.name_key(title)).split())
+    raw = _TITLE_GROUP.sub(lambda m: " " if _EDITION_WORDS.search(models.name_key(m.group(0))) else m.group(0),
+                           str(title or ""))
+    return " ".join(_EDITION_WORDS.sub(" ", models.name_key(raw)).split())
 
 
 def album_title_matches(wanted: str | None, found: str | None,
@@ -674,12 +683,27 @@ def _catalogue_album(client, artist: str, title: str, titles: list[str] | None =
     l'album ne suffit pas à reconnaître le bon disque, et une fiche dont la liste de titres ne
     contient pas la nôtre (ni l'inverse) est un autre album qui porte un titre proche.
     """
-    query = f"{artist} {title}".strip()
-    try:
-        rows = client.search_album(query, limit=8) or []
-    except Exception as exc:
-        log.info("album search failed for %s: %s", query, exc)
-        return None
+    # Le catalogue ne trouve rien pour « Moby Play (Deluxe Edition) » et trouve « Play » pour
+    # « Moby play » (mesuré le 8 décembre) : quand le titre porte une mention d'édition, une seconde
+    # recherche part sans elle. Les réponses passent par la même règle dans les deux cas.
+    queries = [f"{artist} {title}".strip()]
+    bare = _editionless_key(title)
+    if bare and bare != models.name_key(title):
+        queries.append(f"{artist} {bare}".strip())
+    for query in queries:
+        try:
+            rows = client.search_album(query, limit=8) or []
+        except Exception as exc:
+            log.info("album search failed for %s: %s", query, exc)
+            return None
+        found = _first_matching_album(client, artist, title, titles, rows)
+        if found:
+            return found
+    return None
+
+
+def _first_matching_album(client, artist: str, title: str, titles: list[str] | None, rows: list) -> dict | None:
+    """La première fiche des résultats dont l'artiste, le titre et la liste de titres correspondent."""
     for row in rows:
         if not isinstance(row, dict) or not row.get("id") or not _album_row_matches(artist, title, row):
             continue

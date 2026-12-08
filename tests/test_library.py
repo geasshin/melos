@@ -1268,6 +1268,54 @@ def test_a_folder_that_is_an_album_is_linked_to_the_catalogue(app, monkeypatch, 
     assert numbers == {"Menace": (1, 1), "Autre temps": (2, 1), "Fin": (3, 1)}
 
 
+class LiteralCatalogue(FakeCatalogue):
+    """Une recherche qui, comme le vrai catalogue, ne trouve rien quand la requête porte une mention
+    d'édition que la fiche n'a pas : « Moby Play (Deluxe Edition) » rend 0 résultat, « Moby play » rend
+    « Play » (mesuré le 8 décembre contre l'API publique)."""
+
+    def search_album(self, query, limit=5):
+        rows = super().search_album(query, limit)
+        words = set(models.name_key(query).split())
+        return [r for r in rows if set(models.name_key(r["title"]).split()) | {"pnl"} >= words]
+
+
+def test_an_edition_mention_does_not_hide_the_album_from_the_catalogue(app, monkeypatch, tmp_path):
+    """J2 : le titre « Deux frères (Deluxe Edition) » trouve la fiche « Deux frères » par une seconde
+    recherche sans la mention ; la règle des titres décide ensuite comme d'habitude."""
+    app.config.network = True
+    app.deezer = LiteralCatalogue([_catalogue_payload(tracks=["Menace", "Autre temps", "Fin"])])
+    monkeypatch.setattr(library.covers, "save_remote_cover", lambda d, u: ("c.jpg", b"jpg"))
+    folder = _tagged_folder(tmp_path / "album", ["Menace", "Autre temps", "Fin"],
+                            album="Deux frères (Deluxe Edition)")
+
+    result = library.import_folder(app, str(folder))
+
+    assert result["matched"] == 1
+    assert app.deezer.searches == ["PNL Deux frères (Deluxe Edition)", "PNL deux freres"]
+    assert _rows(app, "SELECT deezer_id FROM albums")[0]["deezer_id"] == 11524812
+
+
+def test_an_edition_group_leaves_with_its_year():
+    """« (Remastered 2011) » part en entier : l'année d'une réédition n'est pas un mot du titre."""
+    assert library._editionless_key("Discovery (Remastered 2011)") == "discovery"
+    assert library._editionless_key("Nevermind [20th Anniversary Edition]") == "nevermind"
+    assert library._editionless_key("Rumours - 2004 Remaster") == "rumours"
+    # Une parenthèse qui n'est pas une édition reste : c'est le titre.
+    assert library._editionless_key("Abbey Road (2019 Mix)") == "abbey road 2019 mix"
+    assert library._editionless_key("Live (à Bercy)") == "live a bercy"
+    assert library.album_title_matches("Discovery (Remastered 2011)", "Discovery")
+
+
+def test_a_title_without_edition_mention_is_searched_once(app, tmp_path):
+    app.config.network = True
+    app.deezer = LiteralCatalogue([])
+    folder = _tagged_folder(tmp_path / "album", ["Un", "Deux", "Trois"], album="Inconnu au bataillon")
+
+    library.import_folder(app, str(folder))
+
+    assert app.deezer.searches == ["PNL Inconnu au bataillon"]
+
+
 def test_an_album_already_linked_is_not_searched_again(app, tmp_path):
     folder = _tagged_folder(tmp_path / "album", ["Menace", "Autre temps", "Fin"], album="Deux frères")
     app.config.network = False
