@@ -10,6 +10,18 @@ import { playerStore } from '../player.js';
 import { link } from '../router.js';
 import { plural } from '../fmt.js';
 import { DiscoveriesSection } from './discoveries.js';
+import { offlineStore, device } from '../offline.js';
+
+// Le Mac se tait : l’accueil montre ce qui se joue sans lui, ce qui est sur l’appareil.
+function OnDevice() {
+  const colls = useStore(offlineStore, (s) => s.collections);
+  const d = device();
+  const href = (c) => (c.kind === 'album' ? '/album/' + c.id : c.kind === 'playlist' ? '/playlist/' + c.id
+    : c.kind === 'mix' ? '/mix/' + c.id : c.kind === 'custom-mix' ? '/mes-mix/' + c.id : '/bibliotheque');
+  return html`<${Section} title=${d.here} more="Tout voir" href=${link('/appareil')}>
+    <div class="rail">${colls.map((c) => html`<${Tile} key=${c.key} href=${link(href(c))} cover=${c.cover} title=${c.name}
+      subtitle=${plural(c.trackIds.length, 'titre', 'titres')} />`)}</div></${Section}>`;
+}
 
 // Mes mix : des artistes choisis, retissés chaque jour par le serveur. Une carte par mix, avec la
 // mosaïque de ses artistes, qui ouvre sa page ; sur Mac, le play au survol le lance d’ici.
@@ -60,8 +72,12 @@ function Quick({ tracks }) {
 
 export function HomeView() {
   const { data, error, loading, reload } = useApi('/api/home');
+  const keptCount = useStore(offlineStore, (s) => s.collections.length);
   if (loading && !data) return html`<${Header} /><${Loader} />`;
-  if (error && !data) return html`<${Header} /><${ErrorNotice} error=${error} retry=${reload} />`;
+  if (error && !data) {
+    if (error.code === 'offline' && keptCount) return html`<${Header} /><${OnDevice} />`;
+    return html`<${Header} /><${ErrorNotice} error=${error} retry=${reload} />`;
+  }
   const d = data || {};
   const empty = !d.track_count;
   if (empty) {

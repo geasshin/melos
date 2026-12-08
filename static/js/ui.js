@@ -8,20 +8,40 @@ import * as player from './player.js';
 import { bandFor, fmtTime } from './fmt.js';
 import { back as goBack, forward as forwardHistory, link, navigate } from './router.js';
 import { trackMenu } from './actions.js';
+import { connection } from './api.js';
+import { initOffline, offlineStore, keyOf, progressOf, device } from './offline.js';
 
 // ------------------------------------------------------------------ données
 // useApi('/api/albums/3') → { data, error, loading, reload }. Recharge quand la bibliothèque change.
-export function useApi(path, { deps = [], watchLibrary = true } = {}) {
+// `offline` : la même réponse lue sur l’appareil (offline.js), quand le Mac ne répond pas. Elle
+// s’affiche tout de suite si le Mac est déjà connu muet, puis cède la place au Mac s’il répond.
+export function useApi(path, { deps = [], watchLibrary = true, offline = null } = {}) {
   const libraryVersion = useStore(ui, (s) => (watchLibrary ? s.libraryVersion : 0));
   const [state, setState] = useState({ data: null, error: null, loading: !!path });
   const [nonce, setNonce] = useState(0);
   useEffect(() => {
     if (!path) { setState({ data: null, error: null, loading: false }); return undefined; }
     const ctrl = new AbortController();
+    let settled = false;
+    const local = async () => {
+      if (!offline) return null;
+      await initOffline();
+      return offline() || null;
+    };
     setState((s) => ({ ...s, loading: true, error: null }));
+    if (offline && !connection.reachable) {
+      local().then((data) => { if (data && !settled && !ctrl.signal.aborted) setState({ data, error: null, loading: false, offline: true }); });
+    }
     api.get(path, { signal: ctrl.signal })
-      .then((data) => setState({ data, error: null, loading: false }))
-      .catch((error) => { if (error.name !== 'AbortError') setState((s) => ({ data: s.data, error, loading: false })); });
+      .then((data) => { settled = true; setState({ data, error: null, loading: false }); })
+      .catch(async (error) => {
+        if (error.name === 'AbortError') return;
+        settled = true;
+        const data = error.code === 'offline' ? await local() : null;
+        if (ctrl.signal.aborted) return;
+        if (data) setState({ data, error: null, loading: false, offline: true });
+        else setState((s) => ({ data: s.data, error, loading: false }));
+      });
     return () => ctrl.abort();
   }, [path, libraryVersion, nonce, ...deps]);
   const reload = useCallback(() => setNonce((n) => n + 1), []);
@@ -137,6 +157,8 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
   // naturel pour ouvrir les options d’un titre (ajouter à une playlist, liker, etc.).
   const press = useRef(null);
   const pressed = useRef(false);
+  // Sans le Mac, un titre qui n’est pas sur l’appareil se grise et ne propose rien.
+  if (track.away) return html`<${AwayRow} track=${track} numbered=${numbered} index=${index} showCover=${showCover} showAlbum=${showAlbum} />`;
   const startPress = (e) => {
     if (e.pointerType === 'mouse') return;
     pressed.current = false;
@@ -187,6 +209,33 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
         <${Icon} name="more" /></button>
     </div>
   </div>`;
+}
+
+function AwayRow({ track, numbered, index, showCover, showAlbum }) {
+  return html`<div class=${`trow unavailable away ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''}`}>
+    ${numbered ? html`<span class="idx"><span class="n">${track.track_no || index + 1}</span></span>`
+      : html`<span class="art"><${Cover} src=${track.cover} title=${track.album || track.title} seed=${track.album || track.artist} /></span>`}
+    <div class="txt"><div class="t">${track.title}</div><div class="s"><span class="ellipsis">${track.artist_credit || track.artist}</span></div></div>
+    ${showAlbum && html`<div class="album hide-mobile">${track.album || ''}</div>`}
+    <div class="end"><span class="dur">${fmtTime(track.duration)}</span><span class="more-slot"></span></div>
+  </div>`;
+}
+
+// Ce qu’une collection a sur l’appareil, dans la ligne d’informations de son en-tête : l’icône du
+// téléphone quand tout y est, « 8/12 » pendant le transfert.
+export function KeptMark({ kind, id }) {
+  const info = useStore(offlineStore, (s) => {
+    const c = s.collections.find((x) => x.key === keyOf(kind, id));
+    if (!c) return null;
+    const p = progressOf(c, s);
+    return { done: p.done, total: p.total };
+  });
+  if (!info) return null;
+  const full = info.done >= info.total;
+  const d = device();
+  const label = full ? d.here : `${info.done} sur ${info.total} ${d.to}`;
+  return html`<a class="kept-mark" href=${link('/appareil')} aria-label=${label} title=${label} onClick=${(e) => e.stopPropagation()}>
+    <${Icon} name="phone" />${full ? '' : html`<span>${info.done}/${info.total}</span>`}</a>`;
 }
 
 export function TrackList({ tracks, context, numbered = false, showCover = true, showAlbum = true, menu = {} }) {
@@ -250,7 +299,7 @@ export function useInfinite(onMore, enabled) {
 //   le titre de la page quand celui-ci passe dessous (NavBar), comme dans les apps d’Apple.
 // La recherche n’y figure pas : la barre latérale et les onglets l’ont déjà.
 const ROOT_ROUTES = new Set(['home', 'search', 'library']);
-const LIBRARY_ROUTES = new Set(['album', 'artist', 'playlist']);
+const LIBRARY_ROUTES = new Set(['album', 'artist', 'playlist', 'device']);
 
 function parentOf(name) {
   return LIBRARY_ROUTES.has(name) ? '/bibliotheque' : '/';

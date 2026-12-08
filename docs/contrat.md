@@ -201,6 +201,15 @@ GET /api/stream/<int:track_id>   flux audio du morceau, avec Range
 GET /media/covers/<str:name>     pochette mise en cache, immuable
 ```
 
+### Musique gardée sur l’appareil (hors ligne)
+
+```text
+GET /api/offline/library         toute la bibliothèque, chaque Track avec `size` (octets, null si le fichier manque), et `bytes`
+POST /api/offline/tracks         `{ids}` → `{items: [Track + size], missing: [id], bytes}`, dans l’ordre reçu ; 422 ids_invalid
+GET /api/offline/device          `?name=iPhone` → `{device: {name, collections, track_count, bytes, updated_at} | null}`
+PUT /api/offline/device          remplace le témoin d’un appareil ; une liste vide l’efface (`device: null`)
+```
+
 ## Formes JSON partagées
 
 Produites uniquement par `melos/models.py`, `melos/playlists.py` et `melos/dlqueue.py`.

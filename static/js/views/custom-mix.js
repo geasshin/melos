@@ -4,7 +4,8 @@ import { html, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { openSheet, bumpLibrary, toast, toastError } from '../store.js';
 import { api } from '../api.js';
-import { useApi, Artwork, TrackList, Loader, ErrorNotice, PlayButton, Empty } from '../ui.js';
+import { useApi, Artwork, TrackList, Loader, ErrorNotice, PlayButton, Empty, KeptMark } from '../ui.js';
+import { keepMenuItem, localCustomMix } from '../offline.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
@@ -19,15 +20,16 @@ function ArtistLine({ artists }) {
 }
 
 export function CustomMixView({ params }) {
-  const { data, error, loading, reload } = useApi(`/api/custom-mixes/${params.id}`);
+  const { data, error, loading, reload } = useApi(`/api/custom-mixes/${params.id}`, { offline: () => localCustomMix(params.id) });
   const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing }));
   const imageInput = useRef(null);
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
-  const { mix, tracks } = data;
+  const { mix } = data;
+  const tracks = data.tracks.filter((t) => !t.away);
   const context = { type: 'custom-mix', id: mix.id, name: mix.name };
   const isThis = ctx.c && ctx.c.type === 'custom-mix' && ctx.c.id === mix.id;
-  const empty = !tracks.length;
+  const empty = !data.tracks.length;
 
   const pickImage = async (e) => {
     const file = e.target.files && e.target.files[0];
@@ -49,6 +51,7 @@ export function CustomMixView({ params }) {
 
   const menu = () => openSheet('menu', { title: mix.name, items: [
     ...(empty ? [] : [{ icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) }]),
+    keepMenuItem({ kind: 'custom-mix', id: mix.id, name: mix.name, cover: mix.image || (mix.covers || [])[0] || null, tracks, payload: data, offline: data.offline }),
     { icon: 'edit', label: 'Renommer…', onClick: () => setTimeout(() => openSheet('rename-mix', { id: mix.id, name: mix.name }), 0) },
     // Le sélecteur de fichier doit s’ouvrir dans le geste même : pas de setTimeout ici.
     { icon: 'disc', label: 'Changer l’image…', onClick: () => imageInput.current && imageInput.current.click() },
@@ -64,7 +67,7 @@ export function CustomMixView({ params }) {
           navigate('/');
         } catch (err) { toastError(err); }
       } }), 0) },
-  ] });
+  ].filter(Boolean) });
 
   // Même en-tête que l’album et la playlist : sur iPhone un seul axe, l’aléatoire à gauche du play,
   // le ⋯ à droite (views-extra.css § en-têtes) ; sur Mac la rangée habituelle.
@@ -74,7 +77,7 @@ export function CustomMixView({ params }) {
       <div class="info">
         <div class="kind">Mon mix</div>
         <h1>${mix.name}</h1>
-        <div class="meta"><${ArtistLine} artists=${mix.artists || []} />${empty ? '' : ' · ' + plural(tracks.length, 'titre', 'titres')}${mix.duration ? ' · ' + fmtTotal(mix.duration) : ''}</div>
+        <div class="meta"><${ArtistLine} artists=${mix.artists || []} />${empty ? '' : ' · ' + plural(data.tracks.length, 'titre', 'titres')}${mix.duration ? ' · ' + fmtTotal(mix.duration) : ''}<${KeptMark} kind="custom-mix" id=${mix.id} /></div>
         <div class="actions">
           ${!empty && html`<${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire le mix'}
             onClick=${() => (isThis ? player.toggle() : player.playList(tracks, 0, context))} />
@@ -85,6 +88,6 @@ export function CustomMixView({ params }) {
       </div>
     </div>
     ${empty ? html`<${Empty} title="Rien à écouter pour l’instant" text="Aime des titres de ces artistes : ils arriveront ici." />`
-      : html`<${TrackList} tracks=${tracks} context=${context} />`}
+      : html`<${TrackList} tracks=${data.tracks} context=${context} />`}
   `;
 }

@@ -2,8 +2,9 @@
 // iOS : l’élément audio HTML + l’API Media Session jouent écran verrouillé (mesuré le 4 décembre 2026) ;
 // l’API Web Audio ne le fait pas, elle n’est donc jamais utilisée ici.
 import { createStore, toast, toastError, ui } from './store.js';
-import { api } from './api.js';
+import { api, connection } from './api.js';
 import { absoluteUrl } from './fmt.js';
+import { initOffline, isKept, localBlobUrl, offlineStore } from './offline.js';
 
 const audio = document.getElementById('audio');
 
@@ -80,6 +81,10 @@ document.addEventListener('visibilitychange', () => {
 let counted = false;
 let errorsInRow = 0;
 let pendingSeek = null;
+// La copie locale en URL blob: : le secours quand le service worker ne sert pas la réserve.
+let blobUrl = null;
+let blobFor = null;
+function dropBlob() { if (blobUrl) URL.revokeObjectURL(blobUrl); blobUrl = null; blobFor = null; }
 
 function load(index, { autoplay = true, position = 0 } = {}) {
   const s = st();
@@ -87,8 +92,10 @@ function load(index, { autoplay = true, position = 0 } = {}) {
   if (!track) return;
   primed = false;
   counted = false;
+  dropBlob();
   set({ index, position, duration: track.duration || 0, buffered: 0, buffering: autoplay });
   pendingSeek = position > 0 ? position : null;
+  // Une seule adresse par titre : le service worker la sert depuis l’appareil quand il l’a.
   audio.src = track.stream;
   audio.load();
   applyVolume();
@@ -143,10 +150,31 @@ export function toggle() {
 export function play() { if (audio.paused) toggle(); }
 export function pause() { if (!audio.paused) audio.pause(); }
 
+// Sans le Mac, seuls les titres gardés sur l’appareil se jouent : on passe les autres sans bruit.
+const playable = (t) => !!t && (connection.reachable || isKept(t.id));
+function step(from, dir, wrap) {
+  const q = st().queue;
+  for (let k = 1; k <= q.length; k++) {
+    let i = from + dir * k;
+    if (i < 0 || i >= q.length) {
+      if (!wrap) return -1;
+      i = (i + q.length) % q.length;
+    }
+    if (playable(q[i])) return i;
+  }
+  return -1;
+}
+
 export function next(auto = false) {
   const s = st();
   if (!s.queue.length) return;
   if (auto && s.repeat === 'one') { audio.currentTime = 0; audio.play().catch(() => {}); return; }
+  if (!connection.reachable) {
+    const i = step(s.index, 1, s.repeat === 'all' || !auto);
+    if (i >= 0) { load(i); return; }
+    set({ playing: false }); audio.pause(); persistSoon(true);
+    return;
+  }
   if (s.index + 1 < s.queue.length) load(s.index + 1);
   else if (s.repeat === 'all') load(0);
   else if (auto) { set({ playing: false }); audio.pause(); audio.currentTime = 0; set({ position: 0 }); persistSoon(true); }
@@ -157,6 +185,11 @@ export function prev() {
   const s = st();
   if (!s.queue.length) return;
   if (audio.currentTime > 3 || s.index === 0) { seek(0); return; }
+  if (!connection.reachable) {
+    const i = step(s.index, -1, false);
+    if (i >= 0) load(i); else seek(0);
+    return;
+  }
   load(s.index - 1);
 }
 
@@ -428,11 +461,29 @@ audio.addEventListener('ended', () => {
 audio.addEventListener('error', () => {
   if (primed || !audio.src || audio.src === SILENT) return;
   const t = current();
+  // Titre sur l’appareil mais flux refusé (pas de service worker, Mac muet) : la copie locale en blob:.
+  if (t && blobFor !== t.id && !(blobUrl && audio.src === blobUrl)) {
+    const at = audio.currentTime || st().position || 0;
+    const id = t.id;
+    blobFor = id;
+    localBlobUrl(id).then((url) => {
+      if (!url || !current() || current().id !== id) { if (url) URL.revokeObjectURL(url); reportPlaybackError(t); return; }
+      blobUrl = url;
+      pendingSeek = at > 0 ? at : null;
+      audio.src = url;
+      audio.load();
+      audio.play().catch(() => set({ playing: false }));
+    });
+    return;
+  }
+  reportPlaybackError(t);
+});
+function reportPlaybackError(t) {
   errorsInRow += 1;
   set({ playing: false, buffering: false });
   toast(t ? `Lecture impossible : « ${t.title} »` : 'Lecture impossible.', { kind: 'error' });
   if (errorsInRow < Math.min(3, st().queue.length) && st().index + 1 < st().queue.length) setTimeout(() => next(), 1200);
-});
+}
 
 // ------------------------------------------------------------------ reprise de la dernière lecture
 let persistTimer = null;
@@ -479,8 +530,28 @@ export async function restore() {
         return;
       }
     }
-  } catch { /* serveur muet : on démarre vide */ }
+  } catch {
+    // Le Mac se tait : la dernière file connue de cet appareil, réduite à ce qu’il garde.
+    if (await restoreLocal()) return;
+  }
   set({ ready: true });
+}
+
+async function restoreLocal() {
+  try {
+    await initOffline();
+    const snap = JSON.parse(localStorage.getItem('melos-player') || 'null');
+    if (!snap || !Array.isArray(snap.queue)) return false;
+    const kept = offlineStore.get().tracks;
+    const curId = snap.queue[snap.index || 0];
+    const queue = snap.queue.map((id) => kept[id] && kept[id].track).filter(Boolean);
+    if (!queue.length) return false;
+    const at = Math.max(0, queue.findIndex((t) => t.id === curId));
+    userVolume = typeof snap.volume === 'number' ? snap.volume : 1;
+    set({ queue, original: null, shuffle: false, repeat: snap.repeat || 'all', volume: userVolume, context: snap.context || null, ready: true });
+    load(at, { autoplay: false, position: queue[at].id === curId ? snap.position || 0 : 0 });
+    return true;
+  } catch { return false; }
 }
 
 // Raccourcis clavier (bureau) : espace, flèches.

@@ -3,7 +3,8 @@ import { html, useState, useEffect, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { openSheet, bumpLibrary, toast, toastError } from '../store.js';
 import { api } from '../api.js';
-import { useApi, Cover, Artwork, TrackList, Loader, ErrorNotice, PlayButton, Empty, Band, onPhone } from '../ui.js';
+import { useApi, Cover, Artwork, TrackList, Loader, ErrorNotice, PlayButton, Empty, Band, onPhone, KeptMark } from '../ui.js';
+import { keepMenuItem, localPlaylist } from '../offline.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
@@ -41,20 +42,21 @@ function Reorder({ playlist, tracks, done }) {
 }
 
 export function PlaylistView({ params }) {
-  const { data, error, loading, reload } = useApi(`/api/playlists/${params.id}`);
+  const { data, error, loading, reload } = useApi(`/api/playlists/${params.id}`, { offline: () => localPlaylist(params.id) });
   const [editing, setEditing] = useState(false);
   const imageInput = useRef(null);
   const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing }));
   useEffect(() => setEditing(false), [params.id]);
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
-  const { playlist, tracks } = data;
+  const { playlist } = data;
+  const tracks = data.tracks.filter((t) => !t.away);
   const radar = playlist.kind === 'radar';
   const context = { type: radar ? 'radar' : 'playlist', id: playlist.id, name: playlist.name };
   const isThis = ctx.c && ctx.c.type === context.type && ctx.c.id === playlist.id;
   // Ajouter des titres est une action de l’en-tête, à côté de Lire : un seul chemin, toujours visible.
   const canAdd = playlist.editable && !radar;
-  const empty = !tracks.length;
+  const empty = !data.tracks.length;
   const canImage = playlist.editable && !radar;
   // Une image choisie sur l’appareil remplace la mosaïque, sur la page comme sur la carte.
   const pickImage = async (e) => {
@@ -79,6 +81,7 @@ export function PlaylistView({ params }) {
     ...(empty ? [{ icon: 'search', label: 'Chercher des titres', onClick: () => navigate('/recherche') }] : [
       ...(onPhone() ? [{ icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(tracks, context) }] : []),
       { icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
+      keepMenuItem({ kind: 'playlist', id: playlist.id, name: playlist.name, cover: (playlist.covers || [])[0] || playlist.image || null, tracks, payload: data, offline: data.offline }),
       { icon: 'file', label: 'Exporter en M3U', href: `/api/playlists/${playlist.id}/export.m3u` },
       { icon: 'file', label: 'Exporter en CSV', href: `/api/playlists/${playlist.id}/export.csv` },
     ]),
@@ -93,7 +96,7 @@ export function PlaylistView({ params }) {
         title: 'Supprimer la playlist ?', text: `« ${playlist.name} » disparaît. Les morceaux restent dans ta bibliothèque.`, confirmLabel: 'Supprimer',
         onConfirm: async () => { if (await actions.deletePlaylist(playlist.id)) navigate('/bibliotheque/playlists'); } }), 0) },
     ] : []),
-  ] });
+  ].filter(Boolean) });
   // iPhone : ni étiquette « Playlist » ni bande sous le titre (la pochette porte déjà l’encre de la
   // playlist) ; ajouter, lire et ⋯ sur une rangée, l’aléatoire et le tri passent dans le ⋯. Vide,
   // l’en-tête ne garde que la pochette et le nom, et l’état vide offre une action, ajouter des titres,
@@ -105,7 +108,7 @@ export function PlaylistView({ params }) {
         ${!radar && html`<div class="kind">Playlist</div>`}
         <h1>${playlist.name}</h1>
         <${Band} seed=${playlist.name} />
-        <div class="meta">${plural(playlist.track_count, 'titre', 'titres')}${playlist.duration ? ' · ' + fmtTotal(playlist.duration) : ''}</div>
+        <div class="meta">${plural(playlist.track_count, 'titre', 'titres')}${playlist.duration ? ' · ' + fmtTotal(playlist.duration) : ''}<${KeptMark} kind="playlist" id=${playlist.id} /></div>
         <div class="actions">
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire la playlist'}
             onClick=${() => (isThis ? player.toggle() : player.playList(tracks, 0, context))} />
@@ -123,7 +126,7 @@ export function PlaylistView({ params }) {
       ${canAdd && html`<button class="icon-btn hide-desktop" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>`}
       <a class=${'btn btn-secondary' + (canAdd ? ' hide-mobile' : '')} href=${link('/recherche')}><${Icon} name="search" />Chercher</a></${Empty}>`}
     ${editing ? html`<${Reorder} playlist=${playlist} tracks=${tracks} done=${(changed) => { setEditing(false); if (changed) reload(); }} />`
-      : html`<${TrackList} tracks=${tracks} context=${context} menu=${{ playlistId: playlist.id, playlistEditable: playlist.editable }} />`}
+      : html`<${TrackList} tracks=${data.tracks} context=${context} menu=${{ playlistId: playlist.id, playlistEditable: playlist.editable }} />`}
   `;
 }
 export { fmtTime };
