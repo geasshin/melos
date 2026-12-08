@@ -5,7 +5,7 @@ Serves the local cache when it exists, otherwise asks LRCLIB once. The response 
 404 with a French message, a transport problem a 502/503.
 
 The search reads the full-text index (schema 12) and never touches the network:
-{items: [{track: Track, line}]}, liked tracks only, 30 at most. A query shorter than
+{items: [{track: Track, line, parts: [{text, match}]}]}, liked tracks only, 30 at most. A query shorter than
 three characters is an empty list, not an error.
 """
 from __future__ import annotations

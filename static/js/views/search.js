@@ -3,7 +3,7 @@ import { html, useState, useEffect, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { api, qs } from '../api.js';
 import { toast, toastError, bumpLibrary } from '../store.js';
-import { Cover, TrackList, Tile, Ring, Loader, ErrorNotice, BusyLabel } from '../ui.js';
+import { Cover, TrackList, TrackRow, Tile, Ring, Loader, ErrorNotice, BusyLabel } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
@@ -84,6 +84,33 @@ function BestCard({ c, state, liked, onPick, onLike, reference }) {
   </div>`;
 }
 
+// Recherche par paroles : le serveur ne cherche qu’à partir de trois caractères, on ne l’interroge pas avant.
+const LYRICS_MIN = 3;
+const SHOWN = 6;
+const NNBSP = '\u202f';
+
+// Avant la phrase trouvée, on garde au plus ce contexte : la ligne tient sur deux lignes, et une phrase
+// placée en fin de vers long tomberait sinon sous la coupe.
+const LEAD = 28;
+
+function trimLead(parts) {
+  const first = parts.findIndex((p) => p.match);
+  if (first < 0) return parts;
+  const before = parts.slice(0, first).map((p) => p.text).join('');
+  if (before.length <= LEAD) return parts;
+  let tail = before.slice(-LEAD);
+  const space = tail.indexOf(' ');
+  if (space >= 0 && space < tail.length - 1) tail = tail.slice(space + 1);
+  return [{ text: '…' + tail, match: false }, ...parts.slice(first)];
+}
+
+// La ligne de paroles, la phrase cherchée en valeur. `parts` vient du serveur (mêmes règles que l’index :
+// accents et casse ignorés) ; joints, les morceaux redonnent la ligne.
+function LyricLine({ item }) {
+  const parts = trimLead(item.parts && item.parts.length ? item.parts : [{ text: item.line, match: false }]);
+  return html`«${NNBSP}${parts.map((p) => (p.match ? html`<mark>${p.text}</mark>` : p.text))}${NNBSP}»`;
+}
+
 function isSpotifyLink(q) { return /open\.spotify\.com\/(intl-[a-z]+\/)?(playlist|album)\/|spotify:(playlist|album):/i.test(q); }
 
 export function SearchView({ query }) {
@@ -91,6 +118,7 @@ export function SearchView({ query }) {
   const local = useDebounced(q.trim(), 180);
   const remote = useDebounced(q.trim(), 450);
   const [loc, setLoc] = useState(null);
+  const [lyr, setLyr] = useState(null);
   const [cat, setCat] = useState({ data: null, error: null, loading: false });
   const [states, setStates] = useState({});
   const inputRef = useRef(null);
@@ -107,6 +135,14 @@ export function SearchView({ query }) {
     if (local.length < 1) { setLoc(null); return undefined; }
     const ctrl = new AbortController();
     api.get('/api/search/local' + qs({ q: local }), { signal: ctrl.signal }).then(setLoc).catch(() => {});
+    return () => ctrl.abort();
+  }, [local]);
+
+  // Une phrase chantée se cherche toute seule : pas de bouton, la saisie suffit.
+  useEffect(() => {
+    if (local.length < LYRICS_MIN || isSpotifyLink(local)) { setLyr(null); return undefined; }
+    const ctrl = new AbortController();
+    api.get('/api/search/lyrics' + qs({ q: local }), { signal: ctrl.signal }).then(setLyr).catch(() => {});
     return () => ctrl.abort();
   }, [local]);
 
@@ -167,6 +203,11 @@ export function SearchView({ query }) {
   };
 
   const lt = loc && loc.tracks || [];
+  // Un titre déjà montré dans la bibliothèque ne revient pas sous « Dans les paroles » : la section ne
+  // parle que si une phrase mène à un titre que la recherche de titres n’a pas trouvé.
+  const shown = new Set(lt.slice(0, SHOWN).map((t) => t.id));
+  const lyricHits = q.trim().length >= LYRICS_MIN ? (lyr && lyr.items || []).filter((it) => !shown.has(it.track.id)).slice(0, SHOWN) : [];
+  const lyricTracks = lyricHits.map((it) => it.track);
   const data = cat.data;
   const best = data && data.best && !data.needs_choice ? data.best : null;
   const others = data ? data.candidates.filter((c) => !best || c.video_id !== best.video_id) : [];
@@ -187,10 +228,16 @@ export function SearchView({ query }) {
 
     ${lt.length > 0 && html`<section class="section flush">
       <div class="section-head pad"><h2 class="sec-title">Dans ta bibliothèque</h2></div>
-      <${TrackList} tracks=${lt.slice(0, 6)} context=${{ type: 'search', name: 'Recherche' }} />
+      <${TrackList} tracks=${lt.slice(0, SHOWN)} context=${{ type: 'search', name: 'Recherche' }} />
     </section>`}
     ${loc && loc.albums && loc.albums.length > 0 && html`<section class="section"><div class="rail">${loc.albums.map((a) => html`<${Tile} key=${'al' + a.id} href=${link('/album/' + a.id)} cover=${a.cover} title=${a.title} subtitle=${'Album · ' + a.artist} />`)}
       ${(loc.artists || []).map((a) => html`<${Tile} key=${'ar' + a.id} artist href=${link('/artiste/' + a.id)} cover=${a.image} round title=${a.name} subtitle="Artiste" />`)}</div></section>`}
+
+    ${lyricHits.length > 0 && html`<section class="section flush lyric-hits">
+      <div class="section-head pad"><h2 class="sec-title">Dans les paroles</h2></div>
+      <div class="tracks">${lyricHits.map((it, i) => html`<${TrackRow} key=${'ly' + it.track.id} track=${it.track} list=${lyricTracks} index=${i}
+        context=${{ type: 'search', name: 'Recherche' }} note=${html`<${LyricLine} item=${it} />`} />`)}</div>
+    </section>`}
 
     ${q.trim().length >= 2 && !isSpotifyLink(q) && html`<section class="section flush">
       <div class="section-head pad"><h2 class="sec-title">Catalogue</h2>

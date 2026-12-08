@@ -230,4 +230,47 @@ def test_search_route_answers_short_queries_with_an_empty_list(app, client, tmp_
     assert status == 200
     assert body["items"][0]["track"]["id"] == track_id
     assert body["items"][0]["line"] == "Première ligne"
-    assert set(body["items"][0]) == {"track", "line"}
+    assert set(body["items"][0]) == {"track", "line", "parts"}
+    assert body["items"][0]["parts"] == [{"text": "Première", "match": True},
+                                         {"text": " ligne", "match": False}]
+
+
+# ---------------------------------------------------------------- highlight
+
+def test_parts_set_the_searched_words_apart_accents_and_case_ignored():
+    parts = lyrics._line_parts("Je T’AIME, à la folie", lyrics._terms("t'aime a la"))
+    assert "".join(part["text"] for part in parts) == "Je T’AIME, à la folie"
+    # Les mots voisins trouvés font un seul surlignage, séparateurs compris.
+    assert parts == [{"text": "Je ", "match": False},
+                     {"text": "T’AIME, à la", "match": True},
+                     {"text": " folie", "match": False}]
+
+
+def test_parts_mark_every_place_and_never_a_fragment_of_a_word():
+    parts = lyrics._line_parts("La nuit, la nuitée, la nuit", lyrics._terms("nuit"))
+    assert [part["text"] for part in parts if part["match"]] == ["nuit", "nuit"]
+    assert "".join(part["text"] for part in parts) == "La nuit, la nuitée, la nuit"
+
+
+def test_parts_of_a_line_without_the_words_is_the_line_alone():
+    assert lyrics._line_parts("Première ligne", ["absent"]) == [{"text": "Première ligne", "match": False}]
+    assert lyrics._line_parts("", ["absent"]) == []
+
+
+def test_parts_survive_characters_outside_the_basic_plane(app, tmp_path):
+    track_id = add_liked(app, tmp_path)
+    fetch(app, track_id, client=FakeClient([lrclib_row(synced="[00:01.00]🔥 Le feu brûle 🔥 encore")]))
+    item = lyrics.search(app, "brule encore")[0]
+    assert item["line"] == "🔥 Le feu brûle 🔥 encore"
+    assert [part["text"] for part in item["parts"] if part["match"]] == ["brûle 🔥 encore"]
+
+
+def test_a_query_under_three_characters_finds_nothing_even_when_a_word_matches(app, client, tmp_path):
+    track_id = add_liked(app, tmp_path)
+    fetch(app, track_id, client=FakeClient([lrclib_row(synced="[00:01.00]On y va\n[00:03.00]Encore")]))
+
+    # « on » est un mot des paroles : sans le seuil, il rendrait le titre à chaque frappe.
+    status, body = client.get("/api/search/lyrics?q=on")
+    assert status == 200 and body == {"items": []}
+    status, body = client.get("/api/search/lyrics?q=on%20y")
+    assert [item["track"]["id"] for item in body["items"]] == [track_id]

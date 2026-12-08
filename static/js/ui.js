@@ -130,7 +130,7 @@ export function RowArt({ track, playing = false }) {
   </span>`;
 }
 
-export function TrackRow({ track, list, index, context, numbered = false, showCover = true, showAlbum = true, menu = {}, onPlay, trailing }) {
+export function TrackRow({ track, list, index, context, numbered = false, showCover = true, showAlbum = true, menu = {}, onPlay, trailing, note }) {
   const now = useStore(playerStore, (s) => ({ id: (s.queue[s.index] || {}).id, playing: s.playing }));
   const isCurrent = now.id === track.id;
   // Appui long sur un écran tactile : le clic droit n’existe pas sur iPhone, et c’est le geste
@@ -177,6 +177,7 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
         ${track.liked && html`<span class="heart" title="Liké"><${Icon} name="heart-fill" /></span>`}
         <span class="ellipsis">${track.artist_credit || track.artist}${!showAlbum || !track.album ? '' : html`<span class="hide-desktop"> · ${track.album}</span>`}</span>
       </div>
+      ${note && html`<div class="note">${note}</div>`}
     </div>
     ${showAlbum && html`<div class="album hide-mobile">${track.album_id ? html`<a href=${link('/album/' + track.album_id)} onClick=${(e) => e.stopPropagation()}>${track.album}</a>` : ''}</div>`}
     <div class="end">

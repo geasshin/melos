@@ -604,8 +604,9 @@ en premier. `audio_files` ne compte que les formats jouables, comme avant.
 GET  /api/discoveries              → {week: "2026-W49", items: [Track Deezer + in_library, liked]}
                                      un titre non possédé : in_library et liked valent null ;
                                      même forme que les titres de /api/deezer/albums/<id>
-GET  /api/search/lyrics?q=         → {items: [{track: Track, line}]} ; 30 au plus, titres aimés
-                                     seulement ; q de moins de 3 caractères : items vide
+GET  /api/search/lyrics?q=         → {items: [{track: Track, line, parts: [{text, match}]}]} ;
+                                     30 au plus, titres aimés seulement ; q de moins de
+                                     3 caractères : items vide
 ```
 
 Le bilan au mois (`?month=` ou `period=month`) réutilise le calcul de l’année avec des bornes de
@@ -626,6 +627,12 @@ titre de la semaine précédente, sont écartés. La sélection est gardée en r
 (`discoveries:<semaine ISO>`), la semaine précédente reste pour l’exclusion, les plus vieilles
 partent. Elle se construit à la demande, ou le lundi par le planificateur ; réseau coupé : liste vide,
 rien n’est écrit.
+
+`line` est le premier vers qui porte tous les mots cherchés (à défaut, le premier qui en porte un).
+`parts` le découpe pour l’écran : joints, les morceaux redonnent `line` à l’identique ; `match` est vrai
+sur un mot de la requête, accents et casse ignorés comme dans l’index, et des mots trouvés voisins
+forment un seul morceau avec ce qui les sépare. Des morceaux plutôt que des positions : Python compte
+en points de code, JavaScript en unités UTF-16, et un emoji dans un vers décalerait tout.
 
 Les paroles trouvées entrent dans l’index plein texte `lyrics_fts` (schéma 12 : `track_id` non
 indexé, texte brut, tokenizer `unicode61 remove_diacritics 2`) ; supprimer un titre emporte sa ligne

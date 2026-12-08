@@ -29,9 +29,10 @@ network is on, and walks the library by id so every liked track gets its turn. T
 seven-day negative cache is the brake: a track LRCLIB does not know is not asked again
 before it expires.
 
-`search(app, query)` returns `[{"track": Track, "line": ...}]` for liked tracks whose
-indexed lyrics contain every word of the query, accents and case ignored. The line is the
-first one holding all the words.
+`search(app, query)` returns `[{"track": Track, "line": ..., "parts": [{text, match}]}]` for
+liked tracks whose indexed lyrics contain every word of the query, accents and case ignored.
+The line is the first one holding all the words; `parts` cuts it so the screen can set the
+searched words apart (joined, the pieces give the line back).
 """
 from __future__ import annotations
 
@@ -579,6 +580,36 @@ def _best_line(text: str, terms: list[str]) -> str:
     return lines[0]
 
 
+def _line_parts(line: str, terms: list[str]) -> list[dict]:
+    """The line cut into `{text, match}` pieces that join back to it exactly.
+
+    A word matches when it equals a word of the query, accents and case ignored (the
+    rule of the index). Neighbouring matched words form one piece with what separates
+    them, so a phrase reads as one highlight. Pieces rather than offsets: Python counts
+    code points and JavaScript UTF-16 units, and an emoji in a line would shift every mark.
+    """
+    wanted = {key for key in (name_key(term) for term in terms) if key}
+    parts: list[dict] = []
+    pos = 0
+    previous_hit = False
+    for match in _WORD_RE.finditer(line):
+        hit = name_key(match.group()) in wanted
+        if not hit:
+            previous_hit = False
+            continue
+        if previous_hit and parts and parts[-1]["match"]:
+            parts[-1]["text"] += line[pos:match.end()]
+        else:
+            if match.start() > pos:
+                parts.append({"text": line[pos:match.start()], "match": False})
+            parts.append({"text": match.group(), "match": True})
+        pos = match.end()
+        previous_hit = True
+    if pos < len(line):
+        parts.append({"text": line[pos:], "match": False})
+    return parts
+
+
 def search(app, query: str, limit: int = SEARCH_LIMIT) -> list[dict]:
     """Liked tracks whose indexed lyrics contain every word of `query`, kept to `limit`."""
     query = (query or "").strip()
@@ -600,5 +631,10 @@ def search(app, query: str, limit: int = SEARCH_LIMIT) -> list[dict]:
         log.info("lyrics search failed: %s", exc)
         return []
     by_id = {track["id"]: track for track in tracks}
-    return [{"track": by_id[row["track_id"]], "line": _best_line(row["text"], terms)}
-            for row in rows if row["track_id"] in by_id]
+    items = []
+    for row in rows:
+        if row["track_id"] not in by_id:
+            continue
+        line = _best_line(row["text"], terms)
+        items.append({"track": by_id[row["track_id"]], "line": line, "parts": _line_parts(line, terms)})
+    return items
