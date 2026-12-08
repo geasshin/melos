@@ -8,6 +8,7 @@ import * as player from './player.js';
 import { bandFor, fmtTime } from './fmt.js';
 import { back as goBack, forward as forwardHistory, link, navigate } from './router.js';
 import { trackMenu } from './actions.js';
+import { useTrackDrag } from './panel.js';
 
 // ------------------------------------------------------------------ données
 // useApi('/api/albums/3') → { data, error, loading, reload }. Recharge quand la bibliothèque change.
@@ -133,6 +134,8 @@ export function RowArt({ track, playing = false }) {
 export function TrackRow({ track, list, index, context, numbered = false, showCover = true, showAlbum = true, menu = {}, onPlay, trailing, note }) {
   const now = useStore(playerStore, (s) => ({ id: (s.queue[s.index] || {}).id, playing: s.playing }));
   const isCurrent = now.id === track.id;
+  // Une playlist ouverte dans le panneau du Mac reçoit la ligne qu’on y glisse (panel.js) ; sinon rien.
+  const drag = useTrackDrag(track);
   // Appui long sur un écran tactile : le clic droit n’existe pas sur iPhone, et c’est le geste
   // naturel pour ouvrir les options d’un titre (ajouter à une playlist, liker, etc.).
   const press = useRef(null);
@@ -166,7 +169,7 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
         <span class="hover-play" aria-hidden="true"><${Icon} name=${isCurrent && now.playing ? 'pause' : 'play'} /></span>
       </span>`
     : html`<${RowArt} track=${track} playing=${isCurrent && now.playing} />`;
-  return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''} ${isCurrent ? 'playing' : ''}`} role="button" tabindex="0"
+  return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''} ${isCurrent ? 'playing' : ''}`} role="button" tabindex="0" data-track=${track.id} ...${drag}
       onClick=${play} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }}
       onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context, ...menu }); }}
       onPointerDown=${startPress} onPointerUp=${endPress} onPointerCancel=${endPress} onPointerMove=${endPress}>

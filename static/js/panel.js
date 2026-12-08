@@ -1,48 +1,72 @@
-// Panneau de droite (Mac, 900 px et plus) : paroles, file d’attente, fiche du morceau en cours.
-// Un seul contenu à la fois, refermable, et l’état survit à la navigation : la page centrale change,
-// le panneau reste. Sur iPhone, les mêmes entrées ouvrent la feuille des paroles ou la page de la file.
+// Panneau de droite (Mac, 900 px et plus) : paroles, file d’attente, fiche du morceau en cours, et,
+// à partir de 1 100 px, un album ou une playlist (H3). Un seul contenu à la fois, refermable, et l’état
+// survit à la navigation : la page centrale change, le panneau reste. Une playlist tenue par le panneau
+// reçoit les titres qu’on y dépose depuis la page centrale (H2). Sur iPhone, les mêmes entrées ouvrent la
+// feuille des paroles ou la page de la file ; un album ou une playlist s’ouvrent en page.
 import { html, useState, useEffect, useRef } from './h.js';
 import { Icon } from './icons.js';
-import { ui, useStore, createStore, openSheet } from './store.js';
+import { ui, useStore, createStore, openSheet, toastError } from './store.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
-import { useApi, Cover, ErrorNotice, RowArt, BandChip, Loader } from './ui.js';
+import { useApi, Cover, Artwork, ErrorNotice, RowArt, BandChip, Loader, TrackRow, PlayButton, Ring } from './ui.js';
 import { link, navigate } from './router.js';
-import { fmtTime, plural } from './fmt.js';
+import { fmtTime, fmtTotal, plural } from './fmt.js';
+import { addToPlaylist } from './actions.js';
 
 const WIDE = '(min-width: 900px)';
+// Un album ou une playlist dans le panneau demande la place de deux pages : en dessous, ils s’ouvrent
+// en page, comme avant.
+const PAGE_WIDE = '(min-width: 1100px)';
 const KEY = 'melos-panel';
-const KINDS = ['lyrics', 'queue', 'track'];
-const TITLES = { lyrics: 'Paroles', queue: 'File d’attente', track: 'Morceau' };
+const KINDS = ['lyrics', 'queue', 'track', 'album', 'playlist'];
+const PAGES = ['album', 'playlist'];
+const TITLES = { lyrics: 'Paroles', queue: 'File d’attente', track: 'Morceau', album: 'Album', playlist: 'Playlist' };
 // Au-delà, la file se lit en entier sur sa page (/file) : le panneau en montre le début.
 const QUEUE_LIMIT = 50;
+// Le type des données d’un titre qu’on glisse : rien d’autre (un lien, un fichier, du texte) n’entre.
+export const TRACK_TYPE = 'application/x-melos-track';
 
-function savedKind() {
-  try { const k = localStorage.getItem(KEY); return KINDS.includes(k) ? k : null; } catch { return null; }
+function saved() {
+  try {
+    const kind = localStorage.getItem(KEY);
+    if (!KINDS.includes(kind)) return { kind: null, id: null };
+    if (!PAGES.includes(kind)) return { kind, id: null };
+    const id = Number(localStorage.getItem(KEY + '-id'));
+    return id > 0 ? { kind, id } : { kind: null, id: null };
+  } catch { return { kind: null, id: null }; }
 }
 
 // kind : contenu ouvert (null = fermé). track : paroles d’un titre précis, ouvertes depuis son menu ;
-// null, les paroles suivent ce qui joue.
-export const panelStore = createStore({ kind: savedKind(), track: null });
+// null, les paroles suivent ce qui joue. id : l’album ou la playlist tenus par le panneau. target : la
+// playlist qui accepte un dépôt ({id, name}), posée quand ses données sont là et qu’elle est modifiable.
+// drag : le titre qu’on glisse ; over : il survole le panneau. fresh : le titre qui vient d’arriver.
+const start0 = saved();
+export const panelStore = createStore({ kind: start0.kind, id: start0.id, track: null, target: null, drag: null, over: false, fresh: null });
 let trigger = null;
 
-function persist(kind) {
-  try { if (kind) localStorage.setItem(KEY, kind); else localStorage.removeItem(KEY); } catch { /* navigation privée */ }
+function persist(kind, id = null) {
+  try {
+    if (kind) localStorage.setItem(KEY, kind); else localStorage.removeItem(KEY);
+    if (kind && id) localStorage.setItem(KEY + '-id', String(id)); else localStorage.removeItem(KEY + '-id');
+  } catch { /* navigation privée */ }
 }
 
 export const isWide = () => window.matchMedia(WIDE).matches;
+export const isPageWide = () => window.matchMedia(PAGE_WIDE).matches;
 
-export function useWide() {
-  const [wide, setWide] = useState(isWide);
+function useMedia(query) {
+  const [on, setOn] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {
-    const mq = window.matchMedia(WIDE);
-    const on = () => setWide(mq.matches);
-    mq.addEventListener('change', on);
-    on();
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return wide;
+    const mq = window.matchMedia(query);
+    const change = () => setOn(mq.matches);
+    mq.addEventListener('change', change);
+    change();
+    return () => mq.removeEventListener('change', change);
+  }, [query]);
+  return on;
 }
+
+export function useWide() { return useMedia(WIDE); }
 
 // Au clavier (Entrée, Espace : `detail` vaut 0), le focus entre dans le panneau ; à la souris, il
 // reste sur le bouton, qui ne s’allume pas d’un anneau qu’on n’a pas demandé.
@@ -53,7 +77,7 @@ function focusPanelSoon() {
   }));
 }
 
-export function openPanel(kind, { track = null, from = null, keyboard = false } = {}) {
+export function openPanel(kind, { track = null, id = null, from = null, keyboard = false } = {}) {
   trigger = from || null;
   if (!from) {
     // Ouvert depuis un menu : la feuille rend le focus à son déclencheur en se fermant, c’est lui
@@ -63,15 +87,17 @@ export function openPanel(kind, { track = null, from = null, keyboard = false } 
       if (!trigger && el && el !== document.body && !el.closest('.panel')) trigger = el;
     }, 0);
   }
-  panelStore.set({ kind, track });
-  persist(kind);
+  const s = panelStore.get();
+  const same = s.kind === kind && s.id === id;
+  panelStore.set({ kind, track, id, target: same ? s.target : null });
+  persist(kind, id);
   if (keyboard) focusPanelSoon();
 }
 
 export function closePanel({ restoreFocus = false } = {}) {
   const { kind } = panelStore.get();
   if (!kind) return;
-  panelStore.set({ kind: null, track: null });
+  panelStore.set({ kind: null, track: null, id: null, target: null });
   persist(null);
   if (restoreFocus) {
     const alive = trigger && trigger.isConnected && trigger.offsetParent !== null;
@@ -80,6 +106,135 @@ export function closePanel({ restoreFocus = false } = {}) {
   }
   trigger = null;
 }
+
+// ------------------------------------------------------------------ une page dans le panneau (H3)
+const pageHref = (type, id) => (type === 'album' ? '/album/' : '/playlist/') + id;
+
+// Un album ou une playlist dans le panneau ; sous 1 100 px, la page s’ouvre au centre comme avant.
+export function openPage(type, id, opts = {}) {
+  if (!PAGES.includes(type) || !(id > 0)) return;
+  if (!isPageWide()) { navigate(pageHref(type, id)); return; }
+  ui.set({ playerOpen: false });
+  openPanel(type, { id: Number(id), ...opts });
+}
+
+// L’entrée de menu, pour une vue qui veut la proposer dans son ⋯ (album, playlist).
+export function panelMenuItem(type, id) {
+  return isPageWide() ? { icon: 'chevron-right', label: 'Ouvrir dans le panneau', onClick: () => openPage(type, id) } : null;
+}
+
+// Un lien vers un album ou une playlist de la bibliothèque : carte, ligne de la barre latérale, colonne
+// album d’une ligne de titre.
+const PAGE_LINK = /^#\/(album|playlist)\/(\d+)$/;
+function pageOfLink(a) {
+  const m = a && (a.getAttribute('href') || '').match(PAGE_LINK);
+  return m ? { type: m[1], id: Number(m[2]) } : null;
+}
+function linkName(a) {
+  const el = a.querySelector('.t, .ellipsis') || a;
+  return (el.textContent || '').trim();
+}
+// En-tête de la page centrale quand elle montre un album ou une playlist : son clic droit aussi.
+function pageOfHero(target) {
+  if (!target.closest('#main .hero')) return null;
+  const r = ui.get().route || {};
+  if ((r.name === 'album' || r.name === 'playlist') && Number(r.params && r.params.id) > 0) {
+    const h1 = document.querySelector('#main .hero h1');
+    return { type: r.name, id: Number(r.params.id), name: h1 ? h1.textContent.trim() : '' };
+  }
+  return null;
+}
+
+function pageMenu(p) {
+  openSheet('menu', { title: p.name || TITLES[p.type], items: [
+    { icon: 'chevron-right', label: 'Ouvrir dans le panneau', onClick: () => openPage(p.type, p.id) },
+    { icon: 'expand', label: 'Ouvrir la page', onClick: () => navigate(pageHref(p.type, p.id)) },
+  ] });
+}
+
+// Gestes sur la coque entière, posés une fois : clic droit sur un lien d’album ou de playlist (ou sur
+// l’en-tête de sa page) ouvre le choix ; ⌥-clic et ⌥-Entrée l’ouvrent directement dans le panneau.
+function usePageGestures() {
+  useEffect(() => {
+    const outside = (el) => !el.closest('.panel, .sheet, .scrim');
+    const onMenu = (e) => {
+      if (!isPageWide() || !(e.target instanceof Element) || !outside(e.target)) return;
+      const a = e.target.closest('a[href]');
+      const fromLink = a && pageOfLink(a);
+      const p = fromLink ? { ...fromLink, name: linkName(a) } : (!a && pageOfHero(e.target));
+      if (!p) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pageMenu(p);
+    };
+    const direct = (e) => {
+      if (!e.altKey || !isPageWide() || !(e.target instanceof Element) || !outside(e.target)) return false;
+      const p = pageOfLink(e.target.closest('a[href]'));
+      if (!p) return false;
+      e.preventDefault();
+      e.stopPropagation();
+      openPage(p.type, p.id, { from: e.target.closest('a[href]'), keyboard: e.detail === 0 });
+      return true;
+    };
+    const onClick = (e) => { direct(e); };
+    const onKey = (e) => { if (e.key === 'Enter') direct(e); };
+    document.addEventListener('contextmenu', onMenu, true);
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('contextmenu', onMenu, true);
+      document.removeEventListener('click', onClick, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
+}
+
+// ------------------------------------------------------------------ glisser un titre (H2)
+// Une ligne de titre se glisse seulement quand une playlist modifiable est ouverte dans le panneau :
+// ailleurs, rien ne change (ni curseur, ni geste, ni image fantôme).
+export function useTrackDrag(track) {
+  const ready = useStore(panelStore, (s) => !!s.target);
+  if (!ready || !track || !track.id) return {};
+  return { draggable: 'true', onDragStart: (e) => dragTrack(e, track), onDragEnd: endDrag };
+}
+
+let ghost = null;
+export function dragTrack(e, track) {
+  // Une ligne du panneau ne se dépose pas dans sa propre playlist.
+  if (e.currentTarget.closest('.panel') || !panelStore.get().target) { e.preventDefault(); return; }
+  e.dataTransfer.effectAllowed = 'copy';
+  e.dataTransfer.setData(TRACK_TYPE, JSON.stringify({ id: track.id }));
+  // L’image qui suit le pointeur : une étiquette au nom du titre, pas la ligne entière.
+  ghost = document.createElement('div');
+  ghost.className = 'drag-ghost';
+  ghost.textContent = track.title;
+  // Posée sous le pointeur, derrière la page : WebKit ne photographie pas un élément hors de l’écran.
+  ghost.style.left = `${e.clientX - 14}px`;
+  ghost.style.top = `${e.clientY - 18}px`;
+  document.body.appendChild(ghost);
+  try { e.dataTransfer.setDragImage(ghost, 14, 18); } catch { /* image par défaut */ }
+  // Le panneau change d’état au tour suivant : modifier la page pendant dragstart peut annuler le geste.
+  setTimeout(() => {
+    if (ghost) { ghost.remove(); ghost = null; }
+    panelStore.set({ drag: { id: track.id }, over: false });
+  }, 0);
+}
+
+export function endDrag() {
+  if (ghost) { ghost.remove(); ghost = null; }
+  panelStore.set({ drag: null, over: false });
+}
+
+// Ajoute un titre à la playlist du panneau : le dépôt et l’entrée de menu passent par là.
+export async function addToPanelPlaylist(trackId) {
+  const { target } = panelStore.get();
+  if (!target || !trackId) return null;
+  const res = await addToPlaylist(target.id, [trackId], target.name);
+  if (res) panelStore.set({ fresh: Number(trackId) });
+  return res;
+}
+
+const carries = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes(TRACK_TYPE);
 
 // Les icônes de la barre : un clic ouvre le panneau sur leur contenu, un second le referme.
 export function togglePanel(kind, e) {
@@ -296,11 +451,137 @@ function TrackPane({ track }) {
   </div>`;
 }
 
+// ------------------------------------------------------------------ album et playlist (H3)
+// En-tête compact d’une page tenue par le panneau : image, nom, détails, lecture, et la page entière.
+function PageHead({ type, id, art, name, meta, playing, onPlay, playLabel }) {
+  const here = useStore(ui, (s) => (s.route && s.route.path) === pageHref(type, id));
+  const full = () => { closePanel(); navigate(pageHref(type, id)); };
+  return html`<div class="pp-head">
+    <div class="pp-art">${art}</div>
+    <div class="pp-info">
+      <h3 class="pp-name">${name}</h3>
+      <div class="pp-meta">${meta}</div>
+      <div class="pp-actions">
+        <${PlayButton} playing=${playing} label=${playing ? 'Pause' : playLabel} onClick=${onPlay} />
+        ${!here && html`<button class="btn btn-sm btn-secondary" onClick=${full}>Ouvrir la page</button>`}
+      </div>
+    </div>
+  </div>`;
+}
+
+function PaneError({ error, reload, what }) {
+  if (error.status === 404) return html`<p class="panel-note">${what} n’existe plus.</p>`;
+  return html`<div class="panel-note"><${ErrorNotice} error=${error} retry=${reload} /></div>`;
+}
+
+function PlaylistPane({ id }) {
+  const { data, error, loading, reload } = useApi(`/api/playlists/${id}`);
+  const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing }));
+  const { drag, over, fresh } = useStore(panelStore, (s) => ({ drag: s.drag, over: s.over, fresh: s.fresh }));
+  const pl = data && data.playlist;
+  const accepts = !!(pl && pl.editable && pl.kind !== 'radar');
+  // La playlist accepte un dépôt dès que ses données sont là ; plus rien quand elle quitte le panneau.
+  useEffect(() => {
+    panelStore.set({ target: accepts ? { id: pl.id, name: pl.name } : null });
+  }, [accepts, pl && pl.id, pl && pl.name]);
+  useEffect(() => () => panelStore.set({ target: null, drag: null, over: false }), []);
+  // Le titre qui vient d’arriver se montre : la liste défile jusqu’à lui et la ligne s’allume un instant.
+  useEffect(() => {
+    if (!fresh || !data || !data.tracks.some((t) => t.id === fresh)) return undefined;
+    const el = document.querySelector(`.panel [data-track="${fresh}"]`);
+    if (el) {
+      el.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+      el.classList.add('fresh');
+    }
+    const t = setTimeout(() => { if (el) el.classList.remove('fresh'); panelStore.set({ fresh: null }); }, 1600);
+    return () => { clearTimeout(t); if (el) el.classList.remove('fresh'); };
+  }, [fresh, data]);
+  if (loading && !data) return html`<${Loader} />`;
+  if (error && !data) return html`<${PaneError} error=${error} reload=${reload} what="Cette playlist" />`;
+  const { playlist, tracks } = data;
+  const radar = playlist.kind === 'radar';
+  const context = { type: radar ? 'radar' : 'playlist', id: playlist.id, name: playlist.name };
+  const isThis = ctx.c && ctx.c.type === context.type && ctx.c.id === playlist.id;
+  return html`<div class="panel-scroll panel-page">
+      <${PageHead} type="playlist" id=${playlist.id} name=${playlist.name}
+        art=${html`<${Artwork} image=${playlist.image} covers=${playlist.covers} name=${playlist.name} />`}
+        meta=${`${plural(playlist.track_count, 'titre', 'titres')}${playlist.duration ? ' · ' + fmtTotal(playlist.duration) : ''}`}
+        playing=${isThis && ctx.playing} playLabel="Lire la playlist"
+        onPlay=${() => (isThis ? player.toggle() : tracks.length && player.playList(tracks, 0, context))} />
+      ${tracks.length
+        ? html`<div class="tracks">${tracks.map((t, i) => html`<${TrackRow} key=${t.id + ':' + i} track=${t} list=${tracks} index=${i}
+            context=${context} showAlbum=${false} menu=${{ playlistId: playlist.id, playlistEditable: playlist.editable }} />`)}</div>`
+        : html`<p class="panel-note">Playlist vide.</p>`}
+    </div>
+    ${accepts && html`<div class=${'pp-drop' + (drag ? ' on' : '') + (drag && over ? ' over' : '')} aria-hidden="true">
+      <${Icon} name="plus" /><span>Déposer pour ajouter</span></div>`}`;
+}
+
+// Une ligne absente de la bibliothèque, dans le panneau : le clic la télécharge et la joue, comme sur
+// la page de l’album. Constatée introuvable, elle se grise et ne propose plus rien.
+function MissingRow({ row, onPlay }) {
+  const [busy, setBusy] = useState(false);
+  if (row.available === false) {
+    return html`<div class="trow no-cover missing unavailable">
+      <span class="idx">${row.position}</span>
+      <div class="txt"><div class="t">${row.title}</div><div class="s"><span class="ellipsis">Indisponible</span></div></div>
+      <div class="end"><span class="dur">${row.duration ? fmtTime(row.duration) : ''}</span><span class="more-slot"></span></div>
+    </div>`;
+  }
+  const run = async () => { if (busy) return; setBusy(true); await onPlay(row); setBusy(false); };
+  return html`<div class="trow no-cover missing" role="button" tabindex="0" onClick=${run} onKeyDown=${(e) => { if (e.key === 'Enter') run(); }}>
+    <span class="idx">${busy ? html`<${Ring} size=${15} indeterminate />` : html`<span class="n">${row.position}</span>`}
+      <span class="hover-play" aria-hidden="true"><${Icon} name="play" /></span></span>
+    <div class="txt"><div class="t">${row.title}</div><div class="s"><span class="ellipsis">${busy ? 'En téléchargement' : 'Absent de ta bibliothèque'}</span></div></div>
+    <div class="end"><span class="dur">${row.duration ? fmtTime(row.duration) : ''}</span><span class="more-slot"></span></div>
+  </div>`;
+}
+
+function AlbumPane({ id }) {
+  const { data, error, loading, reload } = useApi(`/api/albums/${id}/tracklist`);
+  const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing }));
+  if (loading && !data) return html`<${Loader} />`;
+  if (error && !data) return html`<${PaneError} error=${error} reload=${reload} what="Cet album" />`;
+  const { album, rows } = data;
+  const present = rows.filter((r) => r.track).map((r) => r.track);
+  const context = { type: 'album', id: album.id, name: album.title };
+  const isThis = ctx.c && ctx.c.type === 'album' && ctx.c.id === album.id;
+  const playMissing = async (row) => {
+    try {
+      await player.downloadAndPlay({
+        title: row.title, artist: album.artist, album: album.title, duration: row.duration,
+        isrc: row.isrc || null, thumbnail_raw: album.cover_raw || null,
+        track_no: row.position, disc_no: row.disc || 1, like: false,
+      }, { context });
+      reload();
+    } catch (err) {
+      toastError(err);
+      if (/Version introuvable/.test(err.message || '')) reload();
+    }
+  };
+  let seen = -1;
+  return html`<div class="panel-scroll panel-page">
+    <${PageHead} type="album" id=${album.id} name=${album.title}
+      art=${html`<${Cover} src=${album.cover} title=${album.title} seed=${album.title} />`}
+      meta=${[album.artist, album.year, plural(rows.length, 'titre', 'titres')].filter(Boolean).join(' · ')}
+      playing=${isThis && ctx.playing} playLabel="Lire l’album"
+      onPlay=${() => (isThis ? player.toggle() : present.length && player.playList(present, 0, context))} />
+    <div class="tracks">${rows.map((row) => {
+      if (!row.track) return html`<${MissingRow} key=${'m' + row.position + row.title} row=${row} onPlay=${playMissing} />`;
+      seen += 1;
+      return html`<${TrackRow} key=${'t' + row.track.id} track=${{ ...row.track, track_no: row.position }} list=${present} index=${seen}
+        context=${context} numbered showCover=${false} showAlbum=${false} />`;
+    })}</div>
+  </div>`;
+}
+
 // ------------------------------------------------------------------ le panneau
 export function Panel() {
   const wide = useWide();
-  const { kind, track: pin } = useStore(panelStore, (s) => ({ kind: s.kind, track: s.track }));
+  const pageWide = useMedia(PAGE_WIDE);
+  const { kind, id, track: pin, target, drag, over } = useStore(panelStore, (s) => ({ kind: s.kind, id: s.id, track: s.track, target: s.target, drag: s.drag, over: s.over }));
   const cur = useStore(playerStore, (s) => s.queue[s.index] || null);
+  usePageGestures();
   // Des paroles ouvertes sur un autre titre rejoignent la lecture quand ce titre se met à jouer.
   useEffect(() => {
     if (pin && cur && pin.id === cur.id) panelStore.set({ track: null });
@@ -316,9 +597,43 @@ export function Panel() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [kind, wide]);
-  if (!kind || !wide) return null;
+  // Pendant un glisser, le panneau sait si le pointeur le survole ; un geste qui finit n’importe où (sur
+  // la page, hors de la fenêtre, par Échap) remet tout à zéro, même si la ligne de départ a disparu.
+  useEffect(() => {
+    if (!drag) return undefined;
+    const onOver = (e) => {
+      const inside = e.target instanceof Element && !!e.target.closest('.panel');
+      if (panelStore.get().over !== inside) panelStore.set({ over: inside });
+    };
+    document.addEventListener('dragover', onOver, true);
+    document.addEventListener('dragend', endDrag, true);
+    document.addEventListener('drop', endDrag);
+    return () => {
+      document.removeEventListener('dragover', onOver, true);
+      document.removeEventListener('dragend', endDrag, true);
+      document.removeEventListener('drop', endDrag);
+    };
+  }, [!!drag]);
+  const page = PAGES.includes(kind);
+  if (!kind || !wide || (page && !pageWide)) return null;
   const shown = pin || cur;
-  return html`<aside class="panel" aria-label=${TITLES[kind]} tabindex="-1" data-kind=${kind}>
+  // Le dépôt : seulement une playlist modifiable, seulement un titre de Melos.
+  const accept = (e) => {
+    if (!target || !carries(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+  const drop = (e) => {
+    if (!target || !carries(e)) return;
+    e.preventDefault();
+    let trackId = null;
+    try { trackId = Number(JSON.parse(e.dataTransfer.getData(TRACK_TYPE)).id); } catch { /* données illisibles */ }
+    endDrag();
+    if (trackId) addToPanelPlaylist(trackId);
+  };
+  const dropping = kind === 'playlist' && target && drag;
+  return html`<aside class=${'panel' + (page ? ' panel-page-kind' : '') + (dropping ? ' drop-ready' : '') + (dropping && over ? ' drop-over' : '')} aria-label=${TITLES[kind]} tabindex="-1" data-kind=${kind}
+      onDragEnter=${accept} onDragOver=${accept} onDrop=${drop}>
     <header class="panel-head">
       <h2 class="panel-title">${TITLES[kind]}</h2>
       <button class="icon-btn" aria-label="Fermer le panneau" onClick=${() => closePanel({ restoreFocus: true })}><${Icon} name="close" /></button>
@@ -329,5 +644,7 @@ export function Panel() {
       : html`<p class="panel-note">Rien en lecture.</p>`)}
     ${kind === 'queue' && html`<${QueuePane} />`}
     ${kind === 'track' && html`<${TrackPane} track=${cur} />`}
+    ${kind === 'playlist' && html`<${PlaylistPane} key=${'p' + id} id=${id} />`}
+    ${kind === 'album' && html`<${AlbumPane} key=${'a' + id} id=${id} />`}
   </aside>`;
 }
