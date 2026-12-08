@@ -159,6 +159,9 @@ function usePageGestures() {
     const outside = (el) => !el.closest('.panel, .sheet, .scrim');
     const onMenu = (e) => {
       if (!isPageWide() || !(e.target instanceof Element) || !outside(e.target)) return;
+      // Une ligne de titre a son propre menu (ui.js, TrackRow) : son nom d’album ne le lui vole pas.
+      // L’album s’ouvre dans le panneau par ⌥-clic sur ce nom, ou par « Aller à l’album ».
+      if (e.target.closest('.trow')) return;
       const a = e.target.closest('a[href]');
       const fromLink = a && pageOfLink(a);
       const p = fromLink ? { ...fromLink, name: linkName(a) } : (!a && pageOfHero(e.target));

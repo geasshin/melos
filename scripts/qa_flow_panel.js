@@ -12,9 +12,10 @@ async (page) => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const p = await ctx.newPage();
   const errors = [];
-  // Au rechargement, WebKit rejette la sauvegarde de la position que player.js envoie sur `pagehide`
-  // (« Fetch API cannot load …/api/player ») : antérieur à ce parcours, sans effet, écarté ici.
-  p.on('pageerror', (e) => { if (!/\/api\/player/.test(String(e))) errors.push(String(e)); });
+  // Une navigation (goto, rechargement) coupe dans WebKit les requêtes encore en vol : la sauvegarde de
+  // la position sur `pagehide`, le contrôle de version, une liste qui chargeait. WebKit l’écrit « Fetch
+  // API cannot load … due to access control checks ». Antérieur à ce parcours, sans effet, écarté ici.
+  p.on('pageerror', (e) => { if (!/due to access control checks/.test(String(e))) errors.push(String(e)); });
   const call = (method, path, body) => p.evaluate(async ([m, u, b]) => {
     const r = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined });
     return r.json();
@@ -147,6 +148,21 @@ async (page) => {
     await p.waitForTimeout(900);
     ids = await serverIds(PID);
     check('menu ⋯ au clavier : le titre est ajouté côté serveur', ids.includes(fourthId) && ids.length === 3, JSON.stringify(ids));
+
+    // ---- clic droit sur le nom d’album d’une ligne : le menu du titre, pas celui de la page.
+    const albumLink = p.locator('#main .trow .album a').first();
+    await albumLink.click({ button: 'right' });
+    await p.waitForTimeout(400);
+    const sheetLabel = await p.locator('.sheet').getAttribute('aria-label').catch(() => null);
+    check('clic droit sur le nom d’album d’une ligne : le menu du titre s’ouvre', /^Options pour /.test(sheetLabel || ''), sheetLabel);
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(300);
+    const albumName = (await albumLink.textContent()).trim();
+    await albumLink.click({ modifiers: ['Alt'] });
+    await p.waitForTimeout(900);
+    s = await state();
+    check('⌥-clic sur le nom d’album d’une ligne : l’album passe dans le panneau, la page centrale ne bouge pas',
+      s.kind === 'album' && s.name === albumName && s.route === '#/bibliotheque', JSON.stringify(s));
 
     // ---- un album dans le panneau (⌥-clic sur sa carte) : rien ne se glisse, rien ne se dépose.
     await p.goto(`${BASE}/?dev#/bibliotheque/albums`);
