@@ -55,6 +55,8 @@ export function prime() {
 // nivèlement n’y fait rien, la lecture reste entière, et ce code ne casse pas.
 let userVolume = 1;
 let normalize = true;   // le réglage serveur `normalize_volume`, vrai par défaut
+// Le réglage vient d’être changé sur cet appareil : on l’applique sans attendre la relecture.
+export function setNormalize(on) { normalize = !!on; applyVolume(); }
 function applyVolume() {
   const t = current();
   const g = normalize && t && Number.isFinite(t.gain) ? t.gain : 1;

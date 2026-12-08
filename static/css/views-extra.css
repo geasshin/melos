@@ -29,6 +29,14 @@
 .spotify-fields { display: grid; gap: var(--s-4); margin-bottom: var(--s-6); }
 /* Discographie absente : une phrase au pas du texte courant. */
 .disco-note { font-size: var(--t-md); }
+/* C-10 : filtre par type à gauche, tri à droite, sur une ligne ; sur iPhone les puces défilent
+   plutôt que de passer à la ligne, et le tri reste visible. */
+.disco-tools { display: flex; align-items: center; gap: var(--s-4); margin-bottom: var(--s-7); min-width: 0; }
+.disco-kinds { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.disco-kinds::-webkit-scrollbar { display: none; }
+.disco-kinds .chip-btn { flex: none; }
+.disco-sort { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: var(--s-2); }
+.disco-sort svg { width: 16px; height: 16px; }
 /* Radar vide : la phrase garde la gouttière et laisse un peu d’air avant les sorties. */
 .radar-note { padding-bottom: var(--s-9); }
 .li .li-main { min-width: 0; }

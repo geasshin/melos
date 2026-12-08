@@ -94,19 +94,72 @@ function DeezerTop({ artistId, artistName }) {
   </section>`;
 }
 
+// C-10 : sur une grande discographie, un filtre par type de sortie et un tri par date. Le filtre ne
+// propose que les types présents, et n’apparaît que s’il y en a plusieurs ; « Tout » reste le départ.
+const KIND_ORDER = ['album', 'single', 'ep', 'compile'];
+const KIND_PLURAL = { album: 'Albums', single: 'Singles', ep: 'EP', compile: 'Compilations' };
+const kindOf = (a) => (KIND[a.record_type] ? a.record_type : 'album');
+const dateOf = (a) => a.release_date || '';
+
+export function arrangeDisco(items, kind, newestFirst) {
+  const shown = kind ? items.filter((a) => kindOf(a) === kind) : items.slice();
+  // Tri stable : à date égale (ou inconnue), l’ordre du catalogue est gardé ; une date inconnue va en fin.
+  return shown.map((a, i) => [a, i]).sort(([a, i], [b, j]) => {
+    const da = dateOf(a); const db = dateOf(b);
+    if (da === db) return i - j;
+    if (!da) return 1;
+    if (!db) return -1;
+    return newestFirst ? (da < db ? 1 : -1) : (da < db ? -1 : 1);
+  }).map(([a]) => a);
+}
+
+function DiscoTools({ kinds, kind, setKind, newestFirst, setNewestFirst, many }) {
+  return html`<div class="disco-tools">
+    ${kinds.length > 1 && html`<div class="chips disco-kinds" role="group" aria-label="Type de sortie">
+      <button class="chip-btn" aria-pressed=${!kind ? 'true' : 'false'} onClick=${() => setKind(null)}>Tout</button>
+      ${kinds.map((k) => html`<button key=${k} class="chip-btn" aria-pressed=${kind === k ? 'true' : 'false'}
+        onClick=${() => setKind(kind === k ? null : k)}>${KIND_PLURAL[k]}</button>`)}
+    </div>`}
+    ${many && html`<button class="chip-btn disco-sort" onClick=${() => setNewestFirst(!newestFirst)}
+      aria-label=${newestFirst ? 'Trié du plus récent au plus ancien ; trier du plus ancien au plus récent' : 'Trié du plus ancien au plus récent ; trier du plus récent au plus ancien'}>
+      <${Icon} name="sort" />${newestFirst ? 'Récents' : 'Anciens'}</button>`}
+  </div>`;
+}
+
 function Discography({ artistId, artistName }) {
   const { data, error, loading, reload } = useApi(`/api/artists/${artistId}/discography`, { watchLibrary: true });
+  const [kind, setKind] = useState(null);
+  const [newestFirst, setNewestFirst] = useState(true);
   if (loading && !data) return html`<${Section} title="Discographie"><${Loader} text="Lecture de la discographie…" /></${Section}>`;
   if (error && !data) return html`<${Section} title="Discographie"><${ErrorNotice} error=${error} retry=${reload} /></${Section}>`;
   if (!data || !data.items || !data.items.length) {
     return html`<${Section} title="Discographie"><p class="muted disco-note">La discographie de « ${artistName} » n’est pas disponible.</p></${Section}>`;
   }
+  const kinds = KIND_ORDER.filter((k) => data.items.some((a) => kindOf(a) === k));
+  const active = kinds.includes(kind) ? kind : null;
+  const items = arrangeDisco(data.items, active, newestFirst);
   return html`<${Section} title="Discographie">
-    <div class="disco">${data.items.map((a) => html`<${DiscoTile} key=${a.id} item=${a} artistId=${artistId} />`)}</div>
+    <${DiscoTools} kinds=${kinds} kind=${active} setKind=${setKind} newestFirst=${newestFirst}
+      setNewestFirst=${setNewestFirst} many=${data.items.length > 1} />
+    <div class="disco">${items.map((a) => html`<${DiscoTile} key=${a.id} item=${a} artistId=${artistId} />`)}</div>
   </${Section}>`;
 }
 
 // Fusionner deux fiches d’un même artiste : choisir l’autre, lire ce qui va bouger, confirmer.
+
+// V2 : le suivi de l’artiste absorbé ne survit que si l’artiste gardé n’était pas suivi. Sinon il
+// s’arrête, et ses sorties du Radar partent avec lui : la feuille le dit avant le bouton.
+function followRow(preview, artist, target) {
+  const f = preview.followed || {};
+  return f.absorbed && !f.kept ? [['Suivi', `passe à « ${target.name} »`]] : [];
+}
+function followLoss(preview, artist) {
+  const f = preview.followed || {};
+  if (!f.absorbed || !f.kept) return null;
+  const n = preview.radar_releases || 0;
+  return `« ${artist.name} » ne sera plus suivi` + (n ? ` : ${n === 1 ? 'sa sortie du Radar disparaît' : `ses ${n} sorties du Radar disparaissent`}.` : '.');
+}
+
 function MergeSheet({ artist }) {
   const { data } = useApi('/api/artists?limit=500', { watchLibrary: false });
   const [q, setQ] = useState('');
@@ -148,14 +201,15 @@ function MergeSheet({ artist }) {
   const moved = preview && [
     ['Titres', preview.tracks],
     ['Albums', preview.albums],
-    ...(preview.from && preview.from.followed ? [['Suivi', `passe à « ${target.name} »`]] : []),
+    ...followRow(preview, artist, target),
   ];
   return html`<h2>Fusionner avec « ${target.name} »</h2>
     <div class="body merge-preview">
       ${!preview && !error && html`<${Loader} />`}
       ${preview && html`<p>« ${artist.name} » disparaît. Ce qui lui appartient rejoint « ${target.name} » :</p>
         <dl class="kv">${moved.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>
-        ${preview.conflicts.length > 0 && html`<p class="small">Réunis avec l’album du même nom : ${preview.conflicts.join(', ')}.</p>`}`}
+        ${preview.conflicts.length > 0 && html`<p class="small">Réunis avec l’album du même nom : ${preview.conflicts.join(', ')}.</p>`}
+        ${followLoss(preview, artist) && html`<p class="small merge-loss">${followLoss(preview, artist)}</p>`}`}
       <${FormError} error=${error} />
     </div>
     <div class="actions-row">

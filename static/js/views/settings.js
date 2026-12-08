@@ -8,6 +8,8 @@ import { toast, openSheet, closeSheet } from '../store.js';
 import { useApi, Loader, ErrorNotice, BusyLabel } from '../ui.js';
 import { link } from '../router.js';
 import { openImport } from './library.js';
+import { setNormalize } from '../player.js';
+import { APPLE_TOUCH } from '../playerui.js';
 import { fmtBytes, plural, relDays, pathParts } from '../fmt.js';
 
 const SECTIONS = [
@@ -177,7 +179,11 @@ function Retention({ days, onSaved }) {
 }
 
 function PlaybackPage({ s, reload }) {
+  // Safari sur iPhone et iPad ignore le volume d’un média : l’interrupteur n’y aurait aucun effet,
+  // il ne s’affiche que là où il agit.
   return html`<${Group} note="Ta file d’attente est la même sur tous tes appareils.">
+    ${!APPLE_TOUCH && html`<${SwitchRow} title="Volume égal d’un titre à l’autre" on=${s.normalize_volume !== false}
+      onToggle=${async () => { const on = s.normalize_volume === false; await api.patch('/api/settings', { normalize_volume: on }); setNormalize(on); reload(); }} />`}
     <${Retention} key=${s.radar_days} days=${s.radar_days} onSaved=${reload} />
     <${LinkRow} href=${link('/historique')} title="Historique d’écoute" />
   </${Group}>`;
