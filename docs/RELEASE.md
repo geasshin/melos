@@ -69,4 +69,4 @@ En ligne de commande (hors application), la mise à jour est `git pull` puis `ba
 
 1. Télécharger `Melos-X.Y.Z.dmg` depuis la page des releases.
 2. Ouvrir le DMG, glisser Melos dans Applications.
-3. Premier lancement : clic droit sur Melos › Ouvrir (l’app est signée ad hoc, pas notarisée par Apple).
+3. Premier lancement : clic droit sur Melos › Ouvrir (l’app est signée ad hoc, pas notarisée par Apple). C’est voulu et définitif : pas de compte Apple développeur payant (décision du 8 décembre 2026), donc l’avertissement reste.

@@ -150,6 +150,7 @@ Chaque ligne a sa preuve ; « vérifié par l’orchestrateur » veut dire que l
 - **API Spotify** : sans identifiants, seul le chemin page publique et CSV a été exercé. Le chemin API (liste complète, ISRC) est écrit et testé avec un faux serveur, jamais contre le vrai Spotify. Les applications Spotify récentes se voient parfois refuser des endpoints : à vérifier le jour où des identifiants sont enregistrés.
 - **Page publique Spotify** : plafonnée à 100 titres, sans album ni ISRC. Au-delà, il faut un CSV ou des identifiants.
 - **Discographie paginée** : écrite et testée avec un faux client qui reproduit la forme documentée, jamais exercée contre la vraie API.
+- **Place sur l’iPhone** : la seule chose que personne n’a encore mesurée. Safari plafonne le stockage d’un site et peut reprendre de la place quand le téléphone se remplit ; l’écran « Sur cet iPhone » du lot hors ligne annonce l’espace libre et ce qui est gardé, et c’est là que la réponse se lira, sur l’appareil.
 - **Hors ligne sur iPhone** : un service worker exige localhost ou HTTPS. L’installation se fait donc par l’adresse HTTPS du tailnet, et non par l’IP locale ; en HTTP, la PWA joue mais ne s’ouvre pas hors ligne.
 - **Dépendance à YouTube** : un changement côté YouTube peut casser les téléchargements jusqu’à la mise à jour de yt-dlp (bouton dans les réglages, vérification automatique chaque semaine).
 - **Signature** : ad hoc, sans notarisation. macOS demande une confirmation au premier lancement (clic droit › Ouvrir). App arm64 seulement, macOS 13 ou plus.

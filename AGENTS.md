@@ -97,6 +97,8 @@ Conséquence à garder en tête : un serveur permanent rend inutile un « bouton
 sa décision, pas une conséquence du nombre de commits. La 0.4.0 est la dernière version coupée à la
 main.
 
+**La distribution reste non signée, et c’est décidé.** Aucun compte Apple développeur payant (décision d’Aurélien, 8 décembre 2026) : pas de notarisation, pas de passage à 99 $/an, et l’avertissement de macOS au premier lancement est assumé tel quel. Le premier lancement se fait par clic droit sur Melos › Ouvrir, puis l’app se met à jour toute seule depuis les releases. Une session qui propose de « régler l’avertissement » propose une dépense que le propriétaire a refusée.
+
 Le dépôt est public : rien de personnel n’y entre (pas de bibliothèque musicale, pas de captures de la vraie bibliothèque, pas de secret Spotify). Les captures de `docs/captures/` viennent de la bibliothèque fictive `scripts/qa_library.py`.
 
 ## Conventions

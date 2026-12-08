@@ -496,15 +496,14 @@ tactiles de 44 px, focus clavier, feuilles et états alignés (`docs/design-pass
 |---|---|---|---|---|
 | E1 | Menu et raccourcis de lecture | Menu « Lecture » de la coque macOS : Lecture ou pause (Espace), Précédent (⌘←), Suivant (⌘→), Volume plus et moins (⌘↑, ⌘↓), Rechercher (⌘F). Dans un champ de saisie la page garde ses raccourcis : l’entrée se désactive pendant la frappe et les flèches rendent la main au curseur. **Fait le 7 décembre, non publié** ; prouvé par le build et l’application lancée (menu lu par l’accessibilité, Recherche ouverte par le menu, volume 0,60 → 0,65 lu par `/api/player`, une espace tapée dans le champ ne lance pas la lecture). Les flèches n’ont pas été éprouvées en frappe réelle. |
 | E2 | Notification de fin de téléchargement | **Fait le 7 décembre, non publié** : la coque suit `GET /api/downloads` et annonce ce qui vient de passer à `done` (« Méridien » est prêt · Brume Électrique · Atlas). Limites : macOS refuse l’affichage à une copie lancée hors `/Applications` (refus écrit au journal), donc la bannière reste à voir après signature (E3) ; l’annonce renvoie à la bibliothèque et non à l’album ; une file terminée application fermée ne notifie pas. |
-| E3 | Signature et notarisation | Ad hoc, clic droit au premier lancement | Plus d’avertissement macOS | M, dépend d’un compte Apple payant |
 
 ### F. iPhone réel
 
 | # | Chantier | Aujourd’hui | Ce que ça change | Taille |
 |---|---|---|---|---|
-| F1 | Écran verrouillé et commandes | Media Session écrit, jamais vu sur un appareil | Pochettes, progression, commandes, reprise après un appel | S, à faire à la main |
-| F2 | Hors ligne en HTTPS | Fait côté machine, vérifié le 7 décembre : Tailscale est installé, le Mac et l’iPhone sont appairés, et `tailscale serve` publie déjà Melos en HTTPS sur `https://macbook-pro-de-aurlien-1.tail9cb260.ts.net` vers `127.0.0.1:8642` | Reste à **installer la PWA depuis cette adresse HTTPS sur l’iPhone** et à vérifier qu’elle s’ouvre sans le Mac : c’est le seul chemin qui donne un service worker, donc le hors ligne | S, à faire à la main |
-| F3 | Écran d’accueil | PWA installable, non vérifiée installée | Icône, plein écran, reprise | S, à faire à la main |
+| F1 | Écran verrouillé et commandes | **Vérifié par Aurélien sur son iPhone, 8 décembre** : téléphone verrouillé, pochette, progression et commandes répondent, la musique continue écran éteint, et la PWA installée se comporte comme une application | Un seul contrôle à refaire, après le lot hors ligne : que le morceau vienne du stockage du téléphone et non du Mac change la source audio, donc la question | fait |
+| F2 | Hors ligne en HTTPS | Fait côté machine, vérifié le 7 décembre : Tailscale est installé, le Mac et l’iPhone sont appairés, et `tailscale serve` publie déjà Melos en HTTPS sur `https://macbook-pro-de-aurlien-1.tail9cb260.ts.net` vers `127.0.0.1:8642` | **Installée depuis cette adresse sur l’iPhone (Aurélien, 8 décembre)** et elle s’ouvre sans le Mac ; c’est la seule façon dont Aurélien utilise l’app sur mobile, avec aussi la possibilité de l’ouvrir dans Safari | Rien : le chemin du hors ligne est en place | fait |
+| F3 | Écran d’accueil | **Vérifié par Aurélien, 8 décembre** : sur l’écran d’accueil avec son icône, elle s’ouvre en plein écran, sans barre de navigateur | Rien | fait |
 
 ### G. Qualité
 
@@ -594,12 +593,15 @@ depuis le Mac. Les styles en ligne (G4) n’ont pas de gain visible : à faire e
 
 **6. Ce qui ne se fait qu’avec toi.**
 - Publier : réunir `roadmap/integration` dans `main`, puis une version. Sur ta demande seulement.
-- L’iPhone réel (F1, F2, F3, R7) : écran verrouillé, commandes, hors ligne par le tailnet, écran
-  d’accueil. Tailscale doit être connecté sur le Mac : tu le coupes pour jouer sur GeForce Now, et un
-  essai par l’adresse `ts.net` échoue alors pour cette seule raison.
+- Une chose sur l’iPhone, et une seule : la place que la musique gardée peut occuper. Ce qui était
+  listé ici (écran verrouillé, commandes, écran d’accueil, ouverture sans le Mac) a été constaté par
+  Aurélien le 8 décembre et marche. Tailscale doit rester connecté sur le Mac pendant les essais : il
+  le coupe pour jouer sur GeForce Now, et une ouverture par `ts.net` échoue alors pour cette seule
+  raison.
 - L’installation d’une version et sa mise à jour depuis Réglages › Version (R8). La notification de
   fin de téléchargement (E2) ne s’affiche qu’une fois l’application installée dans `/Applications`.
-- La signature et la notarisation (E3), qui demandent un compte Apple payant.
+- Rien pour l’avertissement de macOS : pas de compte Apple développeur payant (D6, 8 décembre 2026), le
+  clic droit › Ouvrir reste la règle et ne changera pas.
 - La consommation pendant une lecture (P6) : `powermetrics` demande le mot de passe administrateur.
 
 ---
@@ -787,7 +789,7 @@ résultat obtenu et l’écart constaté. Un point sans preuve reste ouvert.
 | R4 | Les migrations ne perdent rien | **Fait le 7 décembre, non publié** : une base de chaque schéma publié (1 à 8) et de la référence du 13, avec des lignes, migre sans perte ; chaque version migrée a la structure d’une base neuve (`tests/test_migrations.py`, 30 tests). Les références 5 à 8 ont été corrigées sur le code publié réel, et la base du Mac vérifiée en lecture seule. Détail et mutations dans `docs/verification.md` | Fabriquer une base de chaque version, migrer, comparer les lignes avant et après | M |
 | R5 | L’interface ne déborde pas et ne crie pas | Débordements, erreurs JavaScript, cibles trop petites | Les 30 routes en 390 et 1440 px, plus une lecture à l’œil des captures | S |
 | R6 | Les textes disent la vérité | Plus aucun nom de service, plus aucun sous-texte qui explique le mécanisme, plus aucune promesse fausse | **Fait le 8 décembre** : audit des 26 routes et des chaînes du code (DeepSeek, vérifié ligne à ligne), sept textes corrigés : « YouTube » retiré des deux erreurs de téléchargement, les états vides de l’accueil, de l’Historique et des Téléchargements ne décrivent plus le mécanisme, la feuille d’import ne liste plus les formats, « L’interface ne supprime aucun fichier » (faux depuis la corbeille) retiré, « somme SHA-256 » devient « Vérification de la mise à jour… ». Les phrases retirées sont interdites par `tests/test_settings_texts.py` (deux mutations). Gardés exprès : le délai de conservation (il dit l’effet du réglage), le contenu d’une sauvegarde, les chargements « Le Mac … » (DESIGN), les étiquettes « Import Spotify ». Exportify dans les erreurs d’import : gardé (décision D5, §15) | Balayage des chaînes affichées (`document.body.innerText` sur chaque route), liste des écarts | S |
-| R7 | L’iPhone réel | Écran verrouillé, commandes, reprise après un appel, hors ligne par le tailnet, ajout à l’écran d’accueil | Un parcours noté à la main, avec la version d’iOS et ce qui a échoué | S, à faire à la main |
+| R7 | L’iPhone réel | **Constaté par Aurélien le 8 décembre** : écran verrouillé et ses commandes, PWA sur l’écran d’accueil, ouverture sans le Mac par l’adresse du tailnet, tout fonctionne sur son téléphone depuis longtemps | Il reste **une seule question ouverte** : combien de musique le téléphone accepte de garder. Safari plafonne le stockage d’un site et peut reprendre de la place ; l’écran « Sur cet iPhone » du lot hors ligne l’affichera, et ce sera la mesure | reste : la capacité, à lire dans l’app une fois le lot hors ligne installé |
 | R8 | Les releases s’installent | **Prouvé le 7 décembre sur la 0.4.0** : sommes SHA-256 du DMG et du zip égales à `SHA256SUMS` **et** aux empreintes publiées par GitHub (trois sources), DMG monté et CRC vérifiés, app copiée par `ditto`, lancée sur 8659, `/api/health` 200 en 0.4.0, `/api/update` dit à jour (`latest v0.4.0`, `available false`), et `POST /api/update/install` refuse proprement. `codesign --verify --deep --strict` passe (signature ad hoc), `spctl` refuse et `syspolicy_check` réclame le ticket de notarisation : c’est E3. **Non prouvé** : le remplacement du bundle en place (aucune version plus récente à installer), le premier lancement avec quarantaine, un Mac Intel. Détail dans `docs/installation.md` |
 
 Ce que ce jalon produit : un document `docs/verification.md` daté, une ligne par point avec **fait**,
@@ -868,6 +870,7 @@ Tranchées par Aurélien le 7 décembre.
 | D2 | **Supprimer un fichier le met à la corbeille macOS** | A5 change de nature : `unlink` devient un déplacement vers la corbeille (récupérable dans le Finder). **Pas de vue « récemment supprimés » dans l’app** : la corbeille du Finder suffit, décidé le 7 décembre. Melos ne garde donc aucune trace des fichiers supprimés, et le message de confirmation le dit (le fichier va dans la corbeille, il se restaure depuis le Finder) |
 | D3 | **Validée le 7 décembre par Aurélien : le libellé de contexte quitte la barre de lecture du Mac.** Le bloc de gauche porte pochette, titre et `artiste · album` avec leurs liens ; le contexte s’affiche en tête de la file d’attente du panneau (« Depuis Route de nuit »), et la ligne de progression garde son encre. Fait dans le lot du panneau de droite, non publié |
 | D4 | **Tranchée le 8 décembre : la vue « Titres likés » est supprimée.** La Bibliothèque est la liste des titres aimés | C-45 fait : `static/js/views/liked.js`, son import, son entrée dans le cache et la règle `.emblem.liked` partent ; `#/likes` mène à la Bibliothèque pour les anciens liens ; `GET /api/liked` reste (contrat, tests) ; `scripts/qa_flow_like.js` vérifie le titre aimé par `#/likes` au lieu de signaler la vue orpheline |
+| D6 | **Tranchée le 8 décembre 2026 : aucun compte Apple développeur payant.** La distribution reste signée ad hoc, macOS continue d’afficher son avertissement au premier lancement, et on vit avec | E3 est supprimé (§9) : plus de signature ni de notarisation à prévoir, plus de 99 $/an. La parade reste le clic droit › Ouvrir, écrite dans `docs/RELEASE.md` et dans `AGENTS.md` ; aucune session future ne repropose ce compte |
 | D5 | **Tranchée le 8 décembre (Aurélien a laissé le choix) : Exportify reste nommé dans les erreurs de l’import Spotify** | Le message n’apparaît que quand l’import d’une playlist échoue ou s’arrête à 100 titres, sur l’écran dont Spotify est l’objet, et il dit où obtenir le fichier CSV qui débloque : le retirer rend le message moins utile sans rien gagner. Les six tests qui le figent restent ; la règle « on ne nomme pas les services » ne s’applique pas à ce conseil |
 
 ### Ce que j’ajouterais, et qui manquait
