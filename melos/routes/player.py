@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import re
+from datetime import datetime, timedelta, timezone
 
 from ..db import now_iso
 from ..http import HttpError, route
@@ -189,23 +191,70 @@ def put_player(req):
     return {"ok": True}
 
 
+# Une écoute faite pendant que le Mac ne répond pas arrive plus tard, avec son heure réelle. Trente
+# jours couvrent un voyage sans le Mac et laissent au bilan du mois le temps de la compter ; au-delà,
+# c’est une file d’appareil oubliée ou une horloge fausse, et elle fausserait un mois déjà vu. Le
+# futur est refusé au-delà de dix minutes d’écart entre les horloges de l’appareil et du Mac.
+PLAY_MAX_AGE = timedelta(days=30)
+PLAY_CLOCK_SKEW = timedelta(minutes=10)
+PLAY_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
+
+
+def _played_at(value) -> str:
+    """The listening time sent by the device, as stored (UTC, second precision), or now."""
+    if value in (None, ""):
+        return now_iso()
+    try:
+        when = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        raise HttpError(422, "Heure d’écoute illisible.", "invalid_played_at")
+    if when.tzinfo is None:
+        raise HttpError(422, "Heure d’écoute sans fuseau.", "invalid_played_at")
+    now = datetime.now(timezone.utc)
+    if when > now + PLAY_CLOCK_SKEW:
+        raise HttpError(422, "Heure d’écoute dans le futur.", "invalid_played_at")
+    if when < now - PLAY_MAX_AGE:
+        raise HttpError(422, "Écoute trop ancienne pour être comptée.", "invalid_played_at")
+    return when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 @route("POST", "/api/plays")
 def record_play(req):
-    """Called by the player once a track has played 30 s, or to its end."""
+    """Called by the player once a track has played 30 s, or to its end.
+
+    `played_at` (ISO 8601 with a zone) is when the device counted the listening, `play_id` the
+    identifier it gave it: a listening already received answers `duplicate: true` and counts
+    nothing, so the device can send it again until the Mac confirms.
+    """
     data = req.json()
     try:
         track_id = int(data.get("track_id"))
     except (TypeError, ValueError):
         raise HttpError(422, "track_id manquant.")
-    seconds = float(data.get("seconds") or 0)
+    try:
+        seconds = float(data.get("seconds") or 0)
+    except (TypeError, ValueError):
+        raise HttpError(422, "Durée d’écoute illisible.")
     completed = 1 if data.get("completed") else 0
-    ts = now_iso()
+    play_id = data.get("play_id")
+    if play_id is not None and not (isinstance(play_id, str) and PLAY_ID.fullmatch(play_id)):
+        raise HttpError(422, "Identifiant d’écoute illisible.")
+    ts = _played_at(data.get("played_at"))
     with req.app.db() as conn:
         if conn.execute("SELECT 1 FROM tracks WHERE id = ?", (track_id,)).fetchone() is None:
             raise HttpError(404, "Morceau introuvable.", "track_not_found")
-        conn.execute("""INSERT INTO plays (track_id, played_at, seconds, completed, title, artist, duration)
-                        SELECT ?, ?, ?, ?, t.title, ar.name, t.duration FROM tracks t
-                        LEFT JOIN artists ar ON ar.id = t.artist_id WHERE t.id = ?""",
-                     (track_id, ts, seconds, completed, track_id))
-        conn.execute("UPDATE tracks SET play_count = play_count + 1, last_played_at = ? WHERE id = ?", (ts, track_id))
-    return {"ok": True}
+        # OR IGNORE sur l’index unique de client_id : deux envois simultanés de la même écoute
+        # (la requête d’avant la coupure et son renvoi) n’en écrivent qu’une, sans course.
+        cur = conn.execute("""INSERT OR IGNORE INTO plays
+                                  (track_id, played_at, seconds, completed, title, artist, duration, client_id)
+                              SELECT ?, ?, ?, ?, t.title, ar.name, t.duration, ? FROM tracks t
+                              LEFT JOIN artists ar ON ar.id = t.artist_id WHERE t.id = ?""",
+                           (track_id, ts, seconds, completed, play_id, track_id))
+        if cur.rowcount == 0:
+            return {"ok": True, "duplicate": True}
+        # Une écoute arrivée en retard ne recule pas la dernière écoute du titre.
+        conn.execute("""UPDATE tracks SET play_count = play_count + 1,
+                               last_played_at = CASE WHEN last_played_at IS NULL OR last_played_at < ?
+                                                     THEN ? ELSE last_played_at END
+                        WHERE id = ?""", (ts, ts, track_id))
+    return {"ok": True, "duplicate": False}
