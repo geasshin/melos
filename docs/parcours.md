@@ -34,6 +34,7 @@ autres parcours ne lisent que des données locales. `OUT` doit exister avant le 
 | Mix | `qa_flow_mix.js` | Le premier mix de l’accueil s’ouvre et se lance ; sa file porte ses 32 titres ; « Suivant » passe de « Atlas » à « Pixel ». | passe |
 | Artiste | `qa_flow_artist.js` | « Kevin MacLeod » ouvert depuis l’étiquette d’artiste des résultats, suivi (bouton « Suivi » après rechargement), retiré (bouton « Suivre » après rechargement). | passe, avec réseau Deezer |
 | Import et sauvegarde | `qa_flow_import_backup.js` | Import de `import4` par la feuille de la bibliothèque : 4 fichiers lus, 4 ajoutés, total 36, quatre « Piste 09 » présentes. Second passage : 4 inchangés, total 36. Sauvegarde : `melos-20261207-160850.zip`, 155,8 Ko, listée à l’écran. | passe |
+| Hors ligne sur l’iPhone (8 décembre) | `qa_flow_offline.js`, derrière `qa_throttle.py` | Dix phases à lancer une à une (réglages et gestes entre deux en tête du script) : coupure de 30 s pendant un titre, garder un album, un titre, toute la bibliothèque, pause, reprise, rechargement en plein transfert, flux arrêté net et flux rompu, serveur arrêté et réseau coupé (lecture, seek, titre suivant), effacement par Safari puis remise, effacement par collection et total. 40 contrôles. | passe |
 
 ## Constats
 
