@@ -66,7 +66,7 @@ export function HomeView() {
   const empty = !d.track_count;
   if (empty) {
     return html`<${Header} />
-      <${Empty} title="Ta bibliothèque est vide" text="Cherche un titre : le Mac le télécharge et le joue aussitôt. Tu peux aussi importer un dossier de musique ou une playlist Spotify.">
+      <${Empty} title="Ta bibliothèque est vide" text="Cherche un titre pour l’écouter, ou importe un dossier de musique ou une playlist Spotify.">
         <a class="btn btn-primary" href=${link('/recherche')}><${Icon} name="search" />Chercher un titre</a>
         <a class="btn btn-secondary" href=${link('/bibliotheque?import=1')}><${Icon} name="folder" />Importer un dossier</a>
         <a class="btn btn-secondary" href=${link('/import-spotify')}><${Icon} name="spotify" />Importer de Spotify</a>

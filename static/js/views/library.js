@@ -185,7 +185,7 @@ function ImportSheet() {
         ${job.status !== 'running' && html`<div class="actions-row"><button class="btn btn-secondary" onClick=${() => setJob(null)}>Importer un autre dossier</button>
           <button class="btn btn-primary" onClick=${() => { closeSheet(); navigate('/bibliotheque'); }}>Voir la bibliothèque</button></div>`}`
       : html`
-        <p>Les fichiers restent où ils sont : Melos les lit, sans jamais les déplacer ni les modifier. m4a, mp3, flac, wav et aiff sont pris ; l’Opus et l’Ogg sont ignorés, l’iPhone ne les lit pas.</p>
+        <p>Les fichiers restent où ils sont : Melos ne les déplace ni ne les modifie.</p>
         ${native && html`<button class="btn btn-secondary" onClick=${async () => { const p = await window.melosNative.pickFolder(); if (p) start(p); }}><${Icon} name="folder" />Choisir un dossier sur le Mac…</button>`}
         <form class="form-row" onSubmit=${(e) => { e.preventDefault(); browse(path); }}>
           <input class="input" value=${path} onInput=${(e) => setPath(e.target.value)} placeholder="/Users/…/Musique" aria-label="Chemin du dossier" autocapitalize="none" autocorrect="off" spellcheck=${false} />

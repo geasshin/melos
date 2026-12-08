@@ -76,9 +76,9 @@ MIN_AUDIO_SECONDS = 1.0
 FORBIDDEN_CHARS = re.compile(r'[/\\:*?"<>|\x00-\x1f\x7f]')
 
 USER_ERRORS = {
-    "verify": "YouTube demande une vérification. Réessaie plus tard ou mets à jour yt-dlp dans les réglages.",
+    "verify": "Le téléchargement demande une vérification. Réessaie plus tard ou mets à jour yt-dlp dans les réglages.",
     "unavailable": "Cette vidéo n’est plus disponible.",
-    "refused": "YouTube a refusé le téléchargement. Mettre à jour yt-dlp dans les réglages règle souvent le problème.",
+    "refused": "Le téléchargement a été refusé. Mettre à jour yt-dlp dans les réglages règle souvent le problème.",
     "network": "Connexion perdue pendant le téléchargement.",
     "no_aac": "Aucune piste AAC disponible pour ce titre.",
     "not_found": "Introuvable.",

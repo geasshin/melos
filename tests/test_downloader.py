@@ -373,12 +373,12 @@ def test_resolution_keeps_the_cover_the_job_already_has(app, monkeypatch, no_cov
 
 @pytest.mark.parametrize("message,expected", [
     ("ERROR: [youtube] X: Sign in to confirm you’re not a bot. Use --cookies-from-browser",
-     "YouTube demande une vérification. Réessaie plus tard ou mets à jour yt-dlp dans les réglages."),
+     "Le téléchargement demande une vérification. Réessaie plus tard ou mets à jour yt-dlp dans les réglages."),
     ("ERROR: [youtube] X: Video unavailable", "Cette vidéo n’est plus disponible."),
     ("ERROR: [youtube] X: Private video. Sign in if you've been granted access",
      "Cette vidéo n’est plus disponible."),
     ("ERROR: unable to download video data: HTTP Error 403: Forbidden",
-     "YouTube a refusé le téléchargement. Mettre à jour yt-dlp dans les réglages règle souvent le problème."),
+     "Le téléchargement a été refusé. Mettre à jour yt-dlp dans les réglages règle souvent le problème."),
     ("ERROR: <urlopen error [Errno 54] Connection reset by peer>", "Connexion perdue pendant le téléchargement."),
 ])
 def test_error_messages(app, monkeypatch, no_cover, message, expected):

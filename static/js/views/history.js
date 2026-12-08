@@ -89,7 +89,7 @@ export function HistoryView() {
   if (state.error && !items.length) return html`${head}<${ErrorNotice} error=${state.error} retry=${() => load(null)} />`;
   if (!items.length) {
     return html`${head}<${Empty} title="Rien d’écouté pour l’instant"
-      text="Un titre s’inscrit ici dès qu’il a joué plus de 30 secondes, ou la moitié de sa durée.">
+      text="Les titres que tu écoutes s’inscrivent ici.">
       <a class="btn btn-secondary" href=${link('/bibliotheque')}><${Icon} name="library" />Ouvrir la bibliothèque</a></${Empty}>`;
   }
 

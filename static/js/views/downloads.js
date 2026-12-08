@@ -55,7 +55,7 @@ export function DownloadsView() {
       <h1 class="page-title grow">Téléchargements</h1>
       ${finished > 0 && html`<button class="btn btn-sm btn-secondary" onClick=${clear}>Effacer les terminés</button>`}
     </header>
-    ${!items.length ? html`<${Empty} title="Aucun téléchargement" text="Les titres cherchés, les imports Spotify et les nouveautés du radar passent par ici.">
+    ${!items.length ? html`<${Empty} title="Aucun téléchargement">
         <a class="btn btn-secondary" href=${link('/recherche')}><${Icon} name="search" />Chercher un titre</a></${Empty}>`
       : html`<div>${items.map((d) => html`<${Row} key=${d.id} d=${d} reload=${reload} />`)}</div>`}
   `;

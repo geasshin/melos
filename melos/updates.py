@@ -342,7 +342,7 @@ def _run_install(app) -> None:
         zip_path = work / str(cached.get("zip_name") or "Melos-macos.zip")
         _download(zip_url, zip_path, "Téléchargement", lambda p, m: app.jobs.update(JOB, progress=p, message=m))
 
-        app.jobs.update(JOB, status="verifying", progress=0.5, message="Vérification de la somme SHA-256…")
+        app.jobs.update(JOB, status="verifying", progress=0.5, message="Vérification de la mise à jour…")
         sums_url = f"https://github.com/{REPO}/releases/download/{latest}/SHA256SUMS"
         sums_status, sums_body = _http(sums_url)
         expected = _expected_sum(sums_body.decode("utf-8", "replace"), zip_path.name) if sums_status == 200 else None

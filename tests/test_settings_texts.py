@@ -24,6 +24,11 @@ FORBIDDEN = {
     "Cherche un titre pour le télécharger": "C-18 : l’état vide de la Bibliothèque documentait les trois chemins",
     "Un export Exportify, TuneMyMusic ou Soundiiz": "C-18 : l’import CSV nommait des services tiers",
     "Une sauvegarde copie la base": "C-18 : la vue Sauvegarde décrivait le contenu de l’archive",
+    "Cherche un titre : le Mac": "R6 : l’état vide de la Bibliothèque expliquait le téléchargement",
+    "plus de 30 secondes": "R6 : l’Historique documentait sa règle d’inscription",
+    "les imports Spotify et les nouveautés": "R6 : les Téléchargements nommaient leurs sources",
+    "L’interface ne supprime aucun fichier": "R6 : faux depuis la corbeille (A5), et explication du mécanisme",
+    "l’Opus et l’Ogg sont ignorés": "R6 : la feuille d’import listait les formats",
 }
 
 # Noms de services qui n’ont rien à faire dans les Réglages (règle « on est chez soi »).

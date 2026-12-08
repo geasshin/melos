@@ -321,7 +321,6 @@ export function FilesView() {
   if (loading && !data) return html`${head}<${Loader} text="Le Mac vérifie chaque fichier…" />`;
   if (error && !data) return html`${head}<${ErrorNotice} error=${error} retry=${reload} />`;
   return html`${head}
-    <p class="view-lead">L’interface ne supprime aucun fichier. Elle peut seulement oublier un morceau dont le fichier a déjà disparu.</p>
     <${Missing} items=${data.missing || []} reload=${reload} />
     <${Orphans} items=${data.orphans || []} reload=${reload} />`;
 }
