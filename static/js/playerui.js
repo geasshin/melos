@@ -305,7 +305,7 @@ export function PlayerSheet() {
   const ctxName = s.context && s.context.name;
   const more = t && html`<button class="icon-btn" onClick=${() => actions.trackMenu(t)} aria-label="Options du morceau"><${Icon} name="more" /></button>`;
   return html`<div class=${'sheet-player' + (open ? ' open' : '')} style=${style} aria-hidden=${open ? 'false' : 'true'}
-      onTouchStart=${(e) => { startY.current = e.touches[0].clientY; }}
+      onTouchStart=${(e) => { startY.current = e.target.closest('.grip') ? null : e.touches[0].clientY; }}
       onTouchEnd=${(e) => { if (startY.current !== null && e.changedTouches[0].clientY - startY.current > 120 && e.currentTarget.scrollTop <= 0) close(); startY.current = null; }}>
     <div class="tint"></div>
     ${open && t && html`<div class="np">

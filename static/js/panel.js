@@ -160,19 +160,94 @@ export function LyricsBody({ track }) {
 }
 
 // ------------------------------------------------------------------ file d’attente
+// D1 : la poignée réordonne la file. Au doigt ou à la souris, on la tient et on glisse : la ligne suit,
+// les autres s’écartent, et le lâcher décide la place. Au clavier, les flèches haut et bas sur la
+// poignée déplacent d’un cran. La croix retire. « Lire ensuite » (menu ⋯ d’un titre) insère.
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const scroller = (el) => {
+  for (let n = el && el.parentElement; n; n = n.parentElement) {
+    const o = getComputedStyle(n).overflowY;
+    if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n;
+  }
+  return document.scrollingElement;
+};
+
+// Les clés suivent le morceau et son rang parmi ses doublons, pas sa position : la ligne déplacée garde
+// son nœud, donc la poignée garde le focus après un déplacement au clavier.
+function rowKeys(tracks) {
+  const seen = new Map();
+  return tracks.map((t) => { const n = (seen.get(t.id) || 0) + 1; seen.set(t.id, n); return `${t.id}#${n}`; });
+}
+
 export function QueueList({ limit }) {
   const { queue, index } = useStore(playerStore, (st) => ({ queue: st.queue, index: st.index }));
+  const [drag, setDrag] = useState(null);   // { from, dy, h }
+  const ref = useRef(null);
   const upcoming = queue.slice(index + 1, limit ? index + 1 + limit : undefined);
   if (!upcoming.length) return html`<p class="muted queue-none">Rien à suivre. Lance un album, une playlist ou un mix.</p>`;
-  return html`<div class="tracks">${upcoming.map((t, k) => {
-    const i = index + 1 + k;
-    return html`<div class="trow" key=${t.id + ':' + i} role="button" tabindex="0" onClick=${() => player.jump(i)}
-        onKeyDown=${(e) => { if (e.key === 'Enter') player.jump(i); }}>
+  const first = index + 1;
+  const last = index + upcoming.length;
+  const keys = rowKeys(upcoming);
+  const target = drag ? clamp(drag.from + Math.round(drag.dy / drag.h), first, last) : -1;
+
+  const start = (e, i) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    const row = e.currentTarget.closest('.trow');
+    const box = scroller(row);
+    const s = { from: i, y0: e.clientY, top0: box.scrollTop, h: row.getBoundingClientRect().height, box, dy: 0 };
+    ref.current = s;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ }
+    setDrag({ from: i, dy: 0, h: s.h });
+  };
+  const moveTo = (e) => {
+    const s = ref.current;
+    if (!s) return;
+    // Près d’un bord de la zone qui défile, elle défile : une longue file se traverse d’un seul geste.
+    const r = s.box === document.scrollingElement ? { top: 0, bottom: innerHeight } : s.box.getBoundingClientRect();
+    if (e.clientY < r.top + 56) s.box.scrollTop -= 12;
+    else if (e.clientY > r.bottom - 56) s.box.scrollTop += 12;
+    s.dy = e.clientY - s.y0 + (s.box.scrollTop - s.top0);
+    setDrag({ from: s.from, dy: s.dy, h: s.h });
+  };
+  const end = (commit) => {
+    const s = ref.current;
+    ref.current = null;
+    setDrag(null);
+    if (!s || !commit) return;
+    const to = clamp(s.from + Math.round(s.dy / s.h), first, last);
+    if (to !== s.from) player.move(s.from, to);
+  };
+  const key = (e, i, rowKey) => {
+    const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    if (to < first || to > last) return;
+    const list = e.currentTarget.closest('.queue-list');
+    player.move(i, to);
+    // Déplacer un nœud lui retire le focus : on le rend à la poignée de la même ligne.
+    requestAnimationFrame(() => { const g = list && list.querySelector(`[data-key="${rowKey}"] .grip`); if (g) g.focus(); });
+  };
+  const shift = (i) => {
+    if (!drag) return null;
+    if (i === drag.from) return `transform: translateY(${drag.dy}px)`;
+    if (drag.from < target && i > drag.from && i <= target) return `transform: translateY(${-drag.h}px)`;
+    if (drag.from > target && i >= target && i < drag.from) return `transform: translateY(${drag.h}px)`;
+    return null;
+  };
+
+  return html`<div class=${'tracks queue-list' + (drag ? ' dragging' : '')}>${upcoming.map((t, k) => {
+    const i = first + k;
+    return html`<div class=${'trow' + (drag && drag.from === i ? ' lifted' : '')} key=${keys[k]} data-key=${keys[k]} role="button" tabindex="0" style=${shift(i)}
+        onClick=${() => { if (!drag) player.jump(i); }} onKeyDown=${(e) => { if (e.key === 'Enter') player.jump(i); }}>
       <${RowArt} track=${t} />
       <div class="txt"><div class="t">${t.title}</div><div class="s"><span class="ellipsis">${t.artist_credit || t.artist}</span></div></div>
       <div class="end">
-        <button class="icon-btn" aria-label=${`Monter ${t.title}`} onClick=${(e) => { e.stopPropagation(); player.move(i, Math.max(index + 1, i - 1)); }} disabled=${i === index + 1}><${Icon} name="up" /></button>
         <button class="icon-btn" aria-label=${`Retirer ${t.title} de la file`} onClick=${(e) => { e.stopPropagation(); player.removeAt(i); }}><${Icon} name="close" /></button>
+        <button class="icon-btn grip" aria-label=${`Déplacer ${t.title}, flèches haut et bas`}
+          onClick=${(e) => e.stopPropagation()} onKeyDown=${(e) => { e.stopPropagation(); key(e, i, keys[k]); }}
+          onPointerDown=${(e) => start(e, i)} onPointerMove=${moveTo}
+          onPointerUp=${() => end(true)} onPointerCancel=${() => end(false)} onLostPointerCapture=${() => { if (ref.current) end(true); }}><${Icon} name="grip" /></button>
       </div>
     </div>`;
   })}</div>`;

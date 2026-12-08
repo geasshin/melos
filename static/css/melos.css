@@ -505,6 +505,16 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .np-queue .trow { padding-left: 0; padding-right: 0; }
 /* File vide dans le panneau ou la lecture en cours : une phrase, au pas du texte d’appoint. */
 .queue-none { padding: var(--s-4) 0; font-size: var(--t-md); }
+/* D1 : réordonner la file à la poignée. La poignée ne laisse pas le doigt faire défiler la page ;
+   la ligne tenue passe au-dessus et suit, les autres glissent d’un cran. */
+.queue-list .grip { touch-action: none; cursor: grab; color: var(--ink-3); }
+.queue-list.dragging .grip { cursor: grabbing; }
+.queue-list.dragging { user-select: none; -webkit-user-select: none; }
+.queue-list.dragging .hover-play { display: none !important; }
+.queue-list.dragging .trow { transition: transform var(--d-base) var(--ease); }
+.queue-list .trow.lifted { position: relative; z-index: 2; transition: none; background: var(--raised);
+  border-radius: var(--r-sm); box-shadow: var(--shadow-float); }
+@media (prefers-reduced-motion: reduce) { .queue-list.dragging .trow { transition: none; } }
 /* Lecture en cours sur iPhone. Une grille de cinq colonnes (48, reste, 72, reste, 48) porte les
    commandes et la rangée d’actions : chaque action tombe sur l’axe de la commande du dessus, le cœur
    sous le bouton de lecture, donc sur l’axe de la pochette. Le titre n’a plus d’icône à côté de lui :
