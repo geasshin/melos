@@ -580,7 +580,9 @@ recherche par paroles (D4), un seul bouton d’import (J1, J4), une mention de l
 playlists à l’accueil (C-07), les réglages en sections (C-21, qui règle aussi C-23, C-24, C-32i et
 C-32j), les sous-textes restants (C-18), la file éditable (D1), le glisser-déposer d’un dossier (C2),
 puis les gestes qui dépendent du panneau (H2, H3 et ce qui en découle dans H4, faits le 8 décembre). Le filtre de discographie (C-10, C-37) reste
-optionnel. Trois contrastes attendent un choix de design (G1).
+optionnel. **Trois contrastes ont été tranchés par Aurélien le 8 décembre 2026 (G1) : on ne change
+rien**, les trois restent déclarés bas dans `KNOWN_LOW`, écart jugé non gênant ; le test continue de
+mesurer sans rouvrir la question.
 
 **4. Le hors ligne sur l’iPhone** (I1 à I7) : **fait le 8 décembre, non publié** (branche `lot/offline`,
 §13). Reste à le lire sur le vrai iPhone : la place accordée et la lecture écran verrouillé d’un titre gardé (R7).

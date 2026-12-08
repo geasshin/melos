@@ -217,8 +217,9 @@ KNOWN_LOW: dict[str, dict] = {
         ratio=4.15,
         reason=(
             "Sur l’encre cobalt, aucun des deux textes n’atteint 4,5 : craie 4,15, encre inverse 3,96. "
-            "Le numéro de mix est du grand texte et passe à 3, le reste non. Il faut choisir un cobalt "
-            "plus sombre pour cette jaquette, ou réserver le petit libellé à un fond posé."
+            "Le numéro de mix est du grand texte et passe à 3. Gardé tel quel (Aurélien, 8 décembre) : "
+            "il ne le juge pas gênant et ne veut pas changer la teinte. La sortie, si ça gêne un jour, "
+            "est de réserver le petit libellé à un fond posé ou d’assombrir le cobalt de cette jaquette."
         ),
     ),
     "band:cobalt@80%": dict(

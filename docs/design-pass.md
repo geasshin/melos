@@ -94,7 +94,17 @@ G1 : les contrastes de l’interface n’avaient jamais été mesurés. Ce relev
 
 Quarante-trois couples sont employés : quarante passent leur seuil, trois sont déclarés bas, et deux écarts mesurés restent hors du test faute d’un fond statique (la teinte d’un en-tête de collection, les fonds translucides posés sur une pochette). `tests/test_contrast.py` recalcule ces rapports à chaque exécution et refuse un couple sous son seuil qui ne serait pas déclaré, comme une déclaration devenue inutile. Aucune couleur n’a été changée dans ce lot : les écarts se déclarent et se décident, ils ne se corrigent pas en passant.
 
-Les numéros de ligne renvoient à `static/css/melos.css`, sauf mention d’un autre fichier. « Déclaré bas » veut dire inscrit dans `KNOWN_LOW` du test avec son rapport et sa raison.
+Les numéros de ligne renvoient à `static/css/melos.css`, sauf mention d’un autre fichier.
+
+**Tranché par Aurélien le 8 décembre 2026 : on ne change rien sur les trois couples.** Les étiquettes
+grises sur les fonds surélevés restent à 4,49, le titre clair de la jaquette cobalt à 4,15 et son
+libellé à 80 % à 3,22. La raison, telle qu’il l’a dite : ce sont des écarts de lisibilité, ils ne
+sont pas gênants, et changer la teinte ou la transparence toucherait le dessin pour un chiffre. Les
+trois entrées de `KNOWN_LOW` restent donc des exceptions **décidées**, pas des dettes : le test
+continue de mesurer et signale tout nouveau couple sous son seuil, sans rouvrir la question. Si l’un
+des trois gêne un jour à l’usage, la sortie écrite est d’éclaircir `--ink-3` d’un cran (4,80) et de
+réserver le petit libellé de la jaquette à un fond posé.
+ « Déclaré bas » veut dire inscrit dans `KNOWN_LOW` du test avec son rapport et sa raison.
 
 | Couple | Texte | Fond | Rapport | Seuil | Verdict | Preuve |
 |---|---|---|---|---|---|---|
