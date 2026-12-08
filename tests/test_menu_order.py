@@ -151,6 +151,20 @@ def test_every_menu_entry_declares_its_group():
     assert not missing, f"entrées de menu sans groupe connu : {missing}"
 
 
+DESTRUCTIVE = re.compile(r"label: '(?:Supprimer|Effacer)")
+
+
+def test_a_delete_entry_is_always_marked_destructive():
+    # Une entrée « Supprimer… » écrite sans `danger: true` serait rangée avec les autres, au milieu du
+    # menu : c'est le défaut que D8 corrige, il ne doit pas revenir par une nouvelle entrée.
+    bad = []
+    for rel in sorted(GROUPED):
+        for n, line in enumerate((JS / rel).read_text(encoding="utf-8").splitlines(), 1):
+            if DESTRUCTIVE.search(line) and not ("danger: true" in line and "group: 'danger'" in line):
+                bad.append(f"{rel}:{n}")
+    assert not bad, f"entrée de suppression sans le groupe danger : {bad}"
+
+
 def test_only_the_last_group_is_destructive():
     # « danger » se déclare avec son groupe : une entrée rouge ailleurs qu’en bas casserait la règle.
     bad = []
