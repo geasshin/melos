@@ -97,7 +97,8 @@ export const offlineStore = createStore({
   paused: false,
   active: null,      // { id, title, received, size } : le titre qui descend
   batch: 0,          // titres arrivés depuis que la file s’est remplie (« 3 sur 12 »)
-  failed: {},        // id → message : ce que le Mac n’a pas pu donner
+  failed: {},        // id → message : ce que le Mac n’a pas pu donner (gardé d’un lancement à l’autre)
+  halt: null,        // 'mac' (le Mac ne répond plus) ou 'stalled' (plus rien n’arrive) : ce que l’écran dit
   stored: 0,         // octets réellement dans les réserves (audio et pochettes), comptés dans les caches
   quota: 0,          // la place que le navigateur accorde au site (storage.estimate().quota)
   lost: null,        // { count, ids } ou { count, collections, whole: true } : ce qui a disparu
@@ -167,6 +168,7 @@ async function start() {
     const m = Object.fromEntries(meta.map((x) => [x.k, x.v]));
     set({
       tracks, collections: sorted(collections), queue: Array.isArray(m.queue) ? m.queue : [], paused: !!m.paused,
+      failed: m.failed && typeof m.failed === 'object' ? m.failed : {},
       lost: lostIds.length ? { count: lostIds.length, ids: lostIds } : null, ready: true,
     });
   } catch {
@@ -180,13 +182,25 @@ async function start() {
   // il effacerait le témoin avant que checkWitness l’ait lu.
   if (st().collections.length || Object.keys(st().tracks).length) dirty = true;
   connection.subscribe(({ reachable }) => {
-    if (!reachable) return;
+    if (!reachable) {
+      // Le Mac se tait pendant qu’il reste des titres à faire venir : l’écran le dit tout de suite.
+      if (st().queue.length && !st().paused && st().halt !== 'mac') set({ halt: 'mac' });
+      return;
+    }
+    if (st().halt === 'mac') set({ halt: null });
     if (dirty) publish();
     checkWitness();
     pump();
   });
-  // L’app revient au premier plan (iOS suspend une PWA en arrière-plan, et le flux avec elle).
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pump(); });
+  // L’app revient au premier plan (iOS suspend une PWA en arrière-plan, et le flux avec elle). Si le
+  // flux d’avant ne reprend pas dans la seconde et demie, l’écran dit que le transfert s’est arrêté.
+  let busyWhenHidden = false;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') { busyWhenHidden = pumping; return; }
+    if (busyWhenHidden && st().queue.length) lastProgress = Date.now() - STALL_MS + RETURN_GRACE_MS;
+    busyWhenHidden = false;
+    pump();
+  });
 }
 
 // ------------------------------------------------------------------ garder une collection
@@ -259,7 +273,7 @@ export async function forgetAll() {
   stopActive();
   await Promise.all([caches.delete(AUDIO), caches.delete(ART)]);
   await Promise.all(['tracks', 'collections', 'meta'].map((s) => tx(s, 'readwrite', (os) => os.clear())));
-  set({ tracks: {}, collections: [], queue: [], paused: false, active: null, batch: 0, failed: {}, lost: null });
+  set({ tracks: {}, collections: [], queue: [], paused: false, active: null, batch: 0, failed: {}, halt: null, lost: null });
   publishSoon();
   measure();
 }
@@ -278,6 +292,7 @@ async function dropUnreferenced() {
   const lost = st().lost && st().lost.ids ? st().lost.ids.filter((id) => wanted.has(id)) : null;
   set({ tracks, queue, lost: lost ? (lost.length ? { count: lost.length, ids: lost } : null) : st().lost });
   await setMeta('queue', queue);
+  await setFailed(Object.fromEntries(Object.entries(st().failed).filter(([id]) => wanted.has(Number(id)))));
   await pruneArt();
   measure();
 }
@@ -288,6 +303,22 @@ let ctrl = null;
 let retryTimer = null;
 const RETRY_MS = 5000;
 const attempts = new Map();
+// Ce que l’écran dit, sans toucher à la file : plus un octet depuis STALL_MS, le transfert est
+// « interrompu » ; au retour au premier plan, le délai tombe à RETURN_GRACE_MS.
+const STALL_MS = 10000;
+const RETURN_GRACE_MS = 1500;
+let lastProgress = 0;
+let watchdog = null;
+function progressed() {
+  lastProgress = Date.now();
+  if (st().halt) set({ halt: null });
+}
+
+async function setFailed(failed) {
+  set({ failed });
+  await setMeta('failed', failed);
+}
+const failedIds = (s = st()) => Object.keys(s.failed).map(Number);
 
 async function enqueue(items) {
   if (!items.length) return;
@@ -299,13 +330,14 @@ async function enqueue(items) {
 function stopActive() { if (ctrl) ctrl.abort(); }
 
 export async function pause() {
-  set({ paused: true });
+  set({ paused: true, halt: null });
   await setMeta('paused', true);
   stopActive();
 }
 
 export async function resume() {
-  set({ paused: false });
+  // Reprendre une pause pendant que le Mac se tait : la ligne dit l’arrêt, pas un transfert fantôme.
+  set({ paused: false, halt: !connection.reachable && st().queue.length ? 'mac' : null });
   await setMeta('paused', false);
   pump();
 }
@@ -323,6 +355,10 @@ async function pump() {
   let broken = false;
   let arrived = 0;
   const began = Date.now();
+  lastProgress = Date.now();
+  watchdog = setInterval(() => {
+    if (!st().halt && st().active && Date.now() - lastProgress > STALL_MS) set({ halt: 'stalled' });
+  }, 500);
   try {
     while (st().queue.length && !st().paused && connection.reachable) {
       const item = st().queue[0];
@@ -334,13 +370,15 @@ async function pump() {
         await transfer(item, signal);
         attempts.delete(item.id);
         arrived += 1;
+        progressed();
         set({ batch: st().batch + 1 });
+        if (st().failed[item.id]) { const { [item.id]: _, ...rest } = st().failed; await setFailed(rest); }
         await shift(item.id);
       } catch (err) {
         if (signal.aborted) continue;          // pause, ou titre retiré : la boucle relit l’état
         if (err && err.status) {
           // Le Mac répond, mais n’a pas ce fichier (supprimé, déplacé) : le titre sort de la file.
-          set({ failed: { ...st().failed, [item.id]: err.message } });
+          await setFailed({ ...st().failed, [item.id]: err.message });
           await shift(item.id);
           continue;
         }
@@ -348,7 +386,7 @@ async function pump() {
           const n = (attempts.get(item.id) || 0) + 1;
           attempts.set(item.id, n);
           if (n > RETRIES) {
-            set({ failed: { ...st().failed, [item.id]: 'Le fichier n’est pas arrivé entier.' } });
+            await setFailed({ ...st().failed, [item.id]: 'Le fichier n’est pas arrivé entier.' });
             await shift(item.id);
           }
           continue;
@@ -363,16 +401,63 @@ async function pump() {
   } finally {
     ctrl = null;
     pumping = false;
+    clearInterval(watchdog);
     set({ active: null });
     if (!st().queue.length) {
-      // Un transfert court a déjà son toast (« 4 titres vont sur l’iPhone ») ; un long se conclut.
-      if (arrived && st().batch && Date.now() - began > 4000) toast('Transfert terminé.', { action: seeDevice });
-      set({ batch: 0 });
+      // Des titres ne sont pas venus : le transfert s’arrête là, et le dit. Sinon, un transfert court
+      // a déjà son toast (« 4 titres vont sur l’iPhone ») ; un long se conclut.
+      const missing = failedIds().length;
+      if (missing) toast(haltedLabel(missing), { action: { label: 'Reprendre', run: resumeTransfer } });
+      else if (arrived && st().batch && Date.now() - began > 4000) toast('Transfert terminé.', { action: seeDevice });
+      set({ batch: 0, halt: null });
     }
     measure();
     publishSoon();
     if (broken) retryTimer = setTimeout(pump, RETRY_MS);
   }
+}
+
+// « Transfert interrompu · 12 titres restants » : la même phrase pour les trois causes (le Mac ne
+// répond plus, l’app a été suspendue, des titres ne sont pas venus), sans en nommer aucune.
+export const haltedLabel = (left) => `Transfert interrompu · ${plural(left, 'titre restant', 'titres restants')}`;
+
+// Ce que l’écran dit du transfert vers l’appareil : rien, en cours, en pause, ou interrompu.
+export function transferOf(s = st()) {
+  const failed = Object.keys(s.failed).length;
+  const left = s.queue.length + failed;
+  if (!left && !s.active) return null;
+  const halted = !s.paused && (!!s.halt || (failed > 0 && !s.queue.length && !s.active));
+  return { state: s.paused ? 'paused' : halted ? 'halted' : 'running', left, total: s.batch + left, batch: s.batch, active: s.active };
+}
+
+// Ce qui manque encore à une collection pendant que le transfert est interrompu, ou 0.
+export function haltedLeft(c, s = st()) {
+  const t = transferOf(s);
+  if (!t || t.state !== 'halted') return 0;
+  const queued = new Set(s.queue.map((q) => q.id));
+  return c.trackIds.filter((id) => queued.has(id) || s.failed[id]).length;
+}
+
+// Le geste « Reprendre » d’un transfert interrompu : les titres qui ne sont pas venus repartent, un
+// flux resté muet est relancé, et la file se remet en route si le Mac répond.
+export async function resumeTransfer() {
+  // Le Mac muet ne se reprend pas d’un geste : son retour seul lève l’état (connection.subscribe).
+  if (st().halt === 'stalled') set({ halt: null });
+  lastProgress = Date.now();
+  const ids = failedIds();
+  if (ids.length) {
+    try {
+      const res = await api.post('/api/offline/tracks', { ids });
+      const items = res.items.filter((t) => t.size).map((t) => ({ id: t.id, track: slim(t), size: t.size }));
+      ids.forEach((id) => attempts.delete(id));
+      await setFailed({});
+      await enqueue(items);
+    } catch (err) { toastError(err); }
+  }
+  if (st().paused) { await resume(); return; }
+  if (ctrl) { stopActive(); return; }
+  connection.check();
+  pump();
 }
 
 class TransferError extends Error {}
@@ -410,7 +495,7 @@ async function transfer(item, signal) {
       if (done) break;
       chunks.push(value);
       received += value.byteLength;
-      if (Date.now() - shown > 200) { shown = Date.now(); set({ active: { ...st().active, received } }); }
+      if (Date.now() - shown > 200) { shown = Date.now(); progressed(); set({ active: { ...st().active, received } }); }
     }
     set({ active: { ...st().active, received } });
     blob = new Blob(chunks, { type });

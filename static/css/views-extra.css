@@ -288,11 +288,12 @@ button.cover-action:active { transform: scale(.92); }
 .dev-open .cover { width: 40px; border-radius: var(--r-xs); }
 .dev-meter { margin-top: var(--s-5); }
 .dev-transfer .btn svg { width: var(--t-lg); height: var(--t-lg); }
-.dev-notes { display: grid; gap: var(--s-4); }
-.dev-notes p { margin: 0; font-size: var(--t-md); line-height: 1.45; color: var(--ink-2); max-width: 60ch; }
+/* Interrompu : la jauge s’éteint (elle ne joue plus), la ligne garde l’encre du texte. */
+.dev-transfer.halted .meter i { background: var(--ink-3); }
 .dev-foot { margin-top: var(--s-9); }
 /* La marque d’une collection gardée, au bout de la ligne d’informations de son en-tête. */
 .hero .meta .kept-mark { display: inline-flex; align-items: center; gap: var(--s-2); margin-left: var(--s-4); vertical-align: -2px;
   color: var(--ink-2); font-weight: 500; font-variant-numeric: tabular-nums; }
 .kept-mark svg { width: var(--t-md); height: var(--t-md); }
+.hero .meta .kept-mark.halted, .kept-mark.halted svg { color: var(--danger-soft); }
 .trow.away { cursor: default; }

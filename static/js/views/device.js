@@ -1,6 +1,7 @@
 // Sur cet iPhone : ce que l’appareil garde, la place que ça prend, le transfert en cours, et
 // l’effacement. Le téléchargement du Mac (écran Téléchargements) n’apparaît jamais ici : ce sont deux
-// choses différentes, à deux endroits.
+// choses différentes, à deux endroits. Aucun texte de consigne (décision D7) : un transfert qui
+// s’arrête le dit au moment où ça arrive, avec ce qui reste et le geste pour reprendre.
 import { html, useState, useEffect } from '../h.js';
 import { Icon } from '../icons.js';
 import { useStore, openSheet } from '../store.js';
@@ -10,7 +11,7 @@ import { link } from '../router.js';
 import { fmtBytes, plural } from '../fmt.js';
 import {
   offlineStore, supported, device, initOffline, measure, keptBytes, progressOf, librarySize,
-  keepAndSay, forget, forgetAll, pause, resume,
+  keepAndSay, forget, forgetAll, pause, resume, transferOf, haltedLabel, resumeTransfer,
 } from '../offline.js';
 
 const KIND = { album: 'Album', playlist: 'Playlist', mix: 'Mix', 'custom-mix': 'Mix' };
@@ -23,24 +24,28 @@ function useReachable() {
   return up;
 }
 
-function Transfer({ s, up }) {
+// Une ligne d’état : en cours (« Transfert · 3 sur 18 », Pause), en pause (Reprendre), ou interrompu
+// (« Transfert interrompu · 12 titres restants », Reprendre). Interrompu vaut pour les trois arrêts que
+// l’utilisateur n’a pas demandés : le Mac ne répond plus, l’app a été suspendue, des titres ne sont pas
+// venus. Quand le Mac revient, la file repart seule et la ligne redevient « Transfert ».
+function Transfer({ s }) {
   const d = device();
-  const left = s.queue.length;
-  if (!left && !s.active) return null;
-  const total = s.batch + left;
-  const a = s.active;
-  const part = a && a.size ? Math.min(1, a.received / a.size) : 0;
-  const done = total ? (s.batch + part) / total : 0;
-  const title = s.paused ? `En pause · ${plural(left, 'titre restant', 'titres restants')}`
-    : !up ? `En attente du Mac · ${plural(left, 'titre', 'titres')}`
-    : `Transfert · ${s.batch + 1} sur ${total}`;
-  return html`<div class="li col dev-transfer" role="status" aria-label=${`Transfert ${d.to}`}>
+  const t = transferOf(s);
+  if (!t) return null;
+  const a = t.state === 'running' ? s.active : null;
+  const part = s.active && s.active.size ? Math.min(1, s.active.received / s.active.size) : 0;
+  const done = t.total ? (t.batch + part) / t.total : 0;
+  const title = t.state === 'paused' ? `En pause · ${plural(t.left, 'titre restant', 'titres restants')}`
+    : t.state === 'halted' ? haltedLabel(t.left)
+    : `Transfert · ${t.batch + 1} sur ${t.total}`;
+  return html`<div class=${'li col dev-transfer ' + t.state} role="status" aria-label=${`Transfert ${d.to}`}>
     <div class="set-line">
       <div class="li-main"><div class="t">${title}</div>${a && html`<div class="s ellipsis">${a.title}</div>`}</div>
-      ${s.paused ? html`<button class="btn btn-sm btn-primary" onClick=${resume}><${Icon} name="play" />Reprendre</button>`
+      ${t.state === 'paused' ? html`<button class="btn btn-sm btn-primary" onClick=${resume}><${Icon} name="play" />Reprendre</button>`
+        : t.state === 'halted' ? html`<button class="btn btn-sm btn-primary" onClick=${resumeTransfer}><${Icon} name="play" />Reprendre</button>`
         : html`<button class="btn btn-sm btn-secondary" onClick=${pause}><${Icon} name="pause" />Pause</button>`}
     </div>
-    <div class="meter dev-meter" aria-hidden="true"><i class="music" style=${{ width: `${Math.round(done * 1000) / 10}%` }}></i></div>
+    ${s.queue.length > 0 && html`<div class="meter dev-meter" aria-hidden="true"><i class="music" style=${{ width: `${Math.round(done * 1000) / 10}%` }}></i></div>`}
   </div>`;
 }
 
@@ -112,20 +117,12 @@ export function DeviceView() {
         ${s.quota > 0 && html`<div class="s">Place accordée : ${fmtBytes(s.quota)}</div>
           ${count > 0 && html`<div class="meter dev-meter" aria-hidden="true"><i class="music" style=${{ width: `${Math.max(0.5, (s.stored / s.quota) * 100)}%` }}></i></div>`}`}
       </div>
-      <${Transfer} s=${s} up=${up} />
+      <${Transfer} s=${s} />
     </div></section>
     ${(s.collections.length > 0 || (!hasLibrary && lib && lib.count > 0)) && html`<section class="section flush set-group"><div class="list">
       ${s.collections.map((c) => html`<${Row} key=${c.key} c=${c} s=${s} />`)}
       ${!hasLibrary && lib && lib.count > 0 && html`<${LibraryRow} lib=${lib} up=${up} />`}
     </div></section>`}
-    <section class="section flush set-group">
-      <h2 class="sec-title pad group-title">Sans réseau</h2>
-      <div class="dev-notes pad">
-        <p>Ce qui est ici se joue sans réseau. La recherche, les téléchargements et le reste de la bibliothèque attendent le Mac.</p>
-        <p>Avant de partir, mets ici ce que tu veux écouter et laisse Melos ouvert jusqu’à la fin : capot fermé, le Mac dort.</p>
-        <p>Effacer les données de Melos dans Safari efface aussi cette musique. Melos proposera alors de la remettre.</p>
-      </div>
-    </section>
     ${!empty && html`<div class="dev-foot pad"><button class="btn btn-sm btn-danger" onClick=${eraseAll}><${Icon} name="trash" />Tout effacer</button></div>`}
   </div>`;
 }
