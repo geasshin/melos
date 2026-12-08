@@ -12,7 +12,7 @@ const ROUTES = [
   ['/playlist/:id', 'playlist'],
   ['/mix/:id', 'mix'],
   ['/mes-mix/:id', 'customMix'],
-  ['/likes', 'library'],
+  ['/likes', 'library'],   // les titres aimés sont la Bibliothèque ; l’ancien lien y mène (C-45)
   ['/radar', 'radar'],
   ['/telechargements', 'downloads'],
   ['/reglages', 'settings'],

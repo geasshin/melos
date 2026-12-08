@@ -3,10 +3,8 @@
 // présence dans la bibliothèque, le retire et revérifie, puis le remet pour laisser les données comme
 // il les a trouvées.
 //
-// Constat joint : la vue « Titres likés » n’a aucune route. `#/likes` est déclaré vers `library`
-// (router.js), alors que `LikedView` est monté sous le nom `liked` (app.js). Le parcours ouvre donc
-// `#/likes`, note ce que l’écran montre, et vérifie le titre dans la bibliothèque, qui est la liste
-// des titres aimés.
+// La Bibliothèque est la liste des titres aimés : l’ancienne vue « Titres likés » a été supprimée
+// (C-45, 8 décembre) et l’ancien lien `#/likes` mène à la Bibliothèque. Le parcours le vérifie.
 async (page) => {
   const BASE = 'http://127.0.0.1:8784';
   const OUT = '/Users/aurelientrouble/.hermes/profiles/promethee/cache/scratch/melos-wt/parcours-data/shots';
@@ -80,11 +78,7 @@ async (page) => {
     rows: document.querySelectorAll('.trow').length,
     titles: [...document.querySelectorAll('.trow .t')].map((e) => e.textContent),
   }));
-  if (likesView.title !== 'Titres likés') {
-    findings.push(`La vue « Titres likés » ne s’ouvre pas : #/likes affiche « ${likesView.title} » (route déclarée vers library dans router.js, LikedView monté sous « liked » dans app.js).`);
-  } else {
-    assert(likesView.titles.includes(track.title), `« ${track.title} » absent de la vue « Titres likés »`);
-  }
+  assert(likesView.titles.includes(track.title), `#/likes : « ${track.title} » absent (« ${likesView.title} » affiché)`);
   await p.goto(`${BASE}/?dev#/bibliotheque`);
   await p.waitForFunction((n) => document.querySelectorAll('.trow').length === n, likedAfter.length, { timeout: 10000 });
   const libTitles = await p.evaluate(() => [...document.querySelectorAll('.trow .t')].map((e) => e.textContent));
