@@ -175,3 +175,26 @@ Chaque ligne a sa preuve ; « vérifié par l’orchestrateur » veut dire que l
 - Réglages › yt-dlp : « Mettre à jour » puis « Relancer Melos » quand un téléchargement échoue par refus de YouTube.
 - Sauvegarde : une archive par semaine (base et pochettes, jamais l’audio), restaurable depuis la vue Sauvegarde. La musique elle-même se sauvegarde en copiant `~/Music/Melos`.
 - Journal : `~/Library/Logs/Melos/server.log` (application macOS) et `~/Library/Application Support/Melos/logs/melos.log` (serveur).
+
+## Le Mac qui s’endort pendant la lecture (A4, 8 décembre 2026, branche `lot/reveil`, non publié)
+
+Mesuré par `scripts/qa_flow_sleep.js` (relais `scripts/qa_sleep.py` : `SIGSTOP` puis `SIGCONT` sur le vrai serveur, audio bridé), sans aucun geste, `performance.timeOrigin` et une marque de page inchangés (aucun rechargement).
+
+| Cas | Pendant le sommeil | Au réveil |
+|---|---|---|
+| Morceau diffusé par le Mac (30 et 180 s) | joue ~12 s de tampon puis se met en pause | reprend à la position quittée, son en 0 à 0,2 s |
+| Coupure au début d’un titre en descente | joue ce qui est arrivé, pause | reprend à la position quittée |
+| Morceau entier sur l’iPhone, suivant absent (30 et 180 s) | joue jusqu’à sa fin, puis silence | **le suivant part de son début en 0,2 s** (avant : lecture arrêtée) |
+| Le même, fini avant que la coupure soit constatée | le suivant attend le Mac | il part au réveil, de son début |
+| Titres gardés | s’enchaînent sans silence (0,3 s) | la file continue |
+| Seul titre gardé de la file | il est rejoué depuis son début (répétition sur ce qui est jouable) | il continue, puis la file reprend |
+| Mac 1440 × 900 | rien n’est gardé : pause à la coupure, même un morceau entier en tampon | reprise à la position, puis le suivant |
+| Reprise refusée faute de geste (simulé) | | aucun son ; « Lecture interrompue » avec Reprendre, qui relance le bon titre et part avec le son |
+
+Écoutes : gardées sur l’appareil (`static/js/plays.js`, `localStorage`) avec leur heure et un identifiant, envoyées au retour du Mac (0 s après son retour, mesuré), au lancement et à chaque nouvelle écoute ; le Mac les compte une fois (cinq écoutes faites pendant un sommeil de 3 min, toutes reçues à leur heure). App relancée pendant le sommeil : ouverte en 3,1 s par la coque gardée (23 s avant, au réveil), l’écoute gardée part au réveil, comptée une fois à son heure (il y a deux heures).
+
+Preuves : 26 parcours verts sur le code final (Chromium et WebKit, iPhone et Mac, 30 et 180 s) ; suite 1324 ; mutations vues rouges : `play_id` retiré de l’insertion (3 tests), reprise à la frontière retirée (3 contrôles du parcours), envoi au retour retiré (parcours, sommeil de 45 s), coque d’avant (ouverture à 23 s).
+
+Non fait dans ce lot : la référence de géométrie (`qa_reference.js` + `qa_compare.py`) et les 48 captures (`qa_capture.js`) n’ont pas été rejouées, faute de temps ; une seule ligne d’interface est née (« Lecture interrompue », visible seulement après un refus).
+
+Limites et à voir sur l’iPhone réel : un refus de `play()` sans geste par Safari n’est que simulé ; une vraie veille du Mac (capot fermé) et le tailnet qui se rebranche au réveil ne sont pas mesurés ; au lancement pendant le sommeil, le lecteur et les vues attendent encore jusqu’à 15 s le délai des requêtes avant de passer à ce que l’appareil garde ; un arrêt de 3 s au réveil sur un titre gardé a été vu une fois sur deux essais du cas « seul titre gardé » en Chromium, non reproduit ensuite.

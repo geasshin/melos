@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -106,6 +106,8 @@ CREATE TABLE IF NOT EXISTS plays (
     title       TEXT,
     artist      TEXT,
     duration    REAL
+    -- client_id TEXT (identifiant posé par l’appareil, unique) : ajouté par la migration 15, qui
+    -- tourne aussi sur une base neuve ; l’index unique ne peut vivre qu’après elle.
 );
 CREATE INDEX IF NOT EXISTS plays_track ON plays(track_id);
 CREATE INDEX IF NOT EXISTS plays_at ON plays(played_at);
@@ -511,6 +513,17 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
         track_cols = {r[1] for r in conn.execute("PRAGMA table_info(tracks)").fetchall()}
         if "edited" not in track_cols:
             conn.execute("ALTER TABLE tracks ADD COLUMN edited TEXT")
+    if version < 15:
+        # Lot A4 du 8 décembre 2026 : une écoute faite pendant que le Mac ne répond pas reste sur
+        # l’appareil et repart à son retour, avec son heure réelle. L’appareil lui donne un
+        # identifiant ; l’index unique fait qu’un envoi répété (la requête d’avant la coupure que
+        # le Mac traite à son réveil, puis la même renvoyée par l’appareil) ne compte qu’une fois.
+        # Additif : les écoutes déjà là gardent un identifiant vide, que l’index ignore.
+        play_cols = {r[1] for r in conn.execute("PRAGMA table_info(plays)").fetchall()}
+        if "client_id" not in play_cols:
+            conn.execute("ALTER TABLE plays ADD COLUMN client_id TEXT")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS plays_client ON plays(client_id) "
+                     "WHERE client_id IS NOT NULL")
 
 def _ensure_radar_playlist(conn: sqlite3.Connection) -> None:
     row = conn.execute("SELECT id FROM playlists WHERE kind = 'radar'").fetchone()

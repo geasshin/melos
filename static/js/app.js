@@ -125,6 +125,17 @@ function ServerBanner() {
     <div>${OFFLINE_MESSAGE}</div><span></span></div>`;
 }
 
+// La lecture devait repartir seule au retour du Mac et le navigateur a voulu un geste : une ligne
+// d’état, qui part dès que le son revient (forme de D7 : ce qui s’est arrêté, et le geste).
+function PlaybackHalt() {
+  // Le titre est déjà dans le lecteur : la ligne ne dit que l’arrêt et le geste.
+  const halted = useStore(playerStore, (s) => s.halted && s.index >= 0);
+  if (!halted) return null;
+  return html`<div class="notice warn mt-4 playback-halt" role="status"><${Icon} name="warning" />
+    <div>Lecture interrompue</div>
+    <button class="btn btn-sm btn-primary" onClick=${() => player.play()}><${Icon} name="play" />Reprendre</button></div>`;
+}
+
 function App() {
   const route = useStore(ui, (s) => s.route);
   const hasPlayer = useStore(playerStore, (s) => s.queue.length > 0 || !!s.pending);
@@ -135,6 +146,7 @@ function App() {
     <main class=${'main' + (hasPlayer ? '' : ' no-player')} id="main">
       <${NavBar} />
       <${ServerBanner} />
+      <${PlaybackHalt} />
       <div class="view" key=${route.path}><${View} params=${route.params} query=${route.query} /></div>
     </main>
     <${Panel} />
@@ -190,6 +202,8 @@ async function suspendPlayback() {
 }
 
 function resumePlayback() {
+  // Le morceau avait fini pendant la coupure et le suivant attendait le Mac : il part.
+  if (player.resumeHeld()) { interrupted = null; return; }
   const stopped = interrupted;
   interrupted = null;
   if (!stopped || playerStore.get().playing) return;
@@ -201,7 +215,8 @@ function resumePlayback() {
   const position = Math.max(0, stopped.position);
   audio.addEventListener('loadedmetadata', () => {
     try { audio.currentTime = position; } catch { /* le flux reprendra au début */ }
-    audio.play().catch(() => {});
+    // Une reprise sans geste peut être refusée (Safari sur l’iPhone) : l’écran le dit alors.
+    audio.play().catch((err) => { if (err && err.name === 'NotAllowedError') player.markHalted(); });
   }, { once: true });
   audio.src = track.stream;
   audio.load();

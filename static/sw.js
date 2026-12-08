@@ -8,7 +8,7 @@
 // - melos-now   : le morceau en cours, récupéré en entier au démarrage de la lecture (les trois
 //                 derniers seulement), pour qu’une coupure de réseau ne s’entende pas.
 // Le flux d’un titre garde une seule adresse, /api/stream/<id> : la copie locale passe avant le Mac.
-const VERSION = 'melos-shell-1.0.60';
+const VERSION = 'melos-shell-1.0.61';
 const AUDIO = 'melos-audio-v1';
 const ART = 'melos-art-v1';
 const NOW = 'melos-now-v1';
@@ -16,7 +16,7 @@ const NOW_KEEP = 3;
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/css/melos.css', '/css/views-extra.css', '/css/panel.css',
   '/js/app.js', '/js/h.js', '/js/api.js', '/js/store.js', '/js/router.js', '/js/fmt.js', '/js/icons.js', '/js/player.js',
-  '/js/actions.js', '/js/jobs.js', '/js/ui.js', '/js/sheets.js', '/js/menu-order.js', '/js/playerui.js', '/js/panel.js', '/js/offline.js',
+  '/js/actions.js', '/js/jobs.js', '/js/ui.js', '/js/sheets.js', '/js/menu-order.js', '/js/playerui.js', '/js/panel.js', '/js/offline.js', '/js/plays.js',
   '/js/views/home.js', '/js/views/search.js', '/js/views/library.js', '/js/views/album.js', '/js/views/deezer-album.js', '/js/views/artist.js',
   '/js/views/playlist.js', '/js/views/mix.js', '/js/views/custom-mix.js', '/js/views/radar.js', '/js/views/downloads.js',
   '/js/views/settings.js', '/js/views/spotify.js', '/js/views/queue.js', '/js/views/recap.js', '/js/views/month.js', '/js/views/discoveries.js',
@@ -186,13 +186,38 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/')) return;
-  // Réseau d’abord (le Mac sert toujours la dernière version), cache en secours.
-  event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(event.request, copy)); }
-        return res;
-      })
-      .catch(() => caches.match(event.request).then((hit) => hit || caches.match('/index.html')))
-  );
+  event.respondWith(shell(event));
 });
+
+// ------------------------------------------------------------------ la coque
+// Réseau d’abord : le Mac sert toujours la dernière version, la copie gardée est le secours. Un Mac
+// endormi ne refuse pas, il se tait, et l’app ne s’ouvrirait qu’à son réveil : au-delà de SHELL_WAIT
+// la copie gardée répond, et pendant SILENT_FOR les autres fichiers de la coque ne l’attendent plus.
+// Une réponse ne lève pas ce silence avant son terme : le cache HTTP du navigateur en donne aussi
+// (polices, bibliothèques), alors que le Mac dort toujours. La réponse du Mac, si elle finit par
+// venir, remplace la copie pour la fois suivante.
+const SHELL_WAIT = 3000;
+const SILENT_FOR = 15000;
+let silentUntil = 0;
+function shell(event) {
+  const request = event.request;
+  const net = fetch(request).then((res) => {
+    if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(request, copy)); }
+    return res;
+  });
+  event.waitUntil(net.catch(() => {}));
+  const kept = () => caches.match(request);
+  return new Promise((resolve) => {
+    let done = false;
+    const answer = (res) => { if (!done && res) { done = true; resolve(res); } };
+    const last = (res) => { if (!done) { done = true; resolve(res || Response.error()); } };
+    const wait = Date.now() < silentUntil ? 0 : SHELL_WAIT;
+    const timer = setTimeout(() => {
+      if (done) return;
+      silentUntil = Date.now() + SILENT_FOR;
+      kept().then(answer);   // rien de gardé pour cette adresse : on attend le Mac
+    }, wait);
+    net.then((res) => { clearTimeout(timer); last(res); },
+      () => { clearTimeout(timer); kept().then((hit) => (hit ? last(hit) : caches.match('/index.html').then(last))); });
+  });
+}

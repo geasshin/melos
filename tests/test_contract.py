@@ -123,7 +123,7 @@ modules appelés peuvent rendre, pas seulement ceux documentés.
                                                                    queue_index_invalid
     GET    /api/player                     —                        —
     PUT    /api/player                     état du lecteur           —
-    POST   /api/plays                      {track_id, seconds}      422 invalid, 404 track_not_found
+    POST   /api/plays                      {track_id, seconds, played_at?, play_id?}  422 invalid, invalid_played_at, 404 track_not_found
     GET    /api/playlists                  ?radar=0|1                —
     POST   /api/playlists                  {name, track_ids?}       422 name_required
     GET    /api/playlists/<id>             —                        404 playlist_not_found
@@ -616,7 +616,8 @@ def _routes() -> list[Route]:
               body={"track_ids": ["{track}"], "index": 0}),
         Route("GET", "/api/player", {"state": "any", "tracks": list}),
         Route("PUT", "/api/player", {"ok": bool}, body={"queue": ["{track}"], "index": 0}),
-        Route("POST", "/api/plays", {"ok": bool}, body={"track_id": "{track}", "seconds": 31}),
+        Route("POST", "/api/plays", {"ok": bool, "duplicate": bool},
+              body={"track_id": "{track}", "seconds": 31, "play_id": "contrat-0001"}),
 
         # ------------------------------------------------------------ playlists
         Route("GET", "/api/playlists", {"items": list}),
@@ -945,6 +946,8 @@ def _failures() -> list[Failure]:
                 body={"track_ids": ["{track}"], "index": 5}),
         Failure("POST", "/api/plays", 422, "invalid", body={}),
         Failure("POST", "/api/plays", 404, "track_not_found", body={"track_id": MISSING}),
+        Failure("POST", "/api/plays", 422, "invalid_played_at",
+                body={"track_id": "{track}", "seconds": 31, "played_at": "2001-01-01T00:00:00Z"}),
 
         # ------------------------------------------------------------ playlists
         Failure("POST", "/api/playlists", 422, "name_required", body={}),

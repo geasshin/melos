@@ -6,14 +6,14 @@ SCHEMA de l’époque, corrigé pour la table `plays` des versions 5 à 8, que l
 aussi à la création d’une base neuve (vérifié le 7 décembre en lançant `db.init` sur chaque commit
 source : c’est le seul écart) ; celui de 13 est le DDL d’une base neuve, extrait de `sqlite_master`
 et non recopié à la main (voir `test_the_current_reference_base_is_a_fresh_database`), et celui de
-14 est fabriqué de la même façon.
+14 et 15 sont fabriqués de la même façon.
 Un test par version : on crée la base de cette version, on y pose des lignes représentatives,
 on appelle `melos.db.init`, puis on vérifie que rien n’a disparu, que les valeurs sont intactes
 et que les effets propres à chaque migration ont eu lieu.
 
-La référence du schéma courant est là pour la migration suivante : `v14.sql` est une base
-telle qu’une version publiée la laisse, et `test_a_later_migration_applies_to_the_reference_base`
-prouve qu’un `version < 15` s’y applique sans perte. Pour l’ajouter après avoir posé
+La référence du schéma courant est là pour la migration suivante : `v15.sql` est une base
+telle que `db.init` la laisse, et `test_a_later_migration_applies_to_the_reference_base`
+prouve qu’un `version < 16` s’y applique sans perte. Pour l’ajouter après avoir posé
 `SCHEMA_VERSION = N` : fabriquer une base par `melos.db.init`, puis écrire dans `vN.sql` les
 lignes `SELECT type, name, sql FROM sqlite_master`, moins les index automatiques (`sqlite_%`)
 et les tables d’ombre des index plein texte (`_data`, `_idx`, `_content`, `_docsize`,
@@ -303,6 +303,12 @@ def test_migration_keeps_every_row_and_every_value(tmp_path: Path, version: int,
             assert tracks[1]["edited"] == '["title"]', "un champ marqué traverse la migration"
         else:
             assert tracks[1]["edited"] is None, "une base d’avant le schéma 14 n’a rien de marqué"
+        # Schéma 15 : l’identifiant qu’un appareil donne à une écoute, vide sur les écoutes déjà là,
+        # et l’index unique qui refuse le second envoi de la même écoute.
+        assert "client_id" in _columns(conn, "plays")
+        assert all(row["client_id"] is None for row in conn.execute("SELECT client_id FROM plays"))
+        index = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'plays_client'").fetchone()
+        assert index is not None and "UNIQUE" in index[0]
         # Schéma 13 : la pochette verrouillée, l’image d’une playlist et d’un mix.
         assert "cover_locked" in _columns(conn, "albums")
         assert "image" in _columns(conn, "playlists")

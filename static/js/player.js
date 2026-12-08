@@ -5,6 +5,7 @@ import { createStore, toast, toastError, ui } from './store.js';
 import { api, connection } from './api.js';
 import { absoluteUrl } from './fmt.js';
 import { initOffline, isKept, localBlobUrl, offlineStore } from './offline.js';
+import { recordPlay } from './plays.js';
 
 const audio = document.getElementById('audio');
 
@@ -17,6 +18,9 @@ export const playerStore = createStore({
   volume: 1, canSetVolume: true,
   pending: null, ready: false,
   sleep: { mode: 'off', endsAt: 0 },
+  // La lecture devait repartir seule (le Mac est revenu) et le navigateur a demandé un geste :
+  // l’écran le dit d’une ligne, « Lecture interrompue · Reprendre », jusqu’à ce que le son revienne.
+  halted: false,
 });
 const st = () => playerStore.get();
 const set = (patch) => playerStore.set(patch);
@@ -79,6 +83,10 @@ document.addEventListener('visibilitychange', () => {
 
 // ------------------------------------------------------------------ chargement
 let counted = false;
+// Le Mac se tait à la fin d’un morceau et rien d’autre n’est jouable : la lecture attend son retour
+// sur le titre qui venait ensuite (`held`), qui part alors sans geste (resumeHeld, appelé par app.js).
+// Tout ce qui charge un autre titre, ou un son qui repart, efface cette attente.
+let held = null;   // { index, id, after } : le titre qui partira, et celui qui vient de finir
 let errorsInRow = 0;
 let pendingSeek = null;
 // La copie locale en URL blob: : le secours quand le service worker ne sert pas la réserve.
@@ -86,10 +94,11 @@ let blobUrl = null;
 let blobFor = null;
 function dropBlob() { if (blobUrl) URL.revokeObjectURL(blobUrl); blobUrl = null; blobFor = null; }
 
-function load(index, { autoplay = true, position = 0 } = {}) {
+function load(index, { autoplay = true, position = 0, unattended = false } = {}) {
   const s = st();
   const track = s.queue[index];
   if (!track) return;
+  held = null;
   primed = false;
   counted = false;
   dropBlob();
@@ -104,7 +113,10 @@ function load(index, { autoplay = true, position = 0 } = {}) {
     const p = audio.play();
     if (p) p.catch((err) => {
       set({ playing: false, buffering: false });
-      if (err && err.name === 'NotAllowedError') toast('Appuie sur lecture pour démarrer.');
+      if (err && err.name === 'NotAllowedError') {
+        if (unattended) set({ halted: true });
+        else toast('Appuie sur lecture pour démarrer.');
+      }
     });
   }
   persistSoon(true);
@@ -173,6 +185,8 @@ export function next(auto = false) {
     const i = step(s.index, 1, s.repeat === 'all' || !auto);
     if (i >= 0) { load(i); return; }
     set({ playing: false }); audio.pause(); persistSoon(true);
+    const then = s.index + 1 < s.queue.length ? s.index + 1 : (s.repeat === 'all' ? 0 : -1);
+    if (auto && then >= 0) held = { index: then, id: s.queue[then].id, after: s.queue[s.index].id };
     return;
   }
   if (s.index + 1 < s.queue.length) load(s.index + 1);
@@ -180,6 +194,22 @@ export function next(auto = false) {
   else if (auto) { set({ playing: false }); audio.pause(); audio.currentTime = 0; set({ position: 0 }); persistSoon(true); }
   else load(0, { autoplay: false });
 }
+
+// Le Mac est revenu : le titre qui attendait part, sans geste, si la file n’a pas bougé entre-temps.
+export function resumeHeld() {
+  const h = held;
+  held = null;
+  if (!h) return false;
+  const s = st();
+  const cur = s.queue[s.index];
+  const target = s.queue[h.index];
+  if (!cur || cur.id !== h.after || !target || target.id !== h.id || !audio.paused) return false;
+  load(h.index, { unattended: true });
+  return true;
+}
+export const isHeld = () => !!held;
+// La reprise d’un morceau arrêté par la coupure (app.js) a été refusée faute de geste.
+export function markHalted() { set({ halted: true }); }
 
 export function prev() {
   const s = st();
@@ -413,7 +443,12 @@ function updatePositionState() {
 }
 
 // ------------------------------------------------------------------ événements de l’élément audio
-audio.addEventListener('playing', () => { if (!primed) { set({ playing: true, buffering: false }); errorsInRow = 0; } });
+audio.addEventListener('playing', () => {
+  if (primed) return;
+  held = null;
+  set({ playing: true, buffering: false, halted: false });
+  errorsInRow = 0;
+});
 audio.addEventListener('play', () => { if (!primed) set({ playing: true }); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
 audio.addEventListener('pause', () => { set({ playing: false, buffering: false }); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; persistSoon(true); });
 audio.addEventListener('waiting', () => { if (!primed) set({ buffering: true }); });
@@ -435,7 +470,7 @@ audio.addEventListener('timeupdate', () => {
   const t = current();
   if (t && !counted && audio.currentTime >= Math.min(30, (audio.duration || 60) * 0.5)) {
     counted = true;
-    api.post('/api/plays', { track_id: t.id, seconds: audio.currentTime, completed: false }).catch(() => {});
+    recordPlay({ track_id: t.id, seconds: audio.currentTime, completed: false });
   }
   persistSoon();
 });
@@ -454,7 +489,7 @@ audio.addEventListener('ended', () => {
   const t = current();
   if (t && !counted) {
     counted = true;
-    api.post('/api/plays', { track_id: t.id, seconds: audio.duration || 0, completed: true }).catch(() => {});
+    recordPlay({ track_id: t.id, seconds: audio.duration || 0, completed: true });
   }
   next(true);
 });
