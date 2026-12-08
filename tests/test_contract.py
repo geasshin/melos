@@ -113,6 +113,10 @@ modules appelés peuvent rendre, pas seulement ceux documentés.
     GET    /api/mixes/<id>                 —                        404 mix_not_found
     POST   /api/mixes/regenerate           —                        —
     GET    /api/notices                    —                        —
+    GET    /api/offline/library            —                        —
+    POST   /api/offline/tracks             {ids}                    422 ids_invalid
+    GET    /api/offline/device             ?name=                   422 device_name_invalid
+    PUT    /api/offline/device             {name, collections, …}   422 device_invalid, device_name_invalid
     DELETE /api/notices/<id>               —                        (idempotent, jamais d'erreur)
     GET    /api/queue                      —                        —
     PUT    /api/queue                      {track_ids, index}       422 queue_invalid, queue_too_long,
@@ -598,6 +602,14 @@ def _routes() -> list[Route]:
         Route("GET", "/api/notices", {"notices": list}),
         Route("DELETE", "/api/notices/{missing}", {"ok": bool}),
 
+        # ------------------------------------------------------------ offline
+        Route("GET", "/api/offline/library", {"items": list, "bytes": int}),
+        Route("POST", "/api/offline/tracks", {"items": list, "missing": list, "bytes": int},
+              body={"ids": ["{track}"]}),
+        Route("GET", "/api/offline/device?name=iPhone", {"device": "any"}),
+        Route("PUT", "/api/offline/device", {"device": "any"},
+              body={"name": "iPhone", "collections": [], "track_count": 0, "bytes": 0}),
+
         # ------------------------------------------------------------ player
         Route("GET", "/api/queue", {"track_ids": list, "index": int, "updated_at": "any"}),
         Route("PUT", "/api/queue", {"track_ids": list, "index": int, "updated_at": str},
@@ -914,6 +926,12 @@ def _failures() -> list[Failure]:
         Failure("GET", "/api/mixes/{missing}", 404, "mix_not_found"),
 
         # ------------------------------------------------------------ player
+        Failure("POST", "/api/offline/tracks", 422, "ids_invalid", body={"ids": "nope"}),
+        Failure("POST", "/api/offline/tracks", 422, "ids_invalid", body={"ids": [0]}),
+        Failure("GET", "/api/offline/device", 422, "device_name_invalid"),
+        Failure("PUT", "/api/offline/device", 422, "device_name_invalid", body={"name": ""}),
+        Failure("PUT", "/api/offline/device", 422, "device_invalid",
+                body={"name": "iPhone", "collections": [{"key": "x", "kind": "nope"}]}),
         Failure("PUT", "/api/queue", 422, "queue_invalid", body={"track_ids": "nope"}),
         Failure("PUT", "/api/queue", 422, "queue_too_long", body={"track_ids": [1] * 501}),
         Failure("PUT", "/api/queue", 422, "queue_invalid", body={"track_ids": ["abc"]}),

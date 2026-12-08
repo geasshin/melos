@@ -25,6 +25,7 @@ const ROUTES = [
   ['/historique', 'history'],
   ['/sauvegarde', 'backup'],
   ['/fichiers', 'files'],
+  ['/appareil', 'device'],
 ];
 
 const compiled = ROUTES.map(([pattern, name]) => {

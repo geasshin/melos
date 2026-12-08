@@ -4,7 +4,8 @@
 import { html, useState, useEffect } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
-import { toast, openSheet, closeSheet } from '../store.js';
+import { toast, openSheet, closeSheet, useStore } from '../store.js';
+import { offlineStore, supported as offlineSupported, device, keptBytes } from '../offline.js';
 import { useApi, Loader, ErrorNotice, BusyLabel } from '../ui.js';
 import { link } from '../router.js';
 import { openImport } from './library.js';
@@ -392,7 +393,15 @@ function Index({ s }) {
   };
   return html`<${Group}>
     ${SECTIONS.map((sec) => html`<${LinkRow} key=${sec.key} href=${link('/reglages?s=' + sec.key)} title=${sec.title} sub=${summary[sec.key]} />`)}
+    ${offlineSupported() && html`<${DeviceLink} />`}
   </${Group}>`;
+}
+
+// La musique gardée sur cet appareil : son écran a son entrée ici comme dans la Bibliothèque.
+function DeviceLink() {
+  const kept = useStore(offlineStore, (s) => ({ n: Object.keys(s.tracks).length, bytes: keptBytes(s) }));
+  return html`<${LinkRow} href=${link('/appareil')} title=${device().here}
+    sub=${kept.n ? `${plural(kept.n, 'titre', 'titres')} · ${fmtBytes(kept.bytes)}` : 'Rien pour l’instant'} />`;
 }
 
 const PAGES = { musique: MusicPage, lecture: PlaybackPage, reseau: NetworkPage, application: ApplicationPage, avance: AdvancedPage };

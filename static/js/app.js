@@ -13,6 +13,7 @@ import { Cover } from './ui.js';
 import { SheetHost } from './sheets.js';
 import { MiniPlayer, PlayerBar, PlayerSheet } from './playerui.js';
 import { Panel, panelStore } from './panel.js';
+import { initOffline, isLocal, offlineStore, device } from './offline.js';
 
 import { HomeView } from './views/home.js';
 import { SearchView } from './views/search.js';
@@ -34,6 +35,7 @@ import { QueueView } from './views/queue.js';
 import { HistoryView } from './views/history.js';
 import { BackupView } from './views/backup.js';
 import { FilesView } from './views/files.js';
+import { DeviceView } from './views/device.js';
 
 // Feuille des écrans ajoutés au cinquième lot, chargée ici pour laisser index.html et melos.css intacts.
 if (!document.querySelector('link[href="/css/views-extra.css"]')) {
@@ -47,13 +49,13 @@ const VIEWS = {
   home: HomeView, search: SearchView, library: LibraryView, album: AlbumView, deezerAlbum: DeezerAlbumView, artist: ArtistView, recap: RecapView,
   playlist: PlaylistView, mix: MixView, customMix: CustomMixView, month: MonthView, discoveries: DiscoveriesView, radar: RadarView, downloads: DownloadsView,
   settings: SettingsView, spotify: SpotifyView, queue: QueueView,
-  history: HistoryView, backup: BackupView, files: FilesView,
+  history: HistoryView, backup: BackupView, files: FilesView, device: DeviceView,
 };
 
 const TABS = [
   { name: 'home', path: '/', label: 'Accueil', icon: 'home-line', active: ['home', 'mix', 'customMix', 'month', 'discoveries', 'radar', 'downloads', 'settings', 'queue', 'history', 'backup', 'files'] },
   { name: 'search', path: '/recherche', label: 'Recherche', icon: 'search', active: ['search'] },
-  { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'library', active: ['library', 'album', 'deezerAlbum', 'artist', 'playlist', 'spotify'] },
+  { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'library', active: ['library', 'album', 'deezerAlbum', 'artist', 'playlist', 'spotify', 'device'] },
 ];
 
 // Trois onglets et, au bout, le + qui crée d’un geste (playlist, mix, import).
@@ -107,9 +109,18 @@ function Toasts() {
     ${t.onClose && html`<button class="toast-close" aria-label="Fermer" onClick=${() => { dismissToast(t.id); t.onClose(); }}><${Icon} name="close" /></button>`}</div>`)}</div>`;
 }
 
+// Sans le Mac, la musique mise sur l’appareil se joue toujours : le bandeau le dit, sans alarme.
 function ServerBanner() {
   const down = useStore(ui, (s) => s.serverDown);
+  const kept = useStore(offlineStore, (s) => Object.keys(s.tracks).length > 0);
+  const route = useStore(ui, (s) => s.route.name);
   if (!down) return null;
+  if (kept) {
+    const d = device();
+    return html`<div class="notice mt-4" role="status"><${Icon} name="phone" />
+      <div>Le Mac ne répond pas. La musique ${d.to} se joue quand même.</div>
+      ${route !== 'device' ? html`<a class="btn btn-sm btn-ghost" href=${link('/appareil')}>Voir</a>` : html`<span></span>`}</div>`;
+  }
   return html`<div class="notice error mt-4" role="alert"><${Icon} name="warning" />
     <div>${OFFLINE_MESSAGE}</div><span></span></div>`;
 }
@@ -166,9 +177,13 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 let wasDown = false;
 let interrupted = null;   // { id, position } : le morceau arrêté par la coupure
 
-function suspendPlayback() {
+async function suspendPlayback() {
   const track = player.current();
   if (!track || audio.paused || interrupted) return;
+  // Le morceau est entier sur l’appareil (gardé, ou récupéré au démarrage de sa lecture) : la
+  // coupure ne s’entend pas, la lecture continue.
+  if (await isLocal(track.id)) return;
+  if (audio.paused || interrupted || !player.current() || player.current().id !== track.id) return;
   interrupted = { id: track.id, position: audio.currentTime || playerStore.get().position || 0 };
   // Pause plutôt que de laisser le tampon finir : le morceau ne sera pas sauté, ni la file perdue.
   player.pause();
@@ -194,7 +209,8 @@ function resumePlayback() {
 
 connection.subscribe(({ reachable }) => {
   ui.set({ serverDown: !reachable });
-  if (!reachable) { wasDown = true; suspendPlayback(); return; }
+  // Les pages qui savent se lire sur l’appareil passent à ce qu’il garde, sans attendre un geste.
+  if (!reachable) { wasDown = true; suspendPlayback(); bumpLibrary(); return; }
   if (!wasDown) return;
   wasDown = false;
   resumePlayback();
@@ -263,6 +279,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 startRouter();
+initOffline();
 render(html`<${App} />`, document.getElementById('app'));
 reloadOnceAfterUpdate();
 refreshPlaylists();

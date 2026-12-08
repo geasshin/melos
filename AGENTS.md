@@ -56,6 +56,7 @@ melos/                 serveur (Python 3.13, bibliothèque standard + yt-dlp, yt
   updates.py           mise à jour depuis les releases GitHub (contrôle, zip, somme, remplacement)
   service.py           serveur permanent (LaunchAgent launchd) : tourne sans l’application
   library.py           import de dossier, requêtes de bibliothèque, likes
+  offline.py           tailles avant transfert et témoin de ce que chaque appareil garde ; la musique gardée vit sur le téléphone (static/js/offline.js, static/sw.js)
   playlists.py, mixes.py, follows.py, spotify.py, settings.py, scheduler.py
   routes/              une route par fonction, enregistrée par décorateur
 static/                PWA : index.html, sw.js, manifest, css/melos.css, js/ (Preact + htm vendorisés, sans build)

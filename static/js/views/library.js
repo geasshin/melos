@@ -8,6 +8,7 @@ import * as actions from '../actions.js';
 import * as player from '../player.js';
 import { link, navigate } from '../router.js';
 import { plural } from '../fmt.js';
+import { initOffline, localTracks, localAlbums, localArtists, localPlaylists, supported as offlineSupported, device } from '../offline.js';
 
 const TABS = [['titres', 'Titres'], ['albums', 'Albums'], ['artistes', 'Artistes'], ['playlists', 'Playlists']];
 const SORTS = {
@@ -46,7 +47,13 @@ function Tracks({ sort, addTo = null, artist = null }) {
       setItems((prev) => (offset === 0 ? res.items : [...prev, ...res.items]));
       setTotal(res.total);
       setError(null);
-    } catch (err) { setError(err); }
+    } catch (err) {
+      // Sans le Mac, la bibliothèque est ce que l’appareil garde.
+      const local = err && err.code === 'offline' && !addTo ? (await initOffline(), localTracks({ sort, artist })) : null;
+      if (local && local.length) { setItems(local); setTotal(local.length); setError(null); }
+      else if (local && offlineSupported()) setError({ code: 'not_on_device' });
+      else setError(err);
+    }
     setBusy(false);
   }, [sort, order, artist]);
   useEffect(() => { loadPage(0); }, [loadPage, version]);
@@ -95,18 +102,21 @@ function Tracks({ sort, addTo = null, artist = null }) {
 }
 
 function Albums({ sort }) {
-  const { data, error, loading, reload } = useApi('/api/albums' + qs({ sort }));
+  const { data, error, loading, reload } = useApi('/api/albums' + qs({ sort }), { offline: () => nonEmpty(localAlbums()) });
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
   return html`<div class="section"><div class="grid">${data.items.map((a) => html`<${Tile} key=${a.id} href=${link('/album/' + a.id)} cover=${a.cover} title=${a.title}
     subtitle=${a.artist + (a.year ? ' · ' + a.year : '')} onPlay=${async () => { const d = await api.get('/api/albums/' + a.id); player.playList(d.tracks, 0, { type: 'album', id: a.id, name: a.title }); }} />`)}</div></div>`;
 }
 
+const nonEmpty = (d) => (d && d.items && d.items.length ? d : null);
+
 function Artists({ sort }) {
-  const { data, error, loading, reload } = useApi('/api/artists' + qs({ sort }));
+  const { data, error, loading, reload } = useApi('/api/artists' + qs({ sort }), { offline: () => nonEmpty(localArtists()) });
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
-  return html`<div class="section"><div class="grid">${data.items.map((a) => html`<${Tile} key=${a.id} artist round href=${link('/artiste/' + a.id)}
+  // Sans le Mac, la page d’un artiste ne s’ouvre pas : ses titres gardés, si.
+  return html`<div class="section"><div class="grid">${data.items.map((a) => html`<${Tile} key=${a.id} artist round href=${link(a.local ? '/bibliotheque?artiste=' + a.id : '/artiste/' + a.id)}
     cover=${a.image || a.cover} title=${a.name} subtitle=${plural(a.track_count, 'titre', 'titres') + (a.followed ? ' · suivi' : '')} />`)}</div></div>`;
 }
 
@@ -115,7 +125,7 @@ function Artists({ sort }) {
 function recapSeason(now = new Date()) { return now.getMonth() === 11; }
 
 function Playlists() {
-  const { data, error, loading, reload } = useApi('/api/playlists');
+  const { data, error, loading, reload } = useApi('/api/playlists', { offline: () => nonEmpty(localPlaylists()) });
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
   const recap = recapSeason();
@@ -247,6 +257,7 @@ export function LibraryView({ params, query }) {
   return html`<div class="lib-col">
     <header class="topbar">
       <h1 class="page-title grow">Bibliothèque</h1>
+      ${offlineSupported() && html`<a class="icon-btn solid" href=${link('/appareil')} aria-label=${device().here} title=${device().here}><${Icon} name="phone" /></a>`}
       <button class="icon-btn solid" aria-label="Importer de la musique" onClick=${openImport}><${Icon} name="folder" /></button>
       <a class="icon-btn solid hide-desktop" href=${link('/reglages')} aria-label="Réglages"><${Icon} name="settings" /></a>
     </header>

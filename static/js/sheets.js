@@ -9,6 +9,7 @@ import * as player from './player.js';
 import * as actions from './actions.js';
 import { navigate } from './router.js';
 import { LyricsBody, showLyrics } from './panel.js';
+import { keepTrackItem } from './offline.js';
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -54,6 +55,7 @@ function Item({ icon, label, onClick, danger = false, href }) {
 }
 
 function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
+  const keepItem = keepTrackItem(track);
   return html`<${Shell} label=${`Options pour ${track.title}`}>
     <${Head} track=${track} />
     <div class="menu">
@@ -64,6 +66,7 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
       ${track.id && html`<${Item} icon="edit" label="Corriger les informations" onClick=${() => setTimeout(() => openSheet('edit-track', { track }), 0)} />`}
       ${track.id && html`<${Item} icon="lyrics" label="Paroles" onClick=${() => setTimeout(() => showLyrics(track), 0)} />`}
       <${Item} icon=${track.liked ? 'heart-fill' : 'heart'} label=${track.liked ? 'Retirer de la bibliothèque' : 'Liker'} onClick=${() => actions.setLike(track, !track.liked)} />
+      ${keepItem && html`<${Item} ...${keepItem} />`}
       ${playlistId && playlistEditable && html`<${Item} icon="close" label="Retirer de cette playlist" onClick=${() => actions.removeFromPlaylist(playlistId, track)} />`}
       <div class="sep"></div>
       ${track.album_id && html`<${Item} icon="disc" label="Aller à l’album" onClick=${() => navigate('/album/' + track.album_id)} />`}

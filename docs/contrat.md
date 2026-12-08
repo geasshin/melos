@@ -201,6 +201,32 @@ GET /api/stream/<int:track_id>   flux audio du morceau, avec Range
 GET /media/covers/<str:name>     pochette mise en cache, immuable
 ```
 
+### Musique gardée sur l’appareil (hors ligne)
+
+```text
+GET /api/offline/library         toute la bibliothèque, chaque Track avec `size` (octets, null si le fichier manque), et `bytes`
+POST /api/offline/tracks         `{ids}` → `{items: [Track + size], missing: [id], bytes}`, dans l’ordre reçu ; 422 ids_invalid
+GET /api/offline/device          `?name=iPhone` → `{device: {name, collections, track_count, bytes, updated_at} | null}`
+PUT /api/offline/device          remplace le témoin d’un appareil ; une liste vide l’efface (`device: null`)
+```
+
+Côté client (`static/js/offline.js`, `static/sw.js`), sans route de plus :
+
+- **Où vivent les fichiers.** L’audio et les pochettes dans le Cache API (`melos-audio-v1`,
+  `melos-art-v1`), parce que le service worker y répond aux requêtes de l’`<audio>` et des `<img>`
+  sous leurs adresses habituelles, plages comprises (206, 416) : un seul titre, une seule adresse
+  `/api/stream/<id>`, la copie locale passe avant le Mac. Les fiches (Track, collections, file) dans
+  IndexedDB (`melos-offline`), parce qu’elles se lisent par identifiant et par collection. Le morceau en
+  cours, non gardé, va dans `melos-now-v1` (trois au plus). Une nouvelle coque ne vide jamais ces
+  réserves.
+- **Un fichier n’entre qu’entier** : sa taille doit égaler `size` rendu par `/api/offline/tracks` et,
+  s’il est annoncé, le `Content-Length` de la réponse ; `melos-now-v1` refuse un flux sans `Content-Length`.
+- **Le nom du témoin** est celui de l’appareil (`iPhone`, `iPad`, `Android`) pour l’app de l’écran
+  d’accueil, suivi de « navigateur » pour un onglet (`iPhone navigateur`) : les deux ont chacun leur
+  stockage. Le témoin est republié à chaque lancement d’un appareil qui garde quelque chose.
+- La fonction n’existe que sur iPhone, iPad et Android, en contexte sécurisé ; ni dans l’app macOS
+  (`window.melosNative`) ni dans un navigateur de bureau.
+
 ## Formes JSON partagées
 
 Produites uniquement par `melos/models.py`, `melos/playlists.py` et `melos/dlqueue.py`.

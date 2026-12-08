@@ -279,3 +279,20 @@ button.cover-action:active { transform: scale(.92); }
 @media (min-width: 900px) {
   .rq { border-radius: var(--r-sm); margin: 0 calc(var(--gutter) - var(--s-6)); padding: 0 var(--s-6); }
 }
+
+/* ------------------------------------------------------------------ sur l’appareil (device.js, hors ligne) */
+/* L’écran reprend la colonne et les listes des réglages : une ligne par collection gardée, sa
+   pochette, son nom, ce qu’elle pèse, et la corbeille au bout. */
+.dev-row { grid-template-columns: minmax(0, 1fr) auto; padding-right: var(--s-4); }
+.dev-open { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: var(--s-6); min-width: 0; color: var(--ink); }
+.dev-open .cover { width: 40px; border-radius: var(--r-xs); }
+.dev-meter { margin-top: var(--s-5); }
+.dev-transfer .btn svg { width: var(--t-lg); height: var(--t-lg); }
+.dev-notes { display: grid; gap: var(--s-4); }
+.dev-notes p { margin: 0; font-size: var(--t-md); line-height: 1.45; color: var(--ink-2); max-width: 60ch; }
+.dev-foot { margin-top: var(--s-9); }
+/* La marque d’une collection gardée, au bout de la ligne d’informations de son en-tête. */
+.hero .meta .kept-mark { display: inline-flex; align-items: center; gap: var(--s-2); margin-left: var(--s-4); vertical-align: -2px;
+  color: var(--ink-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+.kept-mark svg { width: var(--t-md); height: var(--t-md); }
+.trow.away { cursor: default; }

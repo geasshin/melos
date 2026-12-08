@@ -5,7 +5,8 @@ import { html, useState, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { bumpLibrary, openSheet, toast, toastError } from '../store.js';
 import { api } from '../api.js';
-import { useApi, Cover, Tile, Section, Loader, ErrorNotice, PlayButton, Ring, CoverHeart } from '../ui.js';
+import { useApi, Cover, Tile, Section, Loader, ErrorNotice, PlayButton, Ring, CoverHeart, KeptMark } from '../ui.js';
+import { keepMenuItem, localAlbum } from '../offline.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
@@ -18,6 +19,21 @@ import { keepTrack, likeAlbum, listenAlbum, waitForJob } from './deezer-album.js
 function AlbumRow({ row, present, index, context, current, playing, onPlay, onLike }) {
   const [busy, setBusy] = useState(false);
   const [kept, setKept] = useState(false);
+  // Sans le Mac, un titre qui n’est pas sur l’appareil se grise et ne propose rien.
+  if (row.away) {
+    return html`<div class="trow no-cover missing unavailable away" key=${'a' + row.position + row.title}>
+      <span class="idx">${row.position}</span>
+      <div class="txt">
+        <div class="t">${row.title}</div>
+        <div class="s"><span class="ellipsis">${row.artist || ''}</span></div>
+      </div>
+      <div class="end">
+        <span class="heart-slot"></span>
+        <span class="dur">${row.duration ? fmtTime(row.duration) : ''}</span>
+        <span class="more-slot"></span>
+      </div>
+    </div>`;
+  }
   if (row.track) {
     const track = row.track;
     const isCurrent = current && current.id === track.id;
@@ -85,7 +101,7 @@ function AlbumRow({ row, present, index, context, current, playing, onPlay, onLi
 }
 
 export function AlbumView({ params }) {
-  const { data, error, loading, reload } = useApi(`/api/albums/${params.id}/tracklist`);
+  const { data, error, loading, reload } = useApi(`/api/albums/${params.id}/tracklist`, { offline: () => localAlbum(params.id) });
   const artistId = data && data.album && data.album.artist_id;
   const more = useApi(artistId ? `/api/artists/${artistId}` : null);
   const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing, current: s.current }));
@@ -94,7 +110,7 @@ export function AlbumView({ params }) {
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
   const { album, rows } = data;
-  const present = rows.filter((r) => r.track).map((r) => r.track);
+  const present = rows.filter((r) => r.track && !r.away).map((r) => r.track);
   const context = { type: 'album', id: album.id, name: album.title };
   const isThis = ctx.c && ctx.c.type === 'album' && ctx.c.id === album.id;
   const others = more.data ? (more.data.albums || []).filter((a) => a.id !== album.id) : [];
@@ -156,6 +172,7 @@ export function AlbumView({ params }) {
 
   const menu = () => openSheet('menu', { title: album.title, items: [
     { icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(present, context) },
+    keepMenuItem({ kind: 'album', id: album.id, name: album.title, cover: album.cover, tracks: present, payload: data, offline: data.offline }),
     { icon: 'edit', label: 'Corriger l’album', onClick: () => setTimeout(() => openSheet('edit-album', { album }), 0) },
     // Le sélecteur de fichier doit s’ouvrir dans le geste même : pas de setTimeout ici.
     { icon: 'disc', label: 'Changer la pochette…', onClick: () => coverInput.current && coverInput.current.click() },
@@ -178,7 +195,7 @@ export function AlbumView({ params }) {
     { icon: 'file', label: 'Exporter en M3U', href: `/api/albums/${album.id}/export.m3u` },
     '-',
     { icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + album.artist_id) },
-  ] });
+  ].filter(Boolean) });
 
   let seen = -1;
   const facts = albumFacts(album.year, rows.length, data.duration);
@@ -193,7 +210,7 @@ export function AlbumView({ params }) {
       </div>
       <div class="info">
         <h1>${album.title}</h1>
-        <div class="meta"><a href=${link('/artiste/' + album.artist_id)}>${album.artist}</a><span class="hide-mobile">${album.year ? ' · ' + album.year : ''} · ${plural(rows.length, 'titre', 'titres')}${data.duration ? ' · ' + fmtTotal(data.duration) : ''}</span></div>
+        <div class="meta"><a href=${link('/artiste/' + album.artist_id)}>${album.artist}</a><span class="hide-mobile">${album.year ? ' · ' + album.year : ''} · ${plural(rows.length, 'titre', 'titres')}${data.duration ? ' · ' + fmtTotal(data.duration) : ''}</span><${KeptMark} kind="album" id=${album.id} /></div>
         <div class="actions">
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire l’album'} onClick=${listen} />
           <button class="icon-btn" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(present, context)}><${Icon} name="shuffle" /></button>
@@ -206,7 +223,7 @@ export function AlbumView({ params }) {
       </div>
     </div>
     <div class="tracks">${rows.map((row, i) => {
-      const at = row.track ? ++seen : 0;
+      const at = row.track && !row.away ? ++seen : 0;
       return html`<${AlbumRow} key=${row.track ? 't' + row.track.id : 'm' + row.position + row.title}
         row=${{ ...row, artist: album.artist }} present=${present} index=${at} context=${context}
         current=${ctx.current} playing=${isThis && ctx.playing} onPlay=${playMissing}
