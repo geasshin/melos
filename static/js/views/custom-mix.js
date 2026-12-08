@@ -50,14 +50,13 @@ export function CustomMixView({ params }) {
   };
 
   const menu = () => openSheet('menu', { title: mix.name, items: [
-    ...(empty ? [] : [{ icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) }]),
+    ...(empty ? [] : [{ group: 'play', icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) }]),
     keepMenuItem({ kind: 'custom-mix', id: mix.id, name: mix.name, cover: mix.image || (mix.covers || [])[0] || null, tracks, payload: data, offline: data.offline }),
-    { icon: 'edit', label: 'Renommer…', onClick: () => setTimeout(() => openSheet('rename-mix', { id: mix.id, name: mix.name }), 0) },
+    { group: 'edit', icon: 'edit', label: 'Renommer…', onClick: () => setTimeout(() => openSheet('rename-mix', { id: mix.id, name: mix.name }), 0) },
     // Le sélecteur de fichier doit s’ouvrir dans le geste même : pas de setTimeout ici.
-    { icon: 'disc', label: 'Changer l’image…', onClick: () => imageInput.current && imageInput.current.click() },
-    ...(mix.image ? [{ icon: 'refresh', label: 'Revenir à la mosaïque', onClick: clearImage }] : []),
-    '-',
-    { icon: 'trash', label: 'Supprimer le mix…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
+    { group: 'edit', icon: 'disc', label: 'Changer l’image…', onClick: () => imageInput.current && imageInput.current.click() },
+    ...(mix.image ? [{ group: 'edit', icon: 'refresh', label: 'Revenir à la mosaïque', onClick: clearImage }] : []),
+    { group: 'danger', icon: 'trash', label: 'Supprimer le mix…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
       title: 'Supprimer le mix ?', text: `« ${mix.name} » disparaît. Les morceaux et les artistes restent dans ta bibliothèque.`, confirmLabel: 'Supprimer',
       onConfirm: async () => {
         try {

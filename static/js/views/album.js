@@ -171,12 +171,17 @@ export function AlbumView({ params }) {
   };
 
   const menu = () => openSheet('menu', { title: album.title, items: [
-    { icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(present, context) },
+    { group: 'play', icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(present, context) },
+    { group: 'play', icon: 'play-next', label: 'Lire ensuite', onClick: () => player.addNext(present) },
+    { group: 'play', icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(present) },
+    { group: 'play', icon: 'list-plus', label: 'Ajouter à une playlist…', onClick: () => setTimeout(() => openSheet('add-to-playlist', { tracks: present }), 0) },
     keepMenuItem({ kind: 'album', id: album.id, name: album.title, cover: album.cover, tracks: present, payload: data, offline: data.offline }),
-    { icon: 'edit', label: 'Corriger l’album', onClick: () => setTimeout(() => openSheet('edit-album', { album }), 0) },
+    { group: 'go', icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + album.artist_id) },
+    { group: 'edit', icon: 'edit', label: 'Corriger l’album', onClick: () => setTimeout(() => openSheet('edit-album', { album }), 0) },
     // Le sélecteur de fichier doit s’ouvrir dans le geste même : pas de setTimeout ici.
-    { icon: 'disc', label: 'Changer la pochette…', onClick: () => coverInput.current && coverInput.current.click() },
-    { icon: 'trash', label: 'Supprimer l’album…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
+    { group: 'edit', icon: 'disc', label: 'Changer la pochette…', onClick: () => coverInput.current && coverInput.current.click() },
+    { group: 'export', icon: 'file', label: 'Exporter en M3U', href: `/api/albums/${album.id}/export.m3u` },
+    { group: 'danger', icon: 'trash', label: 'Supprimer l’album…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
       title: 'Supprimer l’album ?',
       text: `${album.title} et ses ${present.length} morceau${present.length > 1 ? 'x' : ''} quittent la bibliothèque. Les fichiers téléchargés par Melos partent dans la corbeille du Mac ; un fichier importé ailleurs reste sur le disque.`,
       confirmLabel: 'Supprimer',
@@ -189,12 +194,6 @@ export function AlbumView({ params }) {
         } catch (err) { toastError(err); }
       },
     }), 0) },
-    { icon: 'play-next', label: 'Lire ensuite', onClick: () => player.addNext(present) },
-    { icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(present) },
-    { icon: 'list-plus', label: 'Ajouter à une playlist…', onClick: () => setTimeout(() => openSheet('add-to-playlist', { tracks: present }), 0) },
-    { icon: 'file', label: 'Exporter en M3U', href: `/api/albums/${album.id}/export.m3u` },
-    '-',
-    { icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + album.artist_id) },
   ].filter(Boolean) });
 
   let seen = -1;

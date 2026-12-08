@@ -601,10 +601,10 @@ export function keepMenuItem(desc) {
   const d = device();
   const key = keyOf(desc.kind, desc.id);
   if (collectionByKey(key)) {
-    return { icon: 'phone', label: `Retirer ${d.from}`, onClick: () => forget(key).then(() => toast(`Retiré ${d.from}`)) };
+    return { group: 'keep', icon: 'phone', label: `Retirer ${d.from}`, onClick: () => forget(key).then(() => toast(`Retiré ${d.from}`)) };
   }
   if (desc.offline || !desc.tracks || !desc.tracks.length) return null;
-  return { icon: 'phone', label: `Mettre ${d.to}`, onClick: () => keepAndSay(desc) };
+  return { group: 'keep', icon: 'phone', label: `Mettre ${d.to}`, onClick: () => keepAndSay(desc) };
 }
 
 // L’entrée du menu d’un titre : il rejoint la sélection (« Titres choisis »).
@@ -613,10 +613,10 @@ export function keepTrackItem(track) {
   const d = device();
   const sel = collectionByKey('selection');
   if (sel && sel.trackIds.includes(track.id)) {
-    return { icon: 'phone', label: `Retirer ${d.from}`, onClick: () => unkeepTrack(track.id).then(() => toast(`Retiré ${d.from}`)) };
+    return { group: 'keep', icon: 'phone', label: `Retirer ${d.from}`, onClick: () => unkeepTrack(track.id).then(() => toast(`Retiré ${d.from}`)) };
   }
   if (isKept(track.id) || isQueued(track.id)) return null;
-  return { icon: 'phone', label: `Mettre ${d.to}`, onClick: () => keepAndSay({ kind: 'selection', name: 'Titres choisis', tracks: [track] }) };
+  return { group: 'keep', icon: 'phone', label: `Mettre ${d.to}`, onClick: () => keepAndSay({ kind: 'selection', name: 'Titres choisis', tracks: [track] }) };
 }
 
 // ------------------------------------------------------------------ toute la bibliothèque

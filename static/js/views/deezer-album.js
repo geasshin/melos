@@ -341,8 +341,8 @@ export function DeezerAlbumView({ params, query }) {
   // tracklist) ; « Ouvrir l’album » passe dans le ⋯, le compteur d’attente disparaît.
   const facts = albumFacts(year, rows.length, total);
   const menuItems = [
-    ...(state.libraryAlbumId ? [{ icon: 'disc', label: 'Ouvrir l’album', onClick: () => navigate('/album/' + state.libraryAlbumId) }] : []),
-    ...(artistId ? [{ icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + artistId) }] : []),
+    ...(artistId ? [{ group: 'go', icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + artistId) }] : []),
+    ...(state.libraryAlbumId ? [{ group: 'go', icon: 'disc', label: 'Ouvrir l’album', onClick: () => navigate('/album/' + state.libraryAlbumId) }] : []),
   ];
   return html`
     <div class="hero album-hero">
