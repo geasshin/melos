@@ -104,7 +104,7 @@ DELETE /api/custom-mixes/<int:mix_id>/image  retire l’image choisie, la mosaï
 ```text
 GET /api/player             état du lecteur partagé entre le Mac et l’iPhone : morceau, position, file
 PUT /api/player             publie l’état du lecteur
-POST /api/plays             enregistre une écoute (`{track_id, position, …}`)
+POST /api/plays             enregistre une écoute (`{track_id, seconds, completed, played_at?, play_id?}` → `{ok, duplicate}`) : `played_at` ISO avec fuseau, accepté de 30 jours en arrière à 10 min en avant (sinon 422 `invalid_played_at`) ; `play_id` (8 à 64 caractères `[A-Za-z0-9_-]`, sinon 422 `invalid`) déjà reçu → `duplicate: true`, rien n’est compté
 GET /api/queue              file de lecture commune aux appareils
 PUT /api/queue              remplace la file commune (`{track_ids, index}`)
 GET /api/history            dernières écoutes (`?limit=`)
