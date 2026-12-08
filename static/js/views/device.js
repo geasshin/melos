@@ -93,7 +93,7 @@ export function DeviceView() {
   useEffect(() => { if (up && supported()) librarySize().then(setLib).catch(() => {}); }, [up, s.collections.length]);
   if (!supported()) {
     return html`<div class="set-col"><header class="topbar"><h1 class="page-title">${d.here}</h1></header>
-      <${Empty} title="Rien à garder ici" text="Ce Mac a déjà toute ta musique." /></div>`;
+      <${Empty} title="Rien à garder ici" /></div>`;
   }
   const count = Object.keys(s.tracks).length;
   const bytes = keptBytes(s);

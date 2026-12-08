@@ -21,10 +21,12 @@ const RETRIES = 2;
 
 export const streamPath = (id) => `/api/stream/${id}`;
 
-// L’app du Mac est sur le serveur même : rien à garder. Ailleurs, il faut un contexte sécurisé
-// (localhost, ou l’adresse HTTPS du tailnet) et un navigateur qui sait stocker.
+// L’app du Mac est sur le serveur même : rien à garder, et pas davantage dans un navigateur de
+// bureau. Ailleurs (iPhone, iPad, Android), il faut un contexte sécurisé (localhost, ou l’adresse
+// HTTPS du tailnet) et un navigateur qui sait stocker.
 export function supported() {
   if (typeof window === 'undefined' || window.melosNative) return false;
+  if (device().name === 'Appareil') return false;
   return !!(window.isSecureContext && 'caches' in window && 'indexedDB' in window && 'serviceWorker' in navigator);
 }
 
@@ -35,6 +37,14 @@ export function device() {
   if (/iPhone|iPod/.test(ua)) return { name: 'iPhone', to: 'sur l’iPhone', here: 'Sur cet iPhone', from: 'de l’iPhone' };
   if (/Android/.test(ua)) return { name: 'Android', to: 'sur le téléphone', here: 'Sur ce téléphone', from: 'du téléphone' };
   return { name: 'Appareil', to: 'sur cet appareil', here: 'Sur cet appareil', from: 'de cet appareil' };
+}
+
+// Le nom sous lequel le Mac garde le témoin de cet appareil. Safari et l’app de l’écran d’accueil ont
+// chacun leur stockage : chacun son témoin, sinon un onglet Safari croirait avoir perdu ce que l’app garde.
+export function witnessName() {
+  const standalone = (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+    || (typeof navigator !== 'undefined' && navigator.standalone === true);
+  return standalone ? device().name : `${device().name} navigateur`;
 }
 
 // La règle qui protège la réserve : un fichier n’est gardé que s’il fait exactement la taille que le
@@ -491,7 +501,7 @@ async function publish() {
   const s = st();
   try {
     await api.put('/api/offline/device', {
-      name: device().name,
+      name: witnessName(),
       collections: s.collections.map((c) => ({ key: c.key, kind: c.kind, id: c.id, name: c.name || '', track_ids: c.trackIds })),
       track_count: Object.keys(s.tracks).length, bytes: keptBytes(s),
     });
@@ -506,7 +516,7 @@ async function checkWitness() {
   const s = st();
   if (s.collections.length || Object.keys(s.tracks).length || s.lost) return;
   try {
-    const { device: rec } = await api.get('/api/offline/device?name=' + encodeURIComponent(device().name));
+    const { device: rec } = await api.get('/api/offline/device?name=' + encodeURIComponent(witnessName()));
     if (rec && rec.track_count > 0 && !st().collections.length) {
       set({ lost: { count: rec.track_count, collections: rec.collections, whole: true } });
       announceLost();

@@ -36,6 +36,8 @@ async (page) => {
   const BROKEN = 4;         // l’album dont un flux se rompt
   const NEVER = 9;          // un album jamais gardé
   const LONG = 'Longue route';
+  // Le témoin d’un onglet de navigateur ; l’app de l’écran d’accueil a le sien, sous le nom seul.
+  const WITNESS = 'iPhone navigateur';
   const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
 
   const browser = page.context().browser();
@@ -52,9 +54,15 @@ async (page) => {
     ctx = await browser.newContext({ viewport: { width: 402, height: 874 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: UA });
     await ctx.newPage();
     // Un appareil neuf : le Mac ne doit rien croire de lui (témoin d’un essai précédent).
-    await ctx.request.put(`${BASE}/api/offline/device`, { data: { name: 'iPhone', collections: [], track_count: 0, bytes: 0 }, headers: { Origin: BASE } });
+    await ctx.request.put(`${BASE}/api/offline/device`, { data: { name: WITNESS, collections: [], track_count: 0, bytes: 0 }, headers: { Origin: BASE } });
+    // L’app de l’écran d’accueil garde de la musique : un onglet neuf ne doit pas la croire perdue.
+    await ctx.request.put(`${BASE}/api/offline/device`, { data: { name: 'iPhone', collections: [{ key: 'album:1', kind: 'album', id: 1, name: 'Atlas', track_ids: [1, 2, 3, 4] }], track_count: 4, bytes: 4 }, headers: { Origin: BASE } });
     await relay('reset');
     await ctx.pages()[0].goto(`${BASE}/#/`);
+    await ctx.pages()[0].waitForTimeout(3000);
+    const toasts = await ctx.pages()[0].$$eval('.toast', (t) => t.map((x) => x.textContent.trim()));
+    check('un onglet neuf ne croit pas perdu ce que l’app de l’écran d’accueil garde', !toasts.some((t) => /n’y (sont|est) plus/.test(t)), toasts);
+    await ctx.request.put(`${BASE}/api/offline/device`, { data: { name: 'iPhone', collections: [], track_count: 0, bytes: 0 }, headers: { Origin: BASE } });
   }
   if (!ctx) return JSON.stringify({ error: 'contexte d’essai introuvable : lancer la phase cut ou fresh d’abord' });
   const p = ctx.pages().find((pg) => pg.url().startsWith(BASE)) || ctx.pages()[0];
@@ -416,11 +424,11 @@ async (page) => {
     const before = await state();
     // Le témoin du Mac rendu périmé exprès (Mac muet juste après un transfert) : le lancement le
     // republie avec ce que l’appareil garde vraiment.
-    await ctx.request.put(`${BASE}/api/offline/device`, { data: { name: 'iPhone', collections: [{ key: 'selection', kind: 'selection', id: null, name: 'Titres choisis', track_ids: [1] }], track_count: 1, bytes: 1 }, headers: { Origin: BASE } });
+    await ctx.request.put(`${BASE}/api/offline/device`, { data: { name: WITNESS, collections: [{ key: 'selection', kind: 'selection', id: null, name: 'Titres choisis', track_ids: [1] }], track_count: 1, bytes: 1 }, headers: { Origin: BASE } });
     await p.reload();
     await ready();
     await p.waitForTimeout(2500);
-    const fresh = await (await ctx.request.get(`${BASE}/api/offline/device?name=iPhone`)).json();
+    const fresh = await (await ctx.request.get(`${BASE}/api/offline/device?name=${encodeURIComponent(WITNESS)}`)).json();
     check('au lancement, le témoin périmé est réécrit', fresh.device && fresh.device.track_count === before.kept.length, { witness: fresh.device && fresh.device.track_count, kept: before.kept.length });
     // Safari efface les données du site : réserves et catalogue partent d’un bloc.
     await p.evaluate(async () => {
@@ -461,7 +469,7 @@ async (page) => {
     const files = await p.evaluate(async () => (await (await caches.open('melos-audio-v1')).keys()).length);
     check('tout effacer : plus rien sur l’appareil', after2.kept.length === 0 && files === 0 && after2.stored === 0, { stored: after2.stored, files });
     await p.waitForTimeout(1600);
-    const witness = await (await ctx.request.get(`${BASE}/api/offline/device?name=iPhone`)).json();
+    const witness = await (await ctx.request.get(`${BASE}/api/offline/device?name=${encodeURIComponent(WITNESS)}`)).json();
     check('le témoin du Mac est effacé aussi', witness.device === null, witness);
     await shot('device-empty');
     await ctx.close();
