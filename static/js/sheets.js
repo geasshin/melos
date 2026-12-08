@@ -8,7 +8,7 @@ import { playerStore } from './player.js';
 import * as player from './player.js';
 import * as actions from './actions.js';
 import { navigate } from './router.js';
-import { LyricsBody, showLyrics } from './panel.js';
+import { LyricsBody, showLyrics, panelStore, addToPanelPlaylist } from './panel.js';
 import { keepTrackItem } from './offline.js';
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -56,6 +56,9 @@ function Item({ icon, label, onClick, danger = false, href }) {
 
 function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
   const keepItem = keepTrackItem(track);
+  // La playlist ouverte dans le panneau du Mac : le repli au clavier du glisser-déposer.
+  const target = useStore(panelStore, (st) => st.target);
+  const toPanel = target && track.id && target.id !== playlistId ? target : null;
   return html`<${Shell} label=${`Options pour ${track.title}`}>
     <${Head} track=${track} />
     <div class="menu">
@@ -63,6 +66,7 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
       ${queueIndex === undefined && html`<${Item} icon="queue" label="Ajouter à la file d’attente" onClick=${() => player.addToQueue(track)} />`}
       ${queueIndex !== undefined && html`<${Item} icon="close" label="Retirer de la file d’attente" onClick=${() => player.removeAt(queueIndex)} />`}
       <${Item} icon="list-plus" label="Ajouter à une playlist…" onClick=${() => setTimeout(() => openSheet('add-to-playlist', { tracks: [track] }), 0)} />
+      ${toPanel && html`<${Item} icon="plus" label=${`Ajouter à « ${toPanel.name} »`} onClick=${() => addToPanelPlaylist(track.id)} />`}
       ${track.id && html`<${Item} icon="edit" label="Corriger les informations" onClick=${() => setTimeout(() => openSheet('edit-track', { track }), 0)} />`}
       ${track.id && html`<${Item} icon="lyrics" label="Paroles" onClick=${() => setTimeout(() => showLyrics(track), 0)} />`}
       <${Item} icon=${track.liked ? 'heart-fill' : 'heart'} label=${track.liked ? 'Retirer de la bibliothèque' : 'Liker'} onClick=${() => actions.setLike(track, !track.liked)} />
