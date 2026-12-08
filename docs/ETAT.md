@@ -1,6 +1,6 @@
 # État de Melos
 
-Dernière mise à jour : 7 décembre 2026, version 0.3.15, publiée sur https://github.com/geasshin/melos. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
+Dernière mise à jour : 8 décembre 2026, branche `lot/menus` (non publiée ; la dernière version publiée est la 0.4.1). Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
 
 ## Ce qui marche
 
@@ -63,8 +63,10 @@ Chaque ligne a été exercée sur cette machine, pas seulement écrite.
 | 41 | Artistes dans la recherche | « PNL » rend une pastille « PNL » ; l’appui ouvre `#/artiste/9` (0 titre en bibliothèque), 10 populaires Deezer et 11 albums de discographie, sans erreur JavaScript ; l’image d’artiste est stockée une seule fois |
 | 42 | Fiche d’un album Deezer | `#/disque/11524812`, 17 pistes dans l’ordre officiel (mesuré sur la vraie API : Deezer ne donne pas de numéro, l’ordre reçu fait foi), tout télécharger ou titre par titre, titres déjà présents reconnus par ISRC ou titre et artiste |
 | 43 | Bibliothèque : une rangée de filtres, tri dans un menu, playlists réunies | Mesuré en WebKit, 390 × 844 et 1280 × 860 : quatre onglets et un bouton de tri, aucun débordement ; « Nouvelle playlist » propose playlist ou playlist à règles ; mode « Ajouter des titres » coché en base après appui |
+| 44 | Ordre des menus ⋯ | Une seule règle pour tous les menus (`static/js/menu-order.js`, appelé par `sheets.js`) : écouter, garder, aller ailleurs, modifier, exporter, puis l’action destructive seule, en dernier, derrière un trait. 21 menus relevés à l’écran en 402 × 874 et 1440 × 900, tous dans l’ordre ; mutation (tri neutralisé) : 4 menus en échec ; 6 tests, dont l’obligation pour tout nouveau menu de s’inscrire dans `tests/test_menu_order.py` |
+| 45 | Un transfert arrêté le dit | Les trois arrêts non demandés (le Mac ne répond plus, l’app suspendue par l’iPhone, un titre manquant) donnent la même ligne d’état sur l’écran « Sur cet iPhone » : « Transfert interrompu · 4 titres restants », Reprendre, jauge éteinte ; la marque de la collection passe à l’icône d’alerte et le titre manquant reste dit d’un lancement à l’autre. Le Mac revenu, tout repart seul. Parcours `scripts/qa_flow_transfer_halt.js`, six phases en 402 × 874, toutes vertes ; deux mutations font échouer le parcours ; parcours hors ligne existant toujours vert (32 titres sur 32) |
 
-Autres preuves transverses : **531 tests** (591 sur la branche d’intégration du 7 décembre) sans réseau (`pytest`), 26 captures de routes (13 écrans × iPhone 390 × 844 et Mac 1440 × 900) sans débordement ni erreur JavaScript, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
+Autres preuves transverses : **1 312 tests** sans réseau (`pytest`), 24 routes capturées en iPhone 402 × 874 et Mac 1440 × 900 (48 captures) sans débordement ni erreur JavaScript, la référence de géométrie sans écart sur 40 mesures, trois téléchargements réels de titres sous licence Creative Commons, requêtes Range vérifiées en 206 et 416.
 
 ## Train 0.3.x, du 6 au 7 décembre
 
@@ -154,6 +156,7 @@ Chaque ligne a sa preuve ; « vérifié par l’orchestrateur » veut dire que l
 - **Discographie paginée** : écrite et testée avec un faux client qui reproduit la forme documentée, jamais exercée contre la vraie API.
 - **Hors ligne sur iPhone** : un service worker exige localhost ou HTTPS. L’installation se fait donc par l’adresse HTTPS du tailnet, et non par l’IP locale ; en HTTP, la PWA joue mais ne s’ouvre pas hors ligne, et rien ne se garde sur le téléphone.
 - **À vérifier sur l’iPhone, lot hors ligne** (I1 à I7, prouvés en Chromium seulement) : la lecture écran verrouillé d’un titre qui vient du stockage du téléphone (l’enchaînement au titre suivant compris), et la place réellement accordée, à lire dans Réglages › Sur cet iPhone, ligne « Place accordée ». Limites connues, sans essai sur l’appareil : iOS suspend une app en arrière-plan, un transfert attend donc que Melos revienne au premier plan ; `navigator.storage.persist()` a répondu `false` en Chromium ; deux iPhone partageraient le même témoin sur le Mac.
+- **À vérifier sur l’iPhone, lot menus (D7)** : les trois arrêts d’un transfert sont prouvés dans Chromium au format iPhone (Mac arrêté, flux muet, titre manquant), et la suspension est simulée (`visibilitychange` avec `visibilityState` forcé et un flux que le relais tait). Une vraie mise en arrière-plan par iOS, avec la coupure de socket qu’elle suppose, n’a pas été observée sur l’appareil.
 - **Dépendance à YouTube** : un changement côté YouTube peut casser les téléchargements jusqu’à la mise à jour de yt-dlp (bouton dans les réglages, vérification automatique chaque semaine).
 - **Signature** : ad hoc, sans notarisation. macOS demande une confirmation au premier lancement (clic droit › Ouvrir). App arm64 seulement, macOS 13 ou plus.
 
