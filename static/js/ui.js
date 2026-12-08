@@ -9,7 +9,7 @@ import { bandFor, fmtTime } from './fmt.js';
 import { back as goBack, forward as forwardHistory, link, navigate } from './router.js';
 import { trackMenu } from './actions.js';
 import { connection } from './api.js';
-import { initOffline, offlineStore, keyOf, progressOf, device, supported as offlineSupported } from './offline.js';
+import { initOffline, offlineStore, keyOf, progressOf, haltedLeft, haltedLabel, device, supported as offlineSupported } from './offline.js';
 import { useTrackDrag } from './panel.js';
 
 // ------------------------------------------------------------------ données
@@ -229,20 +229,22 @@ function AwayRow({ track, numbered, index, showCover, showAlbum }) {
 }
 
 // Ce qu’une collection a sur l’appareil, dans la ligne d’informations de son en-tête : l’icône du
-// téléphone quand tout y est, « 8/12 » pendant le transfert.
+// téléphone quand tout y est, « 8/12 » pendant le transfert ; quand le transfert s’est arrêté sans
+// qu’on l’ait demandé, l’icône d’alerte et « Transfert interrompu » au toucher, qui mène à l’écran où
+// l’on reprend.
 export function KeptMark({ kind, id }) {
   const info = useStore(offlineStore, (s) => {
     const c = s.collections.find((x) => x.key === keyOf(kind, id));
     if (!c) return null;
     const p = progressOf(c, s);
-    return { done: p.done, total: p.total };
+    return { done: p.done, total: p.total, halted: haltedLeft(c, s) };
   });
   if (!info) return null;
   const full = info.done >= info.total;
   const d = device();
-  const label = full ? d.here : `${info.done} sur ${info.total} ${d.to}`;
-  return html`<a class="kept-mark" href=${link('/appareil')} aria-label=${label} title=${label} onClick=${(e) => e.stopPropagation()}>
-    <${Icon} name="phone" />${full ? '' : html`<span>${info.done}/${info.total}</span>`}</a>`;
+  const label = info.halted ? haltedLabel(info.halted) : full ? d.here : `${info.done} sur ${info.total} ${d.to}`;
+  return html`<a class=${'kept-mark' + (info.halted ? ' halted' : '')} href=${link('/appareil')} aria-label=${label} title=${label} onClick=${(e) => e.stopPropagation()}>
+    <${Icon} name=${info.halted ? 'warning' : 'phone'} />${full ? '' : html`<span>${info.done}/${info.total}</span>`}</a>`;
 }
 
 export function TrackList({ tracks, context, numbered = false, showCover = true, showAlbum = true, menu = {} }) {

@@ -19,7 +19,7 @@ export function MixView({ params }) {
   // Le ⋯ n’apparaît que là où il porte quelque chose de plus que la file d’attente.
   const hasMenu = offlineSupported();
   const menu = () => openSheet('menu', { title: mix.name, items: [
-    { icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
+    { group: 'play', icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
     keepMenuItem({ kind: 'mix', id: mix.id, name: mix.name, cover: (mix.covers || [])[0] || null, tracks, payload: data, offline: data.offline }),
   ].filter(Boolean) });
   const b = bandFor(mix.hue);

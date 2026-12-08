@@ -29,6 +29,10 @@ FORBIDDEN = {
     "les imports Spotify et les nouveautés": "R6 : les Téléchargements nommaient leurs sources",
     "L’interface ne supprime aucun fichier": "R6 : faux depuis la corbeille (A5), et explication du mécanisme",
     "l’Opus et l’Ogg sont ignorés": "R6 : la feuille d’import listait les formats",
+    "capot fermé, le Mac dort": "D7 : l’écran « Sur cet iPhone » n’a aucun texte de consigne",
+    "Ce qui est ici se joue sans réseau": "D7 : l’écran « Sur cet iPhone » n’a aucun texte de consigne",
+    "Melos proposera alors de la remettre": "D7 : l’écran « Sur cet iPhone » n’a aucun texte de consigne",
+    "En attente du Mac": "D7 : un transfert arrêté se dit « Transfert interrompu », sans nommer la cause",
 }
 
 # Noms de services qui n’ont rien à faire dans les Réglages (règle « on est chez soi »).

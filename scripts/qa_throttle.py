@@ -11,6 +11,8 @@ requêtes audio qui lui parviennent. Commandes (GET, réponse JSON) :
     /__qa/tear?n=1       les n prochains flux audio s’arrêtent à mi-chemin, proprement, sans taille annoncée
                          (le fichier semble fini : c’est le cas qu’une garde de taille doit refuser)
     /__qa/break?n=1      les n prochains flux audio se rompent à mi-chemin (connexion fermée avant la fin)
+    /__qa/stall?n=1      les n prochains flux audio se taisent à mi-chemin sans se fermer, jusqu’au reset :
+                         une connexion morte que le client ne voit pas (l’app suspendue par iOS)
 
 Outil de QA : il n’est jamais lancé par Melos.
 """
@@ -26,7 +28,8 @@ LISTEN, TARGET, RATE = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])  # o
 
 lock = threading.Lock()
 streams: dict[str, int] = {}
-cuts = {"tear": 0, "break": 0}
+cuts = {"tear": 0, "break": 0, "stall": 0}
+released = threading.Event()
 
 
 def take(kind):
@@ -59,11 +62,15 @@ class Relay(BaseHTTPRequestHandler):
         with lock:
             if parts.path == "/__qa/reset":
                 streams.clear()
-                cuts["tear"] = cuts["break"] = 0
+                cuts["tear"] = cuts["break"] = cuts["stall"] = 0
+                released.set()
             elif parts.path == "/__qa/tear":
                 cuts["tear"] = n
             elif parts.path == "/__qa/break":
                 cuts["break"] = n
+            elif parts.path == "/__qa/stall":
+                cuts["stall"] = n
+                released.clear()
             snap = {"stream": dict(streams), **cuts}
         self._json(snap)
 
@@ -82,7 +89,7 @@ class Relay(BaseHTTPRequestHandler):
             self.send_error(502)
             return
         slow = self.path.startswith("/api/stream/") and self.command == "GET"
-        tear = brk = False
+        tear = brk = stall = False
         if slow:
             with lock:
                 path = urlsplit(self.path).path
@@ -90,6 +97,7 @@ class Relay(BaseHTTPRequestHandler):
             if res.status == 200:
                 tear = take("tear")
                 brk = not tear and take("break")
+                stall = not tear and not brk and take("stall")
         total = int(res.getheader("Content-Length") or 0)
         self.send_response(res.status, res.reason)
         for k, v in res.getheaders():
@@ -101,7 +109,7 @@ class Relay(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.send_header("Connection", "close")
         self.end_headers()
-        limit = total // 2 if (tear or brk) and total else None
+        limit = total // 2 if (tear or brk or stall) and total else None
         sent = 0
         chunk = 16384
         try:
@@ -118,6 +126,9 @@ class Relay(BaseHTTPRequestHandler):
                     time.sleep(len(data) / RATE)
         except (BrokenPipeError, ConnectionResetError):
             pass
+        if stall:
+            # Silence : la connexion reste ouverte, plus un octet ne passe, jusqu’au reset.
+            released.wait(300)
         self.close_connection = True
         if brk:
             # Rupture : la connexion se ferme sous le client, qui attendait encore des octets.

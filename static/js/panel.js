@@ -120,7 +120,7 @@ export function openPage(type, id, opts = {}) {
 
 // L’entrée de menu, pour une vue qui veut la proposer dans son ⋯ (album, playlist).
 export function panelMenuItem(type, id) {
-  return isPageWide() ? { icon: 'chevron-right', label: 'Ouvrir dans le panneau', onClick: () => openPage(type, id) } : null;
+  return isPageWide() ? { group: 'go', icon: 'chevron-right', label: 'Ouvrir dans le panneau', onClick: () => openPage(type, id) } : null;
 }
 
 // Un lien vers un album ou une playlist de la bibliothèque : carte, ligne de la barre latérale, colonne
@@ -147,8 +147,8 @@ function pageOfHero(target) {
 
 function pageMenu(p) {
   openSheet('menu', { title: p.name || TITLES[p.type], items: [
-    { icon: 'chevron-right', label: 'Ouvrir dans le panneau', onClick: () => openPage(p.type, p.id) },
-    { icon: 'expand', label: 'Ouvrir la page', onClick: () => navigate(pageHref(p.type, p.id)) },
+    { group: 'go', icon: 'chevron-right', label: 'Ouvrir dans le panneau', onClick: () => openPage(p.type, p.id) },
+    { group: 'go', icon: 'expand', label: 'Ouvrir la page', onClick: () => navigate(pageHref(p.type, p.id)) },
   ] });
 }
 

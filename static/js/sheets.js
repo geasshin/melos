@@ -10,6 +10,7 @@ import * as actions from './actions.js';
 import { navigate } from './router.js';
 import { LyricsBody, showLyrics, panelStore, addToPanelPlaylist } from './panel.js';
 import { keepTrackItem } from './offline.js';
+import { arrange, groupOf } from './menu-order.js';
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -47,11 +48,17 @@ function Head({ track }) {
     <div class="txt"><div class="t ellipsis">${track.title}</div><div class="s ellipsis">${track.artist_credit || track.artist}${track.album ? ' · ' + track.album : ''}</div></div></div>`;
 }
 
-function Item({ icon, label, onClick, danger = false, href }) {
+function Item({ icon, label, onClick, danger = false, href, group }) {
   const run = (e) => { if (!href) e.preventDefault(); closeSheet(); if (onClick) onClick(); };
+  const g = groupOf({ group, danger }) || null;
   return href
-    ? html`<a href=${href} onClick=${run}><${Icon} name=${icon} /><span>${label}</span></a>`
-    : html`<button class=${danger ? 'danger' : ''} onClick=${run}><${Icon} name=${icon} /><span>${label}</span></button>`;
+    ? html`<a href=${href} data-group=${g} onClick=${run}><${Icon} name=${icon} /><span>${label}</span></a>`
+    : html`<button class=${danger ? 'danger' : ''} data-group=${g} onClick=${run}><${Icon} name=${icon} /><span>${label}</span></button>`;
+}
+
+// Le corps de tout menu ⋯ : les entrées rangées par la règle de menu-order.js, un trait entre familles.
+function MenuItems({ items }) {
+  return html`<div class="menu">${arrange(items).map((it) => (it === '-' ? html`<div class="sep"></div>` : html`<${Item} ...${it} />`))}</div>`;
 }
 
 function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
@@ -59,25 +66,24 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
   // La playlist ouverte dans le panneau du Mac : le repli au clavier du glisser-déposer.
   const target = useStore(panelStore, (st) => st.target);
   const toPanel = target && track.id && target.id !== playlistId ? target : null;
+  const inQueue = queueIndex !== undefined;
   return html`<${Shell} label=${`Options pour ${track.title}`}>
     <${Head} track=${track} />
-    <div class="menu">
-      ${queueIndex === undefined && html`<${Item} icon="play-next" label="Lire ensuite" onClick=${() => player.addNext(track)} />`}
-      ${queueIndex === undefined && html`<${Item} icon="queue" label="Ajouter à la file d’attente" onClick=${() => player.addToQueue(track)} />`}
-      ${queueIndex !== undefined && html`<${Item} icon="close" label="Retirer de la file d’attente" onClick=${() => player.removeAt(queueIndex)} />`}
-      <${Item} icon="list-plus" label="Ajouter à une playlist…" onClick=${() => setTimeout(() => openSheet('add-to-playlist', { tracks: [track] }), 0)} />
-      ${toPanel && html`<${Item} icon="plus" label=${`Ajouter à « ${toPanel.name} »`} onClick=${() => addToPanelPlaylist(track.id)} />`}
-      ${track.id && html`<${Item} icon="edit" label="Corriger les informations" onClick=${() => setTimeout(() => openSheet('edit-track', { track }), 0)} />`}
-      ${track.id && html`<${Item} icon="lyrics" label="Paroles" onClick=${() => setTimeout(() => showLyrics(track), 0)} />`}
-      <${Item} icon=${track.liked ? 'heart-fill' : 'heart'} label=${track.liked ? 'Retirer de la bibliothèque' : 'Liker'} onClick=${() => actions.setLike(track, !track.liked)} />
-      ${keepItem && html`<${Item} ...${keepItem} />`}
-      ${playlistId && playlistEditable && html`<${Item} icon="close" label="Retirer de cette playlist" onClick=${() => actions.removeFromPlaylist(playlistId, track)} />`}
-      <div class="sep"></div>
-      ${track.album_id && html`<${Item} icon="disc" label="Aller à l’album" onClick=${() => navigate('/album/' + track.album_id)} />`}
-      ${track.artist_id && html`<${Item} icon="user" label="Aller à l’artiste" onClick=${() => navigate('/artiste/' + track.artist_id)} />`}
-      <div class="sep"></div>
-      <${Item} icon="trash" label="Supprimer de la bibliothèque…" danger onClick=${() => setTimeout(() => openSheet('delete-track', { track }), 0)} />
-    </div>
+    <${MenuItems} items=${[
+      !inQueue && { group: 'play', icon: 'play-next', label: 'Lire ensuite', onClick: () => player.addNext(track) },
+      !inQueue && { group: 'play', icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(track) },
+      inQueue && { group: 'play', icon: 'close', label: 'Retirer de la file d’attente', onClick: () => player.removeAt(queueIndex) },
+      { group: 'play', icon: 'list-plus', label: 'Ajouter à une playlist…', onClick: () => setTimeout(() => openSheet('add-to-playlist', { tracks: [track] }), 0) },
+      toPanel && { group: 'play', icon: 'plus', label: `Ajouter à « ${toPanel.name} »`, onClick: () => addToPanelPlaylist(track.id) },
+      keepItem,
+      track.artist_id && { group: 'go', icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + track.artist_id) },
+      track.album_id && { group: 'go', icon: 'disc', label: 'Aller à l’album', onClick: () => navigate('/album/' + track.album_id) },
+      track.id && { group: 'go', icon: 'lyrics', label: 'Paroles', onClick: () => setTimeout(() => showLyrics(track), 0) },
+      track.id && { group: 'edit', icon: 'edit', label: 'Corriger les informations', onClick: () => setTimeout(() => openSheet('edit-track', { track }), 0) },
+      { group: 'edit', icon: track.liked ? 'heart-fill' : 'heart', label: track.liked ? 'Retirer de la bibliothèque' : 'Liker', onClick: () => actions.setLike(track, !track.liked) },
+      playlistId && playlistEditable && { group: 'edit', icon: 'close', label: 'Retirer de cette playlist', onClick: () => actions.removeFromPlaylist(playlistId, track) },
+      { group: 'danger', icon: 'trash', label: 'Supprimer de la bibliothèque…', danger: true, onClick: () => setTimeout(() => openSheet('delete-track', { track }), 0) },
+    ]} />
   </${Shell}>`;
 }
 
@@ -356,7 +362,7 @@ function Confirm({ title, text, confirmLabel = 'Confirmer', danger = true, onCon
 function Menu({ title, items }) {
   return html`<${Shell} label=${title}>
     ${title && html`<h2>${title}</h2>`}
-    <div class="menu">${items.map((it) => (it === '-' ? html`<div class="sep"></div>` : html`<${Item} ...${it} />`))}</div>
+    <${MenuItems} items=${items} />
   </${Shell}>`;
 }
 

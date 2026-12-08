@@ -78,21 +78,20 @@ export function PlaylistView({ params }) {
   };
   // Vide, rien ne s’écoute, ne se mélange ni ne s’exporte : le menu ne garde que ce qui sert.
   const menu = () => openSheet('menu', { title: playlist.name, items: [
-    ...(empty ? [{ icon: 'search', label: 'Chercher des titres', onClick: () => navigate('/recherche') }] : [
-      ...(onPhone() ? [{ icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(tracks, context) }] : []),
-      { icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
+    ...(empty ? [{ group: 'go', icon: 'search', label: 'Chercher des titres', onClick: () => navigate('/recherche') }] : [
+      ...(onPhone() ? [{ group: 'play', icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(tracks, context) }] : []),
+      { group: 'play', icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
       keepMenuItem({ kind: 'playlist', id: playlist.id, name: playlist.name, cover: (playlist.covers || [])[0] || playlist.image || null, tracks, payload: data, offline: data.offline }),
-      { icon: 'file', label: 'Exporter en M3U', href: `/api/playlists/${playlist.id}/export.m3u` },
-      { icon: 'file', label: 'Exporter en CSV', href: `/api/playlists/${playlist.id}/export.csv` },
+      { group: 'export', icon: 'file', label: 'Exporter en M3U', href: `/api/playlists/${playlist.id}/export.m3u` },
+      { group: 'export', icon: 'file', label: 'Exporter en CSV', href: `/api/playlists/${playlist.id}/export.csv` },
     ]),
     ...(playlist.editable ? [
-      { icon: 'edit', label: 'Renommer…', onClick: () => setTimeout(() => openSheet('rename-playlist', { id: playlist.id, name: playlist.name }), 0) },
-      ...(tracks.length > 1 ? [{ icon: 'sort', label: 'Réordonner', onClick: () => setEditing(true) }] : []),
+      { group: 'edit', icon: 'edit', label: 'Renommer…', onClick: () => setTimeout(() => openSheet('rename-playlist', { id: playlist.id, name: playlist.name }), 0) },
+      ...(tracks.length > 1 ? [{ group: 'edit', icon: 'sort', label: 'Réordonner', onClick: () => setEditing(true) }] : []),
       // Le sélecteur de fichier doit s’ouvrir dans le geste même : pas de setTimeout ici.
-      ...(canImage ? [{ icon: 'disc', label: 'Changer l’image…', onClick: () => imageInput.current && imageInput.current.click() }] : []),
-      ...(canImage && playlist.image ? [{ icon: 'refresh', label: 'Revenir à la mosaïque', onClick: clearImage }] : []),
-      '-',
-      { icon: 'trash', label: 'Supprimer la playlist…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
+      ...(canImage ? [{ group: 'edit', icon: 'disc', label: 'Changer l’image…', onClick: () => imageInput.current && imageInput.current.click() }] : []),
+      ...(canImage && playlist.image ? [{ group: 'edit', icon: 'refresh', label: 'Revenir à la mosaïque', onClick: clearImage }] : []),
+      { group: 'danger', icon: 'trash', label: 'Supprimer la playlist…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
         title: 'Supprimer la playlist ?', text: `« ${playlist.name} » disparaît. Les morceaux restent dans ta bibliothèque.`, confirmLabel: 'Supprimer',
         onConfirm: async () => { if (await actions.deletePlaylist(playlist.id)) navigate('/bibliotheque/playlists'); } }), 0) },
     ] : []),
