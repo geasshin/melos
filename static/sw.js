@@ -90,8 +90,10 @@ async function lookup(url) {
 const filling = new Map();
 
 async function keepNow(url, body, type, expected) {
+  // Sans taille annoncée, rien ne prouve que la copie est entière : elle n’est pas gardée.
+  if (!expected) { if (body && body.cancel) body.cancel().catch(() => {}); return; }
   const blob = await new Response(body).blob();
-  if (!blob.size || (expected && blob.size !== expected)) return;
+  if (blob.size !== expected) return;
   const cache = await caches.open(NOW);
   await cache.put(url, new Response(blob, { headers: { 'Content-Type': type, 'Content-Length': String(blob.size), 'X-Melos-At': String(Date.now()) } }));
   const keys = await cache.keys();

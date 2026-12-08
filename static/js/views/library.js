@@ -51,6 +51,7 @@ function Tracks({ sort, addTo = null, artist = null }) {
       // Sans le Mac, la bibliothèque est ce que l’appareil garde.
       const local = err && err.code === 'offline' && !addTo ? (await initOffline(), localTracks({ sort, artist })) : null;
       if (local && local.length) { setItems(local); setTotal(local.length); setError(null); }
+      else if (local && offlineSupported()) setError({ code: 'not_on_device' });
       else setError(err);
     }
     setBusy(false);

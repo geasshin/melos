@@ -209,7 +209,8 @@ function resumePlayback() {
 
 connection.subscribe(({ reachable }) => {
   ui.set({ serverDown: !reachable });
-  if (!reachable) { wasDown = true; suspendPlayback(); return; }
+  // Les pages qui savent se lire sur l’appareil passent à ce qu’il garde, sans attendre un geste.
+  if (!reachable) { wasDown = true; suspendPlayback(); bumpLibrary(); return; }
   if (!wasDown) return;
   wasDown = false;
   resumePlayback();

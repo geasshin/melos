@@ -88,7 +88,8 @@ export const offlineStore = createStore({
   active: null,      // { id, title, received, size } : le titre qui descend
   batch: 0,          // titres arrivés depuis que la file s’est remplie (« 3 sur 12 »)
   failed: {},        // id → message : ce que le Mac n’a pas pu donner
-  usage: 0, quota: 0,
+  stored: 0,         // octets réellement dans les réserves (audio et pochettes), comptés dans les caches
+  quota: 0,          // la place que le navigateur accorde au site (storage.estimate().quota)
   lost: null,        // { count, ids } ou { count, collections, whole: true } : ce qui a disparu
 });
 const st = () => offlineStore.get();
@@ -164,12 +165,18 @@ async function start() {
   }
   measure();
   if (st().lost) announceLost();
+  // Le témoin du Mac a pu manquer la dernière mise à jour (Mac muet juste après un transfert) : un
+  // appareil qui garde quelque chose le republie au lancement. Un appareil vide ne publie rien, sinon
+  // il effacerait le témoin avant que checkWitness l’ait lu.
+  if (st().collections.length || Object.keys(st().tracks).length) dirty = true;
   connection.subscribe(({ reachable }) => {
     if (!reachable) return;
     if (dirty) publish();
     checkWitness();
     pump();
   });
+  // L’app revient au premier plan (iOS suspend une PWA en arrière-plan, et le flux avec elle).
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pump(); });
 }
 
 // ------------------------------------------------------------------ garder une collection
@@ -268,6 +275,8 @@ async function dropUnreferenced() {
 // ------------------------------------------------------------------ la file de transfert
 let pumping = false;
 let ctrl = null;
+let retryTimer = null;
+const RETRY_MS = 5000;
 const attempts = new Map();
 
 async function enqueue(items) {
@@ -299,7 +308,9 @@ async function shift(id) {
 
 async function pump() {
   if (pumping || !supported() || st().paused || !connection.reachable || !st().queue.length) return;
+  clearTimeout(retryTimer);
   pumping = true;
+  let broken = false;
   let arrived = 0;
   const began = Date.now();
   try {
@@ -332,7 +343,10 @@ async function pump() {
           }
           continue;
         }
-        connection.check();                    // le réseau est tombé : on reprendra à son retour
+        // Le flux s’est rompu. Si le Mac s’est tu, son retour relancera la file ; s’il répond
+        // encore (une connexion coupée, une app suspendue), on réessaie seuls, un peu plus tard.
+        connection.check();
+        broken = true;
         break;
       }
     }
@@ -342,11 +356,12 @@ async function pump() {
     set({ active: null });
     if (!st().queue.length) {
       // Un transfert court a déjà son toast (« 4 titres vont sur l’iPhone ») ; un long se conclut.
-      if (arrived && st().batch && Date.now() - began > 4000) toast(`Tout est ${device().to}.`, { action: seeDevice });
+      if (arrived && st().batch && Date.now() - began > 4000) toast('Transfert terminé.', { action: seeDevice });
       set({ batch: 0 });
     }
     measure();
     publishSoon();
+    if (broken) retryTimer = setTimeout(pump, RETRY_MS);
   }
 }
 
@@ -434,12 +449,31 @@ function askPersist() {
   navigator.storage.persisted().then((p) => p || navigator.storage.persist()).catch(() => {});
 }
 
+// La place prise se compte dans les réserves elles-mêmes : l’estimation du navigateur
+// (storage.estimate().usage) ne redescend pas après un effacement (mesuré : −8 Ko pour 1,66 Mo
+// rendus). Le quota, lui, ne vient que du navigateur : c’est la place qu’il accorde au site.
+async function storedBytes() {
+  let n = 0;
+  for (const name of [AUDIO, ART]) {
+    const cache = await caches.open(name);
+    for (const req of await cache.keys()) {
+      const res = await cache.match(req);
+      if (!res) continue;
+      const len = Number(res.headers.get('Content-Length'));
+      n += len > 0 ? len : (await res.blob()).size;
+    }
+  }
+  return n;
+}
+
 export async function measure() {
-  if (!navigator.storage || !navigator.storage.estimate) return;
+  if (!supported()) return;
+  const patch = {};
+  try { patch.stored = await storedBytes(); } catch { /* réserve indisponible */ }
   try {
-    const { usage = 0, quota = 0 } = await navigator.storage.estimate();
-    set({ usage, quota });
+    if (navigator.storage && navigator.storage.estimate) patch.quota = (await navigator.storage.estimate()).quota || 0;
   } catch { /* estimation indisponible */ }
+  set(patch);
 }
 
 // ------------------------------------------------------------------ le témoin sur le Mac (I7)

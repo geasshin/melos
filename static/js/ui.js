@@ -9,7 +9,7 @@ import { bandFor, fmtTime } from './fmt.js';
 import { back as goBack, forward as forwardHistory, link, navigate } from './router.js';
 import { trackMenu } from './actions.js';
 import { connection } from './api.js';
-import { initOffline, offlineStore, keyOf, progressOf, device } from './offline.js';
+import { initOffline, offlineStore, keyOf, progressOf, device, supported as offlineSupported } from './offline.js';
 
 // ------------------------------------------------------------------ données
 // useApi('/api/albums/3') → { data, error, loading, reload }. Recharge quand la bibliothèque change.
@@ -40,6 +40,9 @@ export function useApi(path, { deps = [], watchLibrary = true, offline = null } 
         const data = error.code === 'offline' ? await local() : null;
         if (ctrl.signal.aborted) return;
         if (data) setState({ data, error: null, loading: false, offline: true });
+        // Une page qui sait se lire sur l’appareil, mais qui n’y est pas : elle le dit, au lieu du
+        // bandeau générique du Mac muet.
+        else if (error.code === 'offline' && offline && offlineSupported()) setState({ data: null, error: { code: 'not_on_device' }, loading: false });
         else setState((s) => ({ data: s.data, error, loading: false }));
       });
     return () => ctrl.abort();
@@ -88,6 +91,7 @@ export function Loader({ text = 'Chargement…' }) {
 
 export function ErrorNotice({ error, retry }) {
   if (!error) return null;
+  if (error.code === 'not_on_device') return html`<${Empty} title=${`Pas ${device().to}`} />`;
   // Un 404 ne se réessaie pas : l’élément n’existe plus. La page le dit et rend un chemin de sortie,
   // au lieu d’un bandeau d’erreur posé sur une page vide avec un « Réessayer » qui ne peut rien.
   if (error.status === 404) {

@@ -10,14 +10,12 @@ import { link } from '../router.js';
 import { fmtBytes, plural } from '../fmt.js';
 import {
   offlineStore, supported, device, initOffline, measure, keptBytes, progressOf, librarySize,
-  keepAndSay, forget, forgetAll, pause, resume, restoreLost,
+  keepAndSay, forget, forgetAll, pause, resume,
 } from '../offline.js';
 
 const KIND = { album: 'Album', playlist: 'Playlist', mix: 'Mix', 'custom-mix': 'Mix' };
 const NAME = { library: 'Toute la bibliothèque', selection: 'Titres choisis' };
 const hrefOf = (c) => ({ album: '/album/', playlist: '/playlist/', mix: '/mix/', 'custom-mix': '/mes-mix/' }[c.kind] || null);
-const goFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
-const freeGo = (b) => `${goFormat.format(Math.max(0, Math.floor((b || 0) / 1e9)))} Go libres`;
 
 function useReachable() {
   const [up, setUp] = useState(connection.reachable);
@@ -65,7 +63,7 @@ function Row({ c, s }) {
   </div>`;
 }
 
-function LibraryRow({ lib, up, compact = false }) {
+function LibraryRow({ lib, up }) {
   const d = device();
   const [busy, setBusy] = useState(false);
   const ask = () => openSheet('confirm', {
@@ -78,10 +76,6 @@ function LibraryRow({ lib, up, compact = false }) {
       setBusy(false);
     },
   });
-  if (compact) {
-    return html`<button class="btn btn-primary" disabled=${busy || !up} onClick=${ask}><${Icon} name="phone" />
-      <${BusyLabel} busy=${busy} idle=${`Toute la bibliothèque · ${fmtBytes(lib.bytes)}`} active="Préparation…" /></button>`;
-  }
   return html`<div class="li">
     <div class="li-main"><div class="t">Toute la bibliothèque</div>
       <div class="s">${lib.count ? `${plural(lib.count, 'titre', 'titres')} · ${fmtBytes(lib.bytes)}` : 'Vide pour l’instant'}</div></div>
@@ -103,7 +97,6 @@ export function DeviceView() {
   }
   const count = Object.keys(s.tracks).length;
   const bytes = keptBytes(s);
-  const free = s.quota ? s.quota - s.usage : 0;
   const hasLibrary = s.collections.some((c) => c.kind === 'library');
   const empty = !s.collections.length && !s.queue.length;
   const eraseAll = () => openSheet('confirm', {
@@ -113,30 +106,24 @@ export function DeviceView() {
   });
   return html`<div class="set-col dev-col">
     <header class="topbar"><h1 class="page-title">${d.here}</h1></header>
-    ${s.lost && html`<div class="notice"><${Icon} name="phone" />
-      <div>${s.lost.count > 1 ? `${plural(s.lost.count, 'titre mis', 'titres mis')} ${d.to} n’y sont plus.` : `Un titre mis ${d.to} n’y est plus.`}</div>
-      <button class="btn btn-sm btn-secondary" disabled=${!up} onClick=${restoreLost}>Les remettre</button></div>`}
-    ${empty ? html`<${Empty} title=${`Rien ${d.to} pour l’instant`} text="Un album, une playlist ou un mix s’y mettent depuis leur menu ⋯, un titre depuis le sien.">
-        ${lib && lib.count > 0 && html`<${LibraryRow} lib=${lib} up=${up} compact />`}</${Empty}>`
-    : html`
-      <section class="section flush set-group"><div class="list">
-        <div class="li col">
-          <div class="t">${plural(count, 'titre', 'titres')} · ${fmtBytes(bytes)}</div>
-          ${s.quota > 0 && html`<div class="s">${freeGo(free)}</div>
-            <div class="meter dev-meter" aria-hidden="true"><i class="music" style=${{ width: `${Math.max(0.5, (bytes / s.quota) * 100)}%` }}></i></div>`}
-        </div>
-        <${Transfer} s=${s} up=${up} />
-      </div></section>
-      <section class="section flush set-group"><div class="list">
-        ${s.collections.map((c) => html`<${Row} key=${c.key} c=${c} s=${s} />`)}
-        ${!hasLibrary && lib && lib.count > 0 && html`<${LibraryRow} lib=${lib} up=${up} />`}
-      </div></section>`}
+    <section class="section flush set-group"><div class="list">
+      <div class="li col dev-space">
+        <div class="t">${count ? `${plural(count, 'titre', 'titres')} · ${fmtBytes(s.stored)}` : `Rien ${d.to} pour l’instant`}</div>
+        ${s.quota > 0 && html`<div class="s">Place accordée : ${fmtBytes(s.quota)}</div>
+          ${count > 0 && html`<div class="meter dev-meter" aria-hidden="true"><i class="music" style=${{ width: `${Math.max(0.5, (s.stored / s.quota) * 100)}%` }}></i></div>`}`}
+      </div>
+      <${Transfer} s=${s} up=${up} />
+    </div></section>
+    ${(s.collections.length > 0 || (!hasLibrary && lib && lib.count > 0)) && html`<section class="section flush set-group"><div class="list">
+      ${s.collections.map((c) => html`<${Row} key=${c.key} c=${c} s=${s} />`)}
+      ${!hasLibrary && lib && lib.count > 0 && html`<${LibraryRow} lib=${lib} up=${up} />`}
+    </div></section>`}
     <section class="section flush set-group">
       <h2 class="sec-title pad group-title">Sans réseau</h2>
       <div class="dev-notes pad">
-        <p>Tout ce qui est ici se joue sans réseau et sans le Mac. Le reste de la bibliothèque, la recherche et les téléchargements l’attendent.</p>
-        <p>Avant de partir, mets ici ce que tu veux écouter et garde Melos ouvert jusqu’à la fin du transfert. Mac fermé, il dort.</p>
-        <p>Si les données de Melos sont effacées dans Safari, cette musique part avec elles ; Melos s’en apercevra au lancement et proposera de la remettre.</p>
+        <p>Ce qui est ici se joue sans réseau. La recherche, les téléchargements et le reste de la bibliothèque attendent le Mac.</p>
+        <p>Avant de partir, mets ici ce que tu veux écouter et laisse Melos ouvert jusqu’à la fin : capot fermé, le Mac dort.</p>
+        <p>Effacer les données de Melos dans Safari efface aussi cette musique. Melos proposera alors de la remettre.</p>
       </div>
     </section>
     ${!empty && html`<div class="dev-foot pad"><button class="btn btn-sm btn-danger" onClick=${eraseAll}><${Icon} name="trash" />Tout effacer</button></div>`}
