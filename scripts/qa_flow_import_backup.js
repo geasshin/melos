@@ -23,7 +23,7 @@ async (page) => {
 
   // 1. importer le dossier par la feuille d’import de la bibliothèque.
   await p.goto(`${BASE}/?dev#/bibliotheque?import=1`);
-  await p.waitForFunction(() => document.querySelector('.sheet h2') && document.querySelector('.sheet h2').textContent === 'Importer un dossier', null, { timeout: 10000 });
+  await p.waitForFunction(() => document.querySelector('.sheet h2') && document.querySelector('.sheet h2').textContent === 'Importer', null, { timeout: 10000 });
   // Le premier listage du dossier personnel arrive après l’ouverture : il écrase un chemin saisi
   // trop tôt. On attend qu’il soit là avant de remplacer le chemin.
   await p.waitForFunction(() => document.querySelectorAll('.sheet .folder-list button').length > 0, null, { timeout: 10000 });

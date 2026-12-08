@@ -53,8 +53,8 @@ async (page) => {
 
   // 5. Navigateur de dossiers (import)
   await p.goto(`${BASE}/?dev#/bibliotheque`);
-  await p.waitForSelector('button[aria-label="Importer un dossier"]');
-  await p.click('button[aria-label="Importer un dossier"]');
+  await p.waitForSelector('button[aria-label="Importer de la musique"]');
+  await p.click('button[aria-label="Importer de la musique"]');
   await p.waitForSelector('.folder-list button', { timeout: 8000 });
   const fsv = await p.evaluate(() => ({ path: document.querySelector('.sheet input').value, entries: document.querySelectorAll('.folder-list button').length }));
   await p.screenshot({ path: `${OUT}/flow-import.png` });

@@ -142,7 +142,7 @@ function MusicPage({ s, reload }) {
         <button class="btn btn-sm btn-secondary" onClick=${() => openSheet('custom', { label: 'Dossier musique', render: () => html`<${MusicDirSheet} current=${s.music_dir} onSaved=${reload} />` })}>Changer</button>
       </${Row}>
       <${Disk} disk=${s.disk} />
-      <${Row} title="Importer un dossier" sub="Ta musique déjà sur le Mac, sans la déplacer.">
+      <${Row} title="Importer de la musique" sub="Un dossier ou des fichiers déjà sur le Mac, sans les déplacer.">
         <button class="btn btn-sm btn-secondary" onClick=${openImport}>Importer</button>
       </${Row}>
     </${Group}>

@@ -3,7 +3,7 @@
   "tool": "melos-qa-reference",
   "schema": 1,
   "base": "http://127.0.0.1:8793",
-  "captured_at": "2026-12-08T08:32:59.837Z",
+  "captured_at": "2026-12-08T08:55:12.257Z",
   "routes": [
    "/",
    "/recherche",
@@ -358,7 +358,7 @@
     "Aléatoire"
    ],
    "labels": [
-    "Importer un dossier",
+    "Importer de la musique",
     "Réglages",
     "Trier : Titre"
    ]
@@ -466,7 +466,7 @@
    ],
    "actions": [],
    "labels": [
-    "Importer un dossier",
+    "Importer de la musique",
     "Réglages",
     "Trier : Titre"
    ]
@@ -574,7 +574,7 @@
    ],
    "actions": [],
    "labels": [
-    "Importer un dossier",
+    "Importer de la musique",
     "Réglages",
     "Trier : Nom"
    ]
@@ -682,7 +682,7 @@
    ],
    "actions": [],
    "labels": [
-    "Importer un dossier",
+    "Importer de la musique",
     "Réglages"
    ]
   },
@@ -1224,7 +1224,7 @@
     "Aléatoire"
    ],
    "labels": [
-    "Importer un dossier",
+    "Importer de la musique",
     "Réglages",
     "Trier : Titre"
    ]
@@ -2496,7 +2496,7 @@
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
-    "Importer un dossier",
+    "Importer de la musique",
     "Trier : Titre",
     "Lecture aléatoire",
     "Précédent",
@@ -2616,7 +2616,7 @@
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
-    "Importer un dossier",
+    "Importer de la musique",
     "Trier : Titre",
     "Lire Après minuit",
     "Lire Atlas",
@@ -2744,7 +2744,7 @@
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
-    "Importer un dossier",
+    "Importer de la musique",
     "Trier : Nom",
     "Lecture aléatoire",
     "Précédent",
@@ -2867,7 +2867,7 @@
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
-    "Importer un dossier",
+    "Importer de la musique",
     "Lecture aléatoire",
     "Précédent",
     "Lecture",
@@ -3473,7 +3473,7 @@
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
-    "Importer un dossier",
+    "Importer de la musique",
     "Trier : Titre",
     "Lecture aléatoire",
     "Précédent",

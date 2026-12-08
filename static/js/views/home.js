@@ -68,7 +68,7 @@ export function HomeView() {
     return html`<${Header} />
       <${Empty} title="Ta bibliothèque est vide" text="Cherche un titre pour l’écouter, ou importe un dossier de musique ou une playlist Spotify.">
         <a class="btn btn-primary" href=${link('/recherche')}><${Icon} name="search" />Chercher un titre</a>
-        <a class="btn btn-secondary" href=${link('/bibliotheque?import=1')}><${Icon} name="folder" />Importer un dossier</a>
+        <a class="btn btn-secondary" href=${link('/bibliotheque?import=1')}><${Icon} name="folder" />Importer de la musique</a>
         <a class="btn btn-secondary" href=${link('/import-spotify')}><${Icon} name="spotify" />Importer de Spotify</a>
       </${Empty}>`;
   }

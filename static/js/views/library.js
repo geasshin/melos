@@ -143,6 +143,7 @@ function ImportJob({ job }) {
       <dt>Ajoutés</dt><dd>${job.imported || 0}</dd>
       <dt>Mis à jour</dt><dd>${job.updated || 0}</dd>
       <dt>Inchangés</dt><dd>${job.unchanged || 0}</dd>
+      ${job.matched ? html`<dt>Albums reconnus</dt><dd>${job.matched}</dd>` : ''}
       <dt>Formats non lus par l’iPhone</dt><dd>${job.skipped_unsupported || 0}</dd>
       ${job.errors && job.errors.length ? html`<dt>Erreurs</dt><dd>${job.errors.length}</dd>` : ''}
     </dl>
@@ -150,9 +151,13 @@ function ImportJob({ job }) {
   </div></div>`;
 }
 
+// J1 : un seul geste pour faire entrer de la musique. On parcourt le Mac ; sans sélection, le bouton
+// importe le dossier ouvert (sous-dossiers compris) ; des fichiers touchés, il importe ceux-là, d’où
+// qu’ils viennent. Dans les deux cas un seul travail côté serveur, et les mêmes règles.
 function ImportSheet() {
   const [path, setPath] = useState('');
   const [dir, setDir] = useState(null);
+  const [picked, setPicked] = useState([]);
   const [job, setJob] = useState(null);
   const [error, setError] = useState(null);
   const browse = async (p) => {
@@ -174,38 +179,45 @@ function ImportSheet() {
     }, 1000);
     return () => clearInterval(t);
   }, [job && job.status]);
-  const start = async (p) => {
-    try { const r = await api.post('/api/library/import', { path: p }); setJob(r.job); }
+  const start = async (body) => {
+    try { const r = await api.post('/api/library/import', body); setPicked([]); setJob(r.job); }
     catch (err) { toastError(err); }
   };
+  const toggle = (file) => setPicked((p) => (p.includes(file) ? p.filter((x) => x !== file) : [...p, file]));
   const native = window.melosNative && window.melosNative.pickFolder;
-  return html`<h2>Importer un dossier</h2>
+  const files = picked.length;
+  return html`<h2>Importer</h2>
     <div class="body">
       ${job ? html`<${ImportJob} job=${job} />
-        ${job.status !== 'running' && html`<div class="actions-row"><button class="btn btn-secondary" onClick=${() => setJob(null)}>Importer un autre dossier</button>
+        ${job.status !== 'running' && html`<div class="actions-row"><button class="btn btn-secondary" onClick=${() => { setJob(null); browse(path); }}>Importer autre chose</button>
           <button class="btn btn-primary" onClick=${() => { closeSheet(); navigate('/bibliotheque'); }}>Voir la bibliothèque</button></div>`}`
       : html`
         <p>Les fichiers restent où ils sont : Melos ne les déplace ni ne les modifie.</p>
-        ${native && html`<button class="btn btn-secondary" onClick=${async () => { const p = await window.melosNative.pickFolder(); if (p) start(p); }}><${Icon} name="folder" />Choisir un dossier sur le Mac…</button>`}
+        ${native && html`<button class="btn btn-secondary" onClick=${async () => { const p = await window.melosNative.pickFolder(); if (p) start({ path: p }); }}><${Icon} name="folder" />Choisir un dossier sur le Mac…</button>`}
         <form class="form-row" onSubmit=${(e) => { e.preventDefault(); browse(path); }}>
-          <input class="input" value=${path} onInput=${(e) => setPath(e.target.value)} placeholder="/Users/…/Musique" aria-label="Chemin du dossier" autocapitalize="none" autocorrect="off" spellcheck=${false} />
+          <input class="input" value=${path} onInput=${(e) => setPath(e.target.value)} placeholder="/Users/…/Musique" aria-label="Dossier ou fichier" autocapitalize="none" autocorrect="off" spellcheck=${false} />
           <button class="btn btn-ghost" type="submit">Ouvrir</button>
         </form>
         ${error && html`<p class="hint err">${error.message}</p>`}
         ${dir && html`<div class="folder-list">
           ${dir.parent && html`<button onClick=${() => browse(dir.parent)}><${Icon} name="chevron-left" /><span>Dossier parent</span><span></span></button>`}
-          ${dir.entries.filter((e) => e.kind !== 'file').map((e) => html`<button key=${e.path} onClick=${() => browse(e.path)}><${Icon} name="folder" /><span class="ellipsis">${e.name}</span>
-            <span class="muted count">${e.audio_files ? plural(e.audio_files, 'fichier', 'fichiers') : ''}</span></button>`)}
-          ${!dir.entries.some((e) => e.kind !== 'file') && html`<p class="hint empty-line">Aucun sous-dossier.</p>`}
+          ${dir.entries.map((e) => (e.kind === 'file'
+            ? html`<button key=${e.path} aria-pressed=${picked.includes(e.path) ? 'true' : 'false'} onClick=${() => toggle(e.path)}>
+                <${Icon} name=${picked.includes(e.path) ? 'check-circle' : 'note'} /><span class="ellipsis">${e.name}</span><span></span></button>`
+            : html`<button key=${e.path} onClick=${() => browse(e.path)}><${Icon} name="folder" /><span class="ellipsis">${e.name}</span>
+                <span class="muted count">${e.audio_files ? plural(e.audio_files, 'fichier', 'fichiers') : ''}</span></button>`))}
+          ${!dir.entries.length && html`<p class="hint empty-line">Aucun fichier audio ni sous-dossier.</p>`}
         </div>`}
         <div class="actions-row">
-          <button class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>
-          <button class="btn btn-primary" disabled=${!path} onClick=${() => start(path)}>Importer ce dossier</button>
+          ${files ? html`<button class="btn btn-secondary" onClick=${() => setPicked([])}>Désélectionner</button>`
+            : html`<button class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>`}
+          <button class="btn btn-primary" disabled=${!path && !files} onClick=${() => (files ? start({ paths: picked }) : start({ path }))}>
+            ${files ? (files > 1 ? `Importer ${files} fichiers` : 'Importer ce fichier') : 'Importer ce dossier'}</button>
         </div>`}
     </div>`;
 }
 
-export function openImport() { openSheet('custom', { label: 'Importer un dossier', render: () => html`<${ImportSheet} />` }); }
+export function openImport() { openSheet('custom', { label: 'Importer', render: () => html`<${ImportSheet} />` }); }
 
 // Le filtre par artiste : une puce dans la barre, qu’un clic retire.
 function ArtistChip({ id }) {
@@ -235,7 +247,7 @@ export function LibraryView({ params, query }) {
   return html`<div class="lib-col">
     <header class="topbar">
       <h1 class="page-title grow">Bibliothèque</h1>
-      <button class="icon-btn solid" aria-label="Importer un dossier" onClick=${openImport}><${Icon} name="folder" /></button>
+      <button class="icon-btn solid" aria-label="Importer de la musique" onClick=${openImport}><${Icon} name="folder" /></button>
       <a class="icon-btn solid hide-desktop" href=${link('/reglages')} aria-label="Réglages"><${Icon} name="settings" /></a>
     </header>
     ${total === 0 ? html`<${Empty} title="Rien ici pour l’instant">
