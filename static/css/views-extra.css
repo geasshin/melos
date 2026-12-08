@@ -255,3 +255,19 @@ button.cover-action:active { transform: scale(.92); }
 @media (min-width: 900px) {
   .set-days .input { height: var(--s-10); }
 }
+
+/* ------------------------------------------------------------------ recherche, avant toute saisie (C-03) */
+/* Les artistes récents reprennent la rangée de ronds du catalogue ; les requêtes sont des lignes
+   courtes : une horloge, le texte, une croix discrète qui la retire. */
+.recent-queries { margin: 0; padding: 0; }
+.rq { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-4);
+  padding: 0 calc(var(--gutter) - var(--s-6)) 0 var(--gutter); transition: background var(--d-fast); }
+.rq-go { display: flex; align-items: center; gap: var(--s-6); min-width: 0; min-height: 48px; color: var(--ink); font: 500 var(--t-base)/1.25 var(--ui); }
+.rq-go svg { width: var(--t-xl); height: var(--t-xl); flex: none; color: var(--ink-3); }
+.rq-x { color: var(--ink-3); }
+.rq-x svg { width: var(--t-lg); height: var(--t-lg); }
+.rq:active { background: var(--surface); }
+@media (hover: hover) and (pointer: fine) { .rq:hover { background: var(--surface); } .rq-x:hover { color: var(--ink); } }
+@media (min-width: 900px) {
+  .rq { border-radius: var(--r-sm); margin: 0 calc(var(--gutter) - var(--s-6)); padding: 0 var(--s-6); }
+}

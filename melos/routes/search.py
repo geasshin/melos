@@ -1,9 +1,14 @@
 """OWNER: lot « recherche ».
 
 GET /api/search/catalog?q=<text>&limit=10  → search.search_catalog(app, q)  (q of 2+ chars, else 422)
+GET    /api/search/history                 → {artists: [Artist], queries: [{q, at}]}
+POST   /api/search/history {q} | {artist_id} → same shape (422 query_empty, artist_id_invalid,
+                                              404 artist_not_found)
+DELETE /api/search/history?q=<text>        → same shape, idempotent (422 query_empty)
 """
 from __future__ import annotations
 
+from .. import search_history
 from ..http import HttpError, route
 from ..search import CATALOG_ERROR, search_catalog as _search_catalog
 from ..ytmusic import CatalogUnavailable
@@ -24,3 +29,21 @@ def search_catalog(req):
         return _search_catalog(req.app, query, limit)
     except CatalogUnavailable as exc:
         raise HttpError(503, CATALOG_ERROR, "catalog_unavailable") from exc
+
+
+@route("GET", "/api/search/history")
+def get_history(req):
+    return search_history.recent(req.app)
+
+
+@route("POST", "/api/search/history")
+def add_history(req):
+    data = req.json()
+    if data.get("artist_id") is not None:
+        return search_history.remember_artist(req.app, data.get("artist_id"))
+    return search_history.remember_query(req.app, data.get("q"))
+
+
+@route("DELETE", "/api/search/history")
+def forget_history(req):
+    return search_history.forget_query(req.app, req.q("q"))

@@ -67,6 +67,22 @@ function ArtistRail({ artists, onOpen }) {
     <span class="n ellipsis">${a.name}</span><span class="k">Artiste</span></button>`)}</div>`;
 }
 
+// Avant toute saisie : les artistes récents en ronds, puis les dernières requêtes. Un appui sur un
+// artiste ouvre sa fiche, sur une requête la relance ; la croix retire la requête.
+function Recents({ data, onArtist, onQuery, onForget }) {
+  const artists = (data && data.artists) || [];
+  const queries = (data && data.queries) || [];
+  if (!artists.length && !queries.length) return null;
+  return html`<section class="section flush recents">
+    <div class="section-head pad"><h2 class="sec-title">Récents</h2></div>
+    <${ArtistRail} artists=${artists.map((a) => ({ ...a, picture: a.image }))} onOpen=${onArtist} />
+    ${queries.length > 0 && html`<ul class="recent-queries">${queries.map((r) => html`<li class="rq" key=${r.q}>
+      <button type="button" class="rq-go" onClick=${() => onQuery(r.q)}><${Icon} name="clock" /><span class="ellipsis">${r.q}</span></button>
+      <button type="button" class="icon-btn rq-x" aria-label=${`Retirer « ${r.q} »`} onClick=${() => onForget(r.q)}><${Icon} name="close" /></button>
+    </li>`)}</ul>`}
+  </section>`;
+}
+
 function BestCard({ c, state, liked, onPick, onLike, reference }) {
   const busy = state && !['done', 'error', 'cancelled'].includes(state.status);
   return html`<div class="best">
@@ -121,7 +137,9 @@ export function SearchView({ query }) {
   const [lyr, setLyr] = useState(null);
   const [cat, setCat] = useState({ data: null, error: null, loading: false });
   const [states, setStates] = useState({});
+  const [recents, setRecents] = useState(null);
   const inputRef = useRef(null);
+  const idle = q.trim() === '';
 
   useEffect(() => {
     if (window.matchMedia('(pointer: fine)').matches && inputRef.current) inputRef.current.focus();
@@ -155,6 +173,42 @@ export function SearchView({ query }) {
       .catch((error) => { if (error.name !== 'AbortError') setCat({ data: null, error, loading: false }); });
     return () => ctrl.abort();
   }, [remote]);
+
+  // L’historique se relit chaque fois que le champ redevient vide : c’est là qu’il s’affiche.
+  useEffect(() => {
+    if (!idle) return undefined;
+    const ctrl = new AbortController();
+    api.get('/api/search/history', { signal: ctrl.signal }).then(setRecents).catch(() => {});
+    return () => ctrl.abort();
+  }, [idle]);
+
+  // Une requête entre dans l’historique quand on la valide, qu’on touche un de ses résultats, ou
+  // qu’on quitte la page après que le catalogue a répondu : la frappe seule n’écrit rien.
+  const committed = useRef('');
+  const remember = (text) => {
+    const t = (text || '').trim();
+    if (t.length < 2 || isSpotifyLink(t) || committed.current === t) return;
+    committed.current = t;
+    api.post('/api/search/history', { q: t }).then(setRecents).catch(() => {});
+  };
+  const rememberArtist = (id) => { api.post('/api/search/history', { artist_id: id }).catch(() => {}); };
+  const latest = useRef({ q: '', answered: false });
+  latest.current = { q: q.trim(), answered: !!cat.data && remote === q.trim() };
+  useEffect(() => () => { if (latest.current.answered) remember(latest.current.q); }, []);
+  const onResultClick = (e) => {
+    if (idle || e.target.closest('.searchbox')) return;
+    remember(q);
+    const a = e.target.closest('a[href^="#/artiste/"]');
+    const id = a && parseInt(a.getAttribute('href').slice('#/artiste/'.length), 10);
+    if (id) rememberArtist(id);
+  };
+  const relaunch = (text) => { committed.current = ''; setQ(text); remember(text); };
+  const forget = (text) => {
+    setRecents((r) => r && { ...r, queries: r.queries.filter((x) => x.q !== text) });
+    if (committed.current === text) committed.current = '';
+    api.del('/api/search/history' + qs({ q: text })).then(setRecents).catch(toastError);
+  };
+  const openRecent = (a) => { rememberArtist(a.id); navigate('/artiste/' + a.id); };
 
   const update = (key) => (d) => setStates((s) => ({ ...s, [key]: { status: d.status, progress: d.progress } }));
 
@@ -198,6 +252,7 @@ export function SearchView({ query }) {
   const openArtist = async (a) => {
     try {
       const id = a.library_artist_id || (await api.post('/api/artists/open', { deezer_id: a.deezer_id, name: a.name, picture: a.picture_raw || a.picture })).artist_id;
+      rememberArtist(id);
       navigate('/artiste/' + id);
     } catch (err) { toastError(err); }
   };
@@ -212,16 +267,18 @@ export function SearchView({ query }) {
   const best = data && data.best && !data.needs_choice ? data.best : null;
   const others = data ? data.candidates.filter((c) => !best || c.video_id !== best.video_id) : [];
 
-  return html`<div class="search-col">
+  return html`<div class="search-col" onClickCapture=${onResultClick}>
     <header class="topbar"><h1 class="page-title">Recherche</h1></header>
     <div class="section search-row">
-      <form class="searchbox" role="search" onSubmit=${(e) => { e.preventDefault(); inputRef.current && inputRef.current.blur(); }}>
+      <form class="searchbox" role="search" onSubmit=${(e) => { e.preventDefault(); remember(q); inputRef.current && inputRef.current.blur(); }}>
         <${Icon} name="search" />
         <input ref=${inputRef} class="input" type="search" placeholder="Titre, artiste, album…" value=${q} onInput=${(e) => setQ(e.target.value)}
           enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck=${false} aria-label="Rechercher" />
         ${q && html`<button type="button" class="icon-btn clear" aria-label="Effacer" onClick=${() => { setQ(''); inputRef.current && inputRef.current.focus(); }}><${Icon} name="close" /></button>`}
       </form>
     </div>
+
+    ${idle && html`<${Recents} data=${recents} onArtist=${openRecent} onQuery=${relaunch} onForget=${forget} />`}
 
     ${isSpotifyLink(q) && html`<div class="notice ok"><${Icon} name="spotify" /><div>Lien Spotify reconnu.</div>
       <button class="btn btn-sm btn-primary" onClick=${() => navigate('/import-spotify?url=' + encodeURIComponent(q.trim()))}>Importer</button></div>`}

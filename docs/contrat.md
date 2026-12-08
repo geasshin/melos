@@ -60,6 +60,9 @@ POST /api/artists/<int:artist_id>/merge         fusionne un artiste dans un autr
 GET /api/search/local                  recherche dans la bibliothèque (`?q=`) : morceaux, albums, artistes
 GET /api/search/catalog                recherche au catalogue (YouTube Music) pour télécharger (`?q=`)
 GET /api/search/lyrics                 cherche une phrase dans les paroles des morceaux aimés (`?q=`)
+GET /api/search/history                historique de la recherche : artistes récents et dernières requêtes
+POST /api/search/history               retient une requête (`{q}`) ou un artiste ouvert depuis la recherche (`{artist_id}`)
+DELETE /api/search/history             retire une requête (`?q=`)
 GET /api/tracks/<int:track_id>/lyrics  paroles d’un morceau, synchronisées si elles existent
 ```
 
@@ -608,6 +611,24 @@ GET  /api/search/lyrics?q=         → {items: [{track: Track, line, parts: [{te
                                      30 au plus, titres aimés seulement ; q de moins de
                                      3 caractères : items vide
 ```
+
+### Historique de la recherche
+
+```
+GET    /api/search/history           → {artists: [Artist], queries: [{q, at}]}
+POST   /api/search/history {q}       → même forme ; 422 query_empty (vide ou espaces)
+POST   /api/search/history {artist_id} → même forme ; 422 artist_id_invalid, 404 artist_not_found
+DELETE /api/search/history?q=        → même forme, idempotent ; 422 query_empty sans q
+```
+
+L’historique vit sur le Mac (clé `search_history` de la table `settings`, aucun schéma nouveau) : une
+recherche tapée sur l’iPhone se retrouve sur le Mac, comme la file. Dix requêtes et dix artistes au
+plus. Une requête a ses espaces réduits et se coupe à 120 caractères ; la même requête aux accents, à
+la casse et aux espaces près remonte en tête avec sa dernière graphie au lieu de doubler. Les artistes
+récents mêlent, le plus récent d’abord, ceux qu’on a ouverts depuis la recherche et ceux qu’on a
+écoutés (table `plays`) ; un artiste supprimé disparaît. Le client retient une requête quand on la
+valide, quand on touche un de ses résultats, ou quand on quitte la page après que le catalogue a
+répondu : la frappe seule n’écrit rien.
 
 Le bilan au mois (`?month=` ou `period=month`) réutilise le calcul de l’année avec des bornes de
 dates : mêmes totaux, classements et formes, bornés au mois. Il ajoute `shapes.days`, les minutes de

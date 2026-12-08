@@ -4,7 +4,7 @@
 async (page) => {
   const BASE = 'http://127.0.0.1:8777';
   const OUT = '/Users/aurelientrouble/.hermes/profiles/promethee/cache/scratch/melos-ui5/shots';
-  const ROUTES = '/,/recherche?q=PNL,/bibliotheque,/bibliotheque/albums,/bibliotheque/artistes,/bibliotheque/playlists,/album/5,/artiste/1,/playlist/1,/radar,/mois,/decouvertes,/telechargements,/reglages,/reglages?s=musique,/reglages?s=lecture,/reglages?s=reseau,/reglages?s=application,/reglages?s=avance,/import-spotify,/fichiers,/bilan'.split(',');
+  const ROUTES = '/,/recherche,/recherche?q=PNL,/bibliotheque,/bibliotheque/albums,/bibliotheque/artistes,/bibliotheque/playlists,/album/5,/artiste/1,/playlist/1,/radar,/mois,/decouvertes,/telechargements,/reglages,/reglages?s=musique,/reglages?s=lecture,/reglages?s=reseau,/reglages?s=application,/reglages?s=avance,/import-spotify,/fichiers,/bilan'.split(',');
   // 402 × 874 : l’iPhone 17 d’Aurélien, en PWA. Pour un contrôle à 390 × 844, ajoute « s:390x844 ».
   const SIZES = 'm:402x874,d:1440x900'.split(',').map((s) => {
     const [name, dim] = s.split(':'); const [w, h] = dim.split('x').map(Number); return { name, w, h };
@@ -27,7 +27,7 @@ async (page) => {
       const m = await p.evaluate(() => ({
         sw: document.documentElement.scrollWidth, iw: innerWidth,
         errors: [...document.querySelectorAll('.notice.error')].map((e) => e.textContent.trim()).slice(0, 2),
-        wide: [...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('.rail') && !e.closest('.mixes') && !e.closest('.seg'); }).slice(0, 4).map((e) => e.className || e.tagName),
+        wide: [...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('.rail') && !e.closest('.artist-rail') && !e.closest('.mixes') && !e.closest('.seg'); }).slice(0, 4).map((e) => e.className || e.tagName),
       }));
       const file = `${OUT}/${size.name}-${route.replace(/\W+/g, '_').replace(/^_|_$/g, '') || 'home'}.png`;
       await p.screenshot({ path: file });

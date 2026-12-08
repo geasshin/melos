@@ -135,6 +135,10 @@ modules appelés peuvent rendre, pas seulement ceux documentés.
     DELETE /api/playlists/<id>/image       —                        404 playlist_not_found, 409 playlist_locked
     GET    /api/search/catalog             ?q=&limit=               422 query_too_short, 400 bad_request,
                                                                    503 catalog_unavailable
+    GET    /api/search/history             —                        —
+    POST   /api/search/history             {q} | {artist_id}        422 query_empty, artist_id_invalid,
+                                                                   404 artist_not_found
+    DELETE /api/search/history             ?q=                      422 query_empty
     GET    /api/service                    —                        —
     POST   /api/service/install            —                        422 service_refused
     POST   /api/service/uninstall          —                        422 service_refused
@@ -618,6 +622,9 @@ def _routes() -> list[Route]:
         Route("DELETE", "/api/playlists/{playlist}/image", {"playlist": dict}),
 
         # ------------------------------------------------------------ search
+        Route("GET", "/api/search/history", {"artists": list, "queries": list}),
+        Route("POST", "/api/search/history", {"artists": list, "queries": list}, body={"q": "pnl"}),
+        Route("DELETE", "/api/search/history?q=pnl", {"artists": list, "queries": list}),
         Route("GET", "/api/search/catalog?q=pnl",
               {"query": str, "reference": "any", "best": "any", "needs_choice": bool,
                "candidates": list, "artists": list, "cached": bool}, prepare=_catalog_reply),
@@ -956,6 +963,10 @@ def _failures() -> list[Failure]:
         Failure("GET", "/api/search/catalog?q=a", 422, "query_too_short"),
         Failure("GET", "/api/search/catalog?q=pnl&limit=abc", 400, "bad_request"),
         Failure("GET", "/api/search/catalog?q=pnl", 503, "catalog_unavailable"),
+        Failure("POST", "/api/search/history", 422, "query_empty", body={"q": "  "}),
+        Failure("POST", "/api/search/history", 422, "artist_id_invalid", body={"artist_id": "x"}),
+        Failure("POST", "/api/search/history", 404, "artist_not_found", body={"artist_id": "{missing}"}),
+        Failure("DELETE", "/api/search/history", 422, "query_empty"),
 
         # ------------------------------------------------------------ service
         Failure("POST", "/api/service/install", 422, "service_refused"),
