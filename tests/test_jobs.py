@@ -59,7 +59,7 @@ def test_a_running_import_comes_back_interrupted_with_a_notice(app):
     assert _stored(app.config.db_path, "import")[0] == "interrupted"
     assert _notice_messages(restarted) == {
         "job_interrupted:import": "L’import du dossier Radiohead a été interrompu par un "
-                                  "redémarrage. Tu peux le relancer depuis la Bibliothèque.",
+                                  "redémarrage.",
     }
 
 
@@ -71,7 +71,7 @@ def test_a_running_radar_check_comes_back_interrupted_with_its_notice(app):
     assert restarted.jobs.get("radar")["status"] == "interrupted"
     assert _notice_messages(restarted) == {
         "job_interrupted:radar": "La vérification des nouveautés a été interrompue par un "
-                                 "redémarrage. Elle reprendra à la prochaine vérification.",
+                                 "redémarrage.",
     }
 
 
@@ -142,20 +142,82 @@ def test_a_board_without_a_database_still_works(tmp_path):
 
 # ---------------------------------------------------------------- relance
 
-def test_resume_relaunches_an_interrupted_import_on_the_same_folder(app, monkeypatch):
+def test_resume_relaunches_an_interrupted_import_on_the_same_folder(app, monkeypatch, tmp_path):
     calls = []
+    folder = tmp_path / "Radiohead"
+    folder.mkdir()
 
     def fake_start(target, path):
         calls.append((target, path))
         return {"status": "running", "path": path, "imported": 0}
 
     monkeypatch.setattr(library, "start_import", fake_start)
-    app.jobs.set(library.IMPORT_JOB, {"status": "interrupted", "path": "/Musique/Radiohead",
+    app.jobs.set(library.IMPORT_JOB, {"status": "interrupted", "path": str(folder),
                                       "imported": 4})
 
     assert job_routes.resume_job(app, "import") == {
-        "status": "running", "path": "/Musique/Radiohead", "imported": 0}
-    assert calls == [(app, "/Musique/Radiohead")]
+        "status": "running", "path": str(folder), "imported": 0}
+    assert calls == [(app, str(folder))]
+
+
+def test_resume_drops_the_notice_that_announced_the_interruption(app, monkeypatch, tmp_path):
+    """Relancé depuis l’iPhone, l’import ne doit plus s’annoncer interrompu en ouvrant le Mac."""
+    folder = tmp_path / "Radiohead"
+    folder.mkdir()
+    app.jobs.set(library.IMPORT_JOB, {"status": "running", "path": str(folder), "imported": 4})
+    restarted = _restart(app)
+    assert "job_interrupted:import" in _notice_messages(restarted)
+    monkeypatch.setattr(library, "start_import",
+                        lambda target, path: {"status": "running", "path": path})
+
+    job_routes.resume_job(restarted, "import")
+
+    assert _notice_messages(restarted) == {}
+
+
+def test_a_refused_resume_keeps_the_notice(app, tmp_path):
+    """Un refus ne règle rien : la notice reste due tant que personne ne l’a fermée."""
+    app.jobs.set(library.IMPORT_JOB, {"status": "running", "path": str(tmp_path / "parti")})
+    restarted = _restart(app)
+
+    with pytest.raises(HttpError):
+        job_routes.resume_job(restarted, "import")
+
+    assert "job_interrupted:import" in _notice_messages(restarted)
+
+
+def test_an_import_whose_folder_is_gone_is_refused_by_name(app, monkeypatch, tmp_path):
+    """Le dossier a disparu : 422 job_not_resumable, le nom du dossier, et rien ne démarre."""
+    monkeypatch.setattr(library, "start_import",
+                        lambda *a, **k: pytest.fail("un import a démarré sur un dossier absent"))
+    app.jobs.set(library.IMPORT_JOB, {"status": "interrupted",
+                                      "path": str(tmp_path / "Radiohead"), "imported": 4})
+
+    with pytest.raises(HttpError) as caught:
+        job_routes.resume_job(app, "import")
+
+    assert caught.value.status == 422
+    assert caught.value.code == "job_not_resumable"
+    assert caught.value.message == ("« Radiohead » n’existe plus sur le Mac : "
+                                    "l’import ne peut pas reprendre.")
+    assert app.jobs.get("import")["status"] == "interrupted", "l’état reste celui d’avant"
+
+
+def test_an_import_with_one_source_gone_out_of_three_is_refused(app, monkeypatch, tmp_path):
+    kept = tmp_path / "Kept"
+    kept.mkdir()
+    gone = [tmp_path / "Parti", tmp_path / "Aussi parti"]
+    monkeypatch.setattr(library, "start_import",
+                        lambda *a, **k: pytest.fail("un import partiel a démarré"))
+    app.jobs.set(library.IMPORT_JOB, {"status": "interrupted", "path": f"{kept} et 2 autres",
+                                      "paths": [str(kept), *map(str, gone)]})
+
+    with pytest.raises(HttpError) as caught:
+        job_routes.resume_job(app, "import")
+
+    assert caught.value.code == "job_not_resumable"
+    assert caught.value.message == ("« Parti » et 1 autre source n’existent plus sur le Mac : "
+                                    "l’import ne peut pas reprendre.")
 
 
 def test_resume_starts_a_new_radar_check(app, monkeypatch):
@@ -204,6 +266,13 @@ def test_the_resume_route_answers_404_409_and_422(client, app):
     status, body = client.post("/api/jobs/import/resume")
     assert status == 422
     assert body["error"]["code"] == "job_not_resumable"
+
+    app.jobs.set(library.IMPORT_JOB, {"status": "interrupted", "path": "/Musique/Disparu"})
+    status, body = client.post("/api/jobs/import/resume")
+    assert status == 422
+    assert body["error"] == {"code": "job_not_resumable",
+                             "message": "« Disparu » n’existe plus sur le Mac : "
+                                        "l’import ne peut pas reprendre."}
 
 
 def test_the_import_and_radar_routes_say_interrupted(client, app):

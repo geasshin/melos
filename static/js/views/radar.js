@@ -6,7 +6,8 @@ import { toast, toastError, bumpLibrary } from '../store.js';
 import { useApi, TrackRow, Tile, Section, Loader, ErrorNotice, PlayButton, Empty, Band, BusyLabel } from '../ui.js';
 import * as player from '../player.js';
 import { link } from '../router.js';
-import { plural, relDays, fmtDay } from '../fmt.js';
+import { relDays, fmtDay } from '../fmt.js';
+import { radarResult } from '../jobs.js';
 
 function Days({ track }) {
   if (track.liked) return html`<span class="days kept">Gardé</span>`;
@@ -26,8 +27,9 @@ export function RadarView() {
         const r = await api.get('/api/radar');
         if (!r.job || r.job.status !== 'running') {
           setChecking(false); bumpLibrary();
-          const n = r.job && r.job.result ? r.job.result.queued : null;
-          toast(n ? `${plural(n, 'titre', 'titres')} en téléchargement` : 'Vérification terminée : rien de neuf');
+          // Le compte est à la racine de l’état (`queued`) : lu sous `result`, il valait toujours zéro.
+          const done = radarResult(r.job || {});
+          toast(done.text, { kind: done.kind, duration: 5000 });
           window.dispatchEvent(new Event('melos:downloads'));
         }
       } catch { /* retry */ }

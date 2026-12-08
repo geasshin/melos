@@ -5,6 +5,8 @@ DELETE /api/notices/<id>   → {"ok": true}, idempotent (an unknown id is fine t
 """
 from __future__ import annotations
 
+from urllib.parse import unquote
+
 from .. import notices
 from ..http import route
 
@@ -17,6 +19,9 @@ def list_(req):
 
 @route("DELETE", "/api/notices/<notice_id>")
 def ack(req):
+    # Le routeur rend le segment brut : « job_interrupted:import » arrive « job_interrupted%3Aimport »
+    # depuis encodeURIComponent, et sans décodage l’acquittement répondait ok sans rien retirer. Le
+    # décodage reste ici : l’identifiant est comparé, jamais ouvert comme un chemin.
     with req.app.db() as conn:
-        notices.ack(conn, req.params["notice_id"])
+        notices.ack(conn, unquote(req.params["notice_id"]))
     return {"ok": True}

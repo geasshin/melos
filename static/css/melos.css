@@ -569,7 +569,14 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .toast { pointer-events: auto; max-width: min(520px, 100%); width: max-content; min-width: 0; background: var(--ink); color: var(--ink-inv); border-radius: var(--r-md); padding: var(--s-5) var(--s-7); font: 600 var(--t-md)/1.35 var(--ui);
   box-shadow: var(--shadow-pop); animation: toast-in var(--d-base) var(--ease); display: flex; gap: var(--s-6); align-items: center; }
 .toast.error { background: #3a1712; color: #ffd9d1; box-shadow: inset 0 0 0 1px rgba(255, 106, 77, .45), var(--shadow-pop); }
-.toast button { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.toast button { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; flex: none; }
+/* Un toast qui attend un geste (travail interrompu) : « Relancer » souligné, puis une croix. Les deux
+   gardent 44 px de cible sans épaissir le toast, la marge négative rend la hauteur prise. */
+.toast:has(.toast-close) { padding-right: var(--s-4); }
+.toast:has(.toast-close) button { min-height: 44px; margin: calc(-1 * var(--s-5)) 0; }
+.toast .toast-close { display: grid; place-items: center; width: 44px; margin-left: calc(-1 * var(--s-4)); text-decoration: none; color: inherit; opacity: .72; border-radius: var(--r-sm); transition: opacity var(--d-fast); }
+.toast .toast-close:hover { opacity: 1; }
+.toast .toast-close svg { width: 18px; height: 18px; }
 @keyframes toast-in { from { transform: translateY(-8px); opacity: 0; } }
 
 /* ------------------------------------------------------------------ listes de réglages */

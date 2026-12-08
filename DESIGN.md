@@ -78,6 +78,7 @@ Sofia Sans Extra Condensed est auto-hébergée (`static/fonts/`, sous-ensembles 
 - **Feuilles** : menu d’actions (52 px par ligne, icône et libellé), confirmations, formulaires d’un champ. Échap ferme ; le focus revient au déclencheur.
 - **États vides** : une bande, un titre condensé, une phrase qui dit quoi faire, les actions. Jamais d’écran vide sans issue.
 - **Erreurs** : bandeau sur surface avec icône, message du serveur en français, « Réessayer ». Mac injoignable : bandeau persistant en haut de page.
+- **Toast qui attend un geste** (travail interrompu par un redémarrage) : le toast ordinaire (craie, texte `--ink`), une phrase qui dit ce qui s’est arrêté, l’action soulignée (« Relancer ») puis une croix à 0,72 d’opacité ; les deux gardent 44 px de cible sans épaissir le toast (55 px). Il ne part qu’au geste, n’est jamais chassé par les toasts ordinaires, et ne sert qu’à ce qui attend une réponse. Pendant le travail, il dit l’avancement avec sa seule croix, puis le résultat, qui part seul après 6 s.
 - **Chargement** : la bande qui défile et une phrase (« Le Mac interroge le catalogue… »).
 - **Progression d’un téléchargement** : anneau soleil autour de la pochette ou à droite de la rangée, puis lecture automatique.
 

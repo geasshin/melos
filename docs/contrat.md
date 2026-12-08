@@ -374,8 +374,13 @@ DELETE /api/notices/<id>       → {"ok": true}      idempotent, un id inconnu r
 
 Une notice est un message que le serveur doit à l’utilisateur une seule fois : une migration qui
 retire quelque chose (les playlists à règles au schéma 9, par exemple) en dépose une. Le client lit
-`/api/notices` au démarrage, affiche chaque message, puis acquitte chaque id. Le stockage est la clé
-de réglage `notices` (liste JSON de `{id, message}`), pas une table ; un même id ne s’empile pas.
+`/api/notices` au démarrage, au retour du Mac et au retour de l’app au premier plan, affiche chaque
+message, puis acquitte chaque id. Une notice `job_interrupted:<name>` fait exception : elle s’affiche
+avec « Relancer » et une croix, et n’est acquittée qu’à l’un de ces deux gestes (voir « État des
+longs travaux »). Le stockage est la clé de réglage `notices` (liste JSON de `{id, message}`), pas
+une table ; un même id ne s’empile pas. L’id du chemin de `DELETE` est décodé
+(`job_interrupted%3Aimport` acquitte `job_interrupted:import`) : le client l’encode avec
+`encodeURIComponent`.
 
 ## Téléchargement interrompu, disque plein, fichier illisible
 
@@ -493,8 +498,9 @@ en plus de la mémoire. La progression est écrite au plus une fois par seconde 
 un changement de `status` s’écrit toujours tout de suite. Au démarrage du serveur, tout travail
 resté en cours (`running`, ou une étape de téléchargement et d’installation d’une mise à jour)
 passe en `interrupted`, son état conservé, et une notice `job_interrupted:<name>` dit ce qui a été
-interrompu : l’import nomme son dossier, le radar annonce qu’il reprendra à la prochaine
-vérification.
+interrompu, en une phrase sans renvoi vers un écran (« L’import du dossier X a été interrompu par
+un redémarrage. », « La vérification des nouveautés a été interrompue par un redémarrage. ») : le
+client y ajoute le bouton « Relancer » (`static/js/jobs.js`).
 
 ```text
 GET  /api/jobs                  → {"jobs": {name: état}}
@@ -504,9 +510,15 @@ POST /api/jobs/<name>/resume    → {"job": état}
                                   (follows.start_check).
                                   404 job_not_found : ce nom n’existe pas ;
                                   409 job_running : le travail est déjà en cours ;
-                                  422 job_not_resumable : terminé, ou sans relance possible
-                                  (la mise à jour de yt-dlp).
+                                  422 job_not_resumable : terminé, sans relance possible
+                                  (la mise à jour de yt-dlp), ou une source de l’import
+                                  qui n’existe plus (« « X » n’existe plus sur le Mac :
+                                  l’import ne peut pas reprendre. », rien ne démarre).
+                                  Une relance réussie retire la notice job_interrupted:<name>.
 ```
+
+La relance d’un import relit ses sources entières : ce qui était entré avant la coupure revient
+compté dans `unchanged`. C’est un état repris, pas une reprise au fichier près.
 
 Statuts d’un travail : `running` puis `done` ou `error`, plus `interrupted` après un redémarrage ;
 `interrupted` et `error` se relancent. `GET /api/library/import` et le champ `job` de

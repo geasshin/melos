@@ -228,17 +228,19 @@ class JobBoard:
 
 
 def _interrupted_message(name: str, state: dict[str, Any]) -> str | None:
-    """The notice of an interrupted job, or None when Melos has nothing useful to say about it."""
+    """The notice of an interrupted job, or None when Melos has nothing useful to say about it.
+
+    The client shows it with a « Relancer » button (static/js/jobs.js): the sentence says what
+    died, the button is the way back, so the message never names a screen to go to.
+    """
     from .follows import RADAR_JOB
     from .library import IMPORT_JOB
     if name == IMPORT_JOB:
         folder = Path(str(state.get("path") or "")).name
         subject = f"L’import du dossier {folder}" if folder else "L’import de dossier"
-        return (f"{subject} a été interrompu par un redémarrage. "
-                "Tu peux le relancer depuis la Bibliothèque.")
+        return f"{subject} a été interrompu par un redémarrage."
     if name == RADAR_JOB:
-        return ("La vérification des nouveautés a été interrompue par un redémarrage. "
-                "Elle reprendra à la prochaine vérification.")
+        return "La vérification des nouveautés a été interrompue par un redémarrage."
     return None
 
 

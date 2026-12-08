@@ -3,7 +3,8 @@ import { html, render } from './h.js';
 import { Icon } from './icons.js';
 import { HistoryArrows, NavBar } from './ui.js';
 import { api, connection, OFFLINE_MESSAGE } from './api.js';
-import { ui, useStore, bumpLibrary, toast } from './store.js';
+import { ui, useStore, bumpLibrary, toast, dismissToast } from './store.js';
+import { isJobNotice, showJobNotice } from './jobs.js';
 import { startRouter, link, forward as forwardHistory } from './router.js';
 import * as player from './player.js';
 import { playerStore, audio } from './player.js';
@@ -103,7 +104,8 @@ function Sidebar({ route }) {
 function Toasts() {
   const toasts = useStore(ui, (s) => s.toasts);
   return html`<div class="toasts" aria-live="polite">${toasts.map((t) => html`<div class=${'toast ' + (t.kind === 'error' ? 'error' : '')} key=${t.id} role=${t.kind === 'error' ? 'alert' : 'status'}>
-    <span>${t.text}</span>${t.action && html`<button onClick=${() => { t.action.run(); ui.set((s) => ({ toasts: s.toasts.filter((x) => x.id !== t.id) })); }}>${t.action.label}</button>`}</div>`)}</div>`;
+    <span>${t.text}</span>${t.action && html`<button onClick=${() => { dismissToast(t.id); t.action.run(); }}>${t.action.label}</button>`}
+    ${t.onClose && html`<button class="toast-close" aria-label="Fermer" onClick=${() => { dismissToast(t.id); t.onClose(); }}><${Icon} name="close" /></button>`}</div>`)}</div>`;
 }
 
 function ServerBanner() {
@@ -157,7 +159,7 @@ async function pollDownloads() {
 }
 export function kickDownloads() { clearTimeout(dlTimer); dlTimer = setTimeout(pollDownloads, 400); }
 window.addEventListener('melos:downloads', kickDownloads);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') kickDownloads(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { kickDownloads(); showNotices(); } });
 
 // ------------------------------------------------------------------ le Mac qui se tait
 // Rien à recharger, rien à réessayer à la main : le bandeau se pose quand le Mac ne répond plus,
@@ -200,6 +202,7 @@ connection.subscribe(({ reachable }) => {
   bumpLibrary();          // les vues restées sur une erreur relisent leurs données
   refreshPlaylists();
   kickDownloads();
+  showNotices();          // un Mac qui a redémarré a peut-être coupé un import
   toast('Le Mac répond de nouveau.', { duration: 2600 });
 });
 
@@ -230,15 +233,23 @@ async function reloadOnceAfterUpdate() {
 }
 
 // Les notices du serveur (une migration qui retire quelque chose, par exemple) se disent une fois :
-// chaque message s’affiche avec la durée des messages longs, puis s’efface côté serveur.
+// chaque message s’affiche avec la durée des messages longs, puis s’efface côté serveur. Un travail
+// interrompu par un redémarrage attend un geste, « Relancer » ou la croix (jobs.js).
+let noticesTimer = null;
+const shownNotices = new Set();   // deux lectures rapprochées (démarrage, retour au premier plan)
 async function showNotices() {
+  clearTimeout(noticesTimer);
   try {
-    const data = await api.get('/api/notices');
-    for (const notice of data.notices || []) {
+    const notices = (await api.get('/api/notices')).notices || [];
+    const jobs = notices.some(isJobNotice) ? (await api.get('/api/jobs')).jobs || {} : {};
+    for (const notice of notices) {
+      if (isJobNotice(notice)) { showJobNotice(notice, jobs); continue; }
+      if (shownNotices.has(notice.id)) continue;
+      shownNotices.add(notice.id);
       toast(notice.message, { duration: notice.message.length > 80 ? 9000 : 5000 });
       await api.del('/api/notices/' + encodeURIComponent(notice.id));
     }
-  } catch { /* serveur muet au démarrage : la notice reste due, on réessaie */ setTimeout(showNotices, 15000); }
+  } catch { /* serveur muet au démarrage : la notice reste due, on réessaie */ noticesTimer = setTimeout(showNotices, 15000); }
 }
 
 if (window.melosNative && window.melosNative.platform === 'macos') document.documentElement.classList.add('in-mac-app');

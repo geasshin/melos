@@ -58,12 +58,26 @@ export const ui = createStore({
 });
 
 let toastSeq = 0;
+// `sticky` : le toast reste jusqu’à un geste (son action, ou la croix quand `onClose` est donné).
+// Il sert à ce qui attend une réponse, comme un travail interrompu, jamais à une confirmation.
 export function toast(text, opts = {}) {
   const id = ++toastSeq;
-  const item = { id, text, kind: opts.kind || 'info', action: opts.action || null };
-  ui.set((s) => ({ toasts: [...s.toasts.slice(-2), item] }));
-  setTimeout(() => ui.set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), opts.duration || 3200);
+  const item = { id, text, kind: opts.kind || 'info', action: opts.action || null, onClose: opts.onClose || null, sticky: !!opts.sticky };
+  // Trois toasts au plus : le plus ancien part, mais jamais avant un toast qui attend un geste.
+  ui.set((s) => {
+    const list = [...s.toasts];
+    if (list.length >= 3) { const i = list.findIndex((t) => !t.sticky); list.splice(i < 0 ? 0 : i, 1); }
+    return { toasts: [...list, item] };
+  });
+  if (!opts.sticky) setTimeout(() => dismissToast(id), opts.duration || 3200);
   return id;
+}
+export function dismissToast(id) { ui.set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })); }
+export function hasToast(id) { return ui.get().toasts.some((t) => t.id === id); }
+// Réécrit un toast encore affiché ; `duration` le fait partir ensuite (un résultat après une attente).
+export function updateToast(id, patch, duration) {
+  ui.set((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
+  if (duration) setTimeout(() => dismissToast(id), duration);
 }
 export function toastError(err) {
   const text = (err && err.message) || 'Une erreur est survenue.';

@@ -58,3 +58,18 @@ def test_get_notices_then_delete_each_one(app, client):
     assert client.delete("/api/notices/bonjour") == (200, {"ok": True})
     assert client.delete("/api/notices/jamais-vu") == (200, {"ok": True})
     assert client.get("/api/notices")[1] == {"notices": [{"id": "autre", "message": "Autre."}]}
+
+
+def test_an_id_encoded_by_the_client_is_acknowledged(app, client):
+    """Le client encode l’identifiant (encodeURIComponent) : « : » arrive « %3A ».
+
+    Sans décodage, la route répondait ok sans rien retirer, et la notice d’un import interrompu
+    (job_interrupted:import) serait revenue à chaque ouverture de l’application.
+    """
+    with app.db() as conn:
+        notices.push(conn, "job_interrupted:import", "L’import a été interrompu.")
+        notices.push(conn, "autre", "Autre.")
+
+    assert client.delete("/api/notices/job_interrupted%3Aimport") == (200, {"ok": True})
+
+    assert client.get("/api/notices")[1] == {"notices": [{"id": "autre", "message": "Autre."}]}
