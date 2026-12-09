@@ -320,7 +320,9 @@ export function PlayerSheet() {
         <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} class="np-art" eager />
         <div class="np-meta">
           <div class="txt">
-            <div class="t">${t.title}</div>
+            <div class="t">${t.album_id
+              ? html`<a href=${link('/album/' + t.album_id)} onClick=${(e) => { e.preventDefault(); goto('/album/' + t.album_id); }}>${t.title}</a>`
+              : t.title}</div>
             <div class="s">${t.artist_id ? html`<a href=${link('/artiste/' + t.artist_id)} onClick=${(e) => { e.preventDefault(); goto('/artiste/' + t.artist_id); }}>${t.artist_credit || t.artist}</a>` : t.artist}
               ${t.album && t.album_id ? html` · <a href=${link('/album/' + t.album_id)} onClick=${(e) => { e.preventDefault(); goto('/album/' + t.album_id); }}>${t.album}</a>` : ''}</div>
           </div>
