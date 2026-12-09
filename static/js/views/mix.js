@@ -72,7 +72,7 @@ async function playEntries(list, context, owned, report) {
   let next = 0;
   const head = [];
   while (next < list.length && list[next].track) {
-    if (!list[next].track.away) head.push(list[next].track);
+    if (!list[next].track.away && !list[next].track.muted) head.push(list[next].track);
     next += 1;
   }
   let anchor = null;
@@ -83,7 +83,7 @@ async function playEntries(list, context, owned, report) {
     while (next < list.length && !anchor && alive()) {
       const { item, track } = list[next++];
       if (track) {
-        if (!track.away) { player.playList([track], 0, context); anchor = track.id; }
+        if (!track.away && !track.muted) { player.playList([track], 0, context); anchor = track.id; }
         continue;
       }
       if (owned[keyOf(item)] || item.in_library) {
@@ -114,7 +114,7 @@ async function playEntries(list, context, owned, report) {
         const s = playerStore.get();
         if (s.queue.length - 1 - s.index >= AHEAD) return;
         const entry = list[next++];
-        const t = entry.track ? (entry.track.away ? null : entry.track) : await trackFor(entry.item, owned, report);
+        const t = entry.track ? (entry.track.away || entry.track.muted ? null : entry.track) : await trackFor(entry.item, owned, report);
         if (t && alive() && anchored()) player.addToQueue([t]);
       }
       stop();
@@ -179,8 +179,8 @@ export function MixView({ params }) {
     if (dl.status === 'done' && dl.track) setOwned((o) => ({ ...o, [keyOf(item)]: dl.track.id }));
   };
   // Sans découverte, la lecture reste celle d’une liste de la bibliothèque.
-  const playFrom = (index) => {
-    if (!hasCatalog) { player.playList(tracks, Math.max(0, tracks.indexOf(entries[index].track)), context); return; }
+  const playFrom = (index, chosen = false) => {
+    if (!hasCatalog) { player.playList(tracks, Math.max(0, tracks.indexOf(entries[index].track)), context, { chosen }); return; }
     playEntries(entries.slice(index), context, owned, report);
   };
   const shuffle = () => {
@@ -244,7 +244,7 @@ export function MixView({ params }) {
     </div>
     ${hasCatalog ? html`<div class="tracks">${entries.map((e, i) => (e.track
       ? html`<${TrackRow} key=${'t' + e.track.id + ':' + i} track=${e.track} list=${tracks} index=${Math.max(0, tracks.indexOf(e.track))}
-          context=${context} onPlay=${(t) => (nowId() === t.id ? player.toggle() : playFrom(i))} />`
+          context=${context} onPlay=${(t) => (nowId() === t.id ? player.toggle() : playFrom(i, true))} />`
       : html`<${CatalogRow} key=${'c' + keyOf(e.item)} item=${e.item} state=${states[keyOf(e.item)]}
           local=${owned[keyOf(e.item)] || e.item.in_library} kept=${isKept(e.item)} onListen=${listen} onKeep=${keep} />`))}</div>`
       : html`<${TrackList} tracks=${data.tracks} context=${context} />`}

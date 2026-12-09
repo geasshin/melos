@@ -8,7 +8,7 @@
 // - melos-now   : le morceau en cours, récupéré en entier au démarrage de la lecture (les trois
 //                 derniers seulement), pour qu’une coupure de réseau ne s’entende pas.
 // Le flux d’un titre garde une seule adresse, /api/stream/<id> : la copie locale passe avant le Mac.
-const VERSION = 'melos-shell-1.0.73';
+const VERSION = 'melos-shell-1.0.74';
 const AUDIO = 'melos-audio-v1';
 const ART = 'melos-art-v1';
 const NOW = 'melos-now-v1';
@@ -16,7 +16,7 @@ const NOW_KEEP = 3;
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/css/melos.css', '/css/views-extra.css', '/css/panel.css',
   '/js/app.js', '/js/h.js', '/js/api.js', '/js/store.js', '/js/router.js', '/js/fmt.js', '/js/icons.js', '/js/player.js',
-  '/js/actions.js', '/js/jobs.js', '/js/ui.js', '/js/sheets.js', '/js/menu-order.js', '/js/playerui.js', '/js/panel.js', '/js/offline.js', '/js/plays.js',
+  '/js/actions.js', '/js/jobs.js', '/js/ui.js', '/js/sheets.js', '/js/menu-order.js', '/js/muted.js', '/js/playerui.js', '/js/panel.js', '/js/offline.js', '/js/plays.js',
   '/js/views/home.js', '/js/views/search.js', '/js/views/library.js', '/js/views/album.js', '/js/views/deezer-album.js', '/js/views/artist.js',
   '/js/views/playlist.js', '/js/views/mix.js', '/js/views/custom-mix.js', '/js/views/radar.js', '/js/views/downloads.js',
   '/js/views/settings.js', '/js/views/spotify.js', '/js/views/queue.js',

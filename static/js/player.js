@@ -6,6 +6,7 @@ import { api, connection } from './api.js';
 import { absoluteUrl } from './fmt.js';
 import { initOffline, isKept, localBlobUrl, offlineStore } from './offline.js';
 import { recordPlay } from './plays.js';
+import { passable, pickQueue, withoutMuted } from './muted.js';
 
 const audio = document.getElementById('audio');
 
@@ -128,11 +129,11 @@ function shuffled(list) {
   return a;
 }
 
-export function playList(tracks, start = 0, context = null) {
-  tracks = (tracks || []).filter(Boolean);
+// `chosen` : la ligne `start` a été cliquée. Sans lui, les titres masqués sont sautés (muted.js).
+export function playList(tracks, start = 0, context = null, { chosen = false } = {}) {
+  ({ tracks, start } = pickQueue(tracks, start, chosen));
   if (!tracks.length) return;
   clearPending();
-  start = Math.max(0, Math.min(start, tracks.length - 1));
   if (st().shuffle) {
     const first = tracks[start];
     const rest = shuffled(tracks.filter((_, i) => i !== start));
@@ -144,10 +145,11 @@ export function playList(tracks, start = 0, context = null) {
   }
 }
 
-export function playTrack(track, context = null) { playList([track], 0, context); }
+export function playTrack(track, context = null) { playList([track], 0, context, { chosen: true }); }
 
 export function playShuffled(tracks, context = null) {
-  if (!tracks || !tracks.length) return;
+  tracks = withoutMuted(tracks);
+  if (!tracks.length) return;
   set({ shuffle: true });
   playList(tracks, Math.floor(Math.random() * tracks.length), context);
 }
@@ -172,7 +174,7 @@ function step(from, dir, wrap) {
       if (!wrap) return -1;
       i = (i + q.length) % q.length;
     }
-    if (playable(q[i])) return i;
+    if (playable(q[i]) && passable(q[i], i === from)) return i;
   }
   return -1;
 }
@@ -261,7 +263,7 @@ export function cycleRepeat() {
 }
 
 export function addNext(tracks) {
-  tracks = [].concat(tracks).filter(Boolean);
+  tracks = withoutMuted([].concat(tracks));
   if (!tracks.length) return;
   const s = st();
   if (!s.queue.length) { playList(tracks, 0, null); return; }
@@ -280,7 +282,7 @@ export function addNext(tracks) {
 }
 
 export function addToQueue(tracks) {
-  tracks = [].concat(tracks).filter(Boolean);
+  tracks = withoutMuted([].concat(tracks));
   if (!tracks.length) return;
   const s = st();
   if (!s.queue.length) { playList(tracks, 0, null); return; }
