@@ -1,10 +1,15 @@
 """Découvertes de la semaine : des titres du catalogue que la bibliothèque n'a pas.
 
+Elles n'ont plus de page depuis D11 (9 décembre 2026) : la sélection est le mix « Découverte » de la
+liste des mix (`mixes.py`, créneau 7), et le mix quotidien tire sa part de découvertes à côté
+(`daily_candidates`).
+
 Une sélection par semaine ISO, gardée dans les réglages (`discoveries:<semaine>`) et jamais
 dans une table : elle se refait d'elle-même et ne pèse rien.
 
     week(day=None) -> "2026-W49"
     get(app, week=None) -> {"week": "2026-W49", "items": [titre de catalogue]}
+    stored(app, week=None) -> [titre de catalogue], sans construire (lecture seule, pas de réseau)
     build(app, week) -> [titre de catalogue]
     ensure(app, week=None) -> même chose que get, pour le planificateur
 
@@ -230,6 +235,11 @@ def get(app, value: str | None = None) -> dict:
         if items:
             _store(app, value, items)
         return {"week": value, "items": items}
+
+
+def stored(app, value: str | None = None) -> list[dict]:
+    """La sélection déjà gardée pour une semaine, sans rien construire ni appeler le réseau."""
+    return _stored(app, value or week())
 
 
 def ensure(app, value: str | None = None) -> dict:

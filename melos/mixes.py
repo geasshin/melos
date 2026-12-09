@@ -11,11 +11,19 @@ Contract (see docs/contrat.md § Mix):
     MixSummary = {id, slot, kind, name, subtitle, day, track_count, duration, covers: [≤4 cover urls],
                   seed_artist_id, hue (0-359, for the client's colour)}
     CatalogEntry = catalogue track of /api/discoveries + {"position"}: its index in the whole mix
-                   (library tracks and catalogue entries together, in playing order).
+                   (library tracks and catalogue entries together, in playing order). In `mix_detail`,
+                   `in_library` and `liked` say whether the library holds it now (ISRC, else title and
+                   artist), so a discovery listened to or kept since plays from the Mac.
 
 Rules (décision D9 du 9 décembre 2026, docs/ROADMAP.md):
 - Four mixes in all: « Mix quotidien » (slot 1), « Nouveautés » (slot 4), « En boucle » (slot 6), and
-  the weekly « Découverte » mix built from discoveries.py.
+  the weekly « Découverte » mix (slot 7, décision D11).
+- Slot 7 « Découverte » (kind 'discovery'): the week's selection of discoveries.py (related artists of
+  the affinity artists, catalogue tracks the library does not hold, none of last week's), every entry a
+  catalogue entry. Its order is drawn by the ISO week, random.Random(f"{week}:7"), with no artist twice
+  in a row when avoidable: the mix is the same all week and changes the next. No selection (network
+  off and nothing stored, empty catalogue): no slot. A day already drawn without it gets it on the next
+  read as soon as the week's selection is stored, without touching the network.
 - Slot 1 « Mix quotidien » (kind 'daily'), a single blend of the library, by shares of its size:
     1/3 rotation   tracks played these last 14 days, never one that « En boucle » holds;
     1/4 neglected  liked tracks played three times or more, not played for 60 days;
@@ -47,6 +55,7 @@ import math
 import random
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import quote
 
 from . import models
 from .db import now_iso
@@ -71,6 +80,11 @@ LOOP_MIN = 8
 LOOP_MAX = 30
 LOOP_SLOT = 6
 LOOP_HUE = 300
+
+DISCOVERY_SLOT = 7
+DISCOVERY_KIND = "discovery"
+DISCOVERY_NAME = "Découverte"
+DISCOVERY_HUE = 140
 
 DAILY_SLOT = 1
 DAILY_NAME = "Mix quotidien"
@@ -256,12 +270,13 @@ def _subtitle(tracks: list[dict]) -> str:
     return f"{names[0]}, {names[1]} et plus"
 
 
-def _interleave(tracks: list[dict], rng: random.Random, first_artist: int | None = None) -> list[dict]:
+def _interleave(tracks: list[dict], rng: random.Random, first_artist: int | None = None,
+                artist=lambda t: t["artist_id"]) -> list[dict]:
     """Round-robin by artist, most remaining first, so no artist repeats back to back."""
-    groups: dict[int, list[dict]] = {}
-    order: list[int] = []
+    groups: dict = {}
+    order: list = []
     for track in tracks:
-        key = track["artist_id"]
+        key = artist(track)
         if key not in groups:
             groups[key] = []
             order.append(key)
@@ -282,24 +297,25 @@ def _interleave(tracks: list[dict], rng: random.Random, first_artist: int | None
         out.append(groups[key].pop(0))
         last = key
         first = False
-    return _spread_adjacent(out)
+    return _spread_adjacent(out, key=artist)
 
 
-def _spread_adjacent(tracks: list[dict], start: int = 1) -> list[dict]:
+def _spread_adjacent(tracks: list[dict], start: int = 1, key=lambda t: t["artist_id"]) -> list[dict]:
     """Déplace un titre quand deux morceaux du même artiste se suivent.
 
     Le tourniquet laisse parfois deux restes du même artiste côte à côte en fin de liste, quand un
     artiste pèse plus lourd que les autres. On échange avec le premier titre suivant qui ne crée pas
     de nouveau doublon ; si aucun ne convient, on laisse tel quel plutôt que de tourner en boucle.
-    `start` protège la tête de liste : rien avant cet indice ne bouge.
+    `start` protège la tête de liste : rien avant cet indice ne bouge. `key` dit qui est l'artiste
+    (l'identifiant de la bibliothèque, ou le nom normalisé d'un titre du catalogue).
     """
     for i in range(max(1, start), len(tracks)):
-        if tracks[i]["artist_id"] != tracks[i - 1]["artist_id"]:
+        if key(tracks[i]) != key(tracks[i - 1]):
             continue
         for j in range(i + 1, len(tracks)):
-            before = tracks[i - 1]["artist_id"]
-            after = tracks[j + 1]["artist_id"] if j + 1 < len(tracks) else None
-            if tracks[j]["artist_id"] != before and tracks[j]["artist_id"] != after:
+            before = key(tracks[i - 1])
+            after = key(tracks[j + 1]) if j + 1 < len(tracks) else None
+            if key(tracks[j]) != before and key(tracks[j]) != after:
                 tracks[i], tracks[j] = tracks[j], tracks[i]
                 break
     return tracks
@@ -492,10 +508,7 @@ def _plan(snap: dict, catalog_pool: list[dict] | None = None) -> list[dict]:
 def _catalog_pool(app, day: str) -> list[dict]:
     """Les découvertes candidates du jour, hors de toute connexion SQLite. Jamais d'exception."""
     from . import discoveries  # discoveries importe ce module
-    try:
-        value = discoveries.week(date.fromisoformat(day))
-    except ValueError:
-        value = discoveries.week()
+    value = _week_of(day)
     try:
         return discoveries.daily_candidates(app, value)
     except Exception as exc:  # le catalogue ne casse jamais un mix
@@ -503,9 +516,107 @@ def _catalog_pool(app, day: str) -> list[dict]:
         return []
 
 
+def _week_of(day: str) -> str:
+    """La semaine ISO d'un jour « AAAA-MM-JJ » : la graine du mix Découverte."""
+    from . import discoveries
+    try:
+        return discoveries.week(date.fromisoformat(day))
+    except ValueError:
+        return discoveries.week()
+
+
+def _catalog_artist(track: dict) -> str:
+    return models.name_key(track.get("artist")) or str(track.get("id"))
+
+
+def discovery_order(items: list[dict], week: str) -> list[dict]:
+    """L'ordre du mix Découverte : tiré par la semaine, jamais deux titres du même artiste de suite.
+
+    La graine est la semaine ISO, pas le jour : le mix, refait chaque jour avec les autres, reste
+    le même du lundi au dimanche.
+    """
+    ordered = [dict(item) for item in items if isinstance(item, dict) and item.get("title")]
+    rng = random.Random(f"{week}:{DISCOVERY_SLOT}")
+    rng.shuffle(ordered)
+    return _interleave(ordered, rng, artist=_catalog_artist)
+
+
+def _discovery_plan(items: list[dict], week: str) -> dict | None:
+    ordered = discovery_order(items, week)
+    if not ordered:
+        return None
+    return _plan_row(DISCOVERY_SLOT, DISCOVERY_KIND, DISCOVERY_NAME, _subtitle(ordered), None,
+                     [{"catalog": item} for item in ordered])
+
+
+def _discovery_selection(app, day: str, build: bool) -> list[dict]:
+    """La sélection de la semaine du jour. `build` permet de la construire (réseau) si elle manque ;
+    sans lui, seule la sélection déjà gardée compte. Jamais d'exception : le catalogue ne casse pas
+    les mix."""
+    from . import discoveries
+    value = _week_of(day)
+    try:
+        if build:
+            return discoveries.get(app, value)["items"]
+        return discoveries.stored(app, value)
+    except Exception as exc:
+        log.warning("weekly discoveries unavailable (%s): %s", type(exc).__name__, exc)
+        return []
+
+
+def _insert_plan(conn: sqlite3.Connection, day: str, plan: dict, created: str) -> None:
+    conn.execute(
+        "INSERT OR REPLACE INTO mixes (day, slot, kind, name, subtitle, seed_artist_id, track_ids, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (day, plan["slot"], plan["kind"], plan["name"], plan["subtitle"], plan["seed_artist_id"],
+         json.dumps(plan["track_ids"]), created),
+    )
+
+
+def _library_keys(conn: sqlite3.Connection) -> tuple[dict, dict]:
+    """(ISRC → titre, (titre, artiste) normalisés → titre) de la bibliothèque, pour reconnaître une
+    découverte écoutée ou gardée depuis, comme `dlqueue.find_existing_track`."""
+    by_isrc: dict[str, dict] = {}
+    by_pair: dict[tuple[str, str], dict] = {}
+    for row in conn.execute("SELECT t.id, t.title, t.isrc, t.liked, ar.name AS artist FROM tracks t "
+                            "JOIN artists ar ON ar.id = t.artist_id ORDER BY t.id").fetchall():
+        found = {"id": row["id"], "liked": bool(row["liked"])}
+        if row["isrc"]:
+            by_isrc.setdefault(str(row["isrc"]).upper(), found)
+        by_pair.setdefault((models.name_key(row["title"]), models.name_key(row["artist"])), found)
+    return by_isrc, by_pair
+
+
+def _annotate(conn: sqlite3.Connection, catalog: list[dict]) -> list[dict]:
+    if not catalog:
+        return catalog
+    by_isrc, by_pair = _library_keys(conn)
+    out = []
+    for entry in catalog:
+        isrc = str(entry.get("isrc") or "").upper()
+        found = (by_isrc.get(isrc) if isrc else None) or by_pair.get(
+            (models.name_key(entry.get("title")), models.name_key(entry.get("artist"))))
+        out.append({**entry, "in_library": found["id"] if found else None,
+                    "liked": found["liked"] if found else None})
+    return out
+
+
 # ---------------------------------------------------------------- serialisation
 
+def _proxied(url) -> str | None:
+    """L'adresse d'une pochette distante par `/api/image`, comme `proxied()` côté client."""
+    if not url or not isinstance(url, str):
+        return None
+    if url.startswith("/"):
+        return url
+    if not url.startswith(("http://", "https://")):
+        return None
+    return "/api/image?u=" + quote(url, safe="-_.!~*'()")
+
+
 def _base_hue(conn: sqlite3.Connection, row: sqlite3.Row | dict) -> int:
+    if row["kind"] == DISCOVERY_KIND:
+        return DISCOVERY_HUE
     if row["kind"] == "recent":
         return RECENT_HUE
     if row["kind"] == "loop":
@@ -542,6 +653,13 @@ def _summary_from_tracks(conn: sqlite3.Connection, row: sqlite3.Row | dict, trac
     covers: list[str] = []
     for track in tracks:
         cover = track.get("cover")
+        if cover and cover not in covers:
+            covers.append(cover)
+    # Une découverte n'a qu'une pochette distante : le client ne parle qu'au Mac, donc le proxy.
+    for entry in catalog:
+        cover = _proxied(entry.get("cover"))
+        if len(covers) >= 4:
+            break
         if cover and cover not in covers:
             covers.append(cover)
     return {
@@ -586,24 +704,34 @@ def generate(app, day: str, force: bool = False) -> list[dict]:
     if not force:
         with app.db() as conn:
             rows = conn.execute("SELECT * FROM mixes WHERE day = ? ORDER BY slot", (day,)).fetchall()
-            if rows and not any(row["slot"] in LEGACY_SLOTS for row in rows):
+            fresh = rows and not any(row["slot"] in LEGACY_SLOTS for row in rows)
+            has_discovery = any(row["slot"] == DISCOVERY_SLOT for row in rows)
+            if fresh and has_discovery:
+                return [_summary(conn, row, music_dir) for row in rows]
+        if fresh:
+            # Le jour est tiré mais sans mix Découverte (réseau coupé au tirage, ou tiré avant D11) :
+            # la sélection gardée depuis le rejoint, sans réseau et sans retirer les autres.
+            plan = _discovery_plan(_discovery_selection(app, day, build=False), _week_of(day))
+            with app.db() as conn:
+                if plan is not None:
+                    _insert_plan(conn, day, plan, now_iso())
+                rows = conn.execute("SELECT * FROM mixes WHERE day = ? ORDER BY slot", (day,)).fetchall()
                 return [_summary(conn, row, music_dir) for row in rows]
 
     snap = _snapshot(app, day)
     catalog_pool = _catalog_pool(app, day) if snap["tracks"] else []
     plans = _plan(snap, catalog_pool)
+    if snap["tracks"]:
+        plan = _discovery_plan(_discovery_selection(app, day, build=True), _week_of(day))
+        if plan is not None:
+            plans.append(plan)
 
     with app.db() as conn:
         conn.execute("DELETE FROM mixes WHERE day < ?", (day,))
         conn.execute("DELETE FROM mixes WHERE day = ?", (day,))
         created = now_iso()
         for plan in plans:
-            conn.execute(
-                "INSERT OR REPLACE INTO mixes (day, slot, kind, name, subtitle, seed_artist_id, track_ids, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (day, plan["slot"], plan["kind"], plan["name"], plan["subtitle"], plan["seed_artist_id"],
-                 json.dumps(plan["track_ids"]), created),
-            )
+            _insert_plan(conn, day, plan, created)
         rows = conn.execute("SELECT * FROM mixes WHERE day = ? ORDER BY slot", (day,)).fetchall()
         return [_summary(conn, row, music_dir) for row in rows]
 
@@ -620,4 +748,5 @@ def mix_detail(app, mix_id: int) -> dict:
         if row is None:
             raise HttpError(404, "Mix introuvable.", "mix_not_found")
         tracks, catalog = _contents(conn, row, music_dir)
+        catalog = _annotate(conn, catalog)
         return {"mix": _summary_from_tracks(conn, row, tracks, catalog), "tracks": tracks, "catalog": catalog}

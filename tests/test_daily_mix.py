@@ -137,7 +137,7 @@ def _pair(item: dict) -> tuple[str, str]:
 def test_daily_mix_respects_its_shares(app, tmp_path):
     groups = _fixture(app, tmp_path)
     found = _mixes(app)
-    assert set(found) == {"daily", "recent", "loop"}
+    assert set(found) == {"daily", "recent", "loop", "discovery"}, "les quatre mix de la décision D9"
     daily = found["daily"]
     assert daily["name"] == "Mix quotidien" and daily["slot"] == 1
     assert daily["track_count"] == SIZE

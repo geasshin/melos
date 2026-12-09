@@ -152,7 +152,7 @@ GET /api/library/verify                 contrôle jusqu’à N morceaux : la vid
 ```text
 GET /api/stats            bilan d’une année (`?year=`) ou d’un mois (`?month=AAAA-MM`)
 POST /api/stats/playlist  crée une playlist à partir du bilan (`{year|month}`)
-GET /api/discoveries      découvertes de la semaine, cinq artistes et leurs titres absents de la bibliothèque
+GET /api/discoveries      découvertes de la semaine, cinq artistes et leurs titres absents de la bibliothèque (sans page depuis D11 : la sélection est le mix « Découverte »)
 ```
 
 ### Sauvegarde
@@ -692,11 +692,21 @@ n’ont pas pris, puis par les meilleurs titres libres ; jamais par un titre d�
 Moins de 6 titres libres : pas de mix quotidien. Les deux premières entrées sont des titres familiers,
 deux découvertes ne se suivent jamais. Tirage figé par la date (`random.Random("<jour>:1")`).
 
+Le mix « Découverte » (D11, 9 décembre 2026) : créneau 7, `kind: "discovery"`, nom fixe, sous-titre fait
+des deux premiers artistes. Il porte la sélection de la semaine (ci-dessous), entièrement en découvertes,
+dans un ordre tiré par la semaine ISO (`random.Random("<semaine>:7")`), sans deux titres du même artiste
+de suite quand c’est possible : il est le même du lundi au dimanche et change la semaine suivante. Sans
+sélection (réseau coupé et rien de gardé), pas de créneau. Un jour déjà tiré sans lui le reçoit à la
+lecture suivante dès que la sélection de la semaine est gardée, sans appel réseau.
+
 ```text
 GET /api/mixes/<id> → {mix: MixSummary, tracks: [Track], catalog: [CatalogEntry]}
 CatalogEntry = titre de catalogue de /api/discoveries + position (sa place dans le mix entier,
                titres de la bibliothèque et découvertes confondus, dans l’ordre d’écoute)
-MixSummary.track_count et .duration comptent les deux
+               + in_library (id du titre si la bibliothèque l’a désormais, ISRC puis titre et
+               artiste, sinon null) et liked (son like, sinon null)
+MixSummary.track_count et .duration comptent les deux ; .covers prend les pochettes des découvertes
+               par /api/image quand la bibliothèque en donne moins de quatre
 ```
 
 Le champ `track_ids` de la table `mixes` porte des identifiants de titres et, pour une découverte, un

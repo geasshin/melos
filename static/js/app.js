@@ -25,7 +25,6 @@ import { PlaylistView } from './views/playlist.js';
 import { MixView } from './views/mix.js';
 import { CustomMixView } from './views/custom-mix.js';
 import { MonthView } from './views/month.js';
-import { DiscoveriesView } from './views/discoveries.js';
 import { RadarView } from './views/radar.js';
 import { DownloadsView } from './views/downloads.js';
 import { SettingsView } from './views/settings.js';
@@ -47,13 +46,13 @@ if (!document.querySelector('link[href="/css/views-extra.css"]')) {
 
 const VIEWS = {
   home: HomeView, search: SearchView, library: LibraryView, album: AlbumView, deezerAlbum: DeezerAlbumView, artist: ArtistView, recap: RecapView,
-  playlist: PlaylistView, mix: MixView, customMix: CustomMixView, month: MonthView, discoveries: DiscoveriesView, radar: RadarView, downloads: DownloadsView,
+  playlist: PlaylistView, mix: MixView, customMix: CustomMixView, month: MonthView, radar: RadarView, downloads: DownloadsView,
   settings: SettingsView, spotify: SpotifyView, queue: QueueView,
   history: HistoryView, backup: BackupView, files: FilesView, device: DeviceView,
 };
 
 const TABS = [
-  { name: 'home', path: '/', label: 'Accueil', icon: 'home-line', active: ['home', 'mix', 'customMix', 'month', 'discoveries', 'radar', 'downloads', 'settings', 'queue', 'history', 'backup', 'files'] },
+  { name: 'home', path: '/', label: 'Accueil', icon: 'home-line', active: ['home', 'mix', 'customMix', 'month', 'radar', 'downloads', 'settings', 'queue', 'history', 'backup', 'files'] },
   { name: 'search', path: '/recherche', label: 'Recherche', icon: 'search', active: ['search'] },
   { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'library', active: ['library', 'album', 'deezerAlbum', 'artist', 'playlist', 'spotify', 'device'] },
 ];
