@@ -69,8 +69,9 @@ class RelatedFake:
 def test_daily_mixes_are_deterministic_for_a_day(app, tmp_path):
     _library(app, tmp_path, {"Alpha": 8, "Bravo": 8, "Charlie": 8}, added_at=_iso_days_ago(60))
     first = mixes.generate(app, "2026-12-06", force=True)
-    assert [m["name"] for m in first] == ["Mix quotidien 1", "Mix quotidien 2", "Mix quotidien 3"]
-    assert [m["kind"] for m in first] == ["daily", "daily", "daily"]
+    # Les trente derniers ajouts gardent « Nouveautés » même quand rien n'est entré depuis un mois.
+    assert [m["name"] for m in first] == ["Mix quotidien 1", "Mix quotidien 2", "Mix quotidien 3", "Nouveautés"]
+    assert [m["kind"] for m in first] == ["daily", "daily", "daily", "recent"]
 
     snapshot = [(m["slot"], m["seed_artist_id"], m["hue"], _ids(app, m)) for m in first]
     second = mixes.generate(app, "2026-12-06", force=True)
@@ -86,20 +87,20 @@ def test_mixes_change_on_another_day_and_old_days_are_purged(app, tmp_path):
         days = [r[0] for r in conn.execute("SELECT DISTINCT day FROM mixes").fetchall()]
         slots = [r[0] for r in conn.execute("SELECT slot FROM mixes ORDER BY slot").fetchall()]
     assert days == ["2026-12-07"]
-    assert slots == [1, 2, 3]
+    assert slots == [1, 2, 3, 4]
 
 
 def test_three_mixes_with_two_artists(app, tmp_path):
     _library(app, tmp_path, {"Duo A": 4, "Duo B": 4}, added_at=_iso_days_ago(60))
     items = mixes.generate(app, "2026-12-06", force=True)
-    assert len(items) == 3
+    assert [m["kind"] for m in items] == ["daily", "daily", "daily", "recent"]
     assert all(m["track_count"] > 0 for m in items)
 
 
 def test_three_mixes_with_a_single_artist(app, tmp_path):
     _library(app, tmp_path, {"Solo": 6}, added_at=_iso_days_ago(60))
     items = mixes.generate(app, "2026-12-06", force=True)
-    assert len(items) == 3
+    assert [m["kind"] for m in items] == ["daily", "daily", "daily", "recent"]
     assert all(m["track_count"] > 0 for m in items)
 
 
@@ -206,30 +207,63 @@ def test_related_artists_is_called_without_an_open_database(app, tmp_path):
     strict = StrictFake()
     app.db = tracked_db
     app.deezer = strict
-    assert len(mixes.generate(app, "2026-12-06", force=True)) == 3
+    assert len([m for m in mixes.generate(app, "2026-12-06", force=True) if m["kind"] == "daily"]) == 3
     assert strict.calls == 1
 
 
-def test_recent_mix_needs_five_additions(app, tmp_path):
-    old = _iso_days_ago(60)
-    for artist in ("Alpha", "Bravo"):
-        for i in range(4):
-            _add(app, tmp_path, artist, f"{artist} ancien {i}", added_at=old)
+def _recent(items: list[dict]) -> list[dict]:
+    return [m for m in items if m["kind"] == "recent"]
 
+
+def test_recent_mix_needs_five_tracks(app, tmp_path):
     new_ids = [_add(app, tmp_path, "Alpha", f"Neuf {i}") for i in range(4)]
-    items = mixes.generate(app, "2026-12-06", force=True)
-    assert not [m for m in items if m["kind"] == "recent"]
+    assert not _recent(mixes.generate(app, "2026-12-06", force=True))
 
-    new_ids.append(_add(app, tmp_path, "Alpha", "Neuf 4"))
+    new_ids.append(_add(app, tmp_path, "Bravo", "Neuf 4"))
     items = mixes.generate(app, "2026-12-06", force=True)
-    recent = [m for m in items if m["kind"] == "recent"]
+    recent = _recent(items)
     assert len(recent) == 1
     assert recent[0]["name"] == "Nouveautés"
+    assert recent[0]["subtitle"] == "Les derniers ajouts à la bibliothèque"
     # Fixed hue 35 unless a daily mix already uses that ink: every mix of the day gets its own ink.
     sectors = [m["hue"] // 60 for m in items]
     assert len(sectors) == len(set(sectors))
     assert recent[0]["track_count"] == 5
     assert _ids(app, recent[0]) == list(reversed(new_ids))
+
+
+def test_recent_mix_survives_a_library_untouched_for_forty_days(app, tmp_path):
+    """D10 : sans ajout depuis 40 jours, les trente derniers ajouts gardent le mix « Nouveautés »."""
+    ids = [_add(app, tmp_path, ("Alpha", "Bravo", "Charlie")[i % 3], f"Titre {i}",
+                added_at=_iso_days_ago(40 + i)) for i in range(45)]
+    recent = _recent(mixes.generate(app, "2026-12-06", force=True))
+    assert len(recent) == 1
+    assert recent[0]["track_count"] == 30
+    assert _ids(app, recent[0]) == ids[:30]          # du plus récent (40 jours) au plus ancien retenu
+
+
+def test_recent_mix_keeps_every_addition_of_the_month_newest_first(app, tmp_path):
+    """Quarante ajouts dans le mois : le mois l'emporte sur les trente derniers, tous y sont."""
+    _library(app, tmp_path, {"Ancien": 10}, added_at=_iso_days_ago(90))
+    ids = [_add(app, tmp_path, ("Alpha", "Bravo")[i % 2], f"Neuf {i}",
+                added_at=_iso_days_ago(29 - i * 0.5)) for i in range(40)]
+    recent = _recent(mixes.generate(app, "2026-12-06", force=True))
+    assert len(recent) == 1
+    assert recent[0]["track_count"] == 40
+    assert _ids(app, recent[0]) == list(reversed(ids))
+
+
+def test_recent_mix_takes_the_larger_set_when_the_month_is_short(app, tmp_path):
+    """Trois ajouts dans le mois et vingt plus anciens : les trente derniers (ici 23) l'emportent."""
+    old = [_add(app, tmp_path, "Ancien", f"Vieux {i}", added_at=_iso_days_ago(200 - i)) for i in range(20)]
+    new = [_add(app, tmp_path, "Alpha", f"Neuf {i}", added_at=_iso_days_ago(3 - i)) for i in range(3)]
+    recent = _recent(mixes.generate(app, "2026-12-06", force=True))
+    assert _ids(app, recent[0]) == list(reversed(old + new))
+
+
+def test_recent_mix_on_an_empty_library(app):
+    assert mixes.generate(app, "2026-12-06", force=True) == []
+    assert mixes.list_mixes(app)["items"] == []
 
 
 def test_rediscover_mix_needs_eight_tracks(app, tmp_path):

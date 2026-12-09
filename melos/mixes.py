@@ -20,7 +20,9 @@ Rules:
   the artist has a deezer_id and network is on; otherwise the next affinity artists) and recent likes.
   20 to 40 tracks, no track twice in one mix, no two tracks of the same artist back to back when avoidable.
   Name: "Mix quotidien N", subtitle "Seed, Other et plus".
-- Slot 4 "Nouveautés" (kind 'recent'): tracks added in the last 21 days, newest first, if ≥ 5.
+- Slot 4 "Nouveautés" (kind 'recent'): the tracks added in the last 30 days or the 30 latest additions,
+  whichever set is larger, newest first, if ≥ 5 (so it stays while the library has 5 tracks, even when
+  nothing was added for a month). Distinct from the Radar, which follows artists, not the library.
 - Slot 5 "Redécouvertes" (kind 'rediscover'): tracks already played, not played for 30 days, if ≥ 8.
 - Slot 6 "En boucle" (kind 'loop'): the most played tracks of the last 14 days, counting a play
   only when it completed or lasted more than 30 s (the rows `plays` already implies, see stats.py),
@@ -55,7 +57,8 @@ ADDED_WEIGHT = 0.5
 BASE_PER_TRACK = 0.05
 AFFINITY_DAYS = 30
 
-RECENT_DAYS = 21
+RECENT_DAYS = 30
+RECENT_LATEST = 30
 RECENT_MIN = 5
 RECENT_SLOT = 4
 RECENT_HUE = 35
@@ -158,9 +161,13 @@ def _snapshot(app, day: str) -> dict:
         artist["affinity"] = round(affinity.get(artist["id"], 0.0), 6)
     ranked.sort(key=lambda a: (-a["affinity"], a["name_key"]))
 
+    # « Nouveautés » : ajoutés depuis un mois, ou les trente derniers ajouts, le plus grand des deux.
+    # La liste triée du plus récent rend les deux ensembles sous forme de préfixes : l'union est donc
+    # le plus long des deux préfixes.
     recent_cut = _iso(now - timedelta(days=RECENT_DAYS))
-    recent = sorted((t for t in tracks if (t.get("added_at") or "") >= recent_cut),
-                    key=lambda t: (t["added_at"], t["id"]), reverse=True)
+    newest = sorted(tracks, key=lambda t: (t.get("added_at") or "", t["id"]), reverse=True)
+    in_window = sum(1 for t in newest if (t.get("added_at") or "") >= recent_cut)
+    recent = newest[:max(in_window, RECENT_LATEST)]
 
     rediscover_cut = _iso(now - timedelta(days=REDISCOVER_DAYS))
     rediscover = [
@@ -390,7 +397,7 @@ def _plan(snap: dict, related: dict[int, set[int]]) -> list[dict]:
     if len(snap["recent"]) >= RECENT_MIN:
         selected = snap["recent"]
         plans.append(_plan_row(RECENT_SLOT, "recent", "Nouveautés",
-                               "Ajoutés ces vingt et un derniers jours", None, selected))
+                               "Les derniers ajouts à la bibliothèque", None, selected))
 
     if len(snap["rediscover"]) >= REDISCOVER_MIN:
         selected = snap["rediscover"]
