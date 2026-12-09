@@ -404,6 +404,7 @@ Captures pleine taille à 1 920 px des quatre versions : `r5/g6/1920/`. Deux ré
 | Question | État mesuré | Ce qui se décide |
 |---|---|---|
 | G6, pages larges | Voir ci-dessus, planches `r5/g6/` | Tranché le 9 décembre : aucune, voir G8 |
+| G7, logo et vie après les bandes | Trois logos et deux traitements en planches, § « G7 : directions » plus bas, `docs/design/g7/` | Un logo (A, B ou C) et un traitement (1 ou 2) ; recommandés : B et 1 |
 | Le `+` d’une playlist sur Mac | Sur Mac, « Ajouter des titres » garde un aplat `--raised` (44 px, x = 608) quand ses voisins (aléatoire, réordonner, ⋯) n’en ont pas ; sur iPhone, l’aplat a déjà été retiré pour que les deux cases autour du play pèsent le même poids | Garder l’aplat sur Mac (il désigne l’action principale après la lecture) ou l’aligner sur l’iPhone |
 
 ## Vu à la lecture, laissé hors de ce lot
@@ -462,3 +463,128 @@ choix du panneau sur l’en-tête de la page a disparu au profit du ⋯ de la pa
 Hors de ce lot : une ligne du catalogue qu’on ne possède pas et un populaire d’artiste n’ont pas de
 menu ; leur clic droit ne fait rien. `static/sw.js` n’est pas touché : la version du cache monte à
 l’intégration.
+
+## G7 : directions (9 décembre 2026, lot `logo`)
+
+**Rien n’est appliqué.** Ni `static/`, ni `melos/`, ni `desktop/` ne bougent : trois logos et deux
+façons de remplacer les bandes, posés seulement au moment de la capture. Le choix revient à Aurélien
+sur les images ; le temps 2 (icônes régénérées, bandes retirées du code, `DESIGN.md` réécrit) part
+après sa réponse.
+
+Banc : bibliothèque fictive (`scripts/qa_library.py`, 32 titres) sur un serveur d’essai `--offline`,
+plus « Route de nuit » (12 titres), trois playlists vides (« Pour courir », « Dimanche matin »,
+« Vinyles à racheter »), le mix d’artistes « Soirée calme » et quinze écoutes. WebKit, iPhone
+402 × 874 (agent d’iPhone, tactile) et Mac 1 440 × 900, à 2x. Tout est dans `docs/design/g7/` :
+
+- `logos.py` écrit les SVG de `svg/` (une géométrie par logo : icône macOS, carré plein pour l’iPhone,
+  tuile seule, signe en une couleur) ;
+- `planches.html` et `planches.js` font les planches de logos et les comparaisons ;
+- `captures.js` capture l’application avec chaque variante injectée (feuille de style et quelques
+  éléments posés par Playwright, comme `g6/variantes.js`) ; les images vont dans `captures/`.
+
+### À regarder en premier
+
+1. `logos-ensemble.png` : les trois logos côte à côte, de 256 à 16 px, et en une couleur.
+2. `logo-A-dock-clair.jpg`, `logo-B-dock-clair.jpg`, `logo-C-dock-clair.jpg` (et `-dock-sombre`) :
+   dans un Dock, entre des carrés arrondis neutres de la couleur d’apps courantes.
+3. `logos-interface.png` : chaque logo dans la barre latérale du Mac et l’en-tête de l’accueil.
+4. `bandes-comparaison-accueil.jpg`, `-playlists.jpg`, `-playlist-vide.jpg`, `-mix.jpg` : l’état
+   actuel, le traitement 1 et le traitement 2 côte à côte, iPhone au-dessus, Mac dessous.
+5. Le détail : `logo-X-tailles.png` (pixels agrandis à 32 et 16 px, une couleur, barre des menus),
+   `logo-X-iphone.jpg` (écran d’accueil), `bandes-comparaison-telechargements.jpg`,
+   `-chargement.jpg`, `-depuis.jpg`, et chaque capture seule dans `captures/`
+   (`bandes-1-playlist-vide-iphone.jpg`…).
+
+### Inventaire des bandes
+
+Mesuré dans le code au commit `2bed13d`. « Rôle » : ce que la bande apporte vraiment ; « décor » :
+rien qu’un autre élément de l’écran ne dise déjà.
+
+| Surface | Où | Ce que la bande y fait | Ce qui la remplace |
+|---|---|---|---|
+| Icônes de l’application | `static/icons/icon.svg` et six PNG (`apple-touch-icon`, `icon-192`, `icon-512`, `icon-1024`, `icon-maskable-512`, `icon-macos-1024`) ; lus par `static/index.html:15-20`, `static/manifest.webmanifest:13-35`, `static/sw.js:25`, `desktop/build.sh:39` | Rôle : l’identité | Le logo retenu, régénéré par `logos.py` |
+| Marque à côté du mot Melos | `static/js/app.js:79` (barre latérale du Mac), `static/js/views/home.js:55` (accueil de l’iPhone), `static/css/melos.css:135-139` | Rôle : l’identité | La tuile du logo (`svg/logo-X-tuile.svg`), 30 px |
+| Pochette sans image (`.ph`) | `static/js/ui.js:74-79` (`Cover`), `static/css/melos.css:248-257` | Décor : l’aplat d’encre distingue déjà la collection, la lettre la nomme | T1 : carte en teinte, nom en haut, initiale en bas. T2 : surface graphite et pictogramme de note |
+| Jaquette des mix | `static/js/ui.js:279-290` (`MixCard`), `static/js/views/mix.js:224-232`, `static/css/melos.css:368-379` et `413-421` | Décor pour la bande ; l’aplat, lui, a un rôle : deux mix du même jour n’ont jamais la même encre (`melos/mixes.py`, `_day_hues`) | T1 : l’aplat en teinte, sans bande. T2 : les pochettes du mix en mosaïque, voile sombre en bas, numéro dessus |
+| En-tête de playlist (sous le titre, Mac) | `static/js/views/playlist.js:110`, `static/css/melos.css:412` ; déjà masquée sur iPhone, `static/css/views-extra.css:202` | Décor : doublon de la pochette | Rien |
+| En-tête du Radar | `static/js/views/radar.js:56` ; masquée sur iPhone, `static/css/views-extra.css:220` | Décor | Rien |
+| États vides | `static/js/ui.js:108-110` (`Empty`, donc toutes les vues qui l’appellent), `static/css/melos.css:429` | Décor : seul ornement de l’écran | T1 : pictogramme dans une tuile `--raised`. T2 : pictogramme au trait `--ink-3`, sans cadre. Sous un en-tête (playlist vide), rien |
+| Chargement (`.band-run`) | `static/js/ui.js:89-91` (`Loader`), `static/css/melos.css:436-439` | Rôle : dire qu’on attend | T1 : un anneau. T2 : six lignes fantômes à la place de la liste |
+| Puce « Depuis » (`band-chip`) | `static/js/panel.js:414-415` (file du panneau), `static/js/playerui.js:316` (lecture plein écran, Mac), `static/css/melos.css:234-235` | Faible : relie le contexte à sa couleur, que plus rien d’autre ne montre | T1 : carré de teinte avec l’initiale. T2 : rien, le nom suffit |
+| Encre du trait de progression | `static/js/playerui.js:22-26`, `129-131`, `160-161`, `291-304` ; `static/css/melos.css:455`, `479` | Faible : rappelle l’encre du contexte | Les deux : la craie (`--ink`) |
+| Teinte derrière l’en-tête d’un mix, ton de la lecture plein écran sans pochette | `static/js/views/mix.js:228` (`.hero-tint`, `static/css/melos.css:422`), `static/js/playerui.js:254` (`placeholderTone`) | Décor doux | T1 : la teinte. T2 : retirée ; la lecture plein écran garde la couleur dominante de la pochette, déjà calculée |
+| Fonctions et jetons | `static/js/fmt.js:3-19` (`INKS`, `LIGHT_TEXT`, `bandFor`), `static/js/ui.js:56-67` (`bandStyle`, `Band`, `BandChip`), `static/css/melos.css:31-37` (six encres) | Le moteur des bandes | T1 : six teintes à la place des six encres. T2 : supprimés |
+| Gardes | `tests/test_contrast.py:73-87`, `164-184`, `216-230`, `252-257` (texte sur les encres des jaquettes) ; `scripts/qa_flow_mobile_hero.js:46`, `111` (compte des bandes) | Mesurent l’existant | À réécrire au temps 2 |
+
+Bandes visibles à l’écran, comptées par `captures.js` (`.band`, `.band-chip`, `.band-run` affichées) :
+
+| Écran | Actuel, iPhone | Actuel, Mac | Traitements 1 et 2 |
+|---|---|---|---|
+| Accueil | 6 | 9 | 0 |
+| Bibliothèque › Playlists | 4 | 7 | 0 |
+| Playlist vide | 1 | 6 | 0 |
+| Playlist (« Route de nuit ») | 0 | 4 | 0 |
+| Mix du jour | 1 | 4 | 0 |
+| Téléchargements, vide | 1 | 4 | 0 |
+| Chargement | 1 | 4 | 0 |
+| File du panneau, « Depuis » | | 8 | 0 |
+
+Sur Mac, la barre latérale ajoute à chaque écran les pochettes de remplacement des playlists vides.
+Aucun débordement horizontal sur les 54 captures.
+
+### Trois logos
+
+Grille des icônes macOS : toile de 1 024, corps en carré arrondi continu de 824 (superellipse
+d’exposant 5) avec une ombre légère ; signe tenu dans 48 à 62 % du corps. iPhone : carré plein, iOS
+pose son masque. Chaque logo a sa version en une couleur, utilisable dans la barre des menus.
+
+| Logo | Ce que c’est | Lu à 32 px | Dans le Dock |
+|---|---|---|---|
+| **A · Capitale** | Le M de la police des titres de l’app (Sofia Sans Extra Condensed 900, converti en tracés), craie `#F1F0EC` sur graphite (`#2B2C32` vers `#101114`) | Net, et encore lisible à 16 px | Tuile sombre, comme Terminal : se voit par contraste, pas par sa couleur. À côté du mot Melos, il répète sa première lettre |
+| **B · Arches** | Un m minuscule fait de deux arches d’un seul trait, graphite `#141518` sur un jaune autour du soleil de l’app (`#FFD65A` vers `#FFB224`) ; contraste de 10:1 au plus bas | Lisible, deux arches nettes ; à 16 px les creux se bouchent (onglet de Safari) | La seule tuile jaune parmi des bleus, des verts et des blancs : on la trouve d’un coup d’œil |
+| **C · Onde** | Une période de sinusoïde, trait plein aux bouts ronds, graphite sur craie | Lisible comme une vague ; à 16 px, un trait gris qui ressemble à un tilde | Tuile blanche parmi d’autres blanches (Photos, Calendrier) ; le signe se lit « ~ » autant que « son » |
+
+Les trois se lisent à 32 px : je les ai regardés à cette taille réelle sur fond clair et sombre, puis
+agrandis au pixel (`logo-X-tailles.png`), pas jugés sur le 1 024.
+
+### Deux traitements pour la vie après les bandes
+
+Communs aux deux : plus aucune bande ; le trait de progression à la craie ; les en-têtes de playlist
+et du Radar sans rien sous le titre ; la marque du logo à côté du mot Melos.
+
+- **Traitement 1 · Teinte.** Chaque collection garde sa couleur, mais en teinte mate et profonde
+  (brique, ambre, cobalt, vert, prune, pétrole, une par ancienne encre), en dégradé vertical léger. La
+  craie y tient au moins 4,8:1 en haut du dégradé (brique 5,25, ambre 4,84, cobalt 6,23, vert 4,90,
+  prune 5,65, pétrole 4,84). Une pochette sans image devient une carte : le nom en petites capitales
+  condensées en haut, l’initiale en grand en bas ; sous 96 px, l’initiale seule. La jaquette d’un mix
+  garde son numéro sur l’aplat. L’état vide prend son pictogramme dans une tuile, le chargement un
+  anneau, « Depuis » un carré de teinte avec l’initiale.
+- **Traitement 2 · Graphite.** Aucune couleur fabriquée : les images portent la couleur. La jaquette
+  d’un mix est faite de ses pochettes en mosaïque, comme une playlist, avec un voile sombre en bas
+  pour le numéro. Une pochette sans image est une surface graphite avec un pictogramme de note.
+  L’état vide prend un pictogramme au trait sans cadre, le chargement six lignes fantômes, « Depuis »
+  n’a plus que le nom.
+
+Réserves sur les images : les pochettes fictives sont des motifs vifs (vagues, points, cercles), ce
+qui charge la mosaïque du traitement 2 plus que ne le feraient de vraies pochettes ; et les
+pictogrammes des états vides sont dessinés pour la capture, le temps 2 prendra ceux de
+`static/js/icons.js` (`note`, `inbox`, `queue`, `radar` existent déjà).
+
+### Recommandation
+
+**Logo : B · Arches.** C’est le plus visuel des trois, le seul qu’on repère dans le Dock par sa
+couleur, il se lit à 32 px et son jaune est déjà celui de l’app (« ce qui joue »). Son prix : les sept
+fichiers d’icônes régénérés depuis `svg/logo-B-*.svg` (avec un rendu PNG à ajouter à `logos.py`), la
+marque de deux vues (`app.js`, `home.js`) et les cinq règles `.mark` de `melos.css` ; aucun jeton
+nouveau. Sa faiblesse est l’onglet de Safari à 16 px. A est le choix sûr si le jaune déplaît.
+
+**Traitement : 1 · Teinte.** Il garde à l’accueil et dans la bibliothèque un repère de couleur par
+collection, calme, et répond à la réserve d’Aurélien sur la lettre seule par une carte composée (nom
+et initiale) ; le traitement 2 est plus neutre et ressemble davantage aux apps de streaming. Son
+prix : environ treize fichiers (`ui.js`, `fmt.js`, `playerui.js`, `panel.js`, trois vues, `melos.css`,
+`views-extra.css`, `tests/test_contrast.py`, `scripts/qa_flow_mobile_hero.js`, `DESIGN.md`, `sw.js`).
+Les jetons `--vermillon` et `--cobalt` disparaissent (ils ne servaient qu’aux bandes et à la marque) ;
+`--soleil`, `--menthe`, `--fuchsia` et `--glacier` restent pour leurs rôles ; six paires de teintes
+arrivent à la place des six encres de `fmt.js`. Le serveur ne change pas : la teinte des mix
+(`hue`) garde son usage. Le traitement 2 coûte les mêmes fichiers, supprime `bandFor` et les encres
+sans rien ajouter, et rend `hue` inutile côté client.
