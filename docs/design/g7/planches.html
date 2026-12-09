@@ -1,0 +1,216 @@
+<!doctype html>
+<!-- G7 · planches des trois directions de logo. Rien ici n’est servi par Melos.
+     Servir la racine du dépôt en HTTP (le file:// casse les polices et les images) :
+       python3 -m http.server 8830 --bind 127.0.0.1
+     puis http://127.0.0.1:8830/docs/design/g7/planches.html ; `planches.js` capture chaque planche.
+     Les autres icônes du Dock et de l’écran d’accueil sont des carrés arrondis neutres, de la couleur
+     dominante d’apps courantes, sans leur dessin. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Melos · G7 · logos</title>
+<style>
+  @font-face { font-family: "Melos Cond"; src: url(/static/fonts/melos-cond-latin.woff2) format("woff2"); font-weight: 600 900; }
+  :root { --bg: #0f1012; --ink: #f1f0ec; --ink-2: #a6a7ae; --ink-3: #85868e; --line: #2a2b30; --raised: #1f2024;
+    --cond: "Melos Cond", "Arial Narrow", sans-serif; --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #3a3b40; font: 14px/1.4 var(--ui); color: var(--ink); }
+  .board { width: 1440px; padding: 48px 56px; background: var(--bg); margin-bottom: 40px; position: relative; }
+  .board h1 { font: 800 44px/1 var(--cond); text-transform: uppercase; margin: 0 0 6px; letter-spacing: .01em; }
+  .board .sub { color: var(--ink-2); margin: 0 0 32px; font-size: 15px; max-width: 900px; }
+  .cap { color: var(--ink-3); font-size: 12px; margin-top: 10px; text-align: center; }
+  .px { image-rendering: pixelated; }
+  /* ensemble */
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; }
+  .trio .col { display: grid; gap: 22px; justify-items: center; }
+  .trio .name { font: 800 30px/1 var(--cond); text-transform: uppercase; }
+  .trio .name small { display: block; font: 400 14px/1.4 var(--ui); text-transform: none; color: var(--ink-2); margin-top: 6px; text-align: center; max-width: 340px; }
+  .strip { display: flex; align-items: flex-end; gap: 18px; justify-content: center; }
+  .strip > div { display: grid; justify-items: center; }
+  .pair { display: flex; gap: 0; border-radius: 12px; overflow: hidden; }
+  .pair > div { padding: 18px 22px; display: grid; place-items: center; }
+  /* tailles */
+  .sizes { display: flex; align-items: flex-end; gap: 44px; }
+  .sizes > div { display: grid; justify-items: center; }
+  .half { display: grid; grid-template-columns: 1fr 1fr; border-radius: 16px; overflow: hidden; margin-top: 28px; }
+  .half > div { padding: 32px 36px; display: flex; align-items: flex-end; gap: 36px; }
+  .half .light { background: #f2f2f4; color: #555; }
+  .half .dark { background: #1b1b1e; }
+  .mono { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-radius: 16px; overflow: hidden; margin-top: 28px; }
+  .mono > div { padding: 28px; display: grid; justify-items: center; gap: 10px; }
+  /* Dock */
+  .desk { width: 1440px; height: 520px; position: relative; overflow: hidden; }
+  .desk.clair { background: radial-gradient(120% 90% at 20% 10%, #f6efe6 0%, #e7e1ee 45%, #cfd8e6 100%); }
+  .desk.sombre { background: radial-gradient(120% 90% at 70% 0%, #2b2f45 0%, #161822 55%, #0b0c10 100%); }
+  .menubar { height: 30px; display: flex; align-items: center; gap: 20px; padding: 0 18px; font: 600 13px var(--ui); }
+  .clair .menubar { background: rgba(255,255,255,.5); color: #1d1d1f; }
+  .sombre .menubar { background: rgba(0,0,0,.35); color: #f5f5f7; }
+  .menubar .tray { margin-left: auto; display: flex; gap: 14px; align-items: center; font-weight: 500; }
+  .menubar .tray img { width: 18px; height: 18px; }
+  .sombre .menubar .tray img { filter: invert(1); }
+  .dock { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 8px; padding: 8px 10px; border-radius: 26px; align-items: flex-end; }
+  .clair .dock { background: rgba(255,255,255,.42); box-shadow: inset 0 0 0 1px rgba(255,255,255,.6), 0 10px 40px rgba(0,0,0,.12); backdrop-filter: blur(20px); }
+  .sombre .dock { background: rgba(40,40,48,.55); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 10px 40px rgba(0,0,0,.4); backdrop-filter: blur(20px); }
+  .dock .slot { width: 72px; height: 72px; position: relative; display: grid; place-items: center; }
+  .dock .slot img, .dock .slot .fake { width: 72px; height: 72px; }
+  .dock .sep { width: 1px; align-self: stretch; margin: 6px 4px; }
+  .clair .dock .sep { background: rgba(0,0,0,.15); } .sombre .dock .sep { background: rgba(255,255,255,.18); }
+  .dock .on::after { content: ""; position: absolute; bottom: -6px; left: 50%; width: 4px; height: 4px; border-radius: 50%; transform: translateX(-50%); }
+  .clair .dock .on::after { background: rgba(0,0,0,.55); } .sombre .dock .on::after { background: rgba(255,255,255,.7); }
+  .tip { position: absolute; bottom: 104px; transform: translateX(-50%); padding: 4px 10px; border-radius: 7px; font: 500 13px var(--ui); white-space: nowrap; }
+  .clair .tip { background: rgba(240,240,242,.92); color: #1d1d1f; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+  .sombre .tip { background: rgba(50,50,56,.92); color: #f5f5f7; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+  .fake { display: block; }
+  /* iPhone */
+  .phones { display: flex; gap: 48px; justify-content: center; }
+  .phone { width: 402px; height: 874px; border-radius: 56px; position: relative; overflow: hidden; box-shadow: 0 0 0 10px #1c1c1f, 0 0 0 11px #3a3a3f, 0 30px 80px rgba(0,0,0,.5); }
+  .phone.w1 { background: linear-gradient(170deg, #3d4a6b 0%, #1d2436 55%, #0f121b 100%); }
+  .phone.w2 { background: linear-gradient(165deg, #efe7dc 0%, #d8d3e3 50%, #b8c4d8 100%); }
+  .phone .status { height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 14px 34px 0 44px; font: 600 17px var(--ui); color: #fff; }
+  .phone.w2 .status { color: #111; }
+  .phone .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 124px; height: 36px; border-radius: 20px; background: #000; }
+  .grid { display: grid; grid-template-columns: repeat(4, 64px); justify-content: space-between; row-gap: 26px; padding: 28px 28px 0; }
+  .app { display: grid; justify-items: center; gap: 6px; }
+  .app .ic { width: 64px; height: 64px; }
+  .app span { font: 500 12px/1 var(--ui); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.35); white-space: nowrap; }
+  .phone.w2 .app span { color: #111; text-shadow: none; }
+  .pdock { position: absolute; left: 14px; right: 14px; bottom: 16px; height: 94px; border-radius: 36px; display: flex; justify-content: space-around; align-items: center; padding: 0 14px; }
+  .phone.w1 .pdock { background: rgba(255,255,255,.16); } .phone.w2 .pdock { background: rgba(255,255,255,.4); }
+  .search-pill { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); padding: 7px 16px; border-radius: 20px; font: 600 13px var(--ui); }
+  .phone.w1 .search-pill { background: rgba(255,255,255,.18); color: #fff; } .phone.w2 .search-pill { background: rgba(255,255,255,.45); color: #222; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+const S = '/docs/design/g7/svg/';
+const LOGOS = {
+  A: { name: 'Capitale', line: 'Le M des titres de l’app, craie sur graphite.' },
+  B: { name: 'Arches', line: 'Un m de deux arches, graphite sur jaune.' },
+  C: { name: 'Onde', line: 'Une phrase qui monte et redescend, graphite sur craie.' },
+};
+// Couleur dominante d’apps courantes, sans leur dessin (Finder, Safari, Messages, Mail, Plans,
+// Photos, Calendrier, Notes, Réglages, Terminal…), dessinées dans la même grille que Melos.
+const FAKES = [
+  ['Finder', '#5fb6ff', '#1f6fe5'], ['Safari', '#4fb0ff', '#1a5fe0'], ['Messages', '#6de07a', '#21b23b'],
+  ['Mail', '#62b7ff', '#1c74f0'], ['Plans', '#8fd88a', '#47a7d9'], ['Photos', '#ffffff', '#ececec'],
+  ['Calendrier', '#ffffff', '#efefef'], ['Notes', '#fff5c4', '#ffd84a'], ['Réglages', '#9a9aa2', '#5e5e66'],
+  ['Terminal', '#3a3a3f', '#111114'], ['Musique', '#ff6b81', '#f5304f'], ['Météo', '#5aa7ff', '#2d63d6'],
+  ['Horloge', '#2b2b2e', '#0c0c0d'], ['Appareil photo', '#c9c9ce', '#8d8d94'], ['Fichiers', '#6cb8ff', '#2f7ef2'],
+  ['Rappels', '#ffffff', '#f0f0f0'], ['Podcasts', '#c77dff', '#8b3fe0'], ['Téléphone', '#6ee07b', '#28b83f'],
+];
+// Carré arrondi continu (superellipse d’exposant 5), le même que logos.py.
+function squircle(x, y, size, n = 5, steps = 160) {
+  const a = size / 2, cx = x + a, cy = y + a; const pts = [];
+  for (let i = 0; i < steps; i++) { const t = 2 * Math.PI * i / steps; const c = Math.cos(t), s = Math.sin(t);
+    pts.push(`${(cx + a * Math.sign(c) * Math.abs(c) ** (2 / n)).toFixed(2)},${(cy + a * Math.sign(s) * Math.abs(s) ** (2 / n)).toFixed(2)}`); }
+  return 'M' + pts.join(' L') + ' Z';
+}
+let gid = 0;
+function fake([label, top, bottom], grid = 'macos') {
+  const id = 'f' + (gid++);
+  const body = grid === 'macos' ? squircle(100, 100, 824) : squircle(0, 0, 1024);
+  const shadow = grid === 'macos' ? `<filter id="s${id}" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity=".32"/></filter>` : '';
+  return `<svg class="fake" viewBox="0 0 1024 1024" aria-label="${label}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>${shadow}</defs><path d="${body}" fill="url(#${id})" ${shadow ? `filter="url(#s${id})"` : ''}/></svg>`;
+}
+const img = (k, kind, size, extra = '') => `<img src="${S}logo-${k}-${kind}.svg" width="${size}" height="${size}" alt="" ${extra}>`;
+// Rendu réel à une taille donnée (canevas), puis agrandi au pixel près pour l’inspection.
+const raster = (k, kind, px, zoom = 1) => `<canvas class="r px" data-src="${S}logo-${k}-${kind}.svg" data-px="${px}" style="width:${px * zoom}px;height:${px * zoom}px"></canvas>`;
+
+function dock(k, mode) {
+  const apps = FAKES.slice(0, 10);
+  const before = apps.slice(0, 5).map((a, i) => `<div class="slot ${i < 2 ? 'on' : ''}">${fake(a)}</div>`).join('');
+  const after = apps.slice(5, 9).map((a) => `<div class="slot">${fake(a)}</div>`).join('');
+  return `<div class="desk ${mode}">
+    <div class="menubar"><b>Melos</b><span>Fichier</span><span>Édition</span><span>Présentation</span><span>Fenêtre</span><span>Aide</span>
+      <span class="tray"><img src="${S}logo-${k}-mono.svg" alt=""><span>mar. 9 déc. 21:40</span></span></div>
+    <div class="dock">${before}<div class="slot on" id="melos">${img(k, 'macos', 72)}</div>${after}<div class="sep"></div>${fake(['Corbeille', '#d8d8dc', '#a9a9b0'])}</div>
+  </div>`;
+}
+
+function phone(k, wall) {
+  const apps = FAKES.slice(0, 15);
+  const cells = apps.map((a, i) => i === 6
+    ? `<div class="app">${img(k, 'ios', 64, 'class="ic" style="border-radius:14.5px"')}<span>Melos</span></div>`
+    : `<div class="app"><svg class="ic" viewBox="0 0 1024 1024">${fake(a, 'ios').replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg><span>${a[0]}</span></div>`).join('');
+  const d = [FAKES[17], FAKES[1], FAKES[2], FAKES[10]].map((a) => `<svg class="ic" viewBox="0 0 1024 1024" style="width:64px;height:64px">${fake(a, 'ios').replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`).join('');
+  return `<div class="phone ${wall}"><div class="island"></div><div class="status"><span>21:40</span><span>●●● ▮</span></div>
+    <div class="grid">${cells}</div><div class="search-pill">Rechercher</div><div class="pdock">${d}</div></div>`;
+}
+
+const boards = [];
+// 1. Les trois côte à côte
+boards.push(['logos-ensemble', `<div class="board"><h1>Trois directions</h1><p class="sub">Chaque logo à 256, 128, 64 et 32 px (rendus réels), puis le signe seul en une couleur.</p>
+  <div class="trio">${Object.entries(LOGOS).map(([k, l]) => `<div class="col">
+    ${img(k, 'macos', 300)}
+    <div class="name">${k} · ${l.name}<small>${l.line}</small></div>
+    <div class="strip"><div>${raster(k, 'macos', 128)}<div class="cap">128</div></div><div>${raster(k, 'macos', 64)}<div class="cap">64</div></div><div>${raster(k, 'macos', 32)}<div class="cap">32</div></div><div>${raster(k, 'macos', 16)}<div class="cap">16</div></div></div>
+    <div class="pair"><div style="background:#fff">${img(k, 'mono', 72)}</div><div style="background:#000">${img(k, 'mono', 72, 'style="filter:invert(1)"')}</div></div>
+  </div>`).join('')}</div></div>`]);
+
+for (const k of Object.keys(LOGOS)) {
+  boards.push([`logo-${k}-dock-clair`, `<div>${dock(k, 'clair')}</div>`]);
+  boards.push([`logo-${k}-dock-sombre`, `<div>${dock(k, 'sombre')}</div>`]);
+  boards.push([`logo-${k}-tailles`, `<div class="board"><h1>${k} · ${LOGOS[k].name} · tailles</h1>
+    <p class="sub">Rendus réels au pixel : 1 024 (réduit à l’affichage), 128 et 32 px, puis 32 et 16 px agrandis au pixel près pour juger la lisibilité.</p>
+    <div class="sizes"><div>${img(k, 'macos', 360)}<div class="cap">1 024</div></div>
+      <div>${raster(k, 'macos', 128)}<div class="cap">128</div></div>
+      <div>${raster(k, 'macos', 32)}<div class="cap">32</div></div>
+      <div>${raster(k, 'macos', 32, 8)}<div class="cap">32, agrandi × 8</div></div>
+      <div>${raster(k, 'tuile', 16, 8)}<div class="cap">16 (onglet), agrandi × 8</div></div></div>
+    <div class="half"><div class="light">${raster(k, 'macos', 128)}${raster(k, 'macos', 64)}${raster(k, 'macos', 32)}${raster(k, 'tuile', 16)}<span>fond clair</span></div>
+      <div class="dark">${raster(k, 'macos', 128)}${raster(k, 'macos', 64)}${raster(k, 'macos', 32)}${raster(k, 'tuile', 16)}<span style="color:#888">fond sombre</span></div></div>
+    <div class="mono"><div style="background:#fff">${img(k, 'mono', 120)}<span style="color:#666">une couleur, noir</span></div>
+      <div style="background:#000">${img(k, 'mono', 120, 'style="filter:invert(1)"')}<span style="color:#888">une couleur, blanc</span></div>
+      <div style="background:#e9e9ec">${img(k, 'macos', 150, 'style="filter:grayscale(1)"')}<span style="color:#666">icône en niveaux de gris</span></div>
+      <div style="background:#2a2b30">${raster(k, 'mono', 18, 1).replace('class="r px"', 'class="r px inv"')}${raster(k, 'mono', 18, 4).replace('class="r px"', 'class="r px inv"')}<span style="color:#999">barre des menus, 18 px</span></div></div>
+  </div>`]);
+  boards.push([`logo-${k}-iphone`, `<div class="board"><h1>${k} · ${LOGOS[k].name} · écran d’accueil</h1><p class="sub">iPhone 402 × 874, fond sombre et fond clair. iOS pose son propre masque sur l’icône carrée.</p>
+    <div class="phones">${phone(k, 'w1')}${phone(k, 'w2')}</div></div>`]);
+}
+
+// Comparaisons des traitements : pour chaque écran, l’état actuel puis les deux traitements, iPhone
+// en haut et Mac en dessous. Les images viennent de captures/ (captures.js).
+const C = '/docs/design/g7/captures/';
+const VARIANTS = [['0', 'Actuel, avec les bandes'], ['1', 'Traitement 1 · Teinte'], ['2', 'Traitement 2 · Graphite']];
+const SCREENS = [
+  ['accueil', 'Accueil : jaquettes des mix'], ['playlists', 'Bibliothèque › Playlists : pochettes sans image'],
+  ['playlist-vide', 'Playlist vide : pochette, en-tête, état vide'], ['playlist', 'Playlist : en-tête'],
+  ['mix', 'Mix du jour : jaquette'], ['telechargements', 'Téléchargements : état vide'], ['chargement', 'Chargement'],
+];
+for (const [s, title] of SCREENS) {
+  boards.push([`bandes-comparaison-${s}`, `<div class="board" style="width:auto"><h1>${title}</h1>
+    <div style="display:grid;grid-template-columns:repeat(3,auto);gap:28px 36px;justify-content:start">
+      ${VARIANTS.map(([v, l]) => `<div><div class="cap" style="text-align:left;font-size:15px;color:var(--ink-2);margin:0 0 10px">${l}</div><img src="${C}bandes-${v}-${s}-iphone.jpg" width="402" height="874" style="border-radius:28px;display:block"></div>`).join('')}
+      ${VARIANTS.map(([v]) => `<img src="${C}bandes-${v}-${s}-mac.jpg" width="576" height="360" style="border-radius:10px;display:block">`).join('')}
+    </div></div>`]);
+}
+boards.push(['bandes-comparaison-depuis', `<div class="board" style="width:auto"><h1>« Depuis », en tête de la file (Mac)</h1>
+  <div style="display:grid;gap:22px">${VARIANTS.map(([v, l]) => `<div><div class="cap" style="text-align:left;font-size:15px;color:var(--ink-2);margin:0 0 8px">${l}</div>
+    <div style="width:760px;height:300px;overflow:hidden;border-radius:10px;position:relative"><img src="${C}bandes-${v}-depuis-mac.jpg" style="position:absolute;width:1440px;left:-680px;top:-24px"></div></div>`).join('')}</div></div>`]);
+
+// Les trois logos dans l’application : barre latérale du Mac, en-tête de l’accueil sur iPhone.
+boards.push(['logos-interface', `<div class="board" style="width:auto"><h1>Dans l’application</h1>
+  <p class="sub">La marque prend la place des trois bandes à côté du mot Melos. Bandes retirées selon le traitement 2.</p>
+  <div style="display:grid;grid-template-columns:repeat(3,auto);gap:18px 36px">
+    ${Object.entries(LOGOS).map(([k, l]) => `<div class="cap" style="text-align:left;font-size:15px;color:var(--ink-2);margin:0">${k} · ${l.name}</div>`).join('')}
+    ${Object.keys(LOGOS).map((k) => `<img src="${C}logo-${k}-barre-laterale-mac.jpg" width="390" height="225" style="border-radius:10px;display:block">`).join('')}
+    ${Object.keys(LOGOS).map((k) => `<div style="width:390px;height:250px;overflow:hidden;border-radius:22px;position:relative"><img src="${C}logo-${k}-interface-iphone.jpg" style="position:absolute;width:402px;left:-6px;top:0"></div>`).join('')}
+  </div></div>`]);
+
+document.getElementById('root').innerHTML = boards.map(([id, h]) => `<section id="${id}" style="width:fit-content">${h}</section>`).join('');
+// Rasterise les canevas à leur taille réelle (pixels de l’écran).
+const dpr = window.devicePixelRatio || 1;
+await Promise.all([...document.querySelectorAll('canvas.r')].map((c) => new Promise((res) => {
+  const i = new Image(); i.onload = () => {
+    const px = +c.dataset.px; const zoomed = parseFloat(c.style.width) > px;
+    const real = zoomed ? px : Math.round(px * dpr);   // agrandi : vrais pixels de 1x ; sinon pixels de l’écran
+    c.width = real; c.height = real; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+    g.drawImage(i, 0, 0, real, real);
+    if (c.classList.contains('inv')) { const d = g.getImageData(0, 0, real, real); for (let j = 0; j < d.data.length; j += 4) { d.data[j] = 255 - d.data[j]; d.data[j + 1] = 255 - d.data[j + 1]; d.data[j + 2] = 255 - d.data[j + 2]; } g.putImageData(d, 0, 0); }
+    res();
+  }; i.src = c.dataset.src; })));
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>
