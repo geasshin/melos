@@ -167,13 +167,12 @@ def test_discoveries_are_deterministic_for_a_week(app, tmp_path):
     ids = [item["id"] for item in first]
     assert ids == [item["id"] for item in second]
 
-    # La sélection garde 2 à 3 titres par artiste, puis mêle le tout avec la graine de la semaine.
-    # La règle de popularité (positions 1, 4 et 7) choisit lesquels ; le tirage, lui, reste celui
-    # de `random.Random(WEEK)`.
+    # Trois artistes inconnus : deux titres chacun au plus (D11c), puis le tout mêlé avec la graine de
+    # la semaine ; les rangs tirés choisissent lesquels, le mélange reste `random.Random(WEEK)`.
     by_artist: dict[str, list[int]] = {}
     for item in first:
         by_artist.setdefault(item["artist"], []).append(item["id"])
-    assert {name: len(found) for name, found in by_artist.items()} == {"Echo": 3, "Foxtrot": 2, "Golf": 3}
+    assert {name: len(found) for name, found in by_artist.items()} == {"Echo": 2, "Foxtrot": 2, "Golf": 2}
 
 
 def test_discovery_track_has_the_catalogue_album_shape(app, client, tmp_path):

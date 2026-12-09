@@ -298,9 +298,9 @@ def test_a_full_recent_harvest_leaves_the_older_ones_out(app, tmp_path):
     items = discoveries.build(app, WEEK)
     found = titles(items)
     recent = [title for title in found if not title.startswith("Juliet")]
-    assert len(recent) == 12, "douze titres récents, la moisson pleine"
+    assert len(recent) == 10, "dix titres récents, deux par artiste inconnu (D11c)"
     assert not any(title.startswith("Juliet") for title in found), \
-        "douze titres récents : aucun ancien n'est appelé"
+        "dix titres récents : aucun ancien n'est appelé"
 
 
 def test_a_track_without_a_known_year_stays_eligible(app, tmp_path):
@@ -334,19 +334,25 @@ def test_an_affinity_artist_is_a_source_of_its_own_tracks(app, tmp_path):
     assert "Nouveau Echo" in found, "les artistes liés restent une source"
 
 
-def test_a_library_artist_that_is_not_a_seed_stays_a_link_only(app, tmp_path):
+def test_an_artist_he_loves_outside_the_five_is_a_known_source_never_an_unknown_one(app, tmp_path):
+    # D11c : ses cinq artistes préférés, il les connaît par cœur ; la source des artistes connus est
+    # tout artiste dont un titre est aimé. Foxtrot est hors des cinq : il donne trois à cinq titres à
+    # lui, et ne passe jamais pour un inconnu même quand un artiste d'affinité le cite comme lié.
     names = {"Alpha": 100, "Bravo": 101, "Charlie": 102, "Delta": 103, "Echo": 104, "Foxtrot": 105}
     library(app, tmp_path, names)
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET liked = 1")
     fake = CatalogFake(
         related={100: [artist(105, "Foxtrot"), artist(500, "Lié")]},
-        top={105: top_tracks(105, 10, "Foxtrot"), 500: [track(5001, "Nouveau", 500, "Lié")]},
+        top={105: top_tracks(105, 10, "Foxtrot"), 500: top_tracks(500, 10, "Lié")},
     )
     app.deezer = fake
     app.config.network = True
 
-    assert discoveries.build(app, WEEK)
-    assert ("top", 105) not in fake.calls, \
-        "un artiste de la bibliothèque hors des cinq d'affinité reste exclu des artistes liés"
+    found = titles(discoveries.build(app, WEEK))
+    foxtrot = [t for t in found if t.startswith("Foxtrot")]
+    assert 3 <= len(foxtrot) <= 5, f"un artiste aimé hors des cinq donne trois à cinq titres ({foxtrot})"
+    assert len([t for t in found if t.startswith("Lié")]) == 2, "l'inconnu donne deux titres, pas plus"
 
 
 # ---------------------------------------------------------------- règle 5 : l'échelle de popularité
@@ -408,3 +414,97 @@ def test_a_short_top_list_gives_what_exists(app, tmp_path):
 
     found = [item for item in discoveries.build(app, WEEK) if item["artist"] == "Echo"]
     assert len(found) == 2, "moins de dix titres : on prend ce qui existe, sans erreur"
+
+
+# ---------------------------------------------------------------- D11c : deux familles, 30 % / 70 %
+
+def _two_families(app, tmp_path, known: int = 6, unknown: int = 14, depth: int = 10) -> CatalogFake:
+    """Alpha (affinité) et `known` autres artistes aimés ; Alpha est lié à `unknown` inconnus."""
+    names = {"Alpha": 100, **{f"Connu{i}": 200 + i for i in range(known)}}
+    library(app, tmp_path, names)
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET liked = 1")
+    related = [artist(1000 + i, f"Inconnu{i}") for i in range(unknown)]
+    top = {deezer_id: top_tracks(deezer_id, depth, name) for name, deezer_id in names.items()}
+    top.update({1000 + i: top_tracks(1000 + i, depth, f"Inconnu{i}") for i in range(unknown)})
+    fake = CatalogFake(related={100: related}, top=top)
+    app.deezer = fake
+    app.config.network = True
+    return fake
+
+
+def _by_artist(items: list[dict]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for item in items:
+        out[item["artist"]] = out.get(item["artist"], 0) + 1
+    return out
+
+
+def test_seventy_percent_of_the_mix_comes_from_artists_he_does_not_know(app, tmp_path):
+    _two_families(app, tmp_path)
+    items = discoveries.build(app, WEEK)
+    counts = _by_artist(items)
+    known = sum(n for name, n in counts.items() if not name.startswith("Inconnu"))
+    unknown = sum(n for name, n in counts.items() if name.startswith("Inconnu"))
+    assert len(items) == discoveries.MAX_ITEMS
+    assert known == round(discoveries.MAX_ITEMS * discoveries.KNOWN_SHARE), (known, unknown)
+    assert unknown == discoveries.MAX_ITEMS - known, (known, unknown)
+
+
+def test_an_unknown_artist_never_gives_more_than_two_tracks(app, tmp_path):
+    # Peu d'inconnus et beaucoup de titres chacun : le plafond tient, les connus complètent.
+    _two_families(app, tmp_path, known=8, unknown=3)
+    counts = _by_artist(discoveries.build(app, WEEK))
+    assert all(n <= 2 for name, n in counts.items() if name.startswith("Inconnu")), counts
+    assert sum(counts.values()) == discoveries.MAX_ITEMS, "les artistes connus remplissent ce qui manque"
+
+
+def test_a_known_artist_gives_three_to_five_tracks(app, tmp_path):
+    _two_families(app, tmp_path)
+    counts = _by_artist(discoveries.build(app, WEEK))
+    known = {name: n for name, n in counts.items() if not name.startswith("Inconnu")}
+    assert known and all(3 <= n <= 5 for n in known.values()), known
+
+
+def test_without_unknown_artists_the_known_ones_fill_the_mix(app, tmp_path):
+    _two_families(app, tmp_path, known=10, unknown=0)
+    assert len(discoveries.build(app, WEEK)) == discoveries.MAX_ITEMS
+
+
+def test_a_known_artist_served_last_week_waits_for_the_others(app, tmp_path):
+    _two_families(app, tmp_path, known=9)
+    served = {name for name in _by_artist(discoveries.build(app, PREVIOUS)) if not name.startswith("Inconnu")}
+    this_week = {name for name in _by_artist(discoveries.build(app, WEEK)) if not name.startswith("Inconnu")}
+    assert served and this_week and not served & this_week, (served, this_week)
+
+
+def test_the_rotation_puts_last_week_artists_at_the_back_every_week(app, tmp_path):
+    # Trois artistes connus, dont Bravo servi la semaine précédente : quel que soit le mélange de la
+    # semaine, Bravo passe en dernier.
+    library(app, tmp_path, {"Alpha": 100, "Bravo": 101, "Charlie": 102})
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET liked = 1")
+    for number in range(2, 40):
+        value = f"2026-W{number:02d}"
+        previous = discoveries.previous_week(value)
+        with app.db() as conn:
+            db.set_setting(conn, discoveries.SETTING_PREFIX + previous,
+                           [{"title": "Déjà servi", "artist": "Bravo", "id": 1}])
+        order = [a["name"] for a in discoveries._known_artists(app, [], value)]
+        assert order[-1] == "Bravo", (value, order)
+
+
+def test_the_known_artists_are_asked_only_until_their_share_is_covered(app, tmp_path):
+    fake = _two_families(app, tmp_path, known=40)
+    discoveries.build(app, WEEK)
+    asked = {deezer_id for kind, deezer_id in fake.calls if kind == "top" and 100 <= deezer_id < 300}
+    assert len(asked) <= 4, f"{len(asked)} artistes connus interrogés pour huit titres"
+
+
+def test_the_ranks_are_drawn_not_fixed():
+    draws = {tuple(discoveries._scale_positions(4, value, 777)) for value in
+             ("2026-W48", "2026-W49", "2026-W50", "2026-W51", "2026-W52", "2027-W01")}
+    assert len(draws) >= 4, "d'une semaine à l'autre, les rangs tirés changent"
+    assert all(1 <= rank <= 10 for draw in draws for rank in draw)
+    unknown = discoveries._scale_positions(2, "2026-W50", 777, discoveries.UNKNOWN_DEPTH)
+    assert all(rank <= discoveries.UNKNOWN_DEPTH for rank in unknown), "un inconnu : parmi ses six plus populaires"
