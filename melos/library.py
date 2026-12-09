@@ -1440,6 +1440,23 @@ def set_like(app, track_id: int, liked: bool) -> dict:
         return {"track": track, "can_delete_file": models.can_delete_file(dict(row), music_dir)}
 
 
+def set_muted(app, track_id: int, muted: bool) -> dict:
+    """Masque un titre ou le remet dans les propositions.
+
+    Masqué, un titre quitte les mix, la découverte et la lecture au hasard, et l’album le saute
+    quand on le lance. Il reste dans la bibliothèque, garde son fichier et se joue si on clique sa
+    ligne : masquer dit « ne me le propose plus », pas « supprime-le ».
+    """
+    music_dir = app.music_dir()
+    with app.db() as conn:
+        row = conn.execute("SELECT id FROM tracks WHERE id = ?", (int(track_id),)).fetchone()
+        if row is None:
+            raise HttpError(404, "Morceau introuvable.", "track_not_found")
+        conn.execute("UPDATE tracks SET muted = ? WHERE id = ?",
+                     (1 if muted else 0, int(track_id)))
+        return {"track": models.get_track(conn, int(track_id), music_dir)}
+
+
 def set_album_like(app, album_id: int, liked: bool) -> dict:
     """Aime un album, indépendamment de ses morceaux.
 

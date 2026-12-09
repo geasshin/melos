@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -91,7 +91,10 @@ CREATE TABLE IF NOT EXISTS tracks (
     loudness_at     TEXT,
     -- Champs corrigés à la main (JSON : title, artist, album, year, track_no, disc_no). Un réimport
     -- ne les remplace plus : les tags du fichier ne remplissent que le vide (décision V7).
-    edited          TEXT
+    edited          TEXT,
+    -- Masqué depuis son album (décision du 9 décembre 2026) : le titre reste dans la bibliothèque,
+    -- sur le disque, et se joue si on clique sa ligne ; il n’est simplement plus proposé.
+    muted           INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS tracks_artist ON tracks(artist_id);
 CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album_id);
@@ -523,6 +526,13 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
                      "WHERE client_id IS NOT NULL")
     if version < 16:
         _migrate_follows_to_liked_artists(conn)
+    if version < 17:
+        # Masquer un titre depuis son album le retire des propositions (les quatre mix, la
+        # découverte, la lecture au hasard) et le fait sauter quand on lance l’album. Écrite d’après
+        # la structure : une base neuve a déjà la colonne.
+        track_cols = {r[1] for r in conn.execute("PRAGMA table_info(tracks)").fetchall()}
+        if "muted" not in track_cols:
+            conn.execute("ALTER TABLE tracks ADD COLUMN muted INTEGER NOT NULL DEFAULT 0")
 
 
 # Les sorties du Radar, rattachées à l’artiste aimé et non plus à un abonnement (schéma 16).

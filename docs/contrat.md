@@ -35,6 +35,7 @@ GET /api/tracks                                 morceaux de la bibliothèque, tr
 GET /api/tracks/<int:track_id>                  un morceau et sa forme complète
 DELETE /api/tracks/<int:track_id>               retire un morceau, fichier compris si `delete_file` et si le fichier peut partir
 POST /api/tracks/<int:track_id>/like            aime ou n’aime plus un morceau (`{liked}`)
+POST /api/tracks/<int:track_id>/mute            masque un morceau ou le remet dans les propositions (`{muted}`)
 POST /api/tracks/delete                         supprime une sélection (`{ids, delete_file}`), s’arrête au premier refus en disant combien sont déjà partis
 GET /api/albums                                 albums de la bibliothèque (`?sort=`)
 GET /api/albums/<int:album_id>                  fiche d’un album : pochette, année, titre par titre
