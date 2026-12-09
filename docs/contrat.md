@@ -48,7 +48,7 @@ POST /api/artists/<int:artist_id>/like          aime ou n’aime plus un artiste
 GET /api/artists/<int:artist_id>/top            titres les plus écoutés d’un artiste, avec les indisponibles grisés
 POST /api/artists/open                          ouvre la fiche d’un artiste du catalogue (`{name|deezer_id}`), même absent de la bibliothèque
 GET /api/liked                                  morceaux aimés
-GET /api/home                                   accueil : mix du jour, ajouts récents, reprises
+GET /api/home                                   accueil : mix du jour, ajouts récents (titres aimés seulement), reprises
 PATCH /api/tracks/<int:track_id>                corrige les métadonnées d’un morceau (`{title?, artist?, album?, year?, …}`)
 PATCH /api/albums/<int:album_id>                corrige le nom, l’artiste ou l’année d’un album ; le fichier audio n’est pas touché
 POST /api/albums/<int:album_id>/cover           choisit la pochette d’un album (corps image brut ou `{url}`), et la verrouille contre la réparation automatique
@@ -285,9 +285,20 @@ POST /api/downloads                    {…, like: true|false} → {download}
                                          retire jamais un like.
 ```
 
+Un lot (`POST /api/downloads/batch`, `POST /api/albums/download`) traite un titre déjà dans la
+bibliothèque comme un titre qu’il télécharge : il reçoit le like de la source (album et spotify :
+aimé), et pour un album, la fiche d’album de ce titre est aimée aussi. Une écoute de passage déjà
+là n’est donc jamais laissée à la rétention par le geste qui demandait de la garder.
+
 Une écoute de passage (`liked = 0`, source autre qu’`import`) est effacée par la rétention quand
 `MAX(liked_at, added_at, last_played_at)` dépasse `radar_days` (30 par défaut) : seul un like, un
-fichier importé ou une place dans une playlist à soi la garde.
+fichier importé, une place dans une playlist à soi ou un album aimé la garde.
+
+Le délai que montre le Radar (`days_left` de chaque titre de `GET /api/radar`) lit cette même règle
+(`follows.EXPIRING_SQL` et `FRESHNESS_SQL`) : `radar_days` moins les jours entiers écoulés depuis cette
+fraîcheur, donc une écoute relance le délai, et 0 ou moins veut dire que le prochain passage l’efface.
+Il vaut `null` pour un titre que la rétention ne prendra pas : aimé, rangé dans une playlist à soi ou
+dans un album aimé.
 
 ### Aimer un artiste (schéma 16, décision du 9 décembre 2026)
 
@@ -707,6 +718,12 @@ qu’une barre. `POST /api/stats/playlist {month}` crée la playlist « Décembr
 les plus écoutés du mois, figée comme celle de l’année. Un mois invalide rend 422
 `month_invalid` (« Mois attendu au format AAAA-MM. »).
 
+Le mix « Nouveautés » est le créneau 4 (`kind: "recent"`) : les titres aimés ajoutés depuis trente
+jours, ou les trente derniers titres aimés si l’ensemble est plus grand, du plus récent au plus ancien,
+seulement à partir de 5. Une écoute de passage ou une sortie du Radar non aimée n’en fait pas partie,
+pas plus que des « Ajouts récents » de l’accueil (`added` de `GET /api/home`) : les deux montrent la
+Bibliothèque, qui est la liste des titres aimés.
+
 Le mix « En boucle » est le créneau 6 des mixes quotidiens (`kind: "loop"`) : les titres les plus
 écoutés des quatorze derniers jours, une écoute comptant si elle est terminée ou dure plus de 30 s,
 30 titres au plus, seulement à partir de 8.
@@ -719,7 +736,8 @@ et 60 entrées, par parts : un tiers de titres écoutés ces quatorze jours, qu�
 aussi ; un quart de titres aimés écoutés trois fois ou plus, mais pas depuis soixante jours ; un quart
 de titres entamés une ou deux fois et de titres jamais écoutés d’un artiste aimé dont moins de la moitié
 des titres a été écoutée ; un sixième de découvertes du catalogue (artistes liés, jamais un titre de la
-sélection de la semaine), aucune sans réseau. Une part courte se complète par ce que les autres parts
+sélection de la semaine), aucune sans réseau ; une bibliothèque trop petite pour remplir sa part
+garde les découvertes au sixième du mix réellement tiré (20 titres : 4 découvertes). Une part courte se complète par ce que les autres parts
 n’ont pas pris, puis par les meilleurs titres libres. Les titres de « Nouveautés » sont laissés de côté
 quand la bibliothèque a de quoi remplir les deux mix, jamais sinon. Moins de 6 titres libres : pas de
 mix quotidien. Les deux premières entrées sont des titres familiers,

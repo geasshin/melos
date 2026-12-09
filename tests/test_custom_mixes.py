@@ -122,6 +122,22 @@ def test_a_mix_without_any_like_is_empty_not_filled(app, tmp_path):
     assert custom_mixes.tracks(app, mix["id"], "2026-12-06")["tracks"] == []
 
 
+def test_a_muted_track_leaves_the_custom_mix_and_its_count(client, app, tmp_path):
+    """Audit du 9 décembre, constat 4 : un titre masqué ne se joue plus depuis un mix personnel, et le
+    compteur ne le compte plus. Démasqué, il revient."""
+    ids = [_add(app, tmp_path, "Alpha", f"Alpha {i}", liked=True) for i in range(5)]
+    mix = custom_mixes.create(app, "Solo", [_artist_id(app, "Alpha")])
+    assert mix["track_count"] == 5
+
+    assert client.post(f"/api/tracks/{ids[0]}/mute", {"muted": True})[0] == 200
+    detail = custom_mixes.detail(app, mix["id"])
+    assert sorted(_track_ids(detail)) == sorted(ids[1:])
+    assert detail["mix"]["track_count"] == 4
+
+    assert client.post(f"/api/tracks/{ids[0]}/mute", {"muted": False})[0] == 200
+    assert sorted(_track_ids(custom_mixes.detail(app, mix["id"]))) == sorted(ids)
+
+
 # ---------------------------------------------------------------- rename, delete, validation
 
 def test_rename_and_delete_remove_artist_links(app, tmp_path):

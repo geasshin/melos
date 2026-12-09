@@ -46,6 +46,17 @@ def apply_liked(conn: sqlite3.Connection, track_id: int, liked: bool | int | Non
     conn.execute("UPDATE tracks SET liked = 1, liked_at = ? WHERE id = ?", (now_iso(), int(track_id)))
 
 
+def like_album(conn: sqlite3.Connection, album_id: int | None) -> None:
+    """Télécharger un album entier, c'est le garder : sa fiche entre dans la bibliothèque.
+
+    Comme `apply_liked`, ne fait que monter : un album déjà aimé garde sa date, un album qui entre
+    prend celle d'aujourd'hui."""
+    if not album_id:
+        return
+    conn.execute("UPDATE albums SET liked = 1, liked_at = ? WHERE id = ? AND liked = 0",
+                 (now_iso(), int(album_id)))
+
+
 def find_existing_track(conn: sqlite3.Connection, *, video_id: str | None = None, isrc: str | None = None,
                         title: str | None = None, artist: str | None = None) -> int | None:
     """A track already in the library for this video, ISRC, or (artist, title) pair."""

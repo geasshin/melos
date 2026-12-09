@@ -203,6 +203,22 @@ def test_home_aggregate(app, client, tmp_path):
     assert home["radar"]["count"] == 0 and home["downloads"] == {"active": 0, "choice": 0}
 
 
+def test_home_recent_additions_hold_liked_tracks_only(app, client, tmp_path):
+    """Audit du 9 décembre, constat 8 : « Ajouts récents » mène à la Bibliothèque, liste des titres
+    aimés (D4). Une écoute de passage plus récente n'y entre pas ; aimée, elle y entre en tête."""
+    from conftest import add_track
+    kept = add_track(app, tmp_path / "garde.m4a", "Gardé", "Les Fixtures", added_at="2026-12-01T10:00:00Z")
+    passing = add_track(app, tmp_path / "passage.m4a", "Passage", "Les Fixtures", source="search",
+                        liked=0, added_at="2026-12-08T10:00:00Z")
+    status, home = client.get("/api/home")
+    assert status == 200 and [t["id"] for t in home["added"]] == [kept]
+    library = [t["id"] for t in client.get("/api/tracks?limit=100")[1]["items"]]
+    assert library == [kept]
+
+    assert client.post(f"/api/tracks/{passing}/like", {"liked": True})[0] == 200
+    assert [t["id"] for t in client.get("/api/home")[1]["added"]] == [passing, kept]
+
+
 def test_deleting_an_album_removes_rows_and_only_managed_files(app, tmp_path):
     """Supprimer un album part avec ses fichiers gérés, mais épargne un fichier importé ailleurs."""
     from melos import library, models
@@ -227,3 +243,53 @@ def test_deleting_an_album_removes_rows_and_only_managed_files(app, tmp_path):
     with app.db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM tracks").fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM albums WHERE id = ?", (album_id,)).fetchone()[0] == 0
+
+
+def _days_ago(days):
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_album_download_keeps_the_passing_listens_it_already_holds(app, client, moved_to_trash):
+    """Audit du 9 décembre, constat 1 : deux titres de l’album écoutés depuis la recherche il y a
+    quarante jours. « Télécharger l’album » ne met rien en file, mais les deux titres et leur fiche
+    d’album entrent dans la bibliothèque : la rétention du lendemain ne jette plus rien."""
+    from conftest import add_track
+    from melos import follows
+    music = app.music_dir()
+    ids = []
+    for name in ("Deuxième", "Rappel"):
+        path = music / f"{name}.m4a"
+        path.write_bytes(b"fake audio")
+        ids.append(add_track(app, path, name, "Ocelot Club", "Courant alternatif", source="search",
+                             managed=1, added_at=_days_ago(40)))
+    with app.db() as conn:
+        assert [r[0] for r in conn.execute("SELECT liked FROM tracks ORDER BY id")] == [0, 0]
+    _use_album_deezer(app, _album([_track(12, "Deuxième", 2, 1), _track(15, "Rappel", 1, 2)]))
+
+    status, body = client.post("/api/albums/download", {"deezer_album_id": 42})
+    assert status == 200 and body["queued"] == 0 and body["already_in_library"] == 2
+
+    with app.db() as conn:
+        assert [r[0] for r in conn.execute("SELECT liked FROM tracks ORDER BY id")] == [1, 1]
+        assert conn.execute("SELECT liked FROM albums WHERE title = 'Courant alternatif'").fetchone()[0] == 1
+    titles = {t["title"] for t in client.get("/api/tracks?limit=100")[1]["items"]}
+    assert titles == {"Deuxième", "Rappel"}
+    assert follows.apply_retention(app)["deleted"] == 0 and moved_to_trash == []
+
+
+def test_spotify_batch_likes_a_title_it_already_holds_without_touching_its_album(app, client, tmp_path):
+    """L’import Spotify passe par le même lot : un titre déjà là entre dans la bibliothèque, comme un
+    titre téléchargé de la même playlist (source aimée par défaut), mais son album n’est pas aimé :
+    une playlist n’est pas un album."""
+    from conftest import add_track
+    path = tmp_path / "passage.m4a"
+    path.write_bytes(b"fake audio")
+    tid = add_track(app, path, "Deuxième", "Ocelot Club", "Courant alternatif", source="search")
+    status, body = client.post("/api/downloads/batch", {
+        "source": "spotify", "playlist_name": "Ma playlist",
+        "items": [{"title": "Deuxième", "artist": "Ocelot Club", "album": "Courant alternatif"}]})
+    assert status == 200 and body["already_in_library"] == 1
+    with app.db() as conn:
+        assert conn.execute("SELECT liked FROM tracks WHERE id = ?", (tid,)).fetchone()[0] == 1
+        assert conn.execute("SELECT liked FROM albums WHERE title = 'Courant alternatif'").fetchone()[0] == 0
