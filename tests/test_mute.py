@@ -90,3 +90,19 @@ def test_a_muted_track_is_not_rediscovered(app, tmp_path):
     with app.db() as conn:
         conn.execute("UPDATE tracks SET muted = 1 WHERE id = ?", (track_id,))
     assert discoveries._rediscoveries(app, seeds, set(), set()) == []
+
+
+def test_a_discovery_already_in_the_library_says_it_is_muted(app, tmp_path):
+    """Une découverte du mix devenue un titre de la bibliothèque porte son état : la ligne s’éteint
+    et la lecture du mix la saute (static/js/views/mix.js)."""
+    track_id = _add(app, tmp_path, "Entendu deux fois", artist="Artiste Lié")
+    entry = {"title": "Entendu deux fois", "artist": "Artiste Lié", "isrc": None}
+    with app.db() as conn:
+        [before] = mixes._annotate(conn, [dict(entry)])
+        conn.execute("UPDATE tracks SET muted = 1 WHERE id = ?", (track_id,))
+        [after] = mixes._annotate(conn, [dict(entry)])
+        [absent] = mixes._annotate(conn, [{"title": "Jamais entendu", "artist": "Artiste Lié", "isrc": None}])
+    assert before["in_library"] == track_id and before["muted"] is False
+    assert after["in_library"] == track_id and after["muted"] is True
+    assert absent["in_library"] is None and absent["muted"] is None
+

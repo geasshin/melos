@@ -66,29 +66,34 @@ let session = 0;
 
 // Lire une suite d’entrées : les titres déjà là partent tout de suite, chaque découverte se télécharge
 // quand la file n’a plus que AHEAD titres d’avance, puis rejoint la file à sa place.
-async function playEntries(list, context, owned, report) {
+// `chosen` : la première entrée a été cliquée ; elle part même masquée, les autres titres masqués
+// sont sautés (static/js/muted.js). Une découverte déjà dans la bibliothèque est un titre comme un
+// autre : masquée, elle ne rejoint pas la file.
+async function playEntries(list, context, owned, report, chosen = false) {
   const mine = ++session;
   const alive = () => mine === session;
+  const allowed = (t, at) => !t.muted || (chosen && at === 0);
   let next = 0;
   const head = [];
   while (next < list.length && list[next].track) {
-    if (!list[next].track.away && !list[next].track.muted) head.push(list[next].track);
+    if (!list[next].track.away && allowed(list[next].track, next)) head.push(list[next].track);
     next += 1;
   }
   let anchor = null;
   if (head.length) {
-    player.playList(head, 0, context);
+    player.playList(head, 0, context, { chosen });
     anchor = head[0].id;
   } else {
     while (next < list.length && !anchor && alive()) {
+      const at = next;
       const { item, track } = list[next++];
       if (track) {
-        if (!track.away && !track.muted) { player.playList([track], 0, context); anchor = track.id; }
+        if (!track.away && allowed(track, at)) { player.playList([track], 0, context, { chosen: at === 0 && chosen }); anchor = track.id; }
         continue;
       }
       if (owned[keyOf(item)] || item.in_library) {
         const t = await trackFor(item, owned, report);
-        if (t && alive()) { player.playList([t], 0, context); anchor = t.id; }
+        if (t && allowed(t, at) && alive()) { player.playList([t], 0, context, { chosen: at === 0 && chosen }); anchor = t.id; }
         continue;
       }
       let d = null;
@@ -115,7 +120,8 @@ async function playEntries(list, context, owned, report) {
         if (s.queue.length - 1 - s.index >= AHEAD) return;
         const entry = list[next++];
         const t = entry.track ? (entry.track.away || entry.track.muted ? null : entry.track) : await trackFor(entry.item, owned, report);
-        if (t && alive() && anchored()) player.addToQueue([t]);
+        // Un titre seul ajouté à la file compte comme un choix (muted.js) : le masqué est écarté ici.
+        if (t && !t.muted && alive() && anchored()) player.addToQueue([t]);
       }
       stop();
     } finally { busy = false; }
@@ -138,7 +144,7 @@ function CatalogRow({ item, state, local, kept, onListen, onKeep }) {
   const busy = state && ACTIVE.includes(state.status);
   const current = !!local && now.id === local;
   const album = albumOf(item);
-  return html`<div class=${'trow has-album catalog' + (current ? ' playing' : '') + (busy ? ' busy' : '')} role="button" tabindex="0"
+  return html`<div class=${'trow has-album catalog' + (current ? ' playing' : '') + (busy ? ' busy' : '') + (item.muted ? ' muted' : '')} role="button" tabindex="0"
       aria-label=${`Écouter ${item.title}, ${item.artist}`} onClick=${() => onListen(item)} onKeyDown=${(e) => { if (e.key === 'Enter') onListen(item); }}>
     <span class="art">
       <${Cover} src=${proxied(item.cover)} title=${item.album || item.title} seed=${item.album || item.artist} />
@@ -181,7 +187,7 @@ export function MixView({ params }) {
   // Sans découverte, la lecture reste celle d’une liste de la bibliothèque.
   const playFrom = (index, chosen = false) => {
     if (!hasCatalog) { player.playList(tracks, Math.max(0, tracks.indexOf(entries[index].track)), context, { chosen }); return; }
-    playEntries(entries.slice(index), context, owned, report);
+    playEntries(entries.slice(index), context, owned, report, chosen);
   };
   const shuffle = () => {
     if (!hasCatalog) { player.playShuffled(tracks, context); return; }
@@ -211,7 +217,7 @@ export function MixView({ params }) {
     if (local && nowId() === local) { player.toggle(); return; }
     const st = states[keyOf(item)];
     if (st && ACTIVE.includes(st.status)) return;
-    playFrom(entries.findIndex((e) => e.item === item));
+    playFrom(entries.findIndex((e) => e.item === item), true);
   };
 
   // Le ⋯ n’apparaît que là où il porte quelque chose de plus que la file d’attente ; un mix fait

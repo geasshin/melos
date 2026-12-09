@@ -737,7 +737,7 @@ GET /api/mixes/<id> → {mix: MixSummary, tracks: [Track], catalog: [CatalogEntr
 CatalogEntry = titre de catalogue de /api/discoveries + position (sa place dans le mix entier,
                titres de la bibliothèque et découvertes confondus, dans l’ordre d’écoute)
                + in_library (id du titre si la bibliothèque l’a désormais, ISRC puis titre et
-               artiste, sinon null) et liked (son like, sinon null)
+               artiste, sinon null), liked (son like, sinon null) et muted (masqué, sinon null)
 MixSummary.track_count et .duration comptent les deux ; .covers prend les pochettes des découvertes
                par /api/image quand la bibliothèque en donne moins de quatre
 ```
