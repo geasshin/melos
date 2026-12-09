@@ -33,14 +33,17 @@ Rules (décision D9 du 9 décembre 2026, docs/ROADMAP.md):
                    the week's « Découverte » selection; none without network.
   Size: two and a half hours at the library's average duration, between 40 and 60 entries. A short
   share is filled by the fallback ladder: first what the other pools did not take, then the best
-  remaining library tracks (liked, played, artist affinity). Never a track of another mix of the day:
-  the daily mix is planned after the others and excludes their tracks. Fewer than 6 library tracks
+  remaining library tracks (liked, played, artist affinity). Never a track of "En boucle"; the tracks of
+  "Nouveautés" are left aside only when the library has enough to fill both (a brand-new library sits
+  entirely in "Nouveautés"). Fewer than 6 library tracks
   left: no daily mix. The two first entries are familiar (played these two weeks, or three times
   or more), two catalogue entries never follow each other, no artist twice in a row when avoidable.
 - Deterministic for a given (library, day): random.Random(f"{day}:{slot}").
 - Artist affinity = Σ plays exp(-age_days/14) + 2·likes + 0.5·tracks added in the last 30 days
   (+ a small base per track so a fresh library still ranks artists).
-- Slot 4 "Nouveautés" (kind 'recent'): tracks added in the last 21 days, newest first, if ≥ 5.
+- Slot 4 "Nouveautés" (kind 'recent'): the tracks added in the last 30 days or the 30 latest additions,
+  whichever set is larger, newest first, if ≥ 5 (so it stays while the library has 5 tracks, even when
+  nothing was added for a month). Distinct from the Radar, which follows artists, not the library.
 - Slot 6 "En boucle" (kind 'loop'): the most played tracks of the last 14 days, counting a play
   only when it completed or lasted more than 30 s (the rows `plays` already implies, see stats.py),
   ordered by play count, 30 at most, if ≥ 8.
@@ -70,7 +73,8 @@ ADDED_WEIGHT = 0.5
 BASE_PER_TRACK = 0.05
 AFFINITY_DAYS = 30
 
-RECENT_DAYS = 21
+RECENT_DAYS = 30
+RECENT_LATEST = 30
 RECENT_MIN = 5
 RECENT_SLOT = 4
 RECENT_HUE = 35
@@ -232,9 +236,13 @@ def _snapshot(app, day: str) -> dict:
         artist["affinity"] = round(affinity.get(artist["id"], 0.0), 6)
     ranked.sort(key=lambda a: (-a["affinity"], a["name_key"]))
 
+    # « Nouveautés » : ajoutés depuis un mois, ou les trente derniers ajouts, le plus grand des deux.
+    # La liste triée du plus récent rend les deux ensembles sous forme de préfixes : l'union est donc
+    # le plus long des deux préfixes.
     recent_cut = _iso(now - timedelta(days=RECENT_DAYS))
-    recent = sorted((t for t in tracks if (t.get("added_at") or "") >= recent_cut),
-                    key=lambda t: (t["added_at"], t["id"]), reverse=True)
+    newest = sorted(tracks, key=lambda t: (t.get("added_at") or "", t["id"]), reverse=True)
+    in_window = sum(1 for t in newest if (t.get("added_at") or "") >= recent_cut)
+    recent = newest[:max(in_window, RECENT_LATEST)]
 
     # « En boucle » : l'ordre est celui des écoutes, la fenêtre de quatorze jours est déjà posée.
     by_id = {t["id"]: t for t in tracks}
@@ -492,12 +500,19 @@ def _plan(snap: dict, catalog_pool: list[dict] | None = None) -> list[dict]:
     others: list[dict] = []
     if len(snap["recent"]) >= RECENT_MIN:
         others.append(_plan_row(RECENT_SLOT, "recent", "Nouveautés",
-                                "Ajoutés ces vingt et un derniers jours", None, snap["recent"]))
+                                "Les derniers ajouts à la bibliothèque", None, snap["recent"]))
     if len(snap["loop"]) >= LOOP_MIN:
         others.append(_plan_row(LOOP_SLOT, "loop", "En boucle",
                                 "Les plus écoutés des quatorze derniers jours", None, snap["loop"]))
 
-    excluded = {i for plan in others for i in plan["track_ids"] if isinstance(i, int)}
+    # « En boucle » ne partage jamais un titre avec le quotidien : c'est le double emploi qu'Aurélien a
+    # nommé. « Nouveautés » ne le prive de ses titres que si la bibliothèque a de quoi remplir les deux :
+    # une bibliothèque toute neuve est entière dans « Nouveautés » (ses 68 titres réels, le 9 décembre),
+    # et l'exclure laissait l'utilisateur sans mix quotidien pendant un mois.
+    loop_ids = {i for plan in others if plan["kind"] == "loop" for i in plan["track_ids"] if isinstance(i, int)}
+    recent_ids = {i for plan in others if plan["kind"] == "recent" for i in plan["track_ids"] if isinstance(i, int)}
+    free = sum(1 for t in snap["tracks"] if t["id"] not in loop_ids and t["id"] not in recent_ids)
+    excluded = loop_ids | recent_ids if free >= _daily_size(snap["tracks"]) else loop_ids
     daily = _daily_tracks(snap, excluded, catalog_pool or [])
     if not daily:
         return others

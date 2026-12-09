@@ -169,7 +169,8 @@ def test_daily_mix_never_shares_a_track_with_the_three_other_mixes(app, tmp_path
     loop = set(_entries(app, found["loop"]))
     recent = set(_entries(app, found["recent"]))
     selection = discoveries.get(app, discoveries.week(datetime.fromisoformat(DAY).date()))["items"]
-    assert loop == set(groups["loop"]) and recent == set(groups["recent"]) and selection
+    # D10 : « Nouveautés » prend aussi les trente derniers ajouts, donc au moins le groupe récent du décor.
+    assert loop == set(groups["loop"]) and recent >= set(groups["recent"]) and selection
 
     assert not library & loop, "un titre d'« En boucle » dans le mix quotidien"
     assert not library & recent, "un titre de « Nouveautés » dans le mix quotidien"
@@ -219,17 +220,31 @@ def test_small_library_takes_what_there_is_and_borrows_nothing(app, tmp_path):
         _plays(app, track_id, 2)
     rest = [_add(app, tmp_path, f"Petit {i % 3}", f"Reste {i}") for i in range(12)]
     found = _mixes(app)
-    assert set(found) == {"daily", "loop"}
+    # Les vingt titres sont neufs : « Nouveautés » les tient tous. Le quotidien les reprend (la
+    # bibliothèque n'a pas de quoi remplir les deux), mais jamais un titre d'« En boucle ».
+    assert set(found) == {"daily", "loop", "recent"}
     daily = found["daily"]
     assert daily["name"] == "Mix quotidien"
     assert sorted(_entries(app, daily)) == sorted(rest), "le mix prend ce qu'il reste, rien d'En boucle"
 
 
-def test_no_daily_mix_when_the_other_mixes_hold_the_whole_library(app, tmp_path):
-    # Bibliothèque toute neuve : « Nouveautés » prend tout, le quotidien n'a rien à lui et s'abstient.
-    for i in range(20):
-        _add(app, tmp_path, f"Neuf {i % 4}", f"Neuf {i}", added_days=2)
-    assert [m["kind"] for m in mixes.generate(app, DAY, force=True)] == ["recent"]
+def test_a_brand_new_library_still_has_a_daily_mix(app, tmp_path):
+    # Bibliothèque toute neuve : « Nouveautés » la tient entière. Le quotidien ne s'abstient plus, il
+    # reprend ces titres : c'était le cas réel d'Aurélien le 9 décembre (68 titres, tous de moins de
+    # trois semaines), qui n'aurait eu aucun mix quotidien pendant un mois.
+    ids = [_add(app, tmp_path, f"Neuf {i % 4}", f"Neuf {i}", added_days=2) for i in range(20)]
+    found = {m["kind"]: m for m in mixes.generate(app, DAY, force=True)}
+    assert set(found) == {"daily", "recent"}
+    assert set(_entries(app, found["daily"])) <= set(ids)
+
+
+def test_no_daily_mix_when_en_boucle_holds_the_whole_library(app, tmp_path):
+    # « En boucle » ne cède jamais un titre au quotidien : s'il tient tout, le quotidien s'abstient.
+    ids = [_add(app, tmp_path, f"Vieux {i % 2}", f"Vieux {i}", added_days=90) for i in range(8)]
+    for track_id in ids:
+        _plays(app, track_id, 3)
+    kinds = [m["kind"] for m in mixes.generate(app, DAY, force=True)]
+    assert "daily" not in kinds and "loop" in kinds
 
 
 def test_mixes_drawn_by_the_old_code_are_redrawn(app, tmp_path):
