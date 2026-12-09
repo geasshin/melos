@@ -88,7 +88,7 @@ GET /api/albums/<int:album_id>/export.m3u              playlist M3U de l’album
 
 ```text
 GET /api/mixes                               mix du jour et mix de la semaine
-GET /api/mixes/<int:mix_id>                  un mix et ses morceaux
+GET /api/mixes/<int:mix_id>                  un mix, ses morceaux et ses découvertes (`catalog`)
 POST /api/mixes/regenerate                   recalcule les mix maintenant
 GET /api/custom-mixes                        liste les mix d’artistes
 POST /api/custom-mixes                       crée un mix d’artistes (`{name, artist_ids}`)
@@ -388,8 +388,8 @@ garde le titre, l'artiste et la durée du moment. L'historique et le bilan annue
 
 Un morceau qui entre dans la bibliothèque est aimé d'office (`liked = 1`) : le like ne sert plus à
 ajouter un titre, seulement à retirer de la lecture sans effacer le fichier. Exception : le radar,
-qui reste une boîte de suggestions (`liked = 0` tant que rien n'est aimé). Le mix « Redécouvertes »
-se fonde désormais sur l'écoute et non sur le like.
+qui reste une boîte de suggestions (`liked = 0` tant que rien n’est aimé). Le mix « Redécouvertes »,
+retiré par D9, se fondait sur l’écoute et non sur le like.
 
 ## Notices
 
@@ -678,6 +678,29 @@ les plus écoutés du mois, figée comme celle de l’année. Un mois invalide r
 Le mix « En boucle » est le créneau 6 des mixes quotidiens (`kind: "loop"`) : les titres les plus
 écoutés des quatorze derniers jours, une écoute comptant si elle est terminée ou dure plus de 30 s,
 30 titres au plus, seulement à partir de 8.
+
+Un seul « Mix quotidien » depuis D9 (9 décembre 2026) : créneau 1, `kind: "daily"`,
+`seed_artist_id: null`, nom fixe. Les créneaux 2 et 3 (« Mix quotidien 2 » et 3) et le 5
+(« Redécouvertes », `kind: "rediscover"`) n’existent plus ; un jour tiré par l’ancien code est retiré
+à la première lecture. Le mix vise deux heures et demie à la durée moyenne de la bibliothèque, entre 40
+et 60 entrées, par parts : un tiers de titres écoutés ces quatorze jours, jamais un titre d’« En
+boucle » ; un quart de titres aimés écoutés trois fois ou plus, mais pas depuis soixante jours ; un quart
+de titres entamés une ou deux fois et de titres jamais écoutés d’un artiste aimé dont moins de la moitié
+des titres a été écoutée ; un sixième de découvertes du catalogue (artistes liés, jamais un titre de la
+sélection de la semaine), aucune sans réseau. Une part courte se complète par ce que les autres parts
+n’ont pas pris, puis par les meilleurs titres libres ; jamais par un titre d’un autre mix du jour.
+Moins de 6 titres libres : pas de mix quotidien. Les deux premières entrées sont des titres familiers,
+deux découvertes ne se suivent jamais. Tirage figé par la date (`random.Random("<jour>:1")`).
+
+```text
+GET /api/mixes/<id> → {mix: MixSummary, tracks: [Track], catalog: [CatalogEntry]}
+CatalogEntry = titre de catalogue de /api/discoveries + position (sa place dans le mix entier,
+               titres de la bibliothèque et découvertes confondus, dans l’ordre d’écoute)
+MixSummary.track_count et .duration comptent les deux
+```
+
+Le champ `track_ids` de la table `mixes` porte des identifiants de titres et, pour une découverte, un
+objet `{"catalog": titre de catalogue}` à sa place dans l’ordre.
 
 Les découvertes sont une sélection hebdomadaire de titres du catalogue absents de la bibliothèque :
 5 artistes de plus forte affinité, leurs artistes liés (Deezer), 2 à 3 titres populaires par artiste,

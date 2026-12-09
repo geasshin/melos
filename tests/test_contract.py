@@ -265,9 +265,14 @@ def world(app, tmp_path):
     custom = custom_mixes.create(app, "Mix PNL", [artist])
     custom_mix = int(custom["id"])
 
-    mixes.generate(app, local_day())
+    # Trois titres tout neufs ne font aucun mix du jour (D9 : moins de six titres hors des autres mix).
+    # La route se vérifie donc sur une ligne posée à la main, de la forme qu'écrit `mixes.generate`.
+    assert mixes.generate(app, local_day()) == []
     with app.db() as conn:
-        mix = int(conn.execute("SELECT id FROM mixes ORDER BY id LIMIT 1").fetchone()[0])
+        mix = int(conn.execute(
+            "INSERT INTO mixes (day, slot, kind, name, subtitle, seed_artist_id, track_ids, created_at) "
+            "VALUES (?, 1, 'daily', 'Mix quotidien', 'PNL', NULL, ?, ?)",
+            (local_day(), json.dumps([track, other]), db.now_iso())).lastrowid)
         done_dl = dlqueue.create_download(conn, source="search", title="DA", artist="PNL",
                                           video_id="vid-da", status="done", track_id=track)
         queued_dl = dlqueue.create_download(conn, source="search", title="En attente", artist="PNL")

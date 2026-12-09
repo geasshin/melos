@@ -251,7 +251,8 @@ def test_mix_routes(app, client, tmp_path):
     status, body = client.get("/api/mixes")
     assert status == 200 and body["items"] == [] and body["day"] == local_day()
 
-    _library(app, tmp_path, {"Alpha": 8, "Bravo": 8, "Charlie": 8})
+    _library(app, tmp_path, {"Alpha": 8, "Bravo": 8, "Charlie": 8}, added_at=_iso_days_ago(60))
+    _library(app, tmp_path, {"Delta": 5})
     status, body = client.get("/api/mixes")
     assert status == 200 and [m["name"] for m in body["items"]] == ["Mix quotidien", "Nouveautés"]
     mix = body["items"][0]

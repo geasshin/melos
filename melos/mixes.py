@@ -86,6 +86,9 @@ STARTED_MAX_PLAYS = 2
 FAMILIAR_MIN_PLAYS = 3
 EXPLORED_MAX_SHARE = 0.5
 LIBRARY_POOLS = ("rotation", "neglected", "explore")
+# Les créneaux d'avant D9 (« Mix quotidien 2 » et 3, « Redécouvertes ») : un jour qui en porte encore
+# un a été tiré par l'ancien code, on le refait plutôt que de garder trois mix jusqu'à minuit.
+LEGACY_SLOTS = (2, 3, 5)
 
 
 # ---------------------------------------------------------------- helpers
@@ -561,13 +564,6 @@ def _summary(conn: sqlite3.Connection, row: sqlite3.Row | dict, music_dir) -> di
     return _summary_from_tracks(conn, row, tracks, catalog)
 
 
-def _summaries(app, day: str) -> list[dict]:
-    music_dir = app.music_dir()
-    with app.db() as conn:
-        rows = conn.execute("SELECT * FROM mixes WHERE day = ? ORDER BY slot", (day,)).fetchall()
-        return [_summary(conn, row, music_dir) for row in rows]
-
-
 # ---------------------------------------------------------------- public API
 
 def affinity_artists(app, limit: int = 5) -> list[dict]:
@@ -581,11 +577,7 @@ def affinity_artists(app, limit: int = 5) -> list[dict]:
 
 
 def ensure_today(app) -> list[dict]:
-    day = local_day()
-    existing = _summaries(app, day)
-    if existing:
-        return existing
-    return generate(app, day)
+    return generate(app, local_day())
 
 
 def generate(app, day: str, force: bool = False) -> list[dict]:
@@ -594,7 +586,7 @@ def generate(app, day: str, force: bool = False) -> list[dict]:
     if not force:
         with app.db() as conn:
             rows = conn.execute("SELECT * FROM mixes WHERE day = ? ORDER BY slot", (day,)).fetchall()
-            if rows:
+            if rows and not any(row["slot"] in LEGACY_SLOTS for row in rows):
                 return [_summary(conn, row, music_dir) for row in rows]
 
     snap = _snapshot(app, day)
