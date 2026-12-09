@@ -285,6 +285,11 @@ POST /api/downloads                    {…, like: true|false} → {download}
                                          retire jamais un like.
 ```
 
+Un lot (`POST /api/downloads/batch`, `POST /api/albums/download`) traite un titre déjà dans la
+bibliothèque comme un titre qu’il télécharge : il reçoit le like de la source (album et spotify :
+aimé), et pour un album, la fiche d’album de ce titre est aimée aussi. Une écoute de passage déjà
+là n’est donc jamais laissée à la rétention par le geste qui demandait de la garder.
+
 Une écoute de passage (`liked = 0`, source autre qu’`import`) est effacée par la rétention quand
 `MAX(liked_at, added_at, last_played_at)` dépasse `radar_days` (30 par défaut) : seul un like, un
 fichier importé ou une place dans une playlist à soi la garde.

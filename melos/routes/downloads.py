@@ -8,7 +8,9 @@ POST   /api/downloads/batch           {source: 'spotify'|'album', items: [{title
                                        playlist_name?: str, playlist_id?: int}
                                       → {"playlist_id", "queued", "already_in_library", "already_queued",
                                          "download_ids"}
-                                      Tracks already in the library are added to the playlist right away;
+                                      Tracks already in the library are added to the playlist right away
+                                      and take the like of the source (album and spotify: liked; an
+                                      album also likes the album of each such track);
                                       tracks already waiting in the queue are not queued twice.
 GET    /api/downloads?scope=active|recent   → {"items": [Download], "active": int, "choice": int, "errors": int}
 GET    /api/downloads/<id>            → {"download": Download}
@@ -121,6 +123,13 @@ def _queue_batch(app, source: str, items: list, playlist_name=None, playlist_id=
             found = dlqueue.find_existing_track(conn, isrc=isrc, title=title, artist=artist)
             if found:
                 already += 1
+                # Un titre déjà là reçoit le like de la source, comme un titre téléchargé : sinon une
+                # écoute de passage reste hors de la bibliothèque et la rétention l'efface trente
+                # jours plus tard, alors qu'on vient de demander l'album ou la playlist entière.
+                dlqueue.apply_liked(conn, found, dlqueue.default_liked(source))
+                if source == "album":
+                    row = conn.execute("SELECT album_id FROM tracks WHERE id = ?", (found,)).fetchone()
+                    dlqueue.like_album(conn, row["album_id"] if row else None)
                 if pid:
                     playlists.add_tracks(conn, pid, [found], internal=True)
                 continue
