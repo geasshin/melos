@@ -32,12 +32,14 @@ Contract (see docs/contrat.md § Suivi et radar):
         source <> 'import', in no playlist of kind 'user', and a freshness
         MAX(liked_at, added_at, last_played_at) older than the delay. The file goes to the Mac's
         Trash and the row is deleted via models.delete_track(delete_file=True).
-        A like, an import or a place in a user playlist keeps the track; a recent listen restarts the
-        delay. kept_liked counts the liked radar tracks the rule spares. The file guard of
-        models.can_delete_file still decides whether the file goes with the row.
+        A like, an import, a place in a user playlist or a liked album keeps the track; a recent
+        listen restarts the delay. kept_liked counts the liked radar tracks the rule spares. The file
+        guard of models.can_delete_file still decides whether the file goes with the row.
     radar_view(app) -> {"playlist_id", "retention_days", "last_check_at", "job": JobBoard state|None,
-                        "tracks": [Track + {"days_left": int}], "releases": [Release] (latest 30),
+                        "tracks": [Track + {"days_left": int|None}], "releases": [Release] (latest 30),
                         "artists": liked_artists(app)}
+        days_left reads the retention's own rule (EXPIRING_SQL, FRESHNESS_SQL): the delay minus the
+        whole days since the freshness, None for a track the retention will never take.
     discography(app, artist_id) -> {"artist_id", "deezer_id", "items": [Album + {"in_library": bool,
                                     "album_id": int|None, "cover": proxied url}]}
 
@@ -69,6 +71,12 @@ FRESHNESS_SQL = "MAX(COALESCE(t.liked_at, ''), t.added_at, COALESCE(t.last_playe
 # Une place dans une playlist à soi garde un morceau, même très vieux et jamais aimé.
 USER_PLAYLIST_SQL = ("SELECT pt.track_id FROM playlist_tracks pt "
                      "JOIN playlists p ON p.id = pt.playlist_id WHERE p.kind = 'user'")
+# Ce que la rétention finira par prendre si rien ne le rafraîchit : une écoute de passage, ni aimée,
+# ni importée, ni rangée dans une playlist à soi, ni dans un album aimé (ce n'est plus une écoute de
+# passage). La rétention et le délai affiché par le Radar lisent cette seule règle.
+EXPIRING_SQL = ("COALESCE(t.liked, 0) = 0 AND t.source <> 'import' "
+                f"AND t.id NOT IN ({USER_PLAYLIST_SQL}) "
+                "AND COALESCE((SELECT liked FROM albums WHERE id = t.album_id), 0) = 0")
 
 
 # ---------------------------------------------------------------- helpers
@@ -415,12 +423,7 @@ def apply_retention(app, days: int | None = None) -> dict:
         # Une écoute de passage n'a rien à faire dans la bibliothèque au bout du délai : elle n'est
         # ni aimée, ni importée, ni rangée dans une playlist, et rien ne l'a rafraîchie.
         rows = db.rows(conn.execute(
-            f"SELECT t.id FROM tracks t "
-            f"WHERE COALESCE(t.liked, 0) = 0 AND t.source <> 'import' "
-            f"AND {FRESHNESS_SQL} < ? AND t.id NOT IN ({USER_PLAYLIST_SQL}) "
-            # Un titre qui appartient à un album aimé n'est pas une écoute de passage : il reste.
-            f"AND COALESCE((SELECT liked FROM albums WHERE id = t.album_id), 0) = 0",
-            (cutoff,)))
+            f"SELECT t.id FROM tracks t WHERE {EXPIRING_SQL} AND {FRESHNESS_SQL} < ?", (cutoff,)))
         liked_rows = db.rows(conn.execute(
             f"SELECT t.id FROM tracks t WHERE t.source = 'radar' AND t.liked = 1 "
             f"AND {FRESHNESS_SQL} < ?",
@@ -448,8 +451,8 @@ def radar_view(app) -> dict:
         meta: dict[int, dict] = {}
         if ids:
             for row in conn.execute(
-                    f"SELECT id, liked, liked_at, added_at FROM tracks WHERE id IN ({', '.join('?' for _ in ids)})",
-                    ids).fetchall():
+                    f"SELECT t.id, {FRESHNESS_SQL} AS fresh, ({EXPIRING_SQL}) AS expiring FROM tracks t "
+                    f"WHERE t.id IN ({', '.join('?' for _ in ids)})", ids).fetchall():
                 meta[row["id"]] = dict(row)
         tracks = models.get_tracks(conn, ids, music_dir)
         last_check = conn.execute(
@@ -462,10 +465,11 @@ def radar_view(app) -> dict:
     enriched: list[dict] = []
     for track in tracks:
         row = meta.get(track["id"], {})
-        if row.get("liked"):
-            days_left = None
+        if not row.get("expiring"):
+            days_left = None  # la rétention ne le prendra pas : aimé, rangé dans une playlist, album aimé
         else:
-            stamp = _parse_iso(row.get("liked_at") or row.get("added_at"))
+            # Même fraîcheur que la rétention : un like, un ajout ou une écoute relancent le délai.
+            stamp = _parse_iso(row.get("fresh"))
             days_left = retention if stamp is None else retention - (now - stamp).days
         enriched.append({**track, "days_left": days_left})
 

@@ -544,6 +544,40 @@ def test_radar_view_days_left(app):
     assert view["job"] is None and view["releases"] == []
 
 
+def test_radar_days_left_follows_the_retention_rule(app, moved_to_trash):
+    """Audit du 9 décembre, constat 10 : le délai du Radar lit la règle de la rétention. Un titre écouté
+    hier repart pour trente jours ; un titre rangé dans une playlist à soi ou dans un album aimé n'a
+    pas de délai (la rétention ne le prendra pas) ; un titre à 0 jour est bien celui qu'elle efface."""
+    music = app.music_dir()
+
+    def radar_track(name, album=None):
+        path = music / f"{name}.m4a"
+        path.write_bytes(b"fake audio")
+        return add_track(app, path, name, "Artiste Radar", album, source="radar", liked=0,
+                         added_at=_iso_days_ago(40), managed=1)
+
+    heard = radar_track("ecoute hier")
+    in_playlist = radar_track("dans une playlist")
+    in_album = radar_track("album aime", album="Album aimé")
+    expired = radar_track("oublie")
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET last_played_at = ?, play_count = 1 WHERE id = ?",
+                     (_iso_days_ago(1.2), heard))
+        conn.execute("UPDATE albums SET liked = 1, liked_at = ? WHERE title = 'Album aimé'", (_iso_days_ago(40),))
+        mine = playlists.create(conn, "La mienne")
+        playlists.add_tracks(conn, mine, [in_playlist])
+        playlists.add_tracks(conn, db.radar_playlist_id(conn), [heard, in_playlist, in_album, expired],
+                             internal=True)
+
+    days = {t["id"]: t["days_left"] for t in follows.radar_view(app)["tracks"]}
+    assert days == {heard: 29, in_playlist: None, in_album: None, expired: -10}
+
+    assert follows.apply_retention(app)["deleted"] == 1
+    with app.db() as conn:
+        left = {r[0] for r in conn.execute("SELECT id FROM tracks").fetchall()}
+    assert left == {heard, in_playlist, in_album}
+
+
 # ---------------------------------------------------------------- discography
 
 def test_discography_marks_albums_in_the_library(app, tmp_path):

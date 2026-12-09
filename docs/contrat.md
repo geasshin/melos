@@ -292,7 +292,13 @@ là n’est donc jamais laissée à la rétention par le geste qui demandait de 
 
 Une écoute de passage (`liked = 0`, source autre qu’`import`) est effacée par la rétention quand
 `MAX(liked_at, added_at, last_played_at)` dépasse `radar_days` (30 par défaut) : seul un like, un
-fichier importé ou une place dans une playlist à soi la garde.
+fichier importé, une place dans une playlist à soi ou un album aimé la garde.
+
+Le délai que montre le Radar (`days_left` de chaque titre de `GET /api/radar`) lit cette même règle
+(`follows.EXPIRING_SQL` et `FRESHNESS_SQL`) : `radar_days` moins les jours entiers écoulés depuis cette
+fraîcheur, donc une écoute relance le délai, et 0 ou moins veut dire que le prochain passage l’efface.
+Il vaut `null` pour un titre que la rétention ne prendra pas : aimé, rangé dans une playlist à soi ou
+dans un album aimé.
 
 ### Aimer un artiste (schéma 16, décision du 9 décembre 2026)
 
