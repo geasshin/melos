@@ -29,6 +29,15 @@ Rôles fixes, quelle que soit la collection : soleil = ce qui joue (rangée en c
 
 ## La bande, signature
 
+> **Retirée le 9 décembre 2026, décision d’Aurélien.** Le motif des trois bandes quitte l’application, le
+> logo change avec lui, et la section qui suit ne décrit plus qu’un état passé. Rien de ce motif ne doit
+> être employé dans un écran neuf : ni dans une pochette de remplacement, ni dans un chargement, ni dans
+> un en-tête, ni dans une pastille. La nouvelle direction est à écrire (chantier G7 de `docs/ROADMAP.md`).
+> Ce qui survit pour l’instant, faute de remplaçant, est listé dans la section : pochette sans image,
+> indicateur de chargement, états vides. Le noir et le graphite, la typographie et l’encre d’accent, eux,
+> ne bougent pas.
+
+
 Trois traits horizontaux d’épaisseur décroissante (3 : 2 : 1), trois encres.
 
 - Une collection reçoit sa bande de `bandFor()` (`static/js/fmt.js`) : l’encre principale vient de la teinte (mix, 0 à 359, fournie par le serveur) ou d’un hachage du nom (playlist, album) ; les deux autres sont décalées de deux et quatre rangs dans la liste des six encres. Même nom, même bande, d’un jour à l’autre.
