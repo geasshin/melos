@@ -35,6 +35,10 @@
   .pp-drop.over { border-color: var(--focus); color: var(--ink); background: var(--surface); }
   /* Le pointeur au-dessus du panneau : son bord s’allume, c’est là que le titre va tomber. */
   .panel.drop-over { outline: 2px solid var(--focus); outline-offset: -2px; }
+  /* H4 : une carte d’album ou de playlist glissée vers le panneau. Dès le départ du geste, le panneau
+     montre qu’il accepte (même liseré, en pointillé) ; au-dessus de lui, il s’allume franchement. */
+  .panel.page-drop-ready { outline: 2px dashed var(--line-2); outline-offset: -2px; }
+  .panel.page-drop-ready.drop-over { outline: 2px solid var(--focus); }
 
   /* Le titre qui vient d’arriver s’allume un instant, puis s’éteint. */
   .panel-page .trow.fresh { background: var(--raised-2); }
