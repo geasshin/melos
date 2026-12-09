@@ -4,7 +4,7 @@
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
-import { useApi, TrackList, TrackRow, Cover, Ring, Loader, ErrorNotice, PlayButton, bandStyle, KeptMark } from '../ui.js';
+import { useApi, TrackList, TrackRow, Cover, Ring, Loader, ErrorNotice, PlayButton, bandStyle, KeptMark, MixArt } from '../ui.js';
 import { openSheet, toast, toastError } from '../store.js';
 import { keepMenuItem, localMix, supported as offlineSupported } from '../offline.js';
 import * as player from '../player.js';
@@ -228,7 +228,7 @@ export function MixView({ params }) {
       <div class="hero-tint"></div>
       <div class=${'jcard' + (b.light ? ' light' : '')}>
         ${daily ? html`<div class="n">${String(mix.slot).padStart(2, '0')}</div><div class="k">Mix</div>` : html`<div class="k big">${mix.name}</div>`}
-        <div class="band"><i></i><i></i><i></i></div>
+        <${MixArt} seed=${mix.id} />
       </div>
       <div class="info">
         <h1>${mix.name}</h1>

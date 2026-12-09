@@ -4,7 +4,7 @@ import { html, useState, useEffect } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
 import { toast, toastError, bumpLibrary } from '../store.js';
-import { useApi, TrackRow, Tile, Section, Loader, ErrorNotice, PlayButton, Empty, Band, BusyLabel } from '../ui.js';
+import { useApi, TrackRow, Tile, Section, Loader, ErrorNotice, PlayButton, Empty, BusyLabel } from '../ui.js';
 import * as player from '../player.js';
 import { link } from '../router.js';
 import { relDays, fmtDay } from '../fmt.js';
@@ -53,7 +53,6 @@ export function RadarView() {
       </div>
       <div class="info">
         <h1>Radar</h1>
-        <${Band} seed="Radar" />
         ${data.last_check_at && html`<div class="meta">Dernière vérification : ${relDays(data.last_check_at)}</div>`}
         <div class="actions">
           <${PlayButton} label="Lire le radar" onClick=${() => player.playList(tracks, 0, context)} />

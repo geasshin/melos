@@ -43,7 +43,7 @@ async (page) => {
       meta: vis(q('.hero .meta')) ? q('.hero .meta').innerText.trim() : null,
       foot: vis(q('.tracks-foot')) ? q('.tracks-foot').innerText.trim() : null,
       kind: vis(q('.hero .kind')),
-      bands: [...document.querySelectorAll('.view .band')].filter(vis).length,
+      bands: [...document.querySelectorAll('.band, .band-chip, .band-run')].filter(vis).length,
       emptyBtns: [...document.querySelectorAll('.empty .btn')].filter(vis).map((b) => b.innerText.trim()),
       emptyMore: vis(q('.empty .icon-btn[aria-label="Plus d’options"]')),
       heroButtons: [...document.querySelectorAll('.hero button, .hero a.icon-btn')].filter(vis).length,
@@ -109,7 +109,7 @@ async (page) => {
     g = await geo();
     axis(g, 'playlist vide');
     assert(!g.kind, 'playlist vide : l’étiquette « Playlist » est encore affichée');
-    assert(g.bands <= 1, `playlist vide : ${g.bands} bandes à l’écran, une au plus`);
+    assert(g.bands === 0, `playlist vide : ${g.bands} bande(s) à l’écran, le motif a quitté l’interface (G7)`);
     assert(g.heroButtons === 0, `playlist vide : ${g.heroButtons} boutons restent dans l’en-tête`);
     assert(g.emptyBtns.length === 1 && g.emptyBtns[0] === 'Ajouter des titres', `playlist vide : actions ${JSON.stringify(g.emptyBtns)}, attendu une seule, « Ajouter des titres »`);
     assert(g.emptyMore, 'playlist vide : le ⋯ manque à côté de l’action');
@@ -128,7 +128,7 @@ async (page) => {
     g = await geo();
     axis(g, 'playlist remplie');
     assert(!g.kind, 'playlist remplie : l’étiquette « Playlist » est encore affichée');
-    assert(g.bands <= 1, `playlist remplie : ${g.bands} bandes à l’écran, une au plus`);
+    assert(g.bands === 0, `playlist remplie : ${g.bands} bande(s) à l’écran, le motif a quitté l’interface (G7)`);
     assert(g.heroButtons === 3, `playlist remplie : ${g.heroButtons} boutons dans l’en-tête, attendu trois (ajouter, lire, ⋯)`);
     log.push({ ecran: 'playlist remplie', bandes: g.bands, boutons: g.heroButtons });
   } finally {

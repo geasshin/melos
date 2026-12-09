@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { ui, useStore } from './store.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
-import { bandFor, fmtTime } from './fmt.js';
+import { bandFor, fmtTime, hashString } from './fmt.js';
 import { back as goBack, forward as forwardHistory, link, navigate } from './router.js';
 import { trackMenu } from './actions.js';
 import { connection } from './api.js';
@@ -53,17 +53,39 @@ export function useApi(path, { deps = [], watchLibrary = true, offline = null } 
 }
 
 // ------------------------------------------------------------------ briques visuelles
-// Les trois encres de `bandFor()` passent en variables sur le porteur : le CSS peint les traits
-// (melos.css, § bande). La vue ne connaît que la graine ou la teinte.
+// Les trois encres de `bandFor()` passent en variables sur le porteur : le CSS peint la jaquette d’un mix
+// et la pochette de remplacement. La vue ne connaît que la graine ou la teinte. (Le motif à trois bandes
+// qui leur a donné leur nom a quitté l’interface en G7.)
 export const bandStyle = (b) => ({ '--lead': b.lead, '--second': b.second, '--third': b.third });
 
-export function Band({ seed, hue, class: cls = '' }) {
-  const b = bandFor(hue !== undefined && hue !== null ? hue : seed);
-  return html`<div class=${'band ' + cls} aria-hidden="true" style=${bandStyle(b)}><i></i><i></i><i></i></div>`;
+// Le dessin d’une jaquette de mix (G7) : des disques, un anneau et une trame de points sur l’aplat vif du
+// mix, dans ses deux autres encres et en noir. Déterministe : la graine est l’identifiant du mix, le même
+// mix donne le même dessin à chaque affichage, et deux mix voisins ne se ressemblent pas. Les formes sont
+// grandes et peu nombreuses : elles se lisent encore quand la jaquette rétrécit.
+function seeded(seed) {
+  let a = hashString(String(seed)) || 1;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-export function BandChip({ seed, hue }) {
-  const b = bandFor(hue !== undefined && hue !== null ? hue : seed);
-  return html`<span class="band-chip" aria-hidden="true" style=${bandStyle(b)}><i></i><i></i><i></i></span>`;
+export function MixArt({ seed }) {
+  const r = seeded(seed);
+  const between = (lo, hi) => lo + (hi - lo) * r();
+  const left = r() < 0.5;
+  // La grande forme : un disque plein, bas, à droite ou à gauche ; l’anneau s’y accroche sur un bord.
+  const big = { x: left ? between(14, 36) : between(64, 86), y: between(82, 98), r: between(28, 36) };
+  const ang = between(-2.6, -0.5) + (left ? 0 : Math.PI / 2.6);
+  const ring = { x: big.x + Math.cos(ang) * big.r * 0.95, y: big.y + Math.sin(ang) * big.r * 0.95, r: between(9, 14) };
+  // Un disque noir, petit, de l’autre côté ; une trame de points en haut, du côté libre du numéro.
+  const dot = { x: left ? between(70, 86) : between(12, 30), y: between(84, 104), r: between(4.5, 7.5) };
+  const cols = 4 + Math.floor(r() * 2); const rows = 3 + Math.floor(r() * 2);
+  const gx = between(56, 92 - cols * 6.4); const gy = between(10, 22);
+  const grid = [];
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) grid.push([gx + i * 6.4, gy + j * 6.4]);
+  return html`<svg class="mixart" viewBox="0 0 100 116" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <circle cx=${big.x} cy=${big.y} r=${big.r} fill="var(--second)" />
+    <circle cx=${ring.x} cy=${ring.y} r=${ring.r} fill="none" stroke="var(--third)" stroke-width="5" />
+    <circle cx=${dot.x} cy=${dot.y} r=${dot.r} fill="#111214" />
+    <g fill="currentColor">${grid.map(([x, y]) => html`<circle cx=${x} cy=${y} r="1.7" />`)}</g>
+  </svg>`;
 }
 
 export function Cover({ src, title = '', seed, round = false, class: cls = '', eager = false }) {
@@ -75,8 +97,7 @@ export function Cover({ src, title = '', seed, round = false, class: cls = '', e
   const b = bandFor(seed || title);
   const letter = (title || '?').trim().charAt(0) || '?';
   return html`<div class=${`cover ph-box ${b.light ? 'light ' : ''}${round ? 'round' : ''} ${cls}`} style=${bandStyle(b)}>
-    <div class="ph"><div class="band"><i></i><i></i><i></i></div>
-    <b>${letter}</b></div></div>`;
+    <div class="ph"><b>${letter}</b></div></div>`;
 }
 
 export function Section({ title, more, href, children, id }) {
@@ -87,7 +108,7 @@ export function Section({ title, more, href, children, id }) {
 }
 
 export function Loader({ text = 'Chargement…' }) {
-  return html`<div class="loader" role="status"><div class="band-run"><i></i><i></i><i></i></div><span>${text}</span></div>`;
+  return html`<div class="loader" role="status"><${Ring} indeterminate size=${22} /><span>${text}</span></div>`;
 }
 
 export function ErrorNotice({ error, retry }) {
@@ -106,7 +127,7 @@ export function ErrorNotice({ error, retry }) {
 }
 
 export function Empty({ title, text, children }) {
-  return html`<div class="empty"><${Band} seed=${title} /><h2>${title}</h2>${text && html`<p>${text}</p>`}
+  return html`<div class="empty"><h2>${title}</h2>${text && html`<p>${text}</p>`}
     ${children && html`<div class="actions">${children}</div>`}</div>`;
 }
 
@@ -256,17 +277,21 @@ export function TrackList({ tracks, context, numbered = false, showCover = true,
 }
 
 // ------------------------------------------------------------------ tuiles
-// Image d’une collection (playlist, mix d’artistes), la même sur la carte et sur la page : l’image
-// choisie à la main d’abord ; sinon les photos des artistes, en une à quatre cases ; sinon quatre
-// pochettes en mosaïque ; sinon la première pochette, ou la bande de couleur au nom.
+// Image d’une collection (playlist, mix d’artistes), la même partout où elle s’affiche (liste, barre
+// latérale, feuille d’ajout, panneau, en-tête) : l’image choisie à la main d’abord ; sinon les photos des
+// artistes, en une à quatre cases ; sinon la mosaïque des pochettes de ses premiers albums (G7) : quatre en
+// deux sur deux, trois avec la quatrième case en surface, deux en moitiés ; sinon la pochette seule, ou la
+// pochette de remplacement à l’initiale.
 export function Artwork({ image, pictures, covers, name, eager = false }) {
   const tile = (src) => html`<img src=${src} alt="" loading=${eager ? 'eager' : 'lazy'} decoding="async" />`;
   if (image) return html`<${Cover} src=${image} title=${name} seed=${name} eager=${eager} />`;
   const p = (pictures || []).filter(Boolean).slice(0, 4);
   if (p.length > 1) return html`<div class=${'cover mosaic n' + p.length}>${p.map(tile)}</div>`;
   if (p.length === 1) return html`<${Cover} src=${p[0]} title=${name} seed=${name} eager=${eager} />`;
-  const c = (covers || []).filter(Boolean);
-  if (c.length >= 4) return html`<div class="cover mosaic n4">${c.slice(0, 4).map(tile)}</div>`;
+  const c = (covers || []).filter(Boolean).slice(0, 4);
+  if (c.length === 4) return html`<div class="cover mosaic n4">${c.map(tile)}</div>`;
+  if (c.length === 3) return html`<div class="cover mosaic n4 short">${c.map(tile)}<i></i></div>`;
+  if (c.length === 2) return html`<div class="cover mosaic n2">${c.map(tile)}</div>`;
   return html`<${Cover} src=${c[0]} title=${name} seed=${name} eager=${eager} />`;
 }
 
@@ -288,7 +313,7 @@ export function MixCard({ mix }) {
   return html`<a class="mixcard" href=${link('/mix/' + mix.id)} style=${bandStyle(b)}>
     <div class=${'jcard' + (b.light ? ' light' : '')}>
       ${n ? html`<div class="n">${n}</div><div class="k">${label}</div>` : html`<div class="k big">${mix.name}</div>`}
-      <div class="band"><i></i><i></i><i></i></div>
+      <${MixArt} seed=${mix.id} />
       <div class="covers">${(mix.covers || []).slice(0, 3).map((c) => html`<${Cover} src=${c} />`)}</div>
     </div>
     <div><div class="t">${mix.name}</div><div class="s">${mix.subtitle || ''}</div></div>

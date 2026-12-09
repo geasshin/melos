@@ -5,7 +5,7 @@ import { ui, useStore } from './store.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
 import * as actions from './actions.js';
-import { Cover, BandChip, Ring } from './ui.js';
+import { Cover, Ring } from './ui.js';
 import { bandFor, fmtTime } from './fmt.js';
 import { link, navigate } from './router.js';
 import { panelStore, togglePanel, showLyrics, showQueue, QueueList, useWide } from './panel.js';
@@ -313,7 +313,7 @@ export function PlayerSheet() {
         <button class="icon-btn" onClick=${close} aria-label="Fermer la lecture en cours"><${Icon} name="chevron-down" /></button>
         ${phone
           ? html`<div class="ctx">${ctxName ? html`<b>${ctxName}</b>` : null}</div>`
-          : html`<div class="ctx">${ctxName ? html`<small>Depuis</small><b><${BandChip} seed=${s.context.name} hue=${s.context.hue} /><span>${s.context.name}</span></b>` : html`<b>Lecture en cours</b>`}</div>
+          : html`<div class="ctx">${ctxName ? html`<small>Depuis</small><b><span>${s.context.name}</span></b>` : html`<b>Lecture en cours</b>`}</div>
         ${more}`}
       </div>
       <div class="np-main">

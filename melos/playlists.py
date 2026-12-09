@@ -24,13 +24,15 @@ def _clean_name(name: Any) -> str:
 
 def playlist_json(conn: sqlite3.Connection, r: sqlite3.Row | dict) -> dict[str, Any]:
     d = dict(r)
+    # La mosaïque montre les quatre premiers albums entrés dans la playlist (G7) : l’ordre d’ajout fait
+    # foi, la position départage un ajout groupé. Réordonner au glisser ne la rebat donc pas.
     cover_list = [cover_url(c[0]) for c in conn.execute(
         f"""SELECT {TRACK_COVER_SQL} AS cover
            FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
            LEFT JOIN albums al ON al.id = t.album_id
            WHERE pt.playlist_id = ? AND {TRACK_COVER_SQL} IS NOT NULL
            GROUP BY {TRACK_COVER_SQL}
-           ORDER BY MIN(pt.position) LIMIT 4""", (d["id"],)).fetchall()]
+           ORDER BY MIN(pt.added_at), MIN(pt.position) LIMIT 4""", (d["id"],)).fetchall()]
     stats = conn.execute(
         """SELECT COUNT(*), COALESCE(SUM(t.duration), 0) FROM playlist_tracks pt
            JOIN tracks t ON t.id = pt.track_id WHERE pt.playlist_id = ?""", (d["id"],)).fetchone()

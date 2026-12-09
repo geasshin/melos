@@ -9,7 +9,7 @@ import { startRouter, link, forward as forwardHistory } from './router.js';
 import * as player from './player.js';
 import { playerStore, audio } from './player.js';
 import { refreshPlaylists, openCreate, addToPlaylist } from './actions.js';
-import { Cover } from './ui.js';
+import { Artwork } from './ui.js';
 import { SheetHost } from './sheets.js';
 import { MiniPlayer, PlayerBar, PlayerSheet } from './playerui.js';
 import { Panel, panelStore, TRACK_TYPE, endDrag } from './panel.js';
@@ -121,7 +121,7 @@ function Sidebar({ route }) {
       ${playlists.filter((p) => p.kind === 'user').map((p) => html`<a class=${'pl-item' + (ctx && ctx.type === 'playlist' && ctx.id === p.id ? ' playing' : '') + (overId === p.id ? ' drop-over' : '')} href=${link('/playlist/' + p.id)}
           aria-current=${route.name === 'playlist' && String(route.params.id) === String(p.id) ? 'page' : undefined}
           onDragEnter=${(e) => over(e, p)} onDragOver=${(e) => over(e, p)} onDragLeave=${(e) => leave(e, p)} onDrop=${(e) => drop(e, p)}>
-        <${Cover} src=${p.covers && p.covers[0]} title=${p.name} /><span class="ellipsis">${p.name}</span></a>`)}
+        <${Artwork} image=${p.image} covers=${p.covers} name=${p.name} /><span class="ellipsis">${p.name}</span></a>`)}
       ${!playlists.some((p) => p.kind === 'user') && html`<p class="muted side-empty">Aucune playlist pour l’instant.</p>`}
     </div>
     <div class="foot">
