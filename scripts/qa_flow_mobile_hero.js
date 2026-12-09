@@ -81,18 +81,19 @@ async (page) => {
   g = await geo();
   axis(g, 'artiste');
   const liked = await call('GET', `/api/tracks?artist=${ARTIST}&limit=1`);
+  // G8 : les titres likés sont un bloc de l’en-tête (cœur, nombre, libellé), sans fond ni cadre.
   const line = await p.evaluate(() => {
-    const a = document.querySelector('.artist-lib a');
+    const a = document.querySelector('.hero a.artist-likes');
     if (!a) return null;
     const b = a.getBoundingClientRect();
-    return { text: a.innerText.trim(), heart: !!a.querySelector('.lib-heart svg'), href: a.getAttribute('href'), bg: getComputedStyle(a.parentElement).backgroundColor, left: Math.round(b.left), width: Math.round(b.width) };
+    return { text: `${a.querySelector('.likes-num').textContent.trim()} ${a.querySelector('.likes-label').textContent.trim()}`, heart: !!a.querySelector('.likes-heart svg'), href: a.getAttribute('href'), bg: getComputedStyle(a).backgroundColor, left: Math.round(b.left), width: Math.round(b.width) };
   });
-  assert(line, 'artiste : la ligne des titres likés manque');
+  assert(line, 'artiste : le bloc des titres likés manque dans l’en-tête');
   const want = `${liked.total} titre${liked.total > 1 ? 's' : ''} liké${liked.total > 1 ? 's' : ''}`;
-  assert(line.text === want, `artiste : la ligne dit « ${line.text} », attendu « ${want} »`);
-  assert(line.heart, 'artiste : la ligne des titres likés n’a pas son cœur');
-  assert(line.bg === 'rgba(0, 0, 0, 0)', `artiste : la ligne des titres likés est encore dans un encadré (${line.bg})`);
-  await p.locator('.artist-lib a').tap();
+  assert(line.text === want, `artiste : le bloc dit « ${line.text} », attendu « ${want} »`);
+  assert(line.heart, 'artiste : le bloc des titres likés n’a pas son cœur');
+  assert(line.bg === 'rgba(0, 0, 0, 0)', `artiste : le bloc des titres likés est dans un encadré (${line.bg})`);
+  await p.locator('.hero a.artist-likes').tap();
   await p.waitForFunction((id) => location.hash.startsWith('#/bibliotheque') && location.hash.includes('artiste=' + id), ARTIST, { timeout: 10000 })
     .catch(() => { throw new Error(`artiste : la ligne des titres likés ne mène pas à leur liste (${line.href})`); });
   await p.waitForFunction(() => document.querySelectorAll('.trow').length > 0, null, { timeout: 10000 });

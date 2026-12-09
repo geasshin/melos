@@ -52,21 +52,21 @@ const VIEWS = {
 const TABS = [
   { name: 'home', path: '/', label: 'Accueil', icon: 'home-line', active: ['home', 'mix', 'customMix', 'radar', 'downloads', 'settings', 'queue', 'history', 'backup', 'files'] },
   { name: 'search', path: '/recherche', label: 'Recherche', icon: 'search', active: ['search'] },
-  { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'library', active: ['library', 'album', 'deezerAlbum', 'artist', 'playlist', 'spotify', 'device'] },
+  { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'heart', iconOn: 'heart-fill', active: ['library', 'album', 'deezerAlbum', 'artist', 'playlist', 'spotify', 'device'] },
 ];
 
 // Trois onglets et, au bout, le + qui crée d’un geste (playlist, mix, import).
 function TabBar({ route }) {
   return html`<nav class="tabbar" aria-label="Navigation">
-    ${TABS.map((t) => html`<a class="tab" href=${link(t.path)} aria-current=${t.active.includes(route.name) ? 'page' : undefined}>
-      <${Icon} name=${t.icon} />${t.label}</a>`)}
+    ${TABS.map((t) => { const on = t.active.includes(route.name); return html`<a class="tab" href=${link(t.path)} aria-current=${on ? 'page' : undefined}>
+      <${Icon} name=${on && t.iconOn ? t.iconOn : t.icon} />${t.label}</a>`; })}
     <button class="tab" aria-haspopup="menu" onClick=${openCreate}><${Icon} name="plus" />Créer</button>
   </nav>`;
 }
 
-function NavItem({ path, icon, label, current, count }) {
+function NavItem({ path, icon, iconOn, label, current, count }) {
   return html`<a class="nav-item" href=${link(path)} aria-current=${current ? 'page' : undefined}>
-    <${Icon} name=${icon} /><span>${label}</span>${count ? html`<span class="count">${count}</span>` : html`<span></span>`}</a>`;
+    <${Icon} name=${current && iconOn ? iconOn : icon} /><span>${label}</span>${count ? html`<span class="count">${count}</span>` : html`<span></span>`}</a>`;
 }
 
 function Sidebar({ route }) {
@@ -82,7 +82,7 @@ function Sidebar({ route }) {
     <nav>
       <${NavItem} path="/" icon="home-line" label="Accueil" current=${is('home', 'mix')} />
       <${NavItem} path="/recherche" icon="search" label="Recherche" current=${is('search')} />
-      <${NavItem} path="/bibliotheque" icon="library" label="Bibliothèque" current=${is('library', 'album', 'deezerAlbum', 'artist')} />
+      <${NavItem} path="/bibliotheque" icon="heart" iconOn="heart-fill" label="Bibliothèque" current=${is('library', 'album', 'deezerAlbum', 'artist')} />
       <${NavItem} path="/radar" icon="radar" label="Radar" current=${is('radar')} />
     </nav>
     <div class="lists">

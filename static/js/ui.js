@@ -98,7 +98,7 @@ export function ErrorNotice({ error, retry }) {
   if (error.status === 404) {
     const title = String(error.message || 'Introuvable').replace(/[.\s]+$/, '');
     return html`<${Empty} title=${title} text="Ce lien ne mène plus à rien : l’élément a peut-être été supprimé ou renommé.">
-      <a class="btn btn-secondary" href=${link('/bibliotheque')}><${Icon} name="library" />Bibliothèque</a></${Empty}>`;
+      <a class="btn btn-secondary" href=${link('/bibliotheque')}><${Icon} name="heart" />Bibliothèque</a></${Empty}>`;
   }
   return html`<div class="notice error" role="alert"><${Icon} name="warning" />
     <div>${error.message || 'Une erreur est survenue.'}</div>
