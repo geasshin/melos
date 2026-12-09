@@ -44,6 +44,77 @@ final class MelosWindow: NSWindow {
     }
 }
 
+/// C2 : la vue web accepte qu’on lui lâche un dossier ou des fichiers venus du Finder. La coque prend
+/// ce glisser avant WebKit : WebKit ouvrirait le fichier (la navigation vers `file://` part vers
+/// l’application par défaut), et la page ne connaît jamais le chemin d’un fichier déposé. Un glisser
+/// né dans la page (un titre vers le panneau) reste à WebKit ; un glisser venu d’ailleurs sans aucun
+/// fichier (un lien, du texte) est refusé sans rien faire.
+final class MelosWebView: WKWebView {
+    /// Reçoit les chemins déposés ; rend vrai si le dépôt a été transmis à la page.
+    var onFileDrop: (([String]) -> Bool)?
+    /// Vrai pendant un glisser venu d’une autre application : la coque le traite, WebKit ne le voit pas.
+    private var nativeDrag = false
+
+    /// Les chemins locaux du presse-papiers d’un glisser, dans l’ordre, sans doublon. Une adresse
+    /// distante n’en fait pas partie (`urlReadingFileURLsOnly`).
+    static func fileDropPaths(from pasteboard: NSPasteboard) -> [String] {
+        let objects = pasteboard.readObjects(forClasses: [NSURL.self],
+                                             options: [.urlReadingFileURLsOnly: true]) ?? []
+        var seen: Set<String> = []
+        var paths: [String] = []
+        for case let url as URL in objects where url.isFileURL {
+            let path = url.standardizedFileURL.path
+            if path.hasPrefix("/"), seen.insert(path).inserted {
+                paths.append(path)
+            }
+        }
+        return paths
+    }
+
+    /// Le chemin commun au vrai dépôt et au banc d’essai (`MELOS_DROP_TEST`).
+    @discardableResult
+    func acceptFileDrop(from pasteboard: NSPasteboard) -> Bool {
+        let paths = Self.fileDropPaths(from: pasteboard)
+        guard !paths.isEmpty, let onFileDrop else { return false }
+        return onFileDrop(paths)
+    }
+
+    private func dropOperation(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard onFileDrop != nil, !Self.fileDropPaths(from: sender.draggingPasteboard).isEmpty else { return [] }
+        let mask = sender.draggingSourceOperationMask
+        if mask.contains(.copy) { return .copy }
+        if mask.contains(.generic) { return .generic }
+        return []
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        // `draggingSource` ne vaut nil que pour un glisser venu d’une autre application.
+        nativeDrag = sender.draggingSource == nil
+        return nativeDrag ? dropOperation(sender) : super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        nativeDrag ? dropOperation(sender) : super.draggingUpdated(sender)
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        if !nativeDrag { super.draggingExited(sender) }
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        nativeDrag ? !dropOperation(sender).isEmpty : super.prepareForDragOperation(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        nativeDrag ? acceptFileDrop(from: sender.draggingPasteboard) : super.performDragOperation(sender)
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        if !nativeDrag { super.concludeDragOperation(sender) }
+    }
+    // Pas de `draggingEnded` : WKWebView ne l’implémente pas, l’appel à super planterait.
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     private enum Screen {
         case starting
@@ -53,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     private var window: NSWindow!
     private var container: BackdropView!
-    private var webView: WKWebView!
+    private var webView: MelosWebView!
 
     private var child: Process?
     private var ownedChild = false
@@ -92,6 +163,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var didRestart = false
     private var hasLoadedUI = false
     private var isQuitting = false
+    private var dropTestStarted = false
+    // Le banc d’essai y lit la réponse de la page ; un vrai dépôt ne la lit que dans le journal.
+    private var dropAnswerObserver: ((String) -> Void)?
 
     // MARK: - Bundle et environnement
 
@@ -319,9 +393,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         config.mediaTypesRequiringUserActionForPlayback = []
         config.defaultWebpagePreferences.allowsContentJavaScript = true
 
-        webView = WKWebView(frame: container.bounds, configuration: config)
+        webView = MelosWebView(frame: container.bounds, configuration: config)
         webView.autoresizingMask = [.width, .height]
         webView.navigationDelegate = self
+        webView.onFileDrop = { [weak self] paths in self?.deliverDrop(paths) ?? false }
         // Pas de fond blanc avant le premier rendu de la page.
         if webView.responds(to: Selector(("setDrawsBackground:"))) {
             webView.setValue(false, forKey: "drawsBackground")
@@ -339,6 +414,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
           loginItem() { return new Promise((resolve) => { const id = ++this._n; this._cb[id] = resolve; window.webkit.messageHandlers.melos.postMessage({ type: 'loginItem', id }); }); },
           setLoginItem(on) { return new Promise((resolve) => { const id = ++this._n; this._cb[id] = resolve; window.webkit.messageHandlers.melos.postMessage({ type: 'setLoginItem', id, value: !!on }); }); },
           _resolve(id, value) { const cb = this._cb[id]; delete this._cb[id]; if (cb) cb(value); },
+          onDrop: null,
+          _drop(paths) { return typeof this.onDrop === 'function' ? this.onDrop(paths) : 'unready'; },
           openExternal(url) { window.webkit.messageHandlers.melos.postMessage({ type: 'openExternal', url }); } };
         (() => {
           const editable = (el) => !!el && (el.isContentEditable === true || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''));
@@ -474,6 +551,82 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                                    completionHandler: nil)
     }
 
+    // MARK: - Dépôt de fichiers (C2)
+
+    /// Les chemins lâchés sur la fenêtre passent à la page (`melosNative._drop`), qui mène à la
+    /// bibliothèque et lance l’import. `callAsyncJavaScript` attend sa réponse : `started`, `refused`,
+    /// ou `unready` si la page n’a pas encore posé son `onDrop`.
+    private func deliverDrop(_ paths: [String]) -> Bool {
+        guard screen == .web else {
+            appendLog("dépôt ignoré : la page n’est pas affichée")
+            return false
+        }
+        webView.callAsyncJavaScript("return await window.melosNative._drop(paths);",
+                                    arguments: ["paths": paths], in: nil, in: .page) { [weak self] result in
+            let answer: String
+            switch result {
+            case .success(let value):
+                answer = (value as? String) ?? String(describing: value)
+            case .failure(let error):
+                answer = "erreur : \(error.localizedDescription)"
+            }
+            self?.appendLog("dépôt de \(paths.count) élément(s) : \(answer)")
+            self?.dropAnswerObserver?(answer)
+        }
+        return true
+    }
+
+    /// Banc d’essai du dépôt, sans souris : `MELOS_DROP_TEST="<chemin>|<chemin>|https://…"` écrit ces
+    /// adresses dans un presse-papiers privé et appelle ce que `performDragOperation` appelle avec le
+    /// presse-papiers du glisser. Lu seulement sur un port d’essai avec un dossier de données jetable
+    /// (`MELOS_PORT` autre que 8642, `MELOS_DATA` posé) : le vrai Melos ne l’exécute jamais.
+    private func runDropTestIfAsked() {
+        let env = ProcessInfo.processInfo.environment
+        guard !dropTestStarted, let raw = env["MELOS_DROP_TEST"], !raw.isEmpty else { return }
+        dropTestStarted = true
+        guard env["MELOS_PORT"] != nil, port != 8642, !(env["MELOS_DATA"] ?? "").isEmpty else {
+            reportDropTest("refusé : banc réservé à un port d’essai avec MELOS_DATA")
+            return
+        }
+        let urls: [NSURL] = raw.split(separator: "|").compactMap { part in
+            let item = part.trimmingCharacters(in: .whitespaces)
+            if item.isEmpty { return nil }
+            if item.hasPrefix("http://") || item.hasPrefix("https://") { return NSURL(string: item) }
+            return NSURL(fileURLWithPath: item)
+        }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("fr.aurelientrouble.melos.drop-test"))
+        pasteboard.clearContents()
+        pasteboard.writeObjects(urls)
+        attemptDropTest(pasteboard, attempt: 1)
+    }
+
+    private func attemptDropTest(_ pasteboard: NSPasteboard, attempt: Int) {
+        reportDropTest("tentative \(attempt), chemins lus : \(MelosWebView.fileDropPaths(from: pasteboard))")
+        dropAnswerObserver = { [weak self] answer in
+            guard let self else { return }
+            self.dropAnswerObserver = nil
+            self.reportDropTest("réponse de la page : \(answer)")
+            if answer == "unready" && attempt < 20 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    self.attemptDropTest(pasteboard, attempt: attempt + 1)
+                }
+            } else {
+                pasteboard.releaseGlobally()
+            }
+        }
+        // Le même appel que `performDragOperation`, avec ce presse-papiers à la place de celui du glisser.
+        if !webView.acceptFileDrop(from: pasteboard) {
+            dropAnswerObserver = nil
+            reportDropTest("dépôt refusé : aucun fichier local")
+            pasteboard.releaseGlobally()
+        }
+    }
+
+    private func reportDropTest(_ line: String) {
+        appendLog("banc de dépôt : \(line)")
+        FileHandle.standardError.write(Data("MELOS_DROP_TEST \(line)\n".utf8))
+    }
+
     private static func jsonString(_ value: String) -> String? {
         guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) else {
             return nil
@@ -513,6 +666,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             NSWorkspace.shared.open(url)
         }
         return nil
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        runDropTestIfAsked()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -780,7 +937,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
             let proc = Process()
             proc.executableURL = self.pythonURL
-            proc.arguments = ["-m", "melos", "--host", "0.0.0.0", "--port", String(port)]
+            var arguments = ["-m", "melos", "--host", "0.0.0.0", "--port", String(port)]
+            // Bancs d’essai seulement : un dossier de données et de musique jetables, pour qu’un essai
+            // n’écrive jamais dans la vraie bibliothèque. Sans ces variables, rien ne change.
+            let benchEnv = ProcessInfo.processInfo.environment
+            if let data = benchEnv["MELOS_DATA"], !data.isEmpty { arguments += ["--data-dir", data] }
+            if let music = benchEnv["MELOS_MUSIC"], !music.isEmpty { arguments += ["--music-dir", music] }
+            proc.arguments = arguments
             proc.currentDirectoryURL = self.serverURL
 
             var env = ProcessInfo.processInfo.environment

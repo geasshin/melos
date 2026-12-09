@@ -17,7 +17,7 @@ import { initOffline, isLocal, offlineStore, device } from './offline.js';
 
 import { HomeView } from './views/home.js';
 import { SearchView } from './views/search.js';
-import { LibraryView } from './views/library.js';
+import { LibraryView, importDropped } from './views/library.js';
 import { AlbumView } from './views/album.js';
 import { ArtistView } from './views/artist.js';
 import { DeezerAlbumView } from './views/deezer-album.js';
@@ -280,6 +280,8 @@ async function showNotices() {
 }
 
 if (window.melosNative && window.melosNative.platform === 'macos') document.documentElement.classList.add('in-mac-app');
+// C2 : un dossier ou des fichiers lâchés sur la fenêtre de l’app Mac s’importent (la coque passe les chemins).
+if (window.melosNative) window.melosNative.onDrop = importDropped;
 
 // ⌘[ et ⌘] : reculer et avancer, comme dans Safari et le Finder.
 document.addEventListener('keydown', (e) => {
