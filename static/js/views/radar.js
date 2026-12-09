@@ -1,4 +1,5 @@
-// Radar : nouveautés des artistes suivis, gardées trente jours sans like.
+// Radar : nouveautés des artistes aimés, gardées trente jours sans like. Le Radar n’a pas de liste à
+// lui : il surveille les artistes qu’on a aimés (cœur de la fiche artiste), et `data.artists` les donne.
 import { html, useState, useEffect } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
@@ -18,7 +19,6 @@ function Days({ track }) {
 
 export function RadarView() {
   const { data, error, loading, reload } = useApi('/api/radar');
-  const follows = useApi('/api/follows');
   const [checking, setChecking] = useState(false);
   useEffect(() => {
     if (!checking) return undefined;
@@ -40,7 +40,7 @@ export function RadarView() {
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
   const tracks = data.tracks || [];
   const releases = data.releases || [];
-  const fl = (follows.data && follows.data.items) || [];
+  const fl = data.artists || [];
   const context = { type: 'radar', id: data.playlist_id, name: 'Radar' };
   const check = async () => {
     setChecking(true);
@@ -61,15 +61,15 @@ export function RadarView() {
         </div>
       </div>
     </div>
-    ${!fl.length && html`<${Empty} title="Aucun artiste suivi" text="Ouvre la page d’un artiste et appuie sur « Suivre ».">
+    ${!fl.length && html`<${Empty} title="Aucun artiste aimé" text="Aime un artiste depuis sa page.">
       <a class="btn btn-secondary" href=${link('/bibliotheque/artistes')}>Voir les artistes</a></${Empty}>`}
     ${tracks.length > 0 && html`<div class="tracks">${tracks.map((t, i) => html`<${TrackRow} key=${t.id} track=${t} list=${tracks} index=${i} context=${context} trailing=${html`<${Days} track=${t} />`} />`)}</div>`}
     ${fl.length > 0 && !tracks.length && html`<p class="muted pad radar-note">Rien de neuf pour l’instant.</p>`}
     ${releases.length > 0 && html`<div class="spacer"></div><${Section} title="Sorties repérées">
       <div class="rail">${releases.map((r) => html`<${Tile} key=${r.deezer_album_id} href=${link('/radar')} cover=${r.cover} title=${r.title}
         subtitle=${r.artist + (r.release_date ? ' · ' + fmtDay(r.release_date) : '')} />`)}</div></${Section}>`}
-    ${fl.length > 0 && html`<${Section} title="Artistes suivis">
-      <div class="rail">${fl.map((f) => html`<${Tile} key=${f.id} artist round href=${f.artist_id ? link('/artiste/' + f.artist_id) : link('/radar')} cover=${f.picture} title=${f.name}
-        subtitle=${f.last_release_date ? 'Dernière sortie ' + f.last_release_date.slice(0, 4) : 'Suivi'} />`)}</div></${Section}>`}
+    ${fl.length > 0 && html`<${Section} title="Artistes aimés">
+      <div class="rail">${fl.map((a) => html`<${Tile} key=${a.id} artist round href=${link('/artiste/' + a.id)} cover=${a.image || a.cover} title=${a.name}
+        subtitle=${a.last_release_date ? 'Dernière sortie ' + a.last_release_date.slice(0, 4) : ''} />`)}</div></${Section}>`}
   `;
 }

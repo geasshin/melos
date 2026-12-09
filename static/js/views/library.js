@@ -111,13 +111,20 @@ function Albums({ sort }) {
 
 const nonEmpty = (d) => (d && d.items && d.items.length ? d : null);
 
+function artistSubtitle(a) {
+  const count = a.track_count ? plural(a.track_count, 'titre', 'titres') : 'Aucun titre';
+  if (!a.liked) return count;
+  return html`<span class="lib-heart tile-heart" role="img" aria-label="Aimé"><${Icon} name="heart-fill" /></span>${count}`;
+}
+
 function Artists({ sort }) {
   const { data, error, loading, reload } = useApi('/api/artists' + qs({ sort }), { offline: () => nonEmpty(localArtists()) });
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
   // Sans le Mac, la page d’un artiste ne s’ouvre pas : ses titres gardés, si.
+  // Un artiste aimé porte le petit cœur, et il est là même sans aucun titre (le Radar le surveille).
   return html`<div class="section"><div class="grid">${data.items.map((a) => html`<${Tile} key=${a.id} artist round href=${link(a.local ? '/bibliotheque?artiste=' + a.id : '/artiste/' + a.id)}
-    cover=${a.image || a.cover} title=${a.name} subtitle=${plural(a.track_count, 'titre', 'titres') + (a.followed ? ' · suivi' : '')} />`)}</div></div>`;
+    cover=${a.image || a.cover} title=${a.name} subtitle=${artistSubtitle(a)} />`)}</div></div>`;
 }
 
 // Le bilan de l’année ne paraît qu’en décembre : son bouton n’existe que ce mois-là, et c’est le seul

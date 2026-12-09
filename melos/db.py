@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -33,7 +33,15 @@ CREATE TABLE IF NOT EXISTS artists (
     name_key    TEXT NOT NULL UNIQUE,
     deezer_id   INTEGER,
     image_url   TEXT,
-    created_at  TEXT NOT NULL
+    created_at  TEXT NOT NULL,
+    -- Un artiste aimé est dans la bibliothèque même sans titre, et le Radar surveille ses sorties
+    -- (schéma 16, décision du 9 décembre 2026) : c’est le seul état de suivi, le Radar le lit.
+    liked       INTEGER NOT NULL DEFAULT 0,
+    liked_at    TEXT,
+    -- Ce que le Radar a vu de lui : la sortie la plus récente déjà connue, et son dernier passage.
+    -- NULL tant que le Radar n’a pas posé de repère : il le pose sans rien mettre en file.
+    radar_release_date  TEXT,
+    radar_checked_at    TEXT
 );
 
 CREATE TABLE IF NOT EXISTS albums (
@@ -177,20 +185,9 @@ CREATE TABLE IF NOT EXISTS unavailable_tracks (
   PRIMARY KEY (title_key, artist_key)
 );
 
-CREATE TABLE IF NOT EXISTS follows (
-    id                 INTEGER PRIMARY KEY,
-    artist_id          INTEGER REFERENCES artists(id) ON DELETE SET NULL,
-    name               TEXT NOT NULL,
-    deezer_id          INTEGER NOT NULL UNIQUE,
-    picture            TEXT,
-    last_release_date  TEXT,
-    last_checked_at    TEXT,
-    created_at         TEXT NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS radar_releases (
     deezer_album_id  INTEGER PRIMARY KEY,
-    follow_id        INTEGER REFERENCES follows(id) ON DELETE CASCADE,
+    artist_id        INTEGER REFERENCES artists(id) ON DELETE CASCADE,
     artist           TEXT,
     title            TEXT,
     release_date     TEXT,
@@ -524,6 +521,102 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
             conn.execute("ALTER TABLE plays ADD COLUMN client_id TEXT")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS plays_client ON plays(client_id) "
                      "WHERE client_id IS NOT NULL")
+    if version < 16:
+        _migrate_follows_to_liked_artists(conn)
+
+
+# Les sorties du Radar, rattachées à l’artiste aimé et non plus à un abonnement (schéma 16).
+_RADAR_RELEASES_16 = """
+    CREATE TABLE radar_releases_new (
+    deezer_album_id  INTEGER PRIMARY KEY,
+    artist_id        INTEGER REFERENCES artists(id) ON DELETE CASCADE,
+    artist           TEXT,
+    title            TEXT,
+    release_date     TEXT,
+    record_type      TEXT,
+    cover_url        TEXT,
+    track_count      INTEGER,
+    queued_at        TEXT NOT NULL
+)"""
+
+
+def _migrate_follows_to_liked_artists(conn: sqlite3.Connection) -> None:
+    """Schéma 16 : un abonnement au Radar devient un artiste aimé, et la table `follows` part.
+
+    Décision du 9 décembre 2026 : aimer un artiste le met dans la bibliothèque et sous le Radar,
+    un seul état que le Radar lit. Chaque abonnement garde sa date (`liked_at`), sa dernière
+    sortie vue (`radar_release_date`) et son dernier passage (`radar_checked_at`). Un abonnement
+    sans artiste local (suivi par son nom depuis le catalogue) reçoit sa fiche, retrouvée par
+    identifiant de catalogue puis par nom, sinon créée sans titre. Les sorties déjà repérées
+    passent à l’artiste : le Radar ne remet jamais en file un album qu’il a déjà vu.
+
+    Écrite d’après la structure et non d’après le numéro : une base neuve passe ici aussi (sa
+    version vaut 0) et n’a ni `follows` ni ancienne colonne `follow_id`.
+    """
+    from .models import name_key  # import local : models lit db
+
+    artist_cols = {r[1] for r in conn.execute("PRAGMA table_info(artists)").fetchall()}
+    for col, ddl in (("liked", "INTEGER NOT NULL DEFAULT 0"), ("liked_at", "TEXT"),
+                     ("radar_release_date", "TEXT"), ("radar_checked_at", "TEXT")):
+        if col not in artist_cols:
+            conn.execute(f"ALTER TABLE artists ADD COLUMN {col} {ddl}")
+
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    owner: dict[int, int] = {}  # follows.id -> artists.id
+    if "follows" in tables:
+        follows = conn.execute("SELECT * FROM follows ORDER BY created_at, id").fetchall()
+        for f in follows:
+            artist_id = f["artist_id"]
+            if artist_id is not None and conn.execute(
+                    "SELECT 1 FROM artists WHERE id = ?", (artist_id,)).fetchone() is None:
+                artist_id = None
+            if artist_id is None:
+                found = conn.execute("SELECT id FROM artists WHERE deezer_id = ? ORDER BY id LIMIT 1",
+                                     (f["deezer_id"],)).fetchone()
+                key = name_key(f["name"])
+                if found is None and key:
+                    found = conn.execute("SELECT id FROM artists WHERE name_key = ?", (key,)).fetchone()
+                if found is not None:
+                    artist_id = int(found[0])
+                else:
+                    artist_id = int(conn.execute(
+                        "INSERT INTO artists (name, name_key, deezer_id, image_url, created_at) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (f["name"], key or str(f["deezer_id"]), f["deezer_id"], f["picture"],
+                         f["created_at"])).lastrowid)
+            owner[int(f["id"])] = artist_id
+            current = conn.execute(
+                "SELECT liked, liked_at, radar_release_date, radar_checked_at FROM artists WHERE id = ?",
+                (artist_id,)).fetchone()
+            # Deux abonnements sur la même fiche : la date de suivi la plus ancienne, et les repères
+            # les plus récents (un repère plus ancien ferait passer le catalogue pour des nouveautés).
+            liked_at = min(d for d in (current["liked_at"] if current["liked"] else None,
+                                       f["created_at"]) if d)
+            release = max((d for d in (current["radar_release_date"], f["last_release_date"]) if d),
+                          default=None)
+            checked = max((d for d in (current["radar_checked_at"], f["last_checked_at"]) if d),
+                          default=None)
+            conn.execute(
+                "UPDATE artists SET liked = 1, liked_at = ?, radar_release_date = ?, "
+                "radar_checked_at = ?, deezer_id = ?, image_url = COALESCE(image_url, ?) WHERE id = ?",
+                (liked_at, release, checked, f["deezer_id"], f["picture"], artist_id))
+
+    release_cols = {r[1] for r in conn.execute("PRAGMA table_info(radar_releases)").fetchall()}
+    if "follow_id" in release_cols:
+        conn.execute(_RADAR_RELEASES_16)
+        for r in conn.execute("SELECT * FROM radar_releases").fetchall():
+            conn.execute(
+                "INSERT INTO radar_releases_new (deezer_album_id, artist_id, artist, title, "
+                "release_date, record_type, cover_url, track_count, queued_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (r["deezer_album_id"], owner.get(r["follow_id"]) if r["follow_id"] is not None else None,
+                 r["artist"], r["title"], r["release_date"], r["record_type"], r["cover_url"],
+                 r["track_count"], r["queued_at"]))
+        conn.execute("DROP TABLE radar_releases")
+        conn.execute("ALTER TABLE radar_releases_new RENAME TO radar_releases")
+    if "follows" in tables:
+        conn.execute("DROP TABLE follows")
+
 
 def _ensure_radar_playlist(conn: sqlite3.Connection) -> None:
     row = conn.execute("SELECT id FROM playlists WHERE kind = 'radar'").fetchone()

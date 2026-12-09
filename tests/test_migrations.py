@@ -5,15 +5,19 @@ de 1 à 8 viennent de l’historique Git (le commit source est en tête de chaqu
 SCHEMA de l’époque, corrigé pour la table `plays` des versions 5 à 8, que la migration 5 reconstruit
 aussi à la création d’une base neuve (vérifié le 7 décembre en lançant `db.init` sur chaque commit
 source : c’est le seul écart) ; celui de 13 est le DDL d’une base neuve, extrait de `sqlite_master`
-et non recopié à la main (voir `test_the_current_reference_base_is_a_fresh_database`), et celui de
-14 et 15 sont fabriqués de la même façon.
+et non recopié à la main (voir `test_the_current_reference_base_is_a_fresh_database`), et ceux de
+14, 15 et 16 sont fabriqués de la même façon.
 Un test par version : on crée la base de cette version, on y pose des lignes représentatives,
 on appelle `melos.db.init`, puis on vérifie que rien n’a disparu, que les valeurs sont intactes
 et que les effets propres à chaque migration ont eu lieu.
 
-La référence du schéma courant est là pour la migration suivante : `v15.sql` est une base
+La référence du schéma courant est là pour la migration suivante : `v16.sql` est une base
 telle que `db.init` la laisse, et `test_a_later_migration_applies_to_the_reference_base`
-prouve qu’un `version < 16` s’y applique sans perte. Pour l’ajouter après avoir posé
+prouve qu’un `version < 17` s’y applique sans perte.
+
+Le schéma 16 fait disparaître une table : les abonnements du Radar (`follows`) deviennent des
+artistes aimés. Le jeu de lignes y pose deux abonnements, l’un rattaché à une fiche, l’autre suivi
+par son seul nom, et vérifie que chacun garde sa date de suivi et sa dernière sortie vue. Pour l’ajouter après avoir posé
 `SCHEMA_VERSION = N` : fabriquer une base par `melos.db.init`, puis écrire dans `vN.sql` les
 lignes `SELECT type, name, sql FROM sqlite_master`, moins les index automatiques (`sqlite_%`)
 et les tables d’ombre des index plein texte (`_data`, `_idx`, `_content`, `_docsize`,
@@ -62,6 +66,8 @@ ADDED_5 = "2026-11-03T12:00:00Z"
 LIKED_1 = "2026-11-01T10:01:00Z"
 LIKED_4 = "2026-11-02T09:06:00Z"
 LIKED_5 = "2026-11-03T12:01:00Z"
+FOLLOW_RELEASE = "2026-10-17"
+FOLLOW_CHECKED = "2026-11-04T06:00:00Z"
 
 # (titre, chemin, artiste, album, source, liked, liked_at, added_at, durée)
 TRACKS = [
@@ -123,7 +129,8 @@ def _seed_current(conn: sqlite3.Connection) -> None:
                             "track_ids": "[1, 2]", "created_at": ADDED_5})
     _insert(conn, "jobs", {"name": "radar", "status": "done", "state": "{}",
                            "updated_at": ADDED_5})
-    _insert(conn, "radar_releases", {"deezer_album_id": 9_001, "follow_id": 1,
+    # `follow_id` jusqu’au schéma 15, `artist_id` depuis le 16 : `_insert` garde la colonne connue.
+    _insert(conn, "radar_releases", {"deezer_album_id": 9_001, "follow_id": 1, "artist_id": 2,
                                      "artist": "Aya Nakamura", "title": "Nakamura",
                                      "release_date": "2026-11-01", "record_type": "album",
                                      "cover_url": None, "track_count": 12, "queued_at": ADDED_5})
@@ -180,8 +187,18 @@ def _build_version(path: Path, version: int) -> None:
                                     "thumbnail": None, "progress": 1.0, "error": None,
                                     "track_id": 3, "attempts": 1, "created_at": ADDED_3,
                                     "updated_at": ADDED_3})
-        _insert(conn, "follows", {"id": 1, "artist_id": 2, "name": "Aya Nakamura",
-                                  "deezer_id": 5_341_102, "created_at": ADDED_1})
+        if version < 16:
+            _insert(conn, "follows", {"id": 1, "artist_id": 2, "name": "Aya Nakamura",
+                                      "deezer_id": 5_341_102, "last_release_date": FOLLOW_RELEASE,
+                                      "last_checked_at": FOLLOW_CHECKED, "created_at": ADDED_1})
+            # Suivi par son nom depuis le catalogue, sans fiche locale : la migration lui en donne une.
+            _insert(conn, "follows", {"id": 2, "artist_id": None, "name": "Astre Nord",
+                                      "deezer_id": 900_042, "picture": "https://e-cdns-images.dzcdn.net/a.jpg",
+                                      "last_release_date": "2025-10-03", "created_at": ADDED_3})
+        else:
+            conn.execute("UPDATE artists SET liked = 1, liked_at = ?, deezer_id = ?, "
+                         "radar_release_date = ?, radar_checked_at = ? WHERE id = 2",
+                         (ADDED_1, 5_341_102, FOLLOW_RELEASE, FOLLOW_CHECKED))
         _insert(conn, "settings", {"key": "music_dir", "value": '"/Users/partage/Musique"'})
         _insert(conn, "settings", {"key": "lan_access", "value": "false"})
         if "unavailable_tracks" in {row[0] for row in
@@ -236,9 +253,12 @@ def test_migration_keeps_every_row_and_every_value(tmp_path: Path, version: int,
         for table, rows in before.items():
             if table == "unavailable_tracks":
                 continue  # vidée avant le schéma 7, vérifié plus bas
+            if table == "follows":
+                continue  # devenue les artistes aimés (schéma 16), vérifié plus bas
             kept = len(after[table])
-            if table == "albums":
-                assert kept == len(rows)
+            if table == "artists" and version < 16:
+                # L’abonnement suivi par son seul nom reçoit sa fiche.
+                assert kept == len(rows) + 1
             else:
                 assert kept == len(rows), table
 
@@ -350,6 +370,30 @@ def test_migration_keeps_every_row_and_every_value(tmp_path: Path, version: int,
         for table in ("jobs", "mixes", "radar_releases", "player_state", "lyrics_fts"):
             assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == seeded, table
         assert conn.execute("SELECT COUNT(*) FROM custom_mix_artists").fetchone()[0] == 2 * seeded
+
+        # Schéma 16 : les abonnements du Radar sont des artistes aimés, avec leur date de suivi et
+        # leur dernière sortie vue ; la table `follows` n’existe plus.
+        assert "follows" not in tables
+        assert {"liked", "liked_at", "radar_release_date", "radar_checked_at"} <= _columns(conn, "artists")
+        artists = {row["name"]: row for row in conn.execute("SELECT * FROM artists")}
+        aya = artists["Aya Nakamura"]
+        assert aya["liked"] == 1 and aya["liked_at"] == ADDED_1, "la date de suivi devient la date du cœur"
+        assert aya["radar_release_date"] == FOLLOW_RELEASE, "la dernière sortie vue est gardée"
+        assert aya["radar_checked_at"] == FOLLOW_CHECKED
+        assert aya["deezer_id"] == 5_341_102
+        assert artists["Angèle"]["liked"] == 0, "un artiste jamais suivi n’est pas aimé"
+        if version < 16:
+            astre = artists["Astre Nord"]
+            assert astre["liked"] == 1 and astre["liked_at"] == ADDED_3
+            assert astre["deezer_id"] == 900_042 and astre["radar_release_date"] == "2025-10-03"
+            assert astre["image_url"] == "https://e-cdns-images.dzcdn.net/a.jpg"
+            assert astre["name_key"] == "astre nord"
+        if version >= 13:
+            # La sortie déjà repérée suit l’artiste : le Radar ne la remettra pas en file.
+            assert [tuple(r) for r in conn.execute(
+                "SELECT deezer_album_id, artist_id FROM radar_releases")] == [(9_001, aya["id"])]
+        assert "artist_id" in _columns(conn, "radar_releases")
+        assert "follow_id" not in _columns(conn, "radar_releases")
 
         # Les réglages sont des valeurs JSON, pas des chaînes réécrites.
         assert conn.execute("SELECT value FROM settings WHERE key = 'music_dir'").fetchone()[0] \

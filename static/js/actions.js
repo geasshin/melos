@@ -97,13 +97,11 @@ export async function reorderPlaylist(playlistId, trackIds) {
   catch (err) { toastError(err); return false; }
 }
 
-export async function follow(artistId) {
-  try { const res = await api.post('/api/follows', { artist_id: artistId }); bumpLibrary(); toast('Artiste suivi : ses sorties arriveront dans Radar'); return res.follow; }
+// Aimer un artiste le met dans la bibliothèque et sous le Radar, ne plus l’aimer l’ôte des deux :
+// un seul état, porté par le serveur. Comme le cœur d’un album, il se pose sans message.
+export async function likeArtist(artistId, liked) {
+  try { const res = await api.post(`/api/artists/${artistId}/like`, { liked }); bumpLibrary(); return res.artist; }
   catch (err) { toastError(err); return null; }
-}
-export async function unfollow(followId) {
-  try { await api.del(`/api/follows/${followId}`); bumpLibrary(); toast('Tu ne suis plus cet artiste'); return true; }
-  catch (err) { toastError(err); return false; }
 }
 
 export function trackMenu(track, extra = {}) { openSheet('track', { track, ...extra }); }

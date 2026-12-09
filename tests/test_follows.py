@@ -1,4 +1,8 @@
-"""Followed artists, Deezer radar, retention and discography (fake Deezer, no network)."""
+"""Liked artists under the Radar, Deezer radar, retention and discography (fake Deezer, no network).
+
+Schema 16: aimer un artiste le met dans la bibliothèque et sous le Radar ; un seul état
+(`artists.liked`) que les deux lisent.
+"""
 from __future__ import annotations
 
 import itertools
@@ -94,7 +98,19 @@ def _setup(app, tmp_path, albums: list[dict] | None = None) -> tuple[FakeDeezer,
 
 def _follow(app, fake: FakeDeezer, local_id: int, albums: list[dict]) -> dict:
     fake.albums[27] = list(albums)
-    return follows.follow(app, artist_id=local_id)
+    return follows.set_artist_like(app, local_id, True)["artist"]
+
+
+def _radar_row(app, artist_id: int) -> dict:
+    with app.db() as conn:
+        return dict(conn.execute(
+            "SELECT liked, liked_at, deezer_id, radar_release_date, radar_checked_at FROM artists "
+            "WHERE id = ?", (artist_id,)).fetchone())
+
+
+def _library_names(app) -> list[str]:
+    from melos import library
+    return [a["name"] for a in library.list_artists(app)["items"]]
 
 
 # ---------------------------------------------------------------- resolution
@@ -132,9 +148,9 @@ def test_resolve_returns_none_without_match(app, tmp_path):
     assert follows.resolve_deezer_artist(app, artist_id=local_id) is None
 
 
-# ---------------------------------------------------------------- follow
+# ---------------------------------------------------------------- like = library + radar
 
-def test_follow_records_the_latest_existing_release(app, tmp_path):
+def test_like_records_the_latest_existing_release(app, tmp_path):
     fake, local_id = _setup(app, tmp_path)
     future = (date.today() + timedelta(days=365)).isoformat()
     fake.albums[27] = [
@@ -144,47 +160,117 @@ def test_follow_records_the_latest_existing_release(app, tmp_path):
         _album(4, "Futur", future, nb_tracks=10),
     ]
 
-    follow = follows.follow(app, artist_id=local_id)
-    assert follow["deezer_id"] == 27 and follow["artist_id"] == local_id
-    assert follow["name"] == "Daft Punk"
-    assert follow["last_release_date"] == "2013-05-17"
-    assert follow["last_checked_at"] is None
-    assert follow["picture"].startswith("/api/image?u=")
+    artist = follows.set_artist_like(app, local_id, True)["artist"]
+    assert artist["id"] == local_id and artist["liked"] is True and artist["liked_at"]
+    assert artist["deezer_id"] == 27 and artist["image"].startswith("/api/image?u=")
+    row = _radar_row(app, local_id)
+    assert row["radar_release_date"] == "2013-05-17", "le catalogue existant n’est jamais une nouveauté"
+    assert row["radar_checked_at"] is None
 
 
-def test_follow_twice_returns_the_existing_follow(app, tmp_path):
-    fake, local_id = _setup(app, tmp_path,
-                            [_album(1, "Discovery", "2001-03-12")])
-    first = follows.follow(app, artist_id=local_id)
-    second = follows.follow(app, artist_id=local_id)
-    assert second["id"] == first["id"]
-    assert len(follows.list_follows(app)["items"]) == 1
+def test_like_twice_keeps_the_first_date(app, tmp_path):
+    fake, local_id = _setup(app, tmp_path, [_album(1, "Discovery", "2001-03-12")])
+    first = follows.set_artist_like(app, local_id, True)["artist"]
+    with app.db() as conn:
+        conn.execute("UPDATE artists SET liked_at = '2026-01-01T00:00:00Z' WHERE id = ?", (local_id,))
+    second = follows.set_artist_like(app, local_id, True)["artist"]
+    assert first["liked"] and second["liked"]
+    assert second["liked_at"] == "2026-01-01T00:00:00Z"
+    assert [a["id"] for a in follows.liked_artists(app)] == [local_id]
 
 
-def test_follow_by_deezer_id_links_the_local_artist(app, tmp_path):
-    fake, local_id = _setup(app, tmp_path)
-    follow = follows.follow(app, deezer_id=27)
-    assert follow["deezer_id"] == 27 and follow["artist_id"] == local_id
-
-
-def test_follow_by_name_without_a_local_artist(app):
+def test_like_and_unlike_do_and_undo_both_effects(app, tmp_path):
+    """Un artiste sans aucun titre aimé : le cœur le met dans la bibliothèque ET sous le Radar,
+    le retirer l’ôte des deux. C’est la règle C7, un seul état lu par les deux côtés."""
     fake = FakeDeezer()
-    fake.artists = [{"id": 27, "name": "Daft Punk", "picture": None, "nb_fan": 5251885}]
+    fake.artists = [{"id": 27, "name": "Daft Punk", "picture": None, "nb_fan": 1}]
     fake.albums[27] = [_album(1, "Discovery", "2001-03-12")]
     app.deezer = fake
+    from melos import library
+    artist_id = library.open_artist(app, deezer_id=27, name="Daft Punk")["artist_id"]
+    assert "Daft Punk" not in _library_names(app)
+    assert follows.check_all(app)["checked"] == 0
 
-    follow = follows.follow(app, name="Daft Punk")
-    assert follow["artist_id"] is None and follow["deezer_id"] == 27
-    assert follow["picture"] is None
-    assert follow["last_release_date"] == "2001-03-12"
+    follows.set_artist_like(app, artist_id, True)
+    # Bibliothèque : l’artiste y est, sans titre.
+    listed = {a["name"]: a for a in library.list_artists(app)["items"]}
+    assert listed["Daft Punk"]["liked"] is True and listed["Daft Punk"]["track_count"] == 0
+    # Radar : il le surveille, et une nouvelle sortie part en file.
+    assert [a["id"] for a in follows.radar_view(app)["artists"]] == [artist_id]
+    fake.albums[27].append(_album(2, "Random Access Memories", "2013-05-17", nb_tracks=1))
+    fake.tracks[2] = [_track(30, "Get Lucky")]
+    result = follows.check_all(app)
+    assert result["checked"] == 1 and result["queued"] == 1
+    assert len(follows.radar_view(app)["releases"]) == 1
+
+    follows.set_artist_like(app, artist_id, False)
+    assert "Daft Punk" not in _library_names(app)
+    view = follows.radar_view(app)
+    assert view["artists"] == [] and view["releases"] == [], "ne plus l’aimer le retire du Radar"
+    fake.albums[27].append(_album(3, "Encore", "2024-05-17", nb_tracks=1))
+    fake.tracks[3] = [_track(40, "Encore")]
+    assert follows.check_all(app) == {"checked": 0, "new_releases": [], "queued": 0}
+    row = _radar_row(app, artist_id)
+    assert row["liked"] == 0 and row["radar_release_date"] is None and row["radar_checked_at"] is None
 
 
-def test_follow_unknown_deezer_artist_is_404(app, tmp_path):
-    local_id = _local_artist(app, tmp_path, name="Fantôme")
-    app.deezer = FakeDeezer()
+def test_like_without_catalogue_still_likes_and_the_radar_sets_its_bookmark_first(app, tmp_path):
+    """Le cœur marche sans réseau. Le Radar résout l’artiste au passage suivant et pose son repère
+    avant tout : le catalogue entier ne part jamais en file comme une nouveauté."""
+    local_id = _local_artist(app, tmp_path)
+    app.deezer = FakeDeezer()  # catalogue muet : aucun artiste
+    artist = follows.set_artist_like(app, local_id, True)["artist"]
+    assert artist["liked"] is True and artist["deezer_id"] is None
+    assert _radar_row(app, local_id)["radar_release_date"] is None
+    assert "Daft Punk" in _library_names(app)
+
+    fake = FakeDeezer()
+    fake.artists = [{"id": 27, "name": "Daft Punk", "picture": None, "nb_fan": 1}]
+    fake.albums[27] = [_album(1, "Homework", "1997-01-20"), _album(2, "Discovery", "2001-03-12")]
+    fake.tracks[1] = [_track(10, "Da Funk")]
+    fake.tracks[2] = [_track(20, "One More Time")]
+    app.deezer = fake
+    first = follows.check_all(app)
+    assert first == {"checked": 1, "new_releases": [], "queued": 0}
+    row = _radar_row(app, local_id)
+    assert row["deezer_id"] == 27 and row["radar_release_date"] == "2001-03-12" and row["radar_checked_at"]
+
+
+def test_like_unknown_artist_is_404(app):
     with pytest.raises(HttpError) as info:
-        follows.follow(app, artist_id=local_id)
-    assert info.value.status == 404 and info.value.code == "deezer_artist_not_found"
+        follows.set_artist_like(app, 999_999, True)
+    assert info.value.status == 404 and info.value.code == "artist_not_found"
+
+
+def test_an_artist_unliked_during_the_check_gets_nothing_queued(app, tmp_path):
+    fake, local_id = _setup(app, tmp_path)
+    _follow(app, fake, local_id, [_album(1, "Base", "2020-01-01")])
+    fake.albums[27] = [_album(1, "Base", "2020-01-01"), _album(2, "Nouveau", "2024-03-03", nb_tracks=1)]
+    fake.tracks[2] = [_track(30, "Titre")]
+    real_tracks = fake.album_tracks
+
+    def unlike_meanwhile(album_id):
+        follows.set_artist_like(app, local_id, False)
+        return real_tracks(album_id)
+
+    fake.album_tracks = unlike_meanwhile
+    assert follows.check_all(app)["queued"] == 0
+    with app.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM downloads").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM radar_releases").fetchone()[0] == 0
+    assert _radar_row(app, local_id)["radar_release_date"] is None
+
+
+def test_a_liked_artist_without_tracks_survives_the_orphan_prune(app, tmp_path):
+    from melos import library, models
+    keep = library.open_artist(app, name="Gardé")["artist_id"]
+    gone = library.open_artist(app, name="Oublié")["artist_id"]
+    app.deezer = FakeDeezer()
+    follows.set_artist_like(app, keep, True)
+    with app.db() as conn:
+        models.prune_orphans(conn)
+        left = {row[0] for row in conn.execute("SELECT id FROM artists")}
+    assert keep in left and gone not in left
 
 
 # ---------------------------------------------------------------- radar check
@@ -195,7 +281,7 @@ def test_check_all_queues_only_new_releases(app, tmp_path):
         _album(1, "Discovery", "2001-03-12", nb_tracks=14),
         _album(9, "Homework", "1997-01-20", nb_tracks=16),
     ])
-    assert follows.list_follows(app)["items"][0]["last_release_date"] == "2001-03-12"
+    assert follows.liked_artists(app)[0]["last_release_date"] == "2001-03-12"
 
     fake.albums[27] = [
         _album(1, "Discovery", "2001-03-12", nb_tracks=14),
@@ -227,8 +313,8 @@ def test_check_all_queues_only_new_releases(app, tmp_path):
     assert first["album"] == "Random Access Memories"
     assert first["ref_duration"] == 369 and first["isrc"] == "USUG11300123"
 
-    followed = follows.list_follows(app)["items"][0]
-    assert followed["last_release_date"] == "2013-05-17" and followed["last_checked_at"]
+    followed = _radar_row(app, local_id)
+    assert followed["radar_release_date"] == "2013-05-17" and followed["radar_checked_at"]
 
     assert follows.check_all(app) == {"checked": 1, "new_releases": [], "queued": 0}
 
@@ -278,7 +364,7 @@ def test_check_never_queues_the_same_album_twice(app, tmp_path):
     assert follows.check_all(app)["queued"] == 2
 
     with app.db() as conn:
-        conn.execute("UPDATE follows SET last_release_date = '2001-03-12'")
+        conn.execute("UPDATE artists SET radar_release_date = '2001-03-12'")
 
     again = follows.check_all(app)
     assert again == {"checked": 1, "new_releases": [], "queued": 0}
@@ -515,26 +601,26 @@ def _wait_radar_job(app, timeout: float = 5.0) -> dict:
     raise AssertionError("radar job did not finish")
 
 
-def test_follow_and_radar_routes(app, client, tmp_path):
+def test_artist_like_and_radar_routes(app, client, tmp_path):
     fake, local_id = _setup(app, tmp_path, [_album(1, "Discovery", "2001-03-12", nb_tracks=14)])
 
-    status, body = client.get("/api/follows")
-    assert status == 200 and body["items"] == []
+    status, body = client.post(f"/api/artists/{local_id}/like", {})
+    assert status == 422 and body["error"]["code"] == "liked_invalid"
+    status, body = client.post("/api/artists/999999/like", {"liked": True})
+    assert status == 404 and body["error"]["code"] == "artist_not_found"
 
-    status, body = client.post("/api/follows", {})
-    assert status == 422 and body["error"]["code"] == "artist_required"
+    status, body = client.get("/api/radar")
+    assert status == 200 and body["artists"] == []
 
-    status, body = client.post("/api/follows", {"artist_id": local_id})
-    assert status == 200 and body["follow"]["deezer_id"] == 27
-    follow_id = body["follow"]["id"]
-
-    status, body = client.post("/api/follows", {"artist_id": local_id})
-    assert body["follow"]["id"] == follow_id
-    status, body = client.get("/api/follows")
-    assert len(body["items"]) == 1
+    status, body = client.post(f"/api/artists/{local_id}/like", {"liked": True})
+    assert status == 200 and body["artist"]["liked"] is True and body["artist"]["deezer_id"] == 27
+    status, body = client.get(f"/api/artists/{local_id}")
+    assert body["artist"]["liked"] is True and "follow" not in body
 
     status, body = client.get("/api/radar")
     assert status == 200 and body["retention_days"] == 30 and body["tracks"] == []
+    assert [a["id"] for a in body["artists"]] == [local_id]
+    assert body["artists"][0]["last_release_date"] == "2001-03-12"
 
     fake.albums[27].append(_album(2, "Random Access Memories", "2013-05-17", nb_tracks=2))
     fake.tracks[2] = [_track(30, "Get Lucky", album="Random Access Memories"),
@@ -557,7 +643,10 @@ def test_follow_and_radar_routes(app, client, tmp_path):
     status, body = client.get("/api/artists/999999/discography")
     assert status == 404 and body["error"]["code"] == "artist_not_found"
 
-    status, body = client.delete(f"/api/follows/{follow_id}")
-    assert status == 200 and body == {"ok": True}
-    status, body = client.delete(f"/api/follows/{follow_id}")
-    assert status == 404 and body["error"]["code"] == "follow_not_found"
+    status, body = client.post(f"/api/artists/{local_id}/like", {"liked": False})
+    assert status == 200 and body["artist"]["liked"] is False
+    status, body = client.get("/api/radar")
+    assert body["artists"] == [] and body["releases"] == []
+    for route in ("/api/follows", "/api/follows/1"):
+        status, _ = client.get(route)
+        assert status == 404, f"{route} a disparu avec le schéma 16"

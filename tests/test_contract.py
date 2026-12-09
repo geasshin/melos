@@ -57,11 +57,7 @@ modules appelés peuvent rendre, pas seulement ceux documentés.
     GET    /api/playlists/<id>/export.m3u  —                        404 playlist_not_found
     GET    /api/playlists/<id>/export.csv  —                        404 playlist_not_found
     GET    /api/albums/<id>/export.m3u     —                        404 album_not_found
-    GET    /api/follows                    —                        —
-    POST   /api/follows                    {artist_id|name|deezer_id} 422 artist_required, artist_id_invalid,
-                                                                   deezer_id_invalid, 404 artist_not_found,
-                                                                   deezer_artist_not_found
-    DELETE /api/follows/<id>               —                        404 follow_not_found
+    POST   /api/artists/<id>/like          {liked: bool}            404 artist_not_found, 422 liked_invalid
     GET    /api/radar                      —                        —
     POST   /api/radar/check                —                        —
     POST   /api/radar/retention            —                        —
@@ -256,9 +252,8 @@ def world(app, tmp_path):
         followed_id = models.upsert_artist(conn, "Artiste suivi")
         playlist = playlists.create(conn, "Soirée", [track, other])
         radar = db.radar_playlist_id(conn)
-        follow = int(conn.execute(
-            "INSERT INTO follows (artist_id, name, deezer_id, created_at) VALUES (?, ?, ?, ?)",
-            (followed_id, "Artiste suivi", 424242, db.now_iso())).lastrowid)
+        conn.execute("UPDATE artists SET liked = 1, liked_at = ?, deezer_id = ? WHERE id = ?",
+                     (db.now_iso(), 424242, followed_id))
         notices.push(conn, "contrat:1", "Message de test du contrat.")
 
     # Hors de la connexion ouverte : ces fonctions prennent la leur (une connexion par opération).
@@ -322,7 +317,7 @@ def world(app, tmp_path):
         track=track, other=other, gone=gone, album=int(album), second_album=int(second),
         artist=int(artist), other_artist=int(other_artist), empty_artist=int(empty_artist),
         followed_artist=followed_id, playlist=int(playlist), radar=int(radar), mix=mix,
-        custom_mix=custom_mix, follow=follow, done_dl=int(done_dl), queued_dl=int(queued_dl),
+        custom_mix=custom_mix, done_dl=int(done_dl), queued_dl=int(queued_dl),
         choice_dl=int(choice_dl), error_dl=int(error_dl), running_dl=int(running_dl),
         import_dir=str(import_dir), browse_dir=str(browse), audio_file=str(audio_file),
         opus_file=str(opus), relink_file=str(relink_file), archive=archive,
@@ -509,14 +504,12 @@ def _routes() -> list[Route]:
         Route("GET", "/api/playlists/{playlist}/export.csv", binary="text/csv"),
         Route("GET", "/api/albums/{album}/export.m3u", binary="audio/x-mpegurl"),
 
-        # ------------------------------------------------------------ follows
-        Route("GET", "/api/follows", {"items": list}),
-        Route("POST", "/api/follows", {"follow": dict}, body={"artist_id": "{artist}"},
+        # ------------------------------------------------------------ artiste aimé, Radar
+        Route("POST", "/api/artists/{artist}/like", {"artist": dict}, body={"liked": True},
               prepare=_followable),
-        Route("DELETE", "/api/follows/{follow}", {"ok": bool}),
         Route("GET", "/api/radar",
               {"playlist_id": int, "tracks": list, "releases": list, "retention_days": int,
-               "last_check_at": "any", "job": "any"}),
+               "last_check_at": "any", "job": "any", "artists": list}),
         Route("POST", "/api/radar/check", {"job": dict}),
         Route("POST", "/api/radar/retention", {"deleted": int, "kept_liked": int}),
         Route("GET", "/api/artists/{artist}/discography",
@@ -561,7 +554,7 @@ def _routes() -> list[Route]:
         Route("GET", "/api/artists", {"items": list}),
         Route("GET", "/api/artists/{empty_artist}",
               {"artist": dict, "albums": list, "singles": list, "top_tracks": list,
-               "track_count": int, "follow": "any"}),
+               "track_count": int}),
         Route("POST", "/api/artists/open", {"artist_id": int}, body={"name": "Artiste ouvert"}),
         Route("GET", "/api/artists/{artist}/top", {"items": list}),
         Route("GET", "/api/liked", {"items": list}),
@@ -831,15 +824,9 @@ def _failures() -> list[Failure]:
         Failure("GET", "/api/playlists/{missing}/export.csv", 404, "playlist_not_found"),
         Failure("GET", "/api/albums/{missing}/export.m3u", 404, "album_not_found"),
 
-        # ------------------------------------------------------------ follows
-        Failure("POST", "/api/follows", 422, "artist_required", body={}),
-        Failure("POST", "/api/follows", 422, "artist_id_invalid", body={"artist_id": "abc"}),
-        Failure("POST", "/api/follows", 422, "deezer_id_invalid", body={"deezer_id": "abc"}),
-        Failure("POST", "/api/follows", 404, "artist_not_found", body={"artist_id": MISSING}),
-        Failure("POST", "/api/follows", 404, "deezer_artist_not_found",
-                body={"deezer_id": 424242}),
-        Failure("POST", "/api/follows", 404, "deezer_artist_not_found", body={"name": "Personne"}),
-        Failure("DELETE", "/api/follows/{missing}", 404, "follow_not_found"),
+        # ------------------------------------------------------------ artiste aimé, Radar
+        Failure("POST", "/api/artists/{missing}/like", 404, "artist_not_found", body={"liked": True}),
+        Failure("POST", "/api/artists/{artist}/like", 422, "liked_invalid", body={"liked": "oui"}),
         Failure("GET", "/api/artists/{missing}/discography", 404, "artist_not_found"),
 
         # ------------------------------------------------------------ health
@@ -1293,7 +1280,7 @@ TRACK_FIELDS = {
 ALBUM_FIELDS = {"id": int, "title": str, "artist": str, "artist_id": "any", "year": "any",
                 "cover": "any", "track_count": int, "duration": "any", "added_at": "any"}
 ARTIST_FIELDS = {"id": int, "name": str, "image": "any", "cover": "any", "track_count": int,
-                 "album_count": int, "followed": bool, "deezer_id": "any"}
+                 "album_count": int, "liked": bool, "liked_at": "any", "deezer_id": "any"}
 PLAYLIST_FIELDS = {"id": int, "name": str, "kind": str, "description": "any", "image": "any",
                    "track_count": int, "duration": "any", "covers": list, "created_at": str,
                    "updated_at": str, "editable": bool}

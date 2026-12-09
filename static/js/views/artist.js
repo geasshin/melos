@@ -1,4 +1,4 @@
-// Page d’un artiste : titres populaires, albums de la bibliothèque, suivi, discographie complète (Deezer).
+// Page d’un artiste : titres populaires, albums de la bibliothèque, cœur, discographie complète (Deezer).
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { bumpLibrary, closeSheet, openSheet, toast, toastError } from '../store.js';
@@ -147,17 +147,11 @@ function Discography({ artistId, artistName }) {
 
 // Fusionner deux fiches d’un même artiste : choisir l’autre, lire ce qui va bouger, confirmer.
 
-// V2 : le suivi de l’artiste absorbé ne survit que si l’artiste gardé n’était pas suivi. Sinon il
-// s’arrête, et ses sorties du Radar partent avec lui : la feuille le dit avant le bouton.
-function followRow(preview, artist, target) {
-  const f = preview.followed || {};
-  return f.absorbed && !f.kept ? [['Suivi', `passe à « ${target.name} »`]] : [];
-}
-function followLoss(preview, artist) {
-  const f = preview.followed || {};
-  if (!f.absorbed || !f.kept) return null;
-  const n = preview.radar_releases || 0;
-  return `« ${artist.name} » ne sera plus suivi` + (n ? ` : ${n === 1 ? 'sa sortie du Radar disparaît' : `ses ${n} sorties du Radar disparaissent`}.` : '.');
+// Le cœur de l’artiste absorbé passe à l’artiste gardé, avec ses sorties du Radar : rien ne se perd,
+// la feuille le dit seulement quand l’artiste gardé n’était pas aimé.
+function likedRow(preview, target) {
+  const f = preview.liked || {};
+  return f.absorbed && !f.kept ? [['Cœur', `passe à « ${target.name} »`]] : [];
 }
 
 function MergeSheet({ artist }) {
@@ -201,15 +195,14 @@ function MergeSheet({ artist }) {
   const moved = preview && [
     ['Titres', preview.tracks],
     ['Albums', preview.albums],
-    ...followRow(preview, artist, target),
+    ...likedRow(preview, target),
   ];
   return html`<h2>Fusionner avec « ${target.name} »</h2>
     <div class="body merge-preview">
       ${!preview && !error && html`<${Loader} />`}
       ${preview && html`<p>« ${artist.name} » disparaît. Ce qui lui appartient rejoint « ${target.name} » :</p>
         <dl class="kv">${moved.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>
-        ${preview.conflicts.length > 0 && html`<p class="small">Réunis avec l’album du même nom : ${preview.conflicts.join(', ')}.</p>`}
-        ${followLoss(preview, artist) && html`<p class="small merge-loss">${followLoss(preview, artist)}</p>`}`}
+        ${preview.conflicts.length > 0 && html`<p class="small">Réunis avec l’album du même nom : ${preview.conflicts.join(', ')}.</p>`}`}
       <${FormError} error=${error} />
     </div>
     <div class="actions-row">
@@ -234,18 +227,23 @@ function LibraryLink({ artistId }) {
 export function ArtistView({ params }) {
   const { data, error, loading, reload } = useApi(`/api/artists/${params.id}`);
   const [showAll, setShowAll] = useState(false);
-  const [followBusy, setFollowBusy] = useState(false);
+  const [likeBusy, setLikeBusy] = useState(false);
+  // L’état affiché suit l’appui tout de suite ; le serveur le confirme, ou le rend s’il refuse.
+  const [likedNow, setLikedNow] = useState(null);
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
-  const { artist, top_tracks: top = [], albums = [], singles = [], follow } = data;
+  const { artist, top_tracks: top = [], albums = [], singles = [] } = data;
+  const liked = likedNow === null || likedNow.id !== artist.id ? !!artist.liked : likedNow.liked;
   const context = { type: 'artist', id: artist.id, name: artist.name };
   const allTracks = [...top];
-  const toggleFollow = async () => {
-    setFollowBusy(true);
-    if (follow) await actions.unfollow(follow.id);
-    else await actions.follow(artist.id);
-    setFollowBusy(false);
-    bumpLibrary();
+  // Aimer l’artiste le met dans la bibliothèque et sous le Radar ; le retirer l’ôte des deux.
+  const toggleLike = async () => {
+    const next = !liked;
+    setLikeBusy(true);
+    setLikedNow({ id: artist.id, liked: next });
+    const res = await actions.likeArtist(artist.id, next);
+    setLikedNow({ id: artist.id, liked: res ? !!res.liked : !next });
+    setLikeBusy(false);
   };
   return html`
     <div class="hero artist-hero">
@@ -255,8 +253,9 @@ export function ArtistView({ params }) {
         <div class="actions artist-actions">
           <${PlayButton} label="Lire" onClick=${() => player.playList(allTracks, 0, context)} />
           <button class="icon-btn hide-mobile" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(allTracks, context)}><${Icon} name="shuffle" /></button>
-          <button class="btn btn-secondary follow-btn" aria-pressed=${follow ? 'true' : 'false'} disabled=${followBusy} onClick=${toggleFollow}>
-            <${Icon} name=${follow ? 'bell-on' : 'bell'} />${follow ? 'Suivi' : 'Suivre'}</button>
+          <button class=${'icon-btn heart artist-heart' + (liked ? ' liked' : '')} aria-pressed=${liked ? 'true' : 'false'} disabled=${likeBusy}
+            aria-label=${liked ? `Retirer ${artist.name} de ta bibliothèque` : `Ajouter ${artist.name} à ta bibliothèque`}
+            onClick=${toggleLike}><${Icon} name=${liked ? 'heart-fill' : 'heart'} /></button>
           <button class="icon-btn hero-more" aria-label="Plus d’options" onClick=${() => openSheet('menu', { title: artist.name, items: [
             ...(onPhone() && allTracks.length ? [{ group: 'play', icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(allTracks, context) }] : []),
             { group: 'edit', icon: 'link', label: 'Fusionner avec…', onClick: () => setTimeout(() => openMerge(artist), 0) },

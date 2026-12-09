@@ -30,20 +30,21 @@ def _artist_id(app, name: str) -> int:
         return int(conn.execute("SELECT id FROM artists WHERE name = ?", (name,)).fetchone()[0])
 
 
-def _follow(app, artist_id: int, name: str, deezer_id: int) -> int:
+def _like(app, artist_id: int, deezer_id: int) -> int:
+    """Un artiste aimé, donc sous le Radar (schéma 16)."""
     with app.db() as conn:
-        cur = conn.execute(
-            "INSERT INTO follows (artist_id, name, deezer_id, created_at) VALUES (?, ?, ?, ?)",
-            (artist_id, name, deezer_id, db.now_iso()))
-        return int(cur.lastrowid)
+        conn.execute("UPDATE artists SET liked = 1, liked_at = ?, deezer_id = ?, "
+                     "radar_release_date = '2026-10-01' WHERE id = ?",
+                     (db.now_iso(), deezer_id, artist_id))
+    return artist_id
 
 
-def _radar_release(app, follow_id: int, album_id: int, title: str) -> None:
+def _radar_release(app, artist_id: int, album_id: int, title: str) -> None:
     with app.db() as conn:
         conn.execute(
-            "INSERT INTO radar_releases (deezer_album_id, follow_id, artist, title, release_date, "
+            "INSERT INTO radar_releases (deezer_album_id, artist_id, artist, title, release_date, "
             "record_type, queued_at) VALUES (?, ?, 'Ancien Nom', ?, '2026-11-01', 'album', ?)",
-            (album_id, follow_id, title, db.now_iso()))
+            (album_id, artist_id, title, db.now_iso()))
 
 
 # ---------------------------------------------------------------- V2. aperçu de fusion
@@ -54,46 +55,63 @@ def _two_artists_one_album_title(app, tmp_path) -> tuple[int, int]:
     return _artist_id(app, "Ancien Nom"), _artist_id(app, "Nouveau Nom")
 
 
-def test_the_merge_preview_says_the_follow_and_the_radar_releases_it_would_erase(app, client,
-                                                                                  tmp_path):
-    """L’aperçu se taisait : fusionner un artiste suivi effaçait son suivi et ses sorties du Radar."""
+def test_the_merge_preview_says_which_artist_is_liked(app, client, tmp_path):
+    """Schéma 16 : la fusion n’efface plus aucun suivi. L’aperçu dit qui est aimé, et les sorties du
+    Radar de l’absorbé passent à l’artiste gardé au lieu de disparaître."""
     old, new = _two_artists_one_album_title(app, tmp_path)
-    old_follow = _follow(app, old, "Ancien Nom", 111)
-    _follow(app, new, "Nouveau Nom", 444)
-    _radar_release(app, old_follow, 9001, "Première sortie")
-    _radar_release(app, old_follow, 9002, "Deuxième sortie")
+    _like(app, old, 111)
+    _like(app, new, 444)
+    _radar_release(app, old, 9001, "Première sortie")
+    _radar_release(app, old, 9002, "Deuxième sortie")
 
     status, body = client.get(f"/api/artists/{old}/merge-preview?into={new}")
 
     assert status == 200
-    assert body["followed"] == {"kept": True, "absorbed": True}
-    assert body["radar_releases"] == 2
+    assert body["liked"] == {"kept": True, "absorbed": True}
+    assert "radar_releases" not in body and "followed" not in body
     # Les clés déjà lues par les autres écrans ne bougent pas.
     assert body["tracks"] == 1 and body["albums"] == 1 and body["conflicts"] == ["Commun"]
 
+    status, _ = client.post(f"/api/artists/{old}/merge", {"into": new})
+    assert status == 200
+    with app.db() as conn:
+        moved = [tuple(r) for r in conn.execute(
+            "SELECT deezer_album_id, artist_id FROM radar_releases ORDER BY deezer_album_id")]
+    assert moved == [(9001, new), (9002, new)], "aucune sortie repérée ne se perd dans la fusion"
 
-def test_the_merge_preview_says_nothing_is_followed_when_nobody_is(app, client, tmp_path):
+
+def test_the_merge_preview_says_nothing_is_liked_when_nobody_is(app, client, tmp_path):
     old, new = _two_artists_one_album_title(app, tmp_path)
 
     status, body = client.get(f"/api/artists/{old}/merge-preview?into={new}")
 
     assert status == 200
-    assert body["followed"] == {"kept": False, "absorbed": False}
-    assert body["radar_releases"] == 0
+    assert body["liked"] == {"kept": False, "absorbed": False}
 
 
-def test_the_merge_preview_promises_no_lost_release_when_the_kept_artist_is_not_followed(
-        app, client, tmp_path):
-    """Le suivi de l’absorbé passe à l’artiste gardé : ses sorties du Radar ne partent pas."""
+def test_merging_a_liked_artist_makes_the_kept_one_liked(app, client, tmp_path):
+    """Le cœur de l’absorbé passe à l’artiste gardé, avec sa date ; son repère du Radar ne suit que
+    s’il vise le même artiste du catalogue, sinon il se repose au prochain passage."""
     old, new = _two_artists_one_album_title(app, tmp_path)
-    old_follow = _follow(app, old, "Ancien Nom", 111)
-    _radar_release(app, old_follow, 9001, "Première sortie")
+    _like(app, old, 111)
+    _radar_release(app, old, 9001, "Première sortie")
+    with app.db() as conn:
+        liked_at = conn.execute("SELECT liked_at FROM artists WHERE id = ?", (old,)).fetchone()[0]
+        conn.execute("UPDATE artists SET deezer_id = 444 WHERE id = ?", (new,))
 
     status, body = client.get(f"/api/artists/{old}/merge-preview?into={new}")
+    assert body["liked"] == {"kept": False, "absorbed": True}
+    status, body = client.post(f"/api/artists/{old}/merge", {"into": new})
 
-    assert status == 200
-    assert body["followed"] == {"kept": False, "absorbed": True}
-    assert body["radar_releases"] == 0
+    assert status == 200 and body["artist"]["liked"] is True
+    with app.db() as conn:
+        row = conn.execute("SELECT liked_at, deezer_id, radar_release_date FROM artists WHERE id = ?",
+                           (new,)).fetchone()
+        releases = conn.execute("SELECT artist_id FROM radar_releases").fetchall()
+    assert row["liked_at"] == liked_at
+    assert row["deezer_id"] == 444 and row["radar_release_date"] is None, \
+        "un repère posé sur un autre artiste du catalogue ne se recopie pas"
+    assert [r[0] for r in releases] == [new]
 
 
 # ---------------------------------------------------------------- V3. artiste d’un album
