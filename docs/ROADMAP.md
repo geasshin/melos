@@ -878,6 +878,50 @@ besoins, un seul geste : on choisit un dossier ou un fichier, et Melos décide.
 
 ## 15. Décisions prises, et ce qui reste à trancher
 
+**Audit du 9 décembre 2026 au soir : trois agents Opus 5.5, en lecture seule, sur la 0.4.11.** Ils ont
+couvert la logique du serveur, la logique de l’interface et le design (42 routes capturées à trois
+tailles, WebKit). Leurs rapports vivent hors du dépôt, dans
+`~/.hermes/profiles/promethee/cache/scratch/audit-{serveur,client,design}/RAPPORT.md`. Ce qui a été
+corrigé sans décision est inscrit dans `docs/ETAT.md` ; ce qui reste attend un choix d’Aurélien et se
+liste ci-dessous. Deux constats de l’audit serveur sur le masquage (le mix déjà tiré, la Découverte de
+la semaine) sont **traités par la décision B** : un mix garde la ligne, éteinte, et le lecteur la saute.
+
+**Ce qui reste à trancher après l’audit (9 décembre au soir).**
+
+- **« Nouveautés » sans plafond** : après un premier import de 300 titres, le mix les contient tous
+  pendant un mois (16,7 h) et le mix quotidien se remplit d’eux. A : plafonner à 60 titres. B : laisser
+  tel quel. Recommandation : A.
+- **Les découvertes du quotidien ne sont pas retenues** : un même titre revient plusieurs jours, et la
+  Découverte suivante repropose 12 titres sur 20 déjà servis. A : les inscrire au registre, elles ne
+  reviennent plus pendant douze mois. B : ne bloquer que la Découverte suivante. C : laisser le
+  quotidien libre. Recommandation : A.
+- **Un titre importé retiré de la bibliothèque** reste dans les mix pour toujours, sans jamais expirer.
+  A : retiré de la bibliothèque, il sort aussi des propositions (le fichier reste). B : sa ligne part
+  au bout de la rétention (le fichier reste). C : laisser tel quel. Recommandation : A.
+- **Le cœur barré d’un titre masqué** se lit « je n’aime pas » alors que le titre reste aimé. A : le
+  cœur garde son sens, le masquage se dit par la ligne éteinte plus une icône d’œil barré. B : garder
+  le cœur barré. Recommandation : A.
+- **Le texte de l’écran Réglages › Réseau** nomme Tailscale et donne une consigne d’installation. A :
+  exception assumée, écrite dans `DESIGN.md` comme l’import Spotify. B : texte neutre (« tes appareils
+  reliés », « Adresse »). Recommandation : B.
+- **Le mix d’artistes et le titre masqué** : une liste que l’utilisateur a composée. A : il saute le
+  masqué comme les autres propositions (déjà fait au serveur le 9 décembre). B : c’est un choix, le
+  masqué y reste. Le code applique A ; à confirmer ou à défaire.
+
+**Restant de l’audit, sans décision, à corriger ensemble** (mesuré, non corrigé) : la file commune qui
+n’est pas commune quand la fenêtre du Mac reste ouverte ; un album ou une playlist mis sur l’iPhone qui
+ne suit pas ses changements ; la ligne de `#/disque` et la liste d’album du panneau, qui n’ont pas le
+gabarit de la page album ; « Corriger les informations » qui ne met pas la barre de lecture à jour ;
+supprimer l’album en cours qui laisse ses titres dans la file ; le bouton « Lire » d’une fiche artiste
+qui ne devient pas « Pause » ; la recherche sans résultat qui affiche dix tubes sans rapport ; l’état
+vide du Radar dans une playlist qui parle encore de « suivre » ; les conseils préventifs de Réglages ›
+État des fichiers affichés alors que rien ne manque ; le message hors ligne écrit deux fois ; le titre
+« Téléchargements » coupé au milieu d’un mot sur iPhone ; les onglets de la Bibliothèque à 38 px au
+lieu des 44 promis ; les entrées de menu « Aller à l’album » sur la page de cet album ; le menu d’un
+titre qui propose deux fois le même cœur ; la colonne album du mix Découverte sur Mac ; et `DESIGN.md`
+qui décrit encore trois onglets et un import en barre latérale.
+
+
 **Décision du 9 décembre 2026 : masquer un titre, depuis son album seulement.** Aurélien voulait
 pouvoir écarter un interlude ou un titre qu’il n’aime pas dans un album qu’il adore, sans sortir le
 titre de sa bibliothèque. Trois pistes ont été posées : ne plus aimer les titres téléchargés avec un
