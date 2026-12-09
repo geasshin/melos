@@ -135,7 +135,7 @@ export function MiniPlayer() {
         <div class="txt"><div class="t">${t.title}</div><div class="s">${t.artist_credit || t.artist}</div></div>
       </button>
       <${LikeBtn} track=${t} />
-      <button class="icon-btn" aria-label="Options du morceau" onClick=${() => actions.trackMenu(t)}><${Icon} name="more" /></button>
+      <button aria-haspopup="menu" class="icon-btn" aria-label="Options du morceau" onClick=${() => actions.trackMenu(t)}><${Icon} name="more" /></button>
       <button class="icon-btn" onClick=${player.toggle} aria-label=${s.playing ? 'Pause' : 'Lecture'}><${Icon} name=${s.playing ? 'pause' : 'play'} /></button>
       <div class="track"><i style=${{ '--p': p }}></i></div>` : html`<div></div>`}
     ${s.pending && html`<div class="pending" role="status"><${Ring} value=${s.pending.progress || 0} indeterminate=${!s.pending.progress} />
@@ -170,7 +170,7 @@ export function PlayerBar() {
             ? html` · ${t.album_id ? html`<a href=${link('/album/' + t.album_id)}>${t.album}</a>` : t.album}` : ''}</span></div>
         </div>
         <div class="now-acts">
-          <button class="icon-btn" aria-label="Options du morceau" onClick=${() => actions.trackMenu(t)}><${Icon} name="more" /></button>
+          <button aria-haspopup="menu" class="icon-btn" aria-label="Options du morceau" onClick=${() => actions.trackMenu(t)}><${Icon} name="more" /></button>
           <${LikeBtn} track=${t} />
         </div>` : s.pending ? html`<${Ring} value=${s.pending.progress || 0} indeterminate=${!s.pending.progress} />
         <div class="t ellipsis">Téléchargement · ${s.pending.title}</div><span></span>` : html`<span></span><div class="s">Rien en lecture</div><span></span>`}
@@ -303,7 +303,7 @@ export function PlayerSheet() {
   const goto = (path) => { close(); navigate(path); };
   const style = phone && tone ? { '--lead': lead || 'var(--ink)', '--np-tone': tone } : { '--lead': lead || 'var(--ink)' };
   const ctxName = s.context && s.context.name;
-  const more = t && html`<button class="icon-btn" onClick=${() => actions.trackMenu(t)} aria-label="Options du morceau"><${Icon} name="more" /></button>`;
+  const more = t && html`<button aria-haspopup="menu" class="icon-btn" onClick=${() => actions.trackMenu(t)} aria-label="Options du morceau"><${Icon} name="more" /></button>`;
   return html`<div class=${'sheet-player' + (open ? ' open' : '')} style=${style} aria-hidden=${open ? 'false' : 'true'}
       onTouchStart=${(e) => { startY.current = e.target.closest('.grip') ? null : e.touches[0].clientY; }}
       onTouchEnd=${(e) => { if (startY.current !== null && e.changedTouches[0].clientY - startY.current > 120 && e.currentTarget.scrollTop <= 0) close(); startY.current = null; }}>

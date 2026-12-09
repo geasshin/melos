@@ -63,7 +63,7 @@ function TabBar({ route }) {
   return html`<nav class="tabbar" aria-label="Navigation">
     ${TABS.map((t) => html`<a class="tab" href=${link(t.path)} aria-current=${t.active.includes(route.name) ? 'page' : undefined}>
       <${Icon} name=${t.icon} />${t.label}</a>`)}
-    <button class="tab" aria-haspopup="dialog" onClick=${openCreate}><${Icon} name="plus" />Créer</button>
+    <button class="tab" aria-haspopup="menu" onClick=${openCreate}><${Icon} name="plus" />Créer</button>
   </nav>`;
 }
 
@@ -89,7 +89,7 @@ function Sidebar({ route }) {
       <${NavItem} path="/radar" icon="radar" label="Radar" current=${is('radar')} />
     </nav>
     <div class="lists">
-      <h3>Playlists <button class="icon-btn side-add" aria-label="Créer une playlist ou un mix" aria-haspopup="dialog" onClick=${openCreate}><${Icon} name="plus" /></button></h3>
+      <h3>Playlists <button class="icon-btn side-add" aria-label="Créer une playlist ou un mix" aria-haspopup="menu" onClick=${openCreate}><${Icon} name="plus" /></button></h3>
       ${playlists.filter((p) => p.kind === 'user').map((p) => html`<a class=${'pl-item' + (ctx && ctx.type === 'playlist' && ctx.id === p.id ? ' playing' : '')} href=${link('/playlist/' + p.id)}
           aria-current=${route.name === 'playlist' && String(route.params.id) === String(p.id) ? 'page' : undefined}>
         <${Cover} src=${p.covers && p.covers[0]} title=${p.name} /><span class="ellipsis">${p.name}</span></a>`)}

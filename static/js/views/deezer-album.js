@@ -254,7 +254,7 @@ function Row({ row, index, numbered, context, onPlay, onFetch, onLike, busy }) {
             html`<button class=${'icon-btn heart' + (row.own.liked ? ' liked' : '')} aria-pressed=${row.own.liked ? 'true' : 'false'}
               aria-label=${row.own.liked ? `Retirer ${t.title} de tes titres aimés` : `Aimer ${t.title}`}
               onClick=${(e) => { e.stopPropagation(); onLike(row); }}><${Icon} name=${row.own.liked ? 'heart-fill' : 'heart'} /></button>`,
-            html`<button class="icon-btn more" aria-label=${`Options pour ${t.title}`} onClick=${(e) => { e.stopPropagation(); trackMenu(row.own, { context }); }}><${Icon} name="more" /></button>`,
+            html`<button aria-haspopup="menu" class="icon-btn more" aria-label=${`Options pour ${t.title}`} onClick=${(e) => { e.stopPropagation(); trackMenu(row.own, { context }); }}><${Icon} name="more" /></button>`,
           ]
         : row.present ? html`<span class="dz-slot"></span>`
         : row.job || busy ? html`<span class="dz-slot" role="status" aria-label=${`${t.title} en téléchargement`}><${Ring} size=${22} value=${row.job ? row.job.progress || 0 : 0} indeterminate=${!row.job || row.job.status !== 'downloading'} /></span>`
@@ -360,7 +360,7 @@ export function DeezerAlbumView({ params, query }) {
             aria-label=${album.liked ? 'Retirer l’album de ta bibliothèque' : 'Ajouter l’album à ta bibliothèque'}
             onClick=${toggleAlbumLike}><${Icon} name=${album.liked ? 'heart-fill' : 'heart'} /></button>
           ${state.libraryAlbumId && html`<a class="btn btn-secondary hide-mobile" href=${link('/album/' + state.libraryAlbumId)}><${Icon} name="disc" />Ouvrir l’album</a>`}
-          ${menuItems.length > 0 && html`<button class="icon-btn hero-more hide-desktop" aria-label="Plus d’options"
+          ${menuItems.length > 0 && html`<button aria-haspopup="menu" class="icon-btn hero-more hide-desktop" aria-label="Plus d’options"
             onClick=${() => openSheet('menu', { title: album.title, items: menuItems })}><${Icon} name="more" /></button>`}
           ${state.pending > 0 && html`<span class="dz-status hide-mobile" role="status"><${Ring} size=${20} indeterminate />${plural(state.pending, 'titre', 'titres')} en téléchargement</span>`}
         </div>

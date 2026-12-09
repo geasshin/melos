@@ -212,7 +212,7 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
     <div class="end">
       ${trailing}
       <span class="dur">${fmtTime(track.duration)}</span>
-      <button class="icon-btn more" aria-label=${`Options pour ${track.title}`} onClick=${(e) => { e.stopPropagation(); trackMenu(track, { context, ...menu }); }}>
+      <button aria-haspopup="menu" class="icon-btn more" aria-label=${`Options pour ${track.title}`} onClick=${(e) => { e.stopPropagation(); trackMenu(track, { context, ...menu }); }}>
         <${Icon} name="more" /></button>
     </div>
   </div>`;

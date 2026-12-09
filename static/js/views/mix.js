@@ -40,7 +40,7 @@ export function MixView({ params }) {
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire le mix'}
             onClick=${() => (isThis ? player.toggle() : player.playList(tracks, 0, context))} />
           <button class="icon-btn hero-shuffle" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(tracks, context)}><${Icon} name="shuffle" /></button>
-          ${hasMenu ? html`<button class="icon-btn hero-queue" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>`
+          ${hasMenu ? html`<button aria-haspopup="menu" class="icon-btn hero-queue" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>`
             : html`<button class="icon-btn hero-queue" aria-label="Ajouter à la file d’attente" onClick=${() => player.addToQueue(tracks)}><${Icon} name="queue" /></button>`}
         </div>
       </div>

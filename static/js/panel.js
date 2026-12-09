@@ -11,7 +11,7 @@ import * as player from './player.js';
 import { useApi, Cover, Artwork, ErrorNotice, RowArt, BandChip, Loader, TrackRow, PlayButton, Ring } from './ui.js';
 import { link, navigate } from './router.js';
 import { fmtTime, fmtTotal, plural } from './fmt.js';
-import { addToPlaylist } from './actions.js';
+import { addToPlaylist, trackMenu } from './actions.js';
 
 const WIDE = '(min-width: 900px)';
 // Un album ou une playlist dans le panneau demande la place de deux pages : en dessous, ils s’ouvrent
@@ -134,17 +134,6 @@ function linkName(a) {
   const el = a.querySelector('.t, .ellipsis') || a;
   return (el.textContent || '').trim();
 }
-// En-tête de la page centrale quand elle montre un album ou une playlist : son clic droit aussi.
-function pageOfHero(target) {
-  if (!target.closest('#main .hero')) return null;
-  const r = ui.get().route || {};
-  if ((r.name === 'album' || r.name === 'playlist') && Number(r.params && r.params.id) > 0) {
-    const h1 = document.querySelector('#main .hero h1');
-    return { type: r.name, id: Number(r.params.id), name: h1 ? h1.textContent.trim() : '' };
-  }
-  return null;
-}
-
 function pageMenu(p) {
   openSheet('menu', { title: p.name || TITLES[p.type], items: [
     { group: 'go', icon: 'chevron-right', label: 'Ouvrir dans le panneau', onClick: () => openPage(p.type, p.id) },
@@ -152,11 +141,12 @@ function pageMenu(p) {
   ] });
 }
 
-// Gestes sur la coque entière, posés une fois : clic droit sur un lien d’album ou de playlist (ou sur
-// l’en-tête de sa page) ouvre le choix ; ⌥-clic et ⌥-Entrée l’ouvrent directement dans le panneau.
+// Gestes sur la coque entière, posés une fois : clic droit sur un lien d’album ou de playlist ouvre le
+// choix ; ⌥-clic et ⌥-Entrée l’ouvrent directement dans le panneau. L’en-tête de la page, lui, ouvre
+// son propre ⋯ (sheets.js), où « Ouvrir dans le panneau » figure aussi (panelMenuItem).
 function usePageGestures() {
   useEffect(() => {
-    const outside = (el) => !el.closest('.panel, .sheet, .scrim');
+    const outside = (el) => !el.closest('.panel, .sheet, .scrim, .pop');
     const onMenu = (e) => {
       if (!isPageWide() || !(e.target instanceof Element) || !outside(e.target)) return;
       // Une ligne de titre a son propre menu (ui.js, TrackRow) : son nom d’album ne le lui vole pas.
@@ -164,8 +154,8 @@ function usePageGestures() {
       if (e.target.closest('.trow')) return;
       const a = e.target.closest('a[href]');
       const fromLink = a && pageOfLink(a);
-      const p = fromLink ? { ...fromLink, name: linkName(a) } : (!a && pageOfHero(e.target));
-      if (!p) return;
+      if (!fromLink) return;
+      const p = { ...fromLink, name: linkName(a) };
       e.preventDefault();
       e.stopPropagation();
       pageMenu(p);
@@ -397,7 +387,8 @@ export function QueueList({ limit }) {
   return html`<div class=${'tracks queue-list' + (drag ? ' dragging' : '')}>${upcoming.map((t, k) => {
     const i = first + k;
     return html`<div class=${'trow' + (drag && drag.from === i ? ' lifted' : '')} key=${keys[k]} data-key=${keys[k]} role="button" tabindex="0" style=${shift(i)}
-        onClick=${() => { if (!drag) player.jump(i); }} onKeyDown=${(e) => { if (e.key === 'Enter') player.jump(i); }}>
+        onClick=${() => { if (!drag) player.jump(i); }} onKeyDown=${(e) => { if (e.key === 'Enter') player.jump(i); }}
+        onContextMenu=${(e) => { e.preventDefault(); trackMenu(t, { queueIndex: i }); }}>
       <${RowArt} track=${t} />
       <div class="txt"><div class="t">${t.title}</div><div class="s"><span class="ellipsis">${t.artist_credit || t.artist}</span></div></div>
       <div class="end">
@@ -426,7 +417,7 @@ function QueuePane() {
     </div>`}
     <div class="panel-sec"><h3>En cours</h3></div>
     <div class="trow playing" role="button" tabindex="0" onClick=${player.toggle} onKeyDown=${(e) => { if (e.key === 'Enter') player.toggle(); }}
-      aria-label=${`${s.playing ? 'Mettre en pause' : 'Reprendre'} ${cur.title}`}>
+      onContextMenu=${(e) => { e.preventDefault(); trackMenu(cur); }} aria-label=${`${s.playing ? 'Mettre en pause' : 'Reprendre'} ${cur.title}`}>
       <${RowArt} track=${cur} playing=${s.playing} />
       <div class="txt"><div class="t">${cur.title}</div><div class="s"><span class="ellipsis">${cur.artist_credit || cur.artist}</span></div></div>
       <div class="end"><span class="dur">${fmtTime(cur.duration)}</span></div>
@@ -594,7 +585,7 @@ export function Panel() {
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       // Une feuille ou la lecture plein écran se ferment d’abord : Échap ne ferme qu’une chose à la fois.
-      if (document.querySelector('.sheet, .sheet-player.open')) return;
+      if (document.querySelector('.sheet, .pop, .sheet-player.open')) return;
       closePanel({ restoreFocus: true });
     };
     window.addEventListener('keydown', onKey);
