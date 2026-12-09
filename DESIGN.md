@@ -47,10 +47,12 @@ encres restent ; elles ne se posent plus en traits, et `tests/test_no_bands.py` 
   jaquette à nom non (son nom prend la largeur). Déterministe (graine : l’identifiant du mix). C’est le seul
   endroit où l’app est franchement pop ; il ne s’applique pas aux playlists d’Aurélien.
 - **Texte d’une jaquette**, mesuré à sa largeur (`cqw`) : le numéro à 44 % de la largeur, « MIX » centré dessous
-  à la même largeur que lui (29,1 %), un nom à la taille où « NOUVEAUTÉS » remplit la jaquette (23,4 %). Pas de
+  à la même largeur que lui (29,1 %), un nom centré, à la taille où « NOUVEAUTÉS » remplit la jaquette (23,4 %). Pas de
   disque noir.
-- **Logo** : l’égaliseur en M, cinq barres posées sur une ligne (hauts 18, 34, 52, 34, 18 sur 100), graphite
-  sur soleil. Une seule source, `scripts/make_icons.py` ; la marque de l’interface est `Logo` (`ui.js`).
+- **Logo** : l’égaliseur en M, cinq barres posées sur une ligne (hauts 18, 34, 52, 34, 18 sur 100), craie
+  sur le fond sombre de l’app. Une seule source, `scripts/make_icons.py` ; la marque de l’interface est
+  `Logo` (`ui.js`), le signe seul, sans tuile. Barre latérale du Mac : le logo sans le mot Melos, centré,
+  une flèche d’historique de chaque côté, à la craie pleine quand elle sert.
 - **Pochette d’une playlist** : la mosaïque de ses quatre premiers albums **ajoutés** (`playlists.playlist_json`,
   ordre d’ajout, la position ne départage qu’un ajout groupé : réordonner ne rebat pas la mosaïque). Quatre :
   deux sur deux ; trois : la quatrième case prend la surface ; deux : deux moitiés ; un : la pochette seule.
