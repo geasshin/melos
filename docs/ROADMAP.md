@@ -886,27 +886,38 @@ corrigé sans décision est inscrit dans `docs/ETAT.md` ; ce qui reste attend un
 liste ci-dessous. Deux constats de l’audit serveur sur le masquage (le mix déjà tiré, la Découverte de
 la semaine) sont **traités par la décision B** : un mix garde la ligne, éteinte, et le lecteur la saute.
 
-**Ce qui reste à trancher après l’audit (9 décembre au soir).**
+**Décisions du 10 décembre 2026 (nuit du 9), sur les tailles et les découvertes.** Aurélien a
+tranché les six questions posées après l’audit.
 
-- **« Nouveautés » sans plafond** : après un premier import de 300 titres, le mix les contient tous
-  pendant un mois (16,7 h) et le mix quotidien se remplit d’eux. A : plafonner à 60 titres. B : laisser
-  tel quel. Recommandation : A.
-- **Les découvertes du quotidien ne sont pas retenues** : un même titre revient plusieurs jours, et la
-  Découverte suivante repropose 12 titres sur 20 déjà servis. A : les inscrire au registre, elles ne
-  reviennent plus pendant douze mois. B : ne bloquer que la Découverte suivante. C : laisser le
-  quotidien libre. Recommandation : A.
-- **Un titre importé retiré de la bibliothèque** reste dans les mix pour toujours, sans jamais expirer.
-  A : retiré de la bibliothèque, il sort aussi des propositions (le fichier reste). B : sa ligne part
-  au bout de la rétention (le fichier reste). C : laisser tel quel. Recommandation : A.
-- **Le cœur barré d’un titre masqué** se lit « je n’aime pas » alors que le titre reste aimé. A : le
-  cœur garde son sens, le masquage se dit par la ligne éteinte plus une icône d’œil barré. B : garder
-  le cœur barré. Recommandation : A.
-- **Le texte de l’écran Réglages › Réseau** nomme Tailscale et donne une consigne d’installation. A :
-  exception assumée, écrite dans `DESIGN.md` comme l’import Spotify. B : texte neutre (« tes appareils
-  reliés », « Adresse »). Recommandation : B.
-- **Le mix d’artistes et le titre masqué** : une liste que l’utilisateur a composée. A : il saute le
-  masqué comme les autres propositions (déjà fait au serveur le 9 décembre). B : c’est un choix, le
-  masqué y reste. Le code applique A ; à confirmer ou à défaire.
+- **Les quatre mix ont une taille fixe, et elle ne dépend plus de la durée moyenne.**
+  - **Mix quotidien : 30 titres**, tous les jours. Il visait 40 à 60 selon la durée de la
+    bibliothèque ; les parts restent un tiers, un quart, un quart et un sixième, calculées sur 30.
+  - **Nouveautés : les 30 derniers titres aimés, sans limite de date.** Il prenait les titres ajoutés
+    depuis un mois, ou les trente derniers ajouts, le plus grand des deux : une écoute de passage
+    aimée aujourd’hui n’y entrait pas en tête. Le tri passe à la date du like.
+  - **En boucle : les 30 titres les plus écoutés des deux dernières semaines.** Déjà borné à trente,
+    rien ne change.
+  - **Découverte : 20 titres par semaine.** La taille était libre ; elle est fixée.
+- **Une découverte déjà proposée ne revient plus jamais.** Pas douze mois : jamais, ni dans
+  Découverte, ni dans la part « découverte » du mix quotidien. Chaque proposition s’inscrit dans un
+  registre. Si le catalogue n’a pas vingt nouveautés jamais proposées, la semaine en donne moins
+  plutôt que de se répéter. Un titre découvert, puis aimé à la main, redevient un titre de la
+  bibliothèque et suit les règles communes.
+- **Le masquage quitte le cœur.** Plus de cœur barré : le cœur garde son seul sens (aimé ou non), et
+  l’état masqué se dit par une icône d’œil barré, dans la ligne et dans l’entrée du menu. Le titre
+  masqué reste éteint.
+- **Un titre masqué est hors circuit, partout.** Il ne sort ni dans le mix quotidien, ni dans En
+  boucle, ni dans Nouveautés, ni dans Découverte, ni dans un mix d’artistes, ni au lancement d’un
+  album ; il se joue seulement si on clique sa ligne, et « Lire ensuite » sur ce seul titre.
+- **Réglages › Réseau garde son texte.** Il nomme Tailscale et donne la consigne d’installation :
+  exception assumée à la règle d’interface, comme l’import Spotify. Rien à corriger.
+
+**Reste à trancher : un titre importé retiré de la bibliothèque.** Le fichier importé n’est jamais
+supprimé (invariant du projet), et les mix lisent tous les titres de la base, pas seulement les aimés,
+sinon les écoutes de passage n’existeraient pas. Un titre importé qu’on retire de la bibliothèque
+garde donc sa ligne et continue d’être proposé, sans fin. A : retiré de la bibliothèque, il sort aussi
+des propositions, le fichier reste et le clic le joue encore. B : il expire au bout de la rétention
+comme une écoute de passage. C : ne rien changer. Recommandation : A.
 
 **Restant de l’audit, sans décision, à corriger ensemble** (mesuré, non corrigé) : la file commune qui
 n’est pas commune quand la fenêtre du Mac reste ouverte ; un album ou une playlist mis sur l’iPhone qui
