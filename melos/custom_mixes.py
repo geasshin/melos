@@ -98,14 +98,16 @@ def _selection(conn: sqlite3.Connection, mix_id: int, day: str) -> list[int]:
     """Ids of the liked tracks of the chosen artists, in a deterministic order for that day.
 
     Only likes count: a track merely played is not part of the mix. A mix with two likes has two
-    tracks, even if the artist has many more.
+    tracks, even if the artist has many more. A muted track is left out (it is not proposed
+    anywhere), and comes back when unmuted.
     """
     artist_ids = _artist_ids(conn, mix_id)
     if not artist_ids:
         return []
     marks = ",".join("?" for _ in artist_ids)
     picked = [int(r[0]) for r in conn.execute(
-        f"SELECT id FROM tracks WHERE liked = 1 AND artist_id IN ({marks}) ORDER BY id", artist_ids).fetchall()]
+        f"SELECT id FROM tracks WHERE liked = 1 AND muted = 0 AND artist_id IN ({marks}) ORDER BY id",
+        artist_ids).fetchall()]
     random.Random(f"{day}:{mix_id}").shuffle(picked)
     return list(dict.fromkeys(picked))
 
