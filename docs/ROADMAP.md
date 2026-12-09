@@ -966,6 +966,20 @@ d’affinité eux-mêmes peuvent fournir des titres du catalogue qu’il n’a p
 échelle (positions 1, 4 et 7, décalées par artiste et par semaine, bornées à la dixième), pour mêler un
 tube, un titre moyen et un plus profond. `top_tracks` ne donne pas de compteur d’écoutes, la position
 est le seul signal disponible.
+
+**Deuxième précision, qui remplace la première sur un point : tous ses artistes aimés, pas les cinq**
+**d’affinité, et un équilibre entre deux familles de découvertes.** Ses cinq artistes les plus aimés, il
+connaît déjà tous leurs morceaux : les prendre comme source ne découvre rien. La source des « artistes
+qu’il connaît » est donc **tous les artistes aimés**, plus ceux qu’il écoute ces derniers temps. Une
+Découverte doit mêler deux familles : des titres inédits d’artistes qu’il connaît et écoute (la plus
+grosse part), et des titres inédits d’artistes qu’il ne connaît pas encore (les artistes liés). La part
+se règle par un seul nombre dans `discoveries.py`, et le mélange reste celui de la semaine.
+
+**Sur la popularité, il n’y a que le classement, et il l’accepte.** Deezer ne donne pas de compteur
+d’écoutes, seulement une liste ordonnée : la position est le seul signal. Il ne veut donc pas une règle
+figée « 1, 4 et 7 » (le 2, 3 ou 5 vaut autant), mais **trois à cinq titres par artiste**, pris dans les
+dix premiers avec un décalage déterministe par artiste et par semaine, de sorte que deux artistes ne
+servent pas les mêmes rangs et qu’une même semaine ne rejoue pas la précédente.
 proposée puis retirée par lui : rien à ajouter dans l’interface.
 
 **Décision du 9 décembre 2026 (soir) : le bloc des titres aimés d’une fiche artiste perd ses titres.**
