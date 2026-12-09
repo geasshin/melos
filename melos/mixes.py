@@ -12,7 +12,7 @@ Contract (see docs/contrat.md § Mix):
                   seed_artist_id, hue (0-359, for the client's colour)}
     CatalogEntry = catalogue track of /api/discoveries + {"position"}: its index in the whole mix
                    (library tracks and catalogue entries together, in playing order). In `mix_detail`,
-                   `in_library` and `liked` say whether the library holds it now (ISRC, else title and
+                   `in_library`, `liked` and `muted` say whether the library holds it now (ISRC, else title and
                    artist), so a discovery listened to or kept since plays from the Mac.
 
 Rules (décision D9 du 9 décembre 2026, docs/ROADMAP.md):
@@ -597,9 +597,9 @@ def _library_keys(conn: sqlite3.Connection) -> tuple[dict, dict]:
     découverte écoutée ou gardée depuis, comme `dlqueue.find_existing_track`."""
     by_isrc: dict[str, dict] = {}
     by_pair: dict[tuple[str, str], dict] = {}
-    for row in conn.execute("SELECT t.id, t.title, t.isrc, t.liked, ar.name AS artist FROM tracks t "
+    for row in conn.execute("SELECT t.id, t.title, t.isrc, t.liked, t.muted, ar.name AS artist FROM tracks t "
                             "JOIN artists ar ON ar.id = t.artist_id ORDER BY t.id").fetchall():
-        found = {"id": row["id"], "liked": bool(row["liked"])}
+        found = {"id": row["id"], "liked": bool(row["liked"]), "muted": bool(row["muted"])}
         if row["isrc"]:
             by_isrc.setdefault(str(row["isrc"]).upper(), found)
         by_pair.setdefault((models.name_key(row["title"]), models.name_key(row["artist"])), found)
@@ -616,7 +616,8 @@ def _annotate(conn: sqlite3.Connection, catalog: list[dict]) -> list[dict]:
         found = (by_isrc.get(isrc) if isrc else None) or by_pair.get(
             (models.name_key(entry.get("title")), models.name_key(entry.get("artist"))))
         out.append({**entry, "in_library": found["id"] if found else None,
-                    "liked": found["liked"] if found else None})
+                    "liked": found["liked"] if found else None,
+                    "muted": found["muted"] if found else None})
     return out
 
 
