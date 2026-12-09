@@ -1,4 +1,5 @@
-"""Découvertes de la semaine : des titres du catalogue que la bibliothèque n'a pas.
+"""Découvertes de la semaine : des titres du catalogue que la bibliothèque n'a pas, et des
+titres de la bibliothèque que l'on connaît sans les avoir aimés.
 
 Elles n'ont plus de page depuis D11 (9 décembre 2026) : la sélection est le mix « Découverte » de la
 liste des mix (`mixes.py`, créneau 7), et le mix quotidien tire sa part de découvertes à côté
@@ -13,37 +14,47 @@ dans une table : elle se refait d'elle-même et ne pèse rien.
     build(app, week) -> [titre de catalogue]
     ensure(app, week=None) -> même chose que get, pour le planificateur
 
-Règles :
+Règles (décisions D11 et du 9 décembre 2026 au soir) :
 
 - les 5 artistes de plus forte affinité de la bibliothèque partent la sélection, avec le
   calcul de `mixes.affinity_artists` (une seule formule d'affinité dans le projet) ;
 - leurs artistes liés viennent du catalogue (Deezer `related_artists`, comme les mixes) ;
   un artiste déjà présent en bibliothèque, comparé par `name_key`, est écarté ;
-- 2 à 3 titres populaires par artiste lié (`top_tracks`), puis on écarte tout titre déjà en
-  bibliothèque (ISRC, sinon titre et artiste normalisés) et tout titre de la sélection de la
-  semaine précédente, gardée pour cette exclusion ;
+- un titre de la bibliothèque redevient éligible s'il n'a jamais été aimé (`liked = 0`), a été
+  écouté une à trois fois (`plays BETWEEN 1 AND 3`), vient d'un des cinq artistes d'affinité,
+  a des métadonnées Melos plus vieilles que quatorze jours (`added_at`, à défaut `played_at`)
+  et que son fichier est présent ;
+- tout titre proposé entre dans le registre cumulatif `discoveries:proposed` avec sa semaine ;
+  un titre déjà proposé ne revient jamais, aimé ou non. Douze mois glissants, les plus anciens
+  partent à l'écriture. Un titre proposé la semaine où il est construit ne se bloque pas
+  lui-même : la sélection d'une semaine reste stable quand on la recalcule ;
+- on écarte tout titre déjà en bibliothèque (ISRC, sinon titre et artiste normalisés), tout
+  titre de la sélection de la semaine précédente et tout titre du registre ;
 - 25 titres au plus, ordre mêlé mais stable pour une même semaine
   (`random.Random(week)`), donc deux appels rendent la même liste ;
-- réseau coupé, client absent ou bibliothèque vide : sélection vide, et rien n'est écrit,
-  pour qu'une demande ultérieure puisse réussir.
+- réseau coupé, client absent ou bibliothèque vide : sélection vide, et rien n'est écrit (ni
+  sélection ni registre), pour qu'une demande ultérieure puisse réussir.
 
 La forme d'un titre est exactement celle de la fiche d'album du catalogue
 (`/api/deezer/albums/<id>`) : le Track Deezer normalisé par `deezer.py`, plus `in_library`
-et `liked` à None, puisque le titre n'est pas dans la bibliothèque. Le client peut donc
-l'écouter (télécharger et jouer) ou l'aimer (télécharger et garder) avec les gestes
-existants.
+et `liked` à None. Un titre de la bibliothèque redevient éligible sous la même forme, avec
+`id` à None : `mixes.mix_detail` le reconnaît par ISRC ou par titre et artiste et le rend
+avec son `in_library`, donc il se joue depuis le Mac. Le client peut donc l'écouter
+(télécharger et jouer) ou l'aimer (télécharger et garder) avec les gestes existants.
 
 Seules la semaine courante et la précédente restent en base : les plus anciennes partent à
-l'écriture de la suivante.
+l'écriture de la suivante. Le registre `discoveries:proposed` vit à part et n'est jamais
+balayé par ce ménage.
 """
 from __future__ import annotations
 
 import random
 import threading
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 from . import db, mixes
-from .models import name_key
+from .models import TRACK_COVER_SQL, cover_url, name_key
 
 SEED_ARTISTS = 5
 RELATED_LIMIT = 10
@@ -53,11 +64,31 @@ TRACKS_MAX = 3
 TOP_LIMIT = 10
 MAX_ITEMS = 25
 SETTING_PREFIX = "discoveries:"
+PROPOSED_SETTING = "discoveries:proposed"
+
+# Un titre de la bibliothèque redevient éligible après quatorze jours de métadonnées Melos, jamais
+# aimé et écouté une à trois fois.
+LIBRARY_MAX_PLAYS = 3
+LIBRARY_MIN_AGE_DAYS = 14
+
+# Registre cumulatif des titres déjà proposés : douze mois glissants.
+PROPOSED_DAYS = 365
 
 _build_lock = threading.Lock()
 
 
 # ---------------------------------------------------------------- weeks
+
+def _monday(value: str | date) -> date | None:
+    """Le lundi d'une semaine ISO « 2026-W49 », ou None si la valeur est illisible."""
+    if isinstance(value, date):
+        return value
+    year, _, number = str(value).partition("-W")
+    try:
+        return date.fromisocalendar(int(year), int(number), 1)
+    except (TypeError, ValueError):
+        return None
+
 
 def week(day: date | None = None) -> str:
     """La semaine ISO d'un jour, « 2026-W49 »."""
@@ -68,12 +99,8 @@ def week(day: date | None = None) -> str:
 
 def previous_week(value: str) -> str:
     """La semaine ISO juste avant « 2026-W49 »."""
-    year, _, number = str(value).partition("-W")
-    try:
-        monday = date.fromisocalendar(int(year), int(number), 1)
-    except (TypeError, ValueError):
-        return ""
-    return week(monday - timedelta(days=7))
+    monday = _monday(value)
+    return week(monday - timedelta(days=7)) if monday else ""
 
 
 # ---------------------------------------------------------------- storage
@@ -92,8 +119,70 @@ def _store(app, value: str, items: list[dict]) -> None:
         db.set_setting(conn, SETTING_PREFIX + value, items)
         for row in conn.execute("SELECT key FROM settings WHERE key LIKE ?",
                                 (SETTING_PREFIX + "%",)).fetchall():
-            if row[0] not in keep:
+            # Le registre cumulatif partage le préfixe mais ne se purge pas avec les semaines.
+            if row[0] not in keep and row[0] != PROPOSED_SETTING:
                 conn.execute("DELETE FROM settings WHERE key = ?", (row[0],))
+
+
+# ---------------------------------------------------------------- registre des propositions
+
+def _proposed(app) -> list[dict]:
+    """Le registre cumulatif `discoveries:proposed`, relu en une connexion courte."""
+    with app.db() as conn:
+        saved = db.get_setting(conn, PROPOSED_SETTING)
+    if not isinstance(saved, list):
+        return []
+    return [entry for entry in saved if isinstance(entry, dict)]
+
+
+def _proposed_keys(app, value: str) -> tuple[set, set]:
+    """(titres et artistes, ISRC) déjà proposés lors d'une semaine antérieure.
+
+    Les entrées de la semaine en cours ne bloquent pas leur propre reconstruction : la sélection
+    d'une semaine est stable, et c'est la semaine suivante qui ne doit pas les reprendre.
+    """
+    pairs: set = set()
+    isrcs: set = set()
+    for entry in _proposed(app):
+        if str(entry.get("week") or "") >= str(value):
+            continue
+        pairs.add((name_key(entry.get("title")), name_key(entry.get("artist"))))
+        if entry.get("isrc"):
+            isrcs.add(str(entry["isrc"]).upper())
+    return pairs, isrcs
+
+
+def _proposed_cutoff(value: str) -> str:
+    """La semaine d'il y a douze mois : tout ce qui est plus ancien part à l'écriture."""
+    monday = _monday(value)
+    return week(monday - timedelta(days=PROPOSED_DAYS)) if monday else ""
+
+
+def _register(app, value: str, items: list[dict]) -> None:
+    """Ajoute les titres proposés au registre, puis purge les entrées de plus de douze mois."""
+    if not items:
+        return
+    cutoff = _proposed_cutoff(value)
+    with app.db() as conn:
+        saved = db.get_setting(conn, PROPOSED_SETTING)
+        entries = [entry for entry in saved if isinstance(entry, dict)] if isinstance(saved, list) else []
+        kept = [entry for entry in entries if str(entry.get("week") or "") >= cutoff] if cutoff else entries
+        pairs = {(name_key(entry.get("title")), name_key(entry.get("artist"))) for entry in kept}
+        isrcs = {str(entry["isrc"]).upper() for entry in kept if entry.get("isrc")}
+        changed = len(kept) != len(entries)
+        for item in items:
+            pair = _track_pair(item)
+            isrc = str(item.get("isrc") or "").upper()
+            if not pair[0] or pair in pairs or (isrc and isrc in isrcs):
+                continue
+            kept.append({"title": item.get("title"), "artist": item.get("artist"),
+                         "isrc": item.get("isrc") or None, "week": value})
+            pairs.add(pair)
+            if isrc:
+                isrcs.add(isrc)
+            changed = True
+        if changed:
+            db.set_setting(conn, PROPOSED_SETTING, kept)
 
 
 # ---------------------------------------------------------------- library image
@@ -141,6 +230,74 @@ def _previous_keys(app, value: str) -> tuple[set, set]:
     return pairs, isrcs
 
 
+# ---------------------------------------------------------------- titres de la bibliothèque
+
+def _library_item(row) -> dict:
+    """Un titre de la bibliothèque dans la forme du catalogue, sans identifiant Deezer."""
+    return {
+        "id": None,
+        "title": row["title"],
+        "artist": row["artist"],
+        "artist_id": row["artist_id"],
+        "album": row["album"],
+        "album_id": row["album_id"],
+        "duration": row["duration"],
+        "isrc": row["isrc"],
+        "track_position": row["track_no"],
+        "disk_number": row["disc_no"],
+        "cover": cover_url(row["cover"]),
+        "release_date": str(row["year"]) if row["year"] is not None else None,
+    }
+
+
+def _rediscoveries(app, seeds: list[dict], blocked_pairs: set, blocked_isrcs: set) -> list[dict]:
+    """Les titres des artistes d'affinité que la bibliothèque a entendus sans jamais les aimer.
+
+    Conditions (décision du 9 décembre 2026 au soir) : jamais aimé, écouté une à trois fois, des
+    métadonnées Melos plus vieilles que quatorze jours (`added_at`, à défaut `last_played_at`), et
+    le fichier présent. Le registre et la semaine précédente écartent ceux déjà proposés.
+    """
+    artist_ids = [int(seed["id"]) for seed in seeds if seed.get("id") is not None]
+    if not artist_ids:
+        return []
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=LIBRARY_MIN_AGE_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    marks = ",".join("?" for _ in artist_ids)
+    with app.db() as conn:
+        rows = conn.execute(
+            "SELECT t.id, t.artist_id, t.title, ar.name AS artist, t.album_id, al.title AS album, "
+            "t.track_no, t.disc_no, COALESCE(t.year, al.year) AS year, t.duration, t.isrc, "
+            + TRACK_COVER_SQL + " AS cover, t.path "
+            "FROM tracks t JOIN artists ar ON ar.id = t.artist_id "
+            "LEFT JOIN albums al ON al.id = t.album_id "
+            f"WHERE t.artist_id IN ({marks}) AND COALESCE(t.liked, 0) = 0 "
+            "AND t.play_count BETWEEN 1 AND ? "
+            "AND COALESCE(t.added_at, t.last_played_at) < ? ORDER BY t.id",
+            (*artist_ids, LIBRARY_MAX_PLAYS, cutoff)).fetchall()
+    by_artist: dict[int, list] = {}
+    for row in rows:
+        by_artist.setdefault(int(row["artist_id"]), []).append(row)
+    items: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for seed in seeds:  # dans l'ordre d'affinité
+        artist_id = seed.get("id")
+        if artist_id is None:
+            continue
+        for row in by_artist.get(int(artist_id), []):
+            path = row["path"]
+            if not path or not Path(path).exists():
+                continue
+            item = _library_item(row)
+            pair = _track_pair(item)
+            isrc = str(item.get("isrc") or "").upper()
+            if not pair[0] or pair in seen or pair in blocked_pairs:
+                continue
+            if isrc and isrc in blocked_isrcs:
+                continue
+            seen.add(pair)
+            items.append(item)
+    return items
+
+
 # ---------------------------------------------------------------- selection
 
 def catalogue_track(track: dict) -> dict:
@@ -186,8 +343,12 @@ def build(app, value: str) -> list[dict]:
         return []
     library = _library_index(app)
     old_pairs, old_isrcs = _previous_keys(app, value)
-    pairs = library["pairs"] | old_pairs
-    isrcs = library["isrcs"] | old_isrcs
+    proposed_pairs, proposed_isrcs = _proposed_keys(app, value)
+    blocked_pairs = old_pairs | proposed_pairs
+    blocked_isrcs = old_isrcs | proposed_isrcs
+    pairs = library["pairs"] | blocked_pairs
+    isrcs = library["isrcs"] | blocked_isrcs
+    rediscoveries = _rediscoveries(app, seeds, blocked_pairs, blocked_isrcs)
 
     items: list[dict] = []
     chosen: set[tuple[str, str]] = set()
@@ -208,15 +369,19 @@ def build(app, value: str) -> list[dict]:
             if not pair[0] or pair in chosen or _known(track, pairs, isrcs):
                 continue
             chosen.add(pair)
-            items.append(catalogue_track(track))
+            items.append(track)
             kept += 1
             if kept >= wanted or len(items) >= MAX_ITEMS:
                 break
         if len(items) >= MAX_ITEMS:
             break
 
-    random.Random(value).shuffle(items)
-    return items[:MAX_ITEMS]
+    selected = (items + rediscoveries)[:MAX_ITEMS]
+    if not selected:
+        return []
+    random.Random(value).shuffle(selected)
+    _register(app, value, selected)
+    return [catalogue_track(track) for track in selected]
 
 
 # ---------------------------------------------------------------- public API
@@ -252,10 +417,11 @@ def daily_candidates(app, value: str | None = None) -> list[dict]:
 
     Même source que la sélection de la semaine (artistes liés aux artistes d'affinité, titres
     populaires), mais tout ce qu'elle ne retient pas : la sélection, qui fait le mix « Découverte »,
-    est construite d'abord puis écartée, comme la bibliothèque et la semaine précédente. Sans
-    sélection (réseau coupé, catalogue muet), rien : le mix quotidien ne doit pas tirer un titre que
-    la sélection prendrait plus tard dans la semaine. Les réponses du catalogue sont en cache
-    (`deezer.py`), donc ces appels répètent ceux de `build` sans repartir sur le réseau.
+    est construite d'abord puis écartée, comme la bibliothèque, la semaine précédente et le registre
+    des propositions. Sans sélection (réseau coupé, catalogue muet), rien : le mix quotidien ne doit
+    pas tirer un titre que la sélection prendrait plus tard dans la semaine. Les réponses du
+    catalogue sont en cache (`deezer.py`), donc ces appels répètent ceux de `build` sans repartir
+    sur le réseau.
     """
     value = str(value or week())
     if not getattr(app.config, "network", True):
@@ -269,8 +435,11 @@ def daily_candidates(app, value: str | None = None) -> list[dict]:
     seeds = mixes.affinity_artists(app, SEED_ARTISTS)
     library = _library_index(app)
     old_pairs, old_isrcs = _previous_keys(app, value)
-    pairs = library["pairs"] | old_pairs | {_track_pair(item) for item in selection}
-    isrcs = library["isrcs"] | old_isrcs | {str(item["isrc"]).upper() for item in selection if item.get("isrc")}
+    proposed_pairs, proposed_isrcs = _proposed_keys(app, value)
+    pairs = (library["pairs"] | old_pairs | proposed_pairs
+             | {_track_pair(item) for item in selection})
+    isrcs = (library["isrcs"] | old_isrcs | proposed_isrcs
+             | {str(item["isrc"]).upper() for item in selection if item.get("isrc")})
 
     items: list[dict] = []
     chosen: set[tuple[str, str]] = set()
