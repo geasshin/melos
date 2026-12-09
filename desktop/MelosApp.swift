@@ -937,7 +937,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
             let proc = Process()
             proc.executableURL = self.pythonURL
-            proc.arguments = ["-m", "melos", "--host", "0.0.0.0", "--port", String(port)]
+            var arguments = ["-m", "melos", "--host", "0.0.0.0", "--port", String(port)]
+            // Bancs d’essai seulement : un dossier de données et de musique jetables, pour qu’un essai
+            // n’écrive jamais dans la vraie bibliothèque. Sans ces variables, rien ne change.
+            let benchEnv = ProcessInfo.processInfo.environment
+            if let data = benchEnv["MELOS_DATA"], !data.isEmpty { arguments += ["--data-dir", data] }
+            if let music = benchEnv["MELOS_MUSIC"], !music.isEmpty { arguments += ["--music-dir", music] }
+            proc.arguments = arguments
             proc.currentDirectoryURL = self.serverURL
 
             var env = ProcessInfo.processInfo.environment
