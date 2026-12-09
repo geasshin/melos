@@ -37,13 +37,15 @@ encres restent ; elles ne se posent plus en traits, et `tests/test_no_bands.py` 
   album) ; les deux autres sont décalées de deux et quatre rangs. Même nom, mêmes encres, d’un jour à l’autre.
 - **Les mix d’un même jour ont chacun une encre différente** : le serveur décale la teinte d’un mix quand un
   mix précédent occupe déjà son encre (`mixes._day_hues`).
-- **Jaquette d’un mix déjà fait** (quotidien, Nouveautés, En boucle, Découverte) : l’aplat vif de l’encre
-  principale, le numéro et « Mix » (ou le nom du mix), et un dessin géométrique, `MixArt` (`ui.js`) : un
-  grand disque dans la deuxième encre, un anneau dans la troisième accroché à son bord, un petit disque noir
-  de l’autre côté, une trame de points dans la couleur du texte, en haut, du côté libre du numéro. Le dessin
-  est déterministe (graine : l’identifiant du mix), il ne scintille pas au rechargement et deux mix voisins
-  ne se ressemblent pas. C’est le seul endroit où l’app est franchement pop ; il ne s’applique pas aux
-  playlists d’Aurélien.
+- **Jaquette d’un mix déjà fait** (quotidien, Nouveautés, En boucle, Découverte, dans cet ordre) : un aplat
+  vif, le numéro et « Mix » (ou le nom du mix), tout le texte en blanc, et un dessin géométrique, `MixArt`
+  (`ui.js`). L’aplat est le fond de jaquette de l’encre principale (`JACKET`, `fmt.js`) : l’encre foncée juste
+  assez pour que le blanc tienne 3:1, le seuil du grand texte ; le soleil y devient orange vif. Composition :
+  le texte tient le haut à gauche, les formes le bas et n’y montent jamais ; un grand disque (deuxième encre)
+  dans un coin du bas, un anneau (troisième encre) accroché à son bord, de l’autre côté une trame de points
+  blancs et un petit disque noir ; une jaquette numérotée ajoute un petit disque en haut à droite, une
+  jaquette à nom non (son nom prend la largeur). Déterministe (graine : l’identifiant du mix). C’est le seul
+  endroit où l’app est franchement pop ; il ne s’applique pas aux playlists d’Aurélien.
 - **Pochette d’une playlist** : la mosaïque de ses quatre premiers albums **ajoutés** (`playlists.playlist_json`,
   ordre d’ajout, la position ne départage qu’un ajout groupé : réordonner ne rebat pas la mosaïque). Quatre :
   deux sur deux ; trois : la quatrième case prend la surface ; deux : deux moitiés ; un : la pochette seule.

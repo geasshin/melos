@@ -161,21 +161,30 @@ COUPLES: list[dict] = [
 ]
 
 
+def _jackets() -> dict[str, str]:
+    """Le fond de jaquette de chaque encre (`JACKET` de fmt.js) : le texte y est toujours la craie."""
+    source = FMT.read_text(encoding="utf-8")
+    found = re.search(r"export const JACKET = \{([^}]+)\}", source)
+    if not found:
+        raise AssertionError("JACKET introuvable dans static/js/fmt.js")
+    return {k.lower(): v.lower() for k, v in re.findall(r"'(#[0-9a-fA-F]{6})': '(#[0-9a-fA-F]{6})'", found.group(1))}
+
+
 def _band_couples() -> list[dict]:
-    """La jaquette des mix : chaque encre reçoit le texte choisi par `LIGHT_TEXT`."""
-    inks, light = _band_inks()
+    """La jaquette des mix : la craie sur le fond de jaquette de chaque encre, au seuil du grand texte.
+
+    Décision d’Aurélien du 9 décembre 2026 : tout le texte d’une jaquette est blanc. Le numéro (72 px et
+    plus) et le nom (19 px gras et plus) sont du grand texte, d’où 3:1 ; le petit « Mix » de 12 px est à
+    pleine opacité et reste sous le seuil strict du petit texte, choix assumé pour garder les couleurs vives.
+    """
+    jackets = _jackets()
     tokens = _tokens()
     out = []
     for token in INK_TOKENS:
-        bg = tokens[token]
-        fg = tokens["ink"] if bg in light else tokens["ink-inv"]
+        ink = tokens[token]
         out.append(dict(
-            key=f"band:{token}", fg=fg, bg=bg, min=4.5,
-            where=f"jaquette et pochette de remplacement sur --{token} (melos.css:333, fmt.js:3-18)",
-        ))
-        out.append(dict(
-            key=f"band:{token}@80%", fg=fg, bg=bg, alpha=0.8, min=4.5,
-            where=f"libellé de contexte de la jaquette à 80 % sur --{token} (melos.css:336)",
+            key=f"jaquette:{token}", fg=tokens["ink"], bg=jackets[ink], min=3.0,
+            where=f"numéro et nom d’un mix sur le fond de jaquette de --{token} (fmt.js, JACKET)",
         ))
     return out
 
@@ -211,23 +220,6 @@ KNOWN_LOW: dict[str, dict] = {
             "sur le fond de feuille : 0,01 sous le seuil. Gardé tel quel (Aurélien, 7 décembre) : "
             "l’écart n’est pas perceptible et assombrir --raised ou éclaircir --ink-3 changerait "
             "deux fonds pour un centième."
-        ),
-    ),
-    "band:cobalt": dict(
-        ratio=4.15,
-        reason=(
-            "Sur l’encre cobalt, aucun des deux textes n’atteint 4,5 : craie 4,15, encre inverse 3,96. "
-            "Le numéro de mix est du grand texte et passe à 3. Gardé tel quel (Aurélien, 8 décembre) : "
-            "il ne le juge pas gênant et ne veut pas changer la teinte. La sortie, si ça gêne un jour, "
-            "est de réserver le petit libellé à un fond posé ou d’assombrir le cobalt de cette jaquette."
-        ),
-    ),
-    "band:cobalt@80%": dict(
-        ratio=3.22,
-        reason=(
-            "Le libellé `MIX` de la jaquette (12 à 16 px, 80 % d’opacité) sur cobalt tombe à 3,22. "
-            "Montré à l’écran à Aurélien le 7 décembre, qui le juge lisible et ne veut rien changer : "
-            "la transparence fait partie du motif de la jaquette."
         ),
     ),
 }
@@ -311,26 +303,14 @@ def test_known_low_is_up_to_date():
     )
 
 
-def test_jacket_picks_the_readable_text():
-    """Sur chaque encre, `LIGHT_TEXT` doit choisir le texte le plus lisible, et tenir le grand texte."""
-    inks, light = _band_inks()
-    tokens = _tokens()
-    failures = []
-    for ink in inks:
-        light_text, dark_text = contrast(tokens["ink"], ink), contrast(tokens["ink-inv"], ink)
-        chosen = light_text if ink in light else dark_text
-        other = dark_text if ink in light else light_text
-        if chosen < other:
-            failures.append(
-                f"  {ink} : {chosen:.2f}:1 avec le texte choisi contre {other:.2f}:1 avec l’autre, "
-                "LIGHT_TEXT ne désigne plus le plus lisible"
-            )
-        elif chosen < 3.0:
-            failures.append(
-                f"  {ink} : {chosen:.2f}:1 pour le numéro de mix, sous le seuil du grand texte (3:1)"
-            )
-    assert not failures, "\n".join(failures)
-
+def test_every_ink_has_its_jacket():
+    """Chaque encre a son fond de jaquette, de la même famille de teinte que l’encre (pas un gris)."""
+    inks, _ = _band_inks()
+    jackets = _jackets()
+    assert sorted(jackets) == sorted(inks), "JACKET doit couvrir exactement les six encres"
+    for ink, jacket in jackets.items():
+        r, g, b = (int(jacket[i:i + 2], 16) for i in (1, 3, 5))
+        assert max(r, g, b) - min(r, g, b) >= 90, f"{jacket}, fond de {ink}, a perdu sa couleur"
 
 if __name__ == "__main__":  # lecture rapide du tableau sans pytest
     tokens = _tokens()

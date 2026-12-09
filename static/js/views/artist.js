@@ -215,13 +215,13 @@ function openMerge(artist) {
   openSheet('custom', { label: `Fusionner ${artist.name}`, render: () => html`<${MergeSheet} artist=${artist} />` });
 }
 
-// Les titres likés de l’artiste, dans l’en-tête (G8, recomposé en G8b) : le cœur et leur nombre en grands
-// chiffres sur la ligne du nom, puis, sur la rangée des commandes, les pochettes des derniers aimés et l’accès
-// à leur liste (la bibliothèque filtrée sur lui). Aucun titre cité : le bloc se lit d’un coup d’œil.
-// Le bloc reste à zéro, cœur vide et « 0 titre liké », sans lien : il n’y a rien à ouvrir. Sur Mac il
-// occupe la droite de l’en-tête ; sur iPhone il passe sous les commandes (views-extra.css). Une seule
-// requête, la route de la bibliothèque : les pochettes sont celles des titres rendus, sans doublon, et
-// seulement les vraies : une image qui ne charge pas disparaît, aucune pochette de remplacement ne s’empile.
+// Les titres likés de l’artiste, dans l’en-tête (G8, recomposé en G8b) : un bloc carré. Sa première ligne
+// dit tout d’un tenant, cœur, nombre, « titres likés » et la flèche qui mène à leur liste (la bibliothèque
+// filtrée sur lui) ; dessous, les pochettes des derniers aimés, côte à côte. Aucun titre cité.
+// Le bloc reste à zéro, cœur vide et « 0 titre liké », sans flèche ni lien : il n’y a rien à ouvrir. Sur Mac
+// il occupe la droite de l’en-tête ; sur iPhone il passe sous les commandes, sans pochettes (views-extra.css).
+// Une seule requête, la route de la bibliothèque : les pochettes sont celles des titres rendus, sans doublon,
+// et seulement les vraies : une image qui ne charge pas disparaît, aucune pochette de remplacement n’entre.
 const LIKED_COVERS = 4;
 
 function likedCovers(items) {
@@ -234,10 +234,14 @@ function LikedTitles({ artistId }) {
   const n = data.total || 0;
   const covers = likedCovers(data.items || []);
   const inner = html`
-    <span class="likes-num"><span class="likes-heart" aria-hidden="true"><${Icon} name=${n ? 'heart-fill' : 'heart'} /></span>${new Intl.NumberFormat('fr-FR').format(n)}</span>
+    <span class="likes-head">
+      <span class="likes-heart" aria-hidden="true"><${Icon} name=${n ? 'heart-fill' : 'heart'} /></span>
+      <span class="likes-num">${new Intl.NumberFormat('fr-FR').format(n)}</span>
+      <span class="likes-label">${n > 1 ? 'titres likés' : 'titre liké'}</span>
+      ${n > 0 && html`<span class="likes-go" aria-hidden="true"><${Icon} name="chevron-right" /></span>`}
+    </span>
     <span class="likes-row">
-      ${covers.length > 0 && html`<span class="likes-covers" aria-hidden="true">${[...covers].reverse().map((src) => html`<span class="cover" key=${src}><img src=${src} alt="" loading="lazy" decoding="async" onError=${(e) => { e.currentTarget.parentElement.hidden = true; }} /></span>`)}</span>`}
-      <span class="likes-label">${n > 1 ? 'titres likés' : 'titre liké'}${n > 0 && html`<${Icon} name="chevron-right" />`}</span>
+      ${covers.length > 0 && html`<span class="likes-covers" aria-hidden="true">${covers.map((src) => html`<span class="cover" key=${src}><img src=${src} alt="" loading="lazy" decoding="async" onError=${(e) => { e.currentTarget.parentElement.hidden = true; }} /></span>`)}</span>`}
     </span>`;
   return n
     ? html`<a class="artist-likes" href=${link('/bibliotheque' + qs({ artiste: artistId }))} aria-label=${`${plural(n, 'titre liké', 'titres likés')}, ouvrir leur liste`}>${inner}</a>`
