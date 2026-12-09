@@ -7,6 +7,7 @@ import * as player from '../player.js';
 import { Cover, Empty } from '../ui.js';
 import { QueueList } from '../playerui.js';
 import { link } from '../router.js';
+import { trackMenu } from '../actions.js';
 import { fmtTime, plural } from '../fmt.js';
 
 export function QueueView() {
@@ -24,7 +25,8 @@ export function QueueView() {
         <a class="btn btn-secondary" href=${link('/bibliotheque')}>Ouvrir la bibliothèque</a></${Empty}>` : html`
       <section class="section flush">
         <div class="section-head pad"><h2 class="sec-title">En cours</h2>${s.context && s.context.name && html`<span class="more">${s.context.name}</span>`}</div>
-        <div class="trow playing has-album" role="button" tabindex="0" onClick=${player.toggle}>
+        <div class="trow playing has-album" role="button" tabindex="0" onClick=${player.toggle}
+          onContextMenu=${(e) => { e.preventDefault(); trackMenu(cur); }}>
           <${Cover} src=${cur.cover} title=${cur.album || cur.title} seed=${cur.album || cur.artist} />
           <div class="txt"><div class="t">${cur.title}</div><div class="s"><span class="ellipsis">${cur.artist_credit || cur.artist}</span></div></div>
           <div class="album hide-mobile">${cur.album || ''}</div>

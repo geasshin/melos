@@ -14,6 +14,7 @@ import { link, navigate } from '../router.js';
 import { albumFacts, fmtTime, fmtTotal, plural } from '../fmt.js';
 import { setLike, trackMenu } from '../actions.js';
 import { keepTrack, likeAlbum, listenAlbum, waitForJob } from './deezer-album.js';
+import { panelMenuItem } from '../panel.js';
 
 // Une ligne : possédée, elle se joue et s’aime ; manquante, le clic l’écoute et le cœur la garde.
 function AlbumRow({ row, present, index, context, current, playing, onPlay, onLike }) {
@@ -56,7 +57,7 @@ function AlbumRow({ row, present, index, context, current, playing, onPlay, onLi
           <${Icon} name=${row.liked ? 'heart-fill' : 'heart'} />
         </button>
         <span class="dur">${fmtTime(row.duration || track.duration)}</span>
-        <button class="icon-btn more" aria-label=${'Options pour ' + row.title}
+        <button aria-haspopup="menu" class="icon-btn more" aria-label=${'Options pour ' + row.title}
           onClick=${(e) => { e.stopPropagation(); trackMenu(track, { context }); }}><${Icon} name="more" /></button>
       </div>
     </div>`;
@@ -177,6 +178,7 @@ export function AlbumView({ params }) {
     { group: 'play', icon: 'list-plus', label: 'Ajouter à une playlist…', onClick: () => setTimeout(() => openSheet('add-to-playlist', { tracks: present }), 0) },
     keepMenuItem({ kind: 'album', id: album.id, name: album.title, cover: album.cover, tracks: present, payload: data, offline: data.offline }),
     { group: 'go', icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + album.artist_id) },
+    panelMenuItem('album', album.id),
     { group: 'edit', icon: 'edit', label: 'Corriger l’album', onClick: () => setTimeout(() => openSheet('edit-album', { album }), 0) },
     // Le sélecteur de fichier doit s’ouvrir dans le geste même : pas de setTimeout ici.
     { group: 'edit', icon: 'disc', label: 'Changer la pochette…', onClick: () => coverInput.current && coverInput.current.click() },
@@ -216,7 +218,7 @@ export function AlbumView({ params }) {
           <button class=${'icon-btn heart hide-mobile' + (album.liked ? ' liked' : '')} aria-pressed=${album.liked ? 'true' : 'false'} disabled=${likeBusy}
             aria-label=${album.liked ? 'Retirer l’album de ta bibliothèque' : 'Ajouter l’album à ta bibliothèque'}
             onClick=${toggleAlbumLike}><${Icon} name=${album.liked ? 'heart-fill' : 'heart'} /></button>
-          <button class="icon-btn hero-more" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
+          <button aria-haspopup="menu" class="icon-btn hero-more" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
           <input type="file" ref=${coverInput} accept="image/jpeg,image/png,image/webp" hidden onChange=${pickCover} />
         </div>
       </div>

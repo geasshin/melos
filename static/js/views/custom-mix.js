@@ -81,7 +81,7 @@ export function CustomMixView({ params }) {
           ${!empty && html`<${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire le mix'}
             onClick=${() => (isThis ? player.toggle() : player.playList(tracks, 0, context))} />
           <button class="icon-btn hero-shuffle" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(tracks, context)}><${Icon} name="shuffle" /></button>`}
-          <button class="icon-btn hero-more" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
+          <button aria-haspopup="menu" class="icon-btn hero-more" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
           <input type="file" ref=${imageInput} accept="image/jpeg,image/png,image/webp" hidden onChange=${pickImage} />
         </div>
       </div>

@@ -340,3 +340,52 @@ Le dernier défaut a été trouvé en route : la durée se recopiait dans le cha
 - **Un lien profond vers une section sans historique** (`#/reglages?s=lecture` ouvert à froid) : le retour de l’iPhone mène à l’Accueil, pas à la page d’entrée des Réglages, parce que `NavBar` donne `/` comme parent de toute route hors bibliothèque.
 - **Le volume nivelé (A10)** a son réglage serveur (`normalize_volume`) mais pas d’interrupteur : sa place est la section Lecture, une ligne de plus.
 - `static/sw.js` n’est pas touché : la version du cache monte à l’intégration.
+
+## Menus ⋯ ancrés (9 décembre 2026, lot `popup`, chantier H7)
+
+Tous les ⋯ ouvrent maintenant un menu collé à leur bouton (`Popover`, `static/js/sheets.js`), sans voile.
+La question ouverte par la feuille de route était l’iPhone : garder la feuille si le menu ancré ne
+tient pas au doigt. **Décision : ancré sur iPhone aussi.** Les mesures qui l’appuient, relevées par
+`scripts/qa_flow_menu_pop.js` en WebKit à 402 × 874 :
+
+- Les entrées gardent 44 px de haut au doigt (34 à la souris). Le menu le plus long, celui d’un titre
+  (dix entrées, trois traits), mesure 479 px : il ne dépasse jamais l’écran (874 px, moins 8 px de marge
+  en haut et en bas).
+- Il tient entier d’un côté ou de l’autre tant que le haut du ⋯ est au-dessus de 341 px ou en dessous
+  de 493 px. Le mini-lecteur (⋯ à 752 px), la ligne au ras du lecteur (700 px) et une ligne d’album
+  ouverte depuis le haut de sa page (513 px) s’ouvrent au-dessus sans rien cacher ; la fiche artiste,
+  dont le menu fait 109 px, s’ouvre en dessous.
+- Entre ces deux hauteurs (152 px sur 874), le menu défile dans sa propre boîte : au pire, un ⋯ au
+  milieu exact de l’écran cache 76 px, soit la fin de « Retirer de la bibliothèque » et « Supprimer de la
+  bibliothèque… ». La dernière entrée visible est coupée, ce qui montre qu’il reste à défiler ; c’est le
+  comportement des menus d’iOS. Capture : `docs/captures/menu-pop-milieu-iphone.png`.
+- Horizontalement, un ⋯ de ligne est à 16 px du bord droit : un menu de 282 px ne peut pas être centré
+  sur lui. Il se cale contre la marge de 8 px, le bouton restant sous son étendue (écart de 113 px entre
+  les deux centres). Le menu de la fiche artiste, au milieu, est centré à moins d’un pixel. Même règle
+  sur Mac, où le ⋯ d’une ligne d’album à 1 388 px se cale à droite (écart de 97 px).
+
+La feuille aurait évité le défilement du pire cas, au prix de deux comportements selon l’appareil et
+d’un voile sur la page. Si l’usage dit le contraire, le retour est une condition dans `Frame`
+(`sheets.js`). Ce qui n’a pas été mesuré : Safari dans un onglet (718 px de haut, barres déployées), où
+la bande qui défile s’élargit et peut cacher jusqu’à trois entrées ; la PWA installée en plein écran
+est la référence d’Aurélien.
+
+### Le clic droit
+
+Avant ce lot, le clic droit ouvrait un menu de Melos sur une ligne de titre (ui.js, album.js, et une
+ligne possédée du catalogue), le choix du panneau sur un lien d’album ou de playlist à 1 100 px et plus,
+et le menu du système partout ailleurs : en-têtes de page, barre de lecture, mini-lecteur, cartes,
+barre latérale, lignes de la file, populaires d’un artiste, champs. Mesuré en retirant la nouvelle
+règle : 2 contrôles en échec, des dizaines de clics droits qui atteignent le système.
+
+Désormais : une ligne de titre et une ligne de la file (avec « Retirer de la file d’attente », entrée
+qui existait sans être jamais atteinte) ouvrent le menu du titre ; une zone qui porte un seul ⋯ (en-tête
+d’album, de playlist, de mix, d’artiste, barre de lecture, mini-lecteur, lecture plein écran) ouvre ce
+⋯-là à partir du pointeur ; un lien d’album ou de playlist garde le choix du panneau. Partout ailleurs
+le clic droit ne fait rien. Seuls les champs de saisie gardent le menu du système, pour coller. Le
+choix du panneau sur l’en-tête de la page a disparu au profit du ⋯ de la page, qui porte désormais
+« Ouvrir dans le panneau » (`panelMenuItem`, qui existait sans être branché).
+
+Hors de ce lot : une ligne du catalogue qu’on ne possède pas et un populaire d’artiste n’ont pas de
+menu ; leur clic droit ne fait rien. `static/sw.js` n’est pas touché : la version du cache monte à
+l’intégration.

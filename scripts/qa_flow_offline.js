@@ -104,7 +104,7 @@ async (page) => {
     const d = await r.json();
     return Object.fromEntries(d.items.map((t) => [t.id, t.size]));
   };
-  const openMenuItem = async (label) => { await p.click(`.sheet .menu >> text=${label}`); };
+  const openMenuItem = async (label) => { await p.click(`:is(.pop, .sheet) .menu >> text=${label}`); };
   const waitDrained = (timeout = 30000) => p.waitForFunction(() => { const s = window.__off.offlineStore.get(); return !s.queue.length && !s.active; }, null, { timeout });
   // Une collection est arrivée quand elle existe et qu’aucun de ses titres n’attend encore.
   const waitKept = (key, timeout = 30000) => p.waitForFunction((key) => {
@@ -179,7 +179,7 @@ async (page) => {
     await p.click('.hero-more');
     await p.waitForTimeout(300);
     await shot('album-menu');
-    const albumItems = await p.$$eval('.sheet .menu button, .sheet .menu a', (b) => b.map((x) => x.textContent.trim()));
+    const albumItems = await p.$$eval(':is(.pop, .sheet) .menu button, :is(.pop, .sheet) .menu a', (b) => b.map((x) => x.textContent.trim()));
     check('le menu de l’album propose le geste', albumItems.includes('Mettre sur l’iPhone'), albumItems);
     await openMenuItem('Mettre sur l’iPhone');
     await waitKept(`album:${ALBUM}`);

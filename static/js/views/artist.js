@@ -257,7 +257,7 @@ export function ArtistView({ params }) {
           <button class="icon-btn hide-mobile" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(allTracks, context)}><${Icon} name="shuffle" /></button>
           <button class="btn btn-secondary follow-btn" aria-pressed=${follow ? 'true' : 'false'} disabled=${followBusy} onClick=${toggleFollow}>
             <${Icon} name=${follow ? 'bell-on' : 'bell'} />${follow ? 'Suivi' : 'Suivre'}</button>
-          <button class="icon-btn hero-more" aria-label="Plus d’options" onClick=${() => openSheet('menu', { title: artist.name, items: [
+          <button aria-haspopup="menu" class="icon-btn hero-more" aria-label="Plus d’options" onClick=${() => openSheet('menu', { title: artist.name, items: [
             ...(onPhone() && allTracks.length ? [{ group: 'play', icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(allTracks, context) }] : []),
             { group: 'edit', icon: 'link', label: 'Fusionner avec…', onClick: () => setTimeout(() => openMerge(artist), 0) },
           ] })}><${Icon} name="more" /></button>

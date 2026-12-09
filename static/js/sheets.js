@@ -1,5 +1,7 @@
-// Feuilles : menus d’actions et petites fenêtres. Feuille du bas sur iPhone, fenêtre centrée sur Mac.
-import { html, useState, useEffect, useRef } from './h.js';
+// Feuilles : petites fenêtres (feuille du bas sur iPhone, fenêtre centrée sur Mac) et menus ⋯.
+// Un menu ⋯ ne bloque rien (H7) : il s’ouvre collé à ce qui l’a appelé, sans voile, et la feuille ne
+// sert plus de repli qu’à un menu ouvert sans geste (rien à quoi s’accrocher).
+import { html, useState, useEffect, useLayoutEffect, useRef } from './h.js';
 import { Icon } from './icons.js';
 import { ui, useStore, bumpLibrary, closeSheet, openSheet, toast, toastError } from './store.js';
 import { api } from './api.js';
@@ -43,32 +45,153 @@ function Shell({ children, label }) {
     <div class="sheet" role="dialog" aria-modal="true" aria-label=${label} tabindex="-1" ref=${ref}><div class="grab"></div>${children}</div>`;
 }
 
+// ------------------------------------------------------------------ menu ancré (H7)
+// Collé à son bouton, centré sur lui, en dessous s’il y a la place et sinon au-dessus ; décalé pour
+// rester dans la fenêtre. Un clic droit l’ouvre à partir du pointeur, comme un menu du Mac. Trop haut
+// pour la place disponible, il défile dans sa propre boîte plutôt que de déborder.
+const EDGE = 8;
+const GAP = 6;
+
+function place(box, anchor) {
+  const vw = document.documentElement.clientWidth;
+  const vh = window.innerHeight;
+  const point = anchor.x !== undefined;
+  const live = !point && anchor.el && anchor.el.isConnected ? anchor.el.getBoundingClientRect() : null;
+  const r = point ? { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y } : (live || anchor.rect);
+  box.style.maxHeight = '';
+  const w = box.offsetWidth;
+  const h = box.offsetHeight;
+  const below = vh - EDGE - (r.bottom + GAP);
+  const above = r.top - GAP - EDGE;
+  const down = h <= below || (h > above && below >= above);
+  const room = Math.max(0, down ? below : above);
+  if (h > room) box.style.maxHeight = `${room}px`;
+  const height = Math.min(h, room);
+  const want = point ? r.left : (r.left + r.right) / 2 - w / 2;
+  const left = Math.max(EDGE, Math.min(vw - EDGE - w, want));
+  box.style.left = `${Math.round(left)}px`;
+  box.style.top = `${Math.round(down ? r.bottom + GAP : r.top - GAP - height)}px`;
+  box.style.transformOrigin = `${Math.round((point ? r.left : (r.left + r.right) / 2) - left)}px ${down ? 'top' : 'bottom'}`;
+  box.dataset.side = down ? 'below' : 'above';
+}
+
+// Le clic qui ferme un menu ne fait rien d’autre : toucher à côté ne lance pas la ligne touchée.
+let swallowUntil = 0;
+window.addEventListener('click', (e) => {
+  if (Date.now() > swallowUntil) return;
+  swallowUntil = 0;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
+const ITEMS = '.menu button:not([disabled]), .menu a[href]';
+
+function Popover({ anchor, label, children }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return undefined;
+    place(box, anchor);
+    const opener = anchor.el && anchor.el.isConnected ? anchor.el : null;
+    const row = opener && opener.closest('.trow');
+    if (opener && opener.hasAttribute('aria-haspopup')) opener.setAttribute('aria-expanded', 'true');
+    if (row) row.classList.add('menu-open');
+    // Au clavier, le focus va sur la première entrée ; à la souris, sur le menu lui-même (sans anneau).
+    let restore = anchor.keyboard;
+    const items = () => [...box.querySelectorAll(ITEMS)];
+    if (anchor.keyboard) { const first = items()[0]; if (first) first.focus({ preventScroll: true }); }
+    else if (window.matchMedia('(pointer: fine)').matches) box.focus({ preventScroll: true });
+
+    const close = () => closeSheet();
+    const onKey = (e) => {
+      const list = items();
+      const i = list.indexOf(document.activeElement);
+      const step = (to) => { e.preventDefault(); e.stopPropagation(); if (list.length) list[(to + list.length) % list.length].focus(); };
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); restore = true; close(); return; }
+      if (e.key === 'ArrowDown') { step(i < 0 ? 0 : i + 1); return; }
+      if (e.key === 'ArrowUp') { step(i < 0 ? -1 : i - 1); return; }
+      if (e.key === 'Home') { step(0); return; }
+      if (e.key === 'End') { step(-1); return; }
+      if (e.key === 'Tab') { step(i < 0 ? (e.shiftKey ? -1 : 0) : i + (e.shiftKey ? -1 : 1)); return; }
+      // Espace et Entrée activent l’entrée qui a le focus : ni la lecture ni un raccourci de la page.
+      if (box.contains(document.activeElement)) e.stopPropagation();
+    };
+    const onDown = (e) => {
+      if (e.target instanceof Node && box.contains(e.target)) return;
+      close();
+      if (e.button === 0) swallowUntil = Date.now() + 700;
+    };
+    // Le menu ne suit pas son bouton : un défilement ou une fenêtre redimensionnée le ferment.
+    const onScroll = (e) => { if (!(e.target instanceof Node && box.contains(e.target))) close(); };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', close);
+      if (opener && opener.hasAttribute('aria-haspopup')) opener.setAttribute('aria-expanded', 'false');
+      if (row) row.classList.remove('menu-open');
+      if (restore && opener && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [anchor]);
+  return html`<div class="pop" role="dialog" aria-label=${label} tabindex="-1" ref=${ref}>${children}</div>`;
+}
+
+// Un menu ⋯ : ancré s’il sait d’où il vient, en feuille sinon.
+function Frame({ anchor, label, children }) {
+  return anchor
+    ? html`<${Popover} anchor=${anchor} label=${label}>${children}</${Popover}>`
+    : html`<${Shell} label=${label}>${children}</${Shell}>`;
+}
+
+// Le clic droit ouvre le menu de ce qu’on vise (H7), jamais celui du système : une ligne de titre a le
+// sien (ui.js, album.js), un lien d’album ou de playlist le choix du panneau (panel.js). Sinon, une
+// zone qui porte un seul ⋯ (en-tête d’album, de playlist, d’artiste ; barre de lecture ; mini-lecteur)
+// ouvre ce ⋯-là, à partir du pointeur. Seuls les champs de saisie gardent le menu du système (coller).
+const MENU_TRIGGER = '[aria-haspopup="menu"]';
+const MENU_ZONES = '.trow, .hero, .mini, .bar, .np';
+document.addEventListener('contextmenu', (e) => {
+  if (e.defaultPrevented || !(e.target instanceof Element)) return;
+  const t = e.target;
+  if (t.closest('input, textarea, select, [contenteditable]')) return;
+  e.preventDefault();
+  const zone = !t.closest('.pop') && t.closest(MENU_ZONES);
+  if (!zone) return;
+  const found = [...zone.querySelectorAll(MENU_TRIGGER)].filter((b) => b.offsetParent !== null && !b.disabled);
+  if (found.length === 1) found[0].click();
+});
+
 function Head({ track }) {
   return html`<div class="sheet-head"><${Cover} src=${track.cover} title=${track.album || track.title} seed=${track.album || track.artist} />
     <div class="txt"><div class="t ellipsis">${track.title}</div><div class="s ellipsis">${track.artist_credit || track.artist}${track.album ? ' · ' + track.album : ''}</div></div></div>`;
 }
 
-function Item({ icon, label, onClick, danger = false, href, group }) {
+function Item({ icon, label, onClick, danger = false, href, group, role }) {
   const run = (e) => { if (!href) e.preventDefault(); closeSheet(); if (onClick) onClick(); };
   const g = groupOf({ group, danger }) || null;
   return href
-    ? html`<a href=${href} data-group=${g} onClick=${run}><${Icon} name=${icon} /><span>${label}</span></a>`
-    : html`<button class=${danger ? 'danger' : ''} data-group=${g} onClick=${run}><${Icon} name=${icon} /><span>${label}</span></button>`;
+    ? html`<a href=${href} role=${role} data-group=${g} onClick=${run}><${Icon} name=${icon} /><span>${label}</span></a>`
+    : html`<button class=${danger ? 'danger' : ''} role=${role} data-group=${g} onClick=${run}><${Icon} name=${icon} /><span>${label}</span></button>`;
 }
 
 // Le corps de tout menu ⋯ : les entrées rangées par la règle de menu-order.js, un trait entre familles.
 function MenuItems({ items }) {
-  return html`<div class="menu">${arrange(items).map((it) => (it === '-' ? html`<div class="sep"></div>` : html`<${Item} ...${it} />`))}</div>`;
+  return html`<div class="menu" role="menu">${arrange(items).map((it) => (it === '-'
+    ? html`<div class="sep" role="separator"></div>` : html`<${Item} ...${it} role="menuitem" />`))}</div>`;
 }
 
-function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
+function TrackMenu({ track, playlistId, playlistEditable, queueIndex, anchor }) {
   const keepItem = keepTrackItem(track);
   // La playlist ouverte dans le panneau du Mac : le repli au clavier du glisser-déposer.
   const target = useStore(panelStore, (st) => st.target);
   const toPanel = target && track.id && target.id !== playlistId ? target : null;
   const inQueue = queueIndex !== undefined;
-  return html`<${Shell} label=${`Options pour ${track.title}`}>
-    <${Head} track=${track} />
+  // Ancré, le menu n’a pas d’en-tête : la ligne ou le lecteur qui l’a ouvert reste visible à côté.
+  return html`<${Frame} anchor=${anchor} label=${`Options pour ${track.title}`}>
+    ${!anchor && html`<${Head} track=${track} />`}
     <${MenuItems} items=${[
       !inQueue && { group: 'play', icon: 'play-next', label: 'Lire ensuite', onClick: () => player.addNext(track) },
       !inQueue && { group: 'play', icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(track) },
@@ -84,7 +207,7 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex }) {
       playlistId && playlistEditable && { group: 'edit', icon: 'close', label: 'Retirer de cette playlist', onClick: () => actions.removeFromPlaylist(playlistId, track) },
       { group: 'danger', icon: 'trash', label: 'Supprimer de la bibliothèque…', danger: true, onClick: () => setTimeout(() => openSheet('delete-track', { track }), 0) },
     ]} />
-  </${Shell}>`;
+  </${Frame}>`;
 }
 
 // Feuille des paroles (iPhone) : le même corps que le panneau du Mac.
@@ -359,11 +482,11 @@ function Confirm({ title, text, confirmLabel = 'Confirmer', danger = true, onCon
   </${Shell}>`;
 }
 
-function Menu({ title, items }) {
-  return html`<${Shell} label=${title}>
-    ${title && html`<h2>${title}</h2>`}
+function Menu({ title, items, anchor }) {
+  return html`<${Frame} anchor=${anchor} label=${title}>
+    ${title && !anchor && html`<h2>${title}</h2>`}
     <${MenuItems} items=${items} />
-  </${Shell}>`;
+  </${Frame}>`;
 }
 
 export function SheetHost() {
@@ -371,7 +494,7 @@ export function SheetHost() {
   if (!sheet) return null;
   const p = sheet.props || {};
   switch (sheet.kind) {
-    case 'track': return html`<${TrackMenu} ...${p} />`;
+    case 'track': return html`<${TrackMenu} key=${sheet.id} ...${p} anchor=${sheet.anchor} />`;
     case 'lyrics': return html`<${Lyrics} ...${p} />`;
     case 'new-custom-mix': return html`<${NewCustomMix} ...${p} />`;
     case 'edit-track': return html`<${EditTrack} ...${p} />`;
@@ -388,7 +511,7 @@ export function SheetHost() {
     case 'unliked': return html`<${Unliked} ...${p} />`;
     case 'delete-track': return html`<${DeleteTrack} ...${p} />`;
     case 'confirm': return html`<${Confirm} ...${p} />`;
-    case 'menu': return html`<${Menu} ...${p} />`;
+    case 'menu': return html`<${Menu} key=${sheet.id} ...${p} anchor=${sheet.anchor} />`;
     case 'custom': return html`<${Shell} label=${p.label || ''}>${p.render()}</${Shell}>`;
     default: return null;
   }

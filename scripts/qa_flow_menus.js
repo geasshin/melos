@@ -37,7 +37,7 @@ async (page) => {
   if (!hist.length) await api.post(`${BASE}/api/plays`, { data: { track_id: tracks[0].id, seconds: 120, completed: true }, headers: H });
   await api.put(`${BASE}/api/player`, { data: { queue: [], index: 0, position: 0, playing: false }, headers: H });
 
-  const read = (p) => p.$$eval('.sheet .menu > *', (els) => els.map((el) => (el.classList.contains('sep') ? '-'
+  const read = (p) => p.$$eval(':is(.pop, .sheet) .menu > *', (els) => els.map((el) => (el.classList.contains('sep') ? '-'
     : { label: (el.querySelector('span') || el).textContent.trim(), group: el.getAttribute('data-group'), danger: el.classList.contains('danger') })));
 
   const judge = (items) => {
@@ -79,7 +79,7 @@ async (page) => {
       const el = await p.$(sel);
       if (!el) return false;
       if (size.mobile) await el.tap(); else await el.click();
-      await p.waitForSelector('.sheet .menu', { timeout: 3000 });
+      await p.waitForSelector(':is(.pop, .sheet) .menu', { timeout: 3000 });
       await p.waitForTimeout(150);
       return true;
     };
@@ -90,7 +90,7 @@ async (page) => {
       results.push({ size: size.name, menu: name, order: items.map((x) => (x === '-' ? '—' : x.label)), errors: judge(items) });
       await p.keyboard.press('Escape');
       await p.waitForTimeout(200);
-      if (await p.$('.sheet')) { await p.mouse.click(5, 5).catch(() => {}); await p.waitForTimeout(200); }
+      if (await p.$(':is(.pop, .sheet)')) { await p.mouse.click(5, 5).catch(() => {}); await p.waitForTimeout(200); }
     };
     const rowMenu = async (sel) => {
       const row = await p.$(sel);
@@ -98,7 +98,7 @@ async (page) => {
       const more = await row.$('button.more');
       if (more) { if (size.mobile) await more.tap(); else await more.click(); }
       else await row.click({ button: 'right' });
-      await p.waitForSelector('.sheet .menu', { timeout: 3000 });
+      await p.waitForSelector(':is(.pop, .sheet) .menu', { timeout: 3000 });
       await p.waitForTimeout(150);
       return true;
     };
@@ -120,24 +120,24 @@ async (page) => {
       const b = await p.$('text=En faire une playlist');
       if (!b) return false;
       if (size.mobile) await b.tap(); else await b.click();
-      await p.waitForSelector('.sheet .menu', { timeout: 3000 });
+      await p.waitForSelector(':is(.pop, .sheet) .menu', { timeout: 3000 });
       return true;
     });
     await open('/');
-    await record('Créer', () => tap(size.mobile ? '.tab[aria-haspopup="dialog"]' : '.side-add'));
+    await record('Créer', () => tap(size.mobile ? '.tab[aria-haspopup="menu"]' : '.side-add'));
     if (!size.mobile) {
       // Le menu d’une page pour le panneau : clic droit sur la ligne de la playlist dans la barre latérale.
       await record('page (panneau)', async () => {
         const a = await p.$(`.sidebar a[href="#/playlist/${pl.id}"]`);
         if (!a) return false;
         await a.click({ button: 'right' });
-        await p.waitForSelector('.sheet .menu', { timeout: 3000 });
+        await p.waitForSelector(':is(.pop, .sheet) .menu', { timeout: 3000 });
         return true;
       });
       // La playlist dans le panneau : le menu d’un titre ailleurs propose « Ajouter à « Essai menus » ».
       await p.click(`.sidebar a[href="#/playlist/${pl.id}"]`, { button: 'right' });
-      await p.waitForSelector('.sheet .menu');
-      await p.click('.sheet .menu >> text=Ouvrir dans le panneau');
+      await p.waitForSelector(':is(.pop, .sheet) .menu');
+      await p.click(':is(.pop, .sheet) .menu >> text=Ouvrir dans le panneau');
       await p.waitForTimeout(600);
       await open('/album/5');
       await record('titre (panneau ouvert)', () => rowMenu('#main .tracks .trow'));

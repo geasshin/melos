@@ -85,5 +85,33 @@ export function toastError(err) {
   return toast(text, { kind: 'error', duration: text.length > 80 ? 9000 : 5000 });
 }
 export function bumpLibrary() { ui.set((s) => ({ libraryVersion: s.libraryVersion + 1 })); }
-export function openSheet(kind, props = {}) { ui.set({ sheet: { kind, props } }); }
+
+// Un menu ⋯ s’ouvre sur ce qui l’a appelé (H7) : le bouton touché, la ligne tenue au doigt, ou le
+// pointeur d’un clic droit. On retient donc le dernier geste réel de l’utilisateur ; un clic simulé
+// (le clic droit qui déclenche le ⋯ de sa zone, sheets.js) ne le remplace pas.
+const MENUS = new Set(['track', 'menu']);
+let gesture = null;
+if (typeof window !== 'undefined') {
+  const note = (e) => {
+    if (!e.isTrusted) return;
+    gesture = { type: e.type, target: e.target, x: e.clientX, y: e.clientY, at: Date.now(),
+      keyboard: e.type === 'keydown' || (e.type === 'click' && e.detail === 0) };
+  };
+  for (const t of ['pointerdown', 'click', 'contextmenu', 'keydown']) window.addEventListener(t, note, true);
+}
+function anchorOf() {
+  const g = gesture;
+  if (!g || Date.now() - g.at > 1500 || !(g.target instanceof Element)) return null;
+  const el = g.target.closest('button, a[href], [role="button"], .trow');
+  // Un clic droit à la souris : le menu part du pointeur. Au clavier (touche menu), il n’y a pas de point.
+  if (g.type === 'contextmenu' && (g.x || g.y)) return { el, x: g.x, y: g.y, keyboard: false };
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return { el, rect: { left: r.left, right: r.right, top: r.top, bottom: r.bottom }, keyboard: g.keyboard };
+}
+
+let sheetSeq = 0;
+export function openSheet(kind, props = {}) {
+  ui.set({ sheet: { kind, props, id: ++sheetSeq, anchor: MENUS.has(kind) ? anchorOf() : null } });
+}
 export function closeSheet() { ui.set({ sheet: null }); }

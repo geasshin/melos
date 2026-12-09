@@ -113,12 +113,12 @@ async (page) => {
     assert(g.emptyBtns.length === 1 && g.emptyBtns[0] === 'Ajouter des titres', `playlist vide : actions ${JSON.stringify(g.emptyBtns)}, attendu une seule, « Ajouter des titres »`);
     assert(g.emptyMore, 'playlist vide : le ⋯ manque à côté de l’action');
     await p.locator('.empty .icon-btn[aria-label="Plus d’options"]').tap();
-    await p.waitForFunction(() => document.querySelector('.sheet .menu'), null, { timeout: 5000 });
-    const items = await p.evaluate(() => [...document.querySelectorAll('.sheet .menu button, .sheet .menu a')].map((b) => b.innerText.trim()));
+    await p.waitForFunction(() => document.querySelector(':is(.pop, .sheet) .menu'), null, { timeout: 5000 });
+    const items = await p.evaluate(() => [...document.querySelectorAll(':is(.pop, .sheet) .menu button, :is(.pop, .sheet) .menu a')].map((b) => b.innerText.trim()));
     assert(items.includes('Renommer…') && items.includes('Supprimer la playlist…') && !items.some((t) => t.startsWith('Exporter')),
       `playlist vide : menu inattendu ${JSON.stringify(items)}`);
-    await p.locator('.scrim').tap({ position: { x: 20, y: 20 } });
-    await p.waitForFunction(() => !document.querySelector('.scrim'), null, { timeout: 5000 });
+    await p.touchscreen.tap(20, 20);
+    await p.waitForFunction(() => !document.querySelector('.pop, .scrim'), null, { timeout: 5000 });
     await p.locator('.empty .btn-primary').tap();
     await p.waitForFunction((id) => location.hash.includes('ajouter=' + id), empty.id, { timeout: 5000 });
     log.push({ ecran: 'playlist vide', bandes: g.bands, actions: g.emptyBtns, menu: items });

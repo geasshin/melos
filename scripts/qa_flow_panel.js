@@ -72,7 +72,7 @@ async (page) => {
     check('aucune ligne ne se glisse sans playlist dans le panneau', (await state()).draggable === 0, (await state()).draggable);
     await p.locator('.sidebar .pl-item', { hasText: NAME }).click({ button: 'right' });
     await p.waitForTimeout(300);
-    await p.locator('.sheet .menu button', { hasText: 'Ouvrir dans le panneau' }).click();
+    await p.locator(':is(.pop, .sheet) .menu button', { hasText: 'Ouvrir dans le panneau' }).click();
     await p.waitForTimeout(900);
     let s = await state();
     check('clic droit puis « Ouvrir dans le panneau » : la playlist est dans le panneau', s.kind === 'playlist' && s.name === NAME, JSON.stringify(s));
@@ -141,7 +141,7 @@ async (page) => {
     const fourthId = await idOf(fourthSel);
     await p.locator(fourthSel).locator('.icon-btn.more').click();
     await p.waitForTimeout(300);
-    const entry = p.locator('.sheet .menu button', { hasText: `Ajouter à « ${NAME} »` });
+    const entry = p.locator(':is(.pop, .sheet) .menu button', { hasText: `Ajouter à « ${NAME} »` });
     check('menu ⋯ : l’entrée « Ajouter à » la playlist du panneau existe', await entry.count() === 1);
     await entry.focus();
     await p.keyboard.press('Enter');
@@ -153,7 +153,7 @@ async (page) => {
     const albumLink = p.locator('#main .trow .album a').first();
     await albumLink.click({ button: 'right' });
     await p.waitForTimeout(400);
-    const sheetLabel = await p.locator('.sheet').getAttribute('aria-label').catch(() => null);
+    const sheetLabel = await p.locator(':is(.pop, .sheet)').getAttribute('aria-label').catch(() => null);
     check('clic droit sur le nom d’album d’une ligne : le menu du titre s’ouvre', /^Options pour /.test(sheetLabel || ''), sheetLabel);
     await p.keyboard.press('Escape');
     await p.waitForTimeout(300);
@@ -196,7 +196,7 @@ async (page) => {
     await p.waitForTimeout(1000);
     await p.locator('#main .hero h1').click({ button: 'right' });
     await p.waitForTimeout(300);
-    await p.locator('.sheet .menu button', { hasText: 'Ouvrir dans le panneau' }).click();
+    await p.locator(':is(.pop, .sheet) .menu button', { hasText: 'Ouvrir dans le panneau' }).click();
     await p.waitForTimeout(900);
     s = await state();
     check('clic droit sur l’en-tête d’une playlist : elle s’ouvre dans le panneau', s.kind === 'playlist' && s.name === NAME && s.route === `#/playlist/${PID}`, JSON.stringify(s));
@@ -213,7 +213,7 @@ async (page) => {
     check('à 1 000 px, aucune ligne ne se glisse', s.draggable === 0, s.draggable);
     await p.locator('.sidebar .pl-item', { hasText: NAME }).click({ button: 'right' });
     await p.waitForTimeout(300);
-    check('à 1 000 px, le clic droit n’ouvre pas le choix du panneau', await p.locator('.sheet').count() === 0);
+    check('à 1 000 px, le clic droit n’ouvre pas le choix du panneau', await p.locator(':is(.pop, .sheet)').count() === 0);
     await p.setViewportSize({ width: 1440, height: 900 });
     await p.waitForTimeout(500);
     s = await state();

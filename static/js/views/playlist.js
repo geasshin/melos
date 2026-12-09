@@ -11,6 +11,7 @@ import { useStore } from '../store.js';
 import * as actions from '../actions.js';
 import { link, navigate } from '../router.js';
 import { fmtTime, fmtTotal, plural } from '../fmt.js';
+import { panelMenuItem } from '../panel.js';
 
 function Reorder({ playlist, tracks, done }) {
   const [order, setOrder] = useState(tracks);
@@ -82,6 +83,7 @@ export function PlaylistView({ params }) {
       ...(onPhone() ? [{ group: 'play', icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(tracks, context) }] : []),
       { group: 'play', icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
       keepMenuItem({ kind: 'playlist', id: playlist.id, name: playlist.name, cover: (playlist.covers || [])[0] || playlist.image || null, tracks, payload: data, offline: data.offline }),
+      panelMenuItem('playlist', playlist.id),
       { group: 'export', icon: 'file', label: 'Exporter en M3U', href: `/api/playlists/${playlist.id}/export.m3u` },
       { group: 'export', icon: 'file', label: 'Exporter en CSV', href: `/api/playlists/${playlist.id}/export.csv` },
     ]),
@@ -114,7 +116,7 @@ export function PlaylistView({ params }) {
           ${canAdd && html`<a class="icon-btn solid add-btn" href=${link('/bibliotheque?ajouter=' + playlist.id)} aria-label="Ajouter des titres" title="Ajouter des titres"><${Icon} name="plus" /></a>`}
           <button class="icon-btn hide-mobile" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(tracks, context)} disabled=${!tracks.length}><${Icon} name="shuffle" /></button>
           ${playlist.editable && html`<button class="icon-btn hide-mobile" aria-label="Réordonner" onClick=${() => setEditing(true)} disabled=${tracks.length < 2}><${Icon} name="sort" /></button>`}
-          <button class="icon-btn hero-more" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
+          <button aria-haspopup="menu" class="icon-btn hero-more" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>
           ${canImage && html`<input type="file" ref=${imageInput} accept="image/jpeg,image/png,image/webp" hidden onChange=${pickImage} />`}
         </div>
       </div>
@@ -122,7 +124,7 @@ export function PlaylistView({ params }) {
     ${empty && html`<${Empty} title=${radar ? 'Rien de neuf pour l’instant' : 'Playlist vide'}
       text=${radar ? 'Suis des artistes depuis leur page : leurs nouvelles sorties arriveront ici.' : 'Pioche dans ta bibliothèque, ou cherche de nouveaux titres.'}>
       ${canAdd && html`<a class="btn btn-primary hide-desktop" href=${link('/bibliotheque?ajouter=' + playlist.id)}><${Icon} name="plus" />Ajouter des titres</a>`}
-      ${canAdd && html`<button class="icon-btn hide-desktop" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>`}
+      ${canAdd && html`<button aria-haspopup="menu" class="icon-btn hide-desktop" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>`}
       <a class=${'btn btn-secondary' + (canAdd ? ' hide-mobile' : '')} href=${link('/recherche')}><${Icon} name="search" />Chercher</a></${Empty}>`}
     ${editing ? html`<${Reorder} playlist=${playlist} tracks=${tracks} done=${(changed) => { setEditing(false); if (changed) reload(); }} />`
       : html`<${TrackList} tracks=${data.tracks} context=${context} menu=${{ playlistId: playlist.id, playlistEditable: playlist.editable }} />`}

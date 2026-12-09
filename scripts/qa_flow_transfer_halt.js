@@ -74,8 +74,8 @@ async (page) => {
   const keepAlbum = async () => {
     await go(`#/album/${ALBUM}`);
     await p.tap('.hero .hero-more');
-    await p.waitForSelector('.sheet .menu');
-    await p.tap('.sheet .menu >> text=Mettre sur l’iPhone');
+    await p.waitForSelector(':is(.pop, .sheet) .menu');
+    await p.tap(':is(.pop, .sheet) .menu >> text=Mettre sur l’iPhone');
     await p.waitForTimeout(500);
   };
   const fresh = async () => { await relay('reset'); await p.evaluate(() => window.__off.forgetAll()); await p.waitForTimeout(300); };

@@ -574,6 +574,19 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .menu button:active, .menu a:active { background: var(--raised-2); }
 @media (hover: hover) and (pointer: fine) { .menu button:hover, .menu a:hover { background: var(--raised-2); } }
 .menu .sep { height: 1px; background: var(--line); margin: var(--s-3) 0; }
+/* Menu ancré (H7) : collé au bouton qui l’ouvre, sans voile, la page reste vivante. sheets.js le
+   place (left, top, max-height) ; il ne porte ici que sa boîte. 44 px par entrée au doigt, 34 à la souris.
+   Ni en-tête ni titre : ce qui l’a ouvert reste visible à côté (la ligne tenue s’allume, .menu-open). */
+.pop { position: fixed; z-index: 82; width: max-content; min-width: 232px; max-width: min(320px, calc(100vw - 16px)); overflow-y: auto; overscroll-behavior: contain;
+  padding: var(--s-3) 0; background: var(--raised); border-radius: var(--r-lg); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-pop); animation: pop-in var(--d-fast) var(--ease); }
+.pop:focus { outline: none; }
+@keyframes pop-in { from { opacity: 0; transform: scale(.96); } }
+.pop .menu button, .pop .menu a { grid-template-columns: 20px 1fr auto; gap: var(--s-5); min-height: 44px; padding: 0 var(--s-7) 0 var(--s-6); }
+.pop .menu button svg, .pop .menu a svg { width: 20px; height: 20px; }
+.pop .menu :focus-visible { outline-offset: -2px; }
+.pop .menu .sep { margin: var(--s-2) 0; }
+@media (pointer: fine) { .pop .menu button, .pop .menu a { min-height: 34px; } }
+.trow.menu-open { background: var(--surface); }
 .toasts { position: fixed; left: 0; right: 0; top: calc(var(--safe-t) + 10px); z-index: 90; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--s-3); pointer-events: none; padding: 0 var(--s-6); }
 .toast { pointer-events: auto; max-width: min(520px, 100%); width: max-content; min-width: 0; background: var(--ink); color: var(--ink-inv); border-radius: var(--r-md); padding: var(--s-5) var(--s-7); font: 600 var(--t-md)/1.35 var(--ui);
   box-shadow: var(--shadow-pop); animation: toast-in var(--d-base) var(--ease); display: flex; gap: var(--s-6); align-items: center; }
