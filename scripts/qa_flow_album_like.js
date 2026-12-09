@@ -33,6 +33,43 @@ async (page) => {
   await p.waitForFunction(() => document.querySelectorAll('.trow').length === 4, null, { timeout: 8000 });
   assert(await albumHeart() === 'true', 'l’album devrait être aimé au départ');
 
+  // Alignement des lignes : le cœur et la durée tombent au même endroit que la ligne ait son bouton
+  // « options », une case à sa place (titre absent) ou pas de cœur du tout. Un cœur décalé de 6 px sur
+  // les lignes absentes, vu le 9 décembre 2026 : la case qui remplace le bouton mesurait 34 px pour 40.
+  const align = await p.evaluate(async () => {
+    const row = document.querySelector('.trow');
+    const list = row.parentElement;
+    const made = [];
+    const make = (kind) => {
+      const c = row.cloneNode(true);
+      if (kind === 'absente') {
+        c.classList.add('missing');
+        c.querySelector('.more').replaceWith(Object.assign(document.createElement('span'), { className: 'more-slot' }));
+      }
+      if (kind === 'sans-coeur') {
+        c.classList.add('missing', 'away');
+        c.querySelector('.heart').replaceWith(Object.assign(document.createElement('span'), { className: 'heart-slot' }));
+        c.querySelector('.more').replaceWith(Object.assign(document.createElement('span'), { className: 'more-slot' }));
+      }
+      list.appendChild(c); made.push(c);
+      return c;
+    };
+    const absente = make('absente'); const sansCoeur = make('sans-coeur');
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const left = (el) => Math.round(el.getBoundingClientRect().left);
+    const res = {
+      present: [left(row.querySelector('.heart')), left(row.querySelector('.dur'))],
+      absente: [left(absente.querySelector('.heart')), left(absente.querySelector('.dur'))],
+      sansCoeur: [null, left(sansCoeur.querySelector('.dur'))],
+    };
+    for (const c of made) c.remove();
+    return res;
+  });
+  assert(align.absente[0] === align.present[0], `cœur décalé sur une ligne absente : ${align.absente[0]} px contre ${align.present[0]}`);
+  assert(align.absente[1] === align.present[1], `durée décalée sur une ligne absente : ${align.absente[1]} px contre ${align.present[1]}`);
+  assert(align.sansCoeur[1] === align.present[1], `durée décalée sur une ligne sans cœur : ${align.sansCoeur[1]} px contre ${align.present[1]}`);
+  log.push({ step: 'alignement', ...align });
+
   // Mise en place : un titre dé-aimé, pour voir si le like d’album le touche.
   if ((await trackLikes(album.id))[0]) {
     await p.click('.trow >> nth=0 >> .heart');

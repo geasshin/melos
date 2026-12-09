@@ -977,7 +977,10 @@ button.lyr-line { cursor: pointer; }
 /* Un cœur n'est pas un bouton d'état : pas de point de voyant sous l'icône. */
 .icon-btn.heart::after { content: none; }
 .trow .end .get { color: var(--ink-2); }
-.trow.missing .more-slot { width: 34px; }
+/* Les cases qui remplacent un bouton prennent sa taille exacte (`.icon-btn` : 40 px), sinon le cœur et la
+   durée se décalent de ligne en ligne : une ligne absente ou sans fichier n'a pas le bouton « options », et
+   son cœur glissait de 6 px vers la droite. */
+.trow .heart-slot, .trow .more-slot { width: 40px; height: 40px; flex: none; }
 
 /* Mix : une découverte du catalogue pendant son téléchargement, l’anneau sur la pochette */
 .trow .art .art-ring { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink);
