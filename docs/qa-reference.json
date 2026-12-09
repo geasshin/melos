@@ -3,7 +3,7 @@
   "tool": "melos-qa-reference",
   "schema": 1,
   "base": "http://127.0.0.1:8793",
-  "captured_at": "2026-12-09T08:44:52.232Z",
+  "captured_at": "2026-12-09T13:33:55.581Z",
   "routes": [
    "/",
    "/recherche",
@@ -803,7 +803,7 @@
     "w": 402,
     "h": 874,
     "sw": 402,
-    "sh": 1307,
+    "sh": 1301,
     "x": 0,
     "y": 0
    },
@@ -812,7 +812,7 @@
      0,
      0,
      402,
-     1306.6
+     1300.9
     ],
     ".sidebar": [
      0,
@@ -830,13 +830,13 @@
      0,
      0,
      402,
-     1306.6
+     1300.9
     ],
     ".view": [
      0,
      44,
      402,
-     1142.6
+     1136.9
     ],
     ".topbar": null,
     ".page-title": null,
@@ -844,44 +844,39 @@
      0,
      44,
      402,
-     407.4
+     469.7
     ],
     ".section": [
      0,
-     519.4,
+     513.7,
      402,
      276
     ],
     ".section-head": [
      0,
-     519.4,
+     513.7,
      402,
      24
     ],
     ".grid": [
      16,
-     863.4,
+     857.7,
      370,
      218.8
     ],
     ".tracks": [
      0,
-     555.4,
+     549.7,
      402,
      240
     ],
     ".trow": [
      0,
-     555.4,
+     549.7,
      402,
      60
     ],
-    ".list": [
-     0,
-     451.4,
-     402,
-     56
-    ],
+    ".list": null,
     ".rail": null,
     ".mixes": null,
     ".mini": null,
@@ -898,16 +893,16 @@
     ".tile": 1,
     ".mixcard": 0,
     ".trow": 4,
-    ".li": 1,
+    ".li": 0,
     ".rail": 0,
     ".grid": 1,
-    ".list": 1,
+    ".list": 0,
     ".icon-btn": 16
    },
    "rows": {
-    "total": 5,
-    "visible": 5,
-    "height": 56
+    "total": 4,
+    "visible": 4,
+    "height": 60
    },
    "titles": [
     "Populaires",
@@ -919,7 +914,8 @@
     "Retour",
     "Lire",
     "Ajouter Brume Électrique à ta bibliothèque",
-    "Plus d’options"
+    "Plus d’options",
+    "4 titres likés, ouvrir leur liste"
    ]
   },
   {
@@ -2924,7 +2920,7 @@
     "w": 1440,
     "h": 900,
     "sw": 1440,
-    "sh": 1200,
+    "sh": 1164,
     "x": 0,
     "y": 0
    },
@@ -2933,7 +2929,7 @@
      0,
      0,
      1440,
-     1199.6
+     1163.6
     ],
     ".sidebar": [
      0,
@@ -2951,13 +2947,13 @@
      248,
      0,
      1192,
-     1199.6
+     1163.6
     ],
     ".view": [
      248,
      24,
      1192,
-     1011.6
+     975.6
     ],
     ".topbar": null,
     ".page-title": null,
@@ -2965,44 +2961,39 @@
      248,
      24,
      1192,
-     272
+     312
     ],
     ".section": [
      248,
-     372,
+     336,
      1192,
      260
     ],
     ".section-head": [
      248,
-     372,
+     336,
      1192,
      24
     ],
     ".grid": [
      280,
-     700,
+     664,
      1128,
      249.4
     ],
     ".tracks": [
      248,
-     408,
+     372,
      1192,
      224
     ],
     ".trow": [
      268,
-     408,
+     372,
      1152,
      56
     ],
-    ".list": [
-     280,
-     296,
-     480,
-     56
-    ],
+    ".list": null,
     ".rail": null,
     ".mixes": null,
     ".mini": null,
@@ -3019,15 +3010,15 @@
     ".tile": 1,
     ".mixcard": 0,
     ".trow": 4,
-    ".li": 1,
+    ".li": 0,
     ".rail": 0,
     ".grid": 1,
-    ".list": 1,
+    ".list": 0,
     ".icon-btn": 17
    },
    "rows": {
-    "total": 5,
-    "visible": 5,
+    "total": 4,
+    "visible": 4,
     "height": 56
    },
    "titles": [
@@ -3044,6 +3035,7 @@
     "Lecture aléatoire",
     "Ajouter Brume Électrique à ta bibliothèque",
     "Plus d’options",
+    "4 titres likés, ouvrir leur liste",
     "Lecture aléatoire",
     "Précédent",
     "Lecture",
