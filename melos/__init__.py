@@ -1,4 +1,4 @@
 """Melos: a personal music app served by the Mac to itself and to the iPhone."""
 
-__version__ = "0.4.8"
+__version__ = "0.4.9"
 APP_NAME = "Melos"
