@@ -89,10 +89,11 @@ export function MixArt({ seed, named = false }) {
   </svg>`;
 }
 
-// La marque de Melos à côté de son nom : la tuile soleil et l’égaliseur en M, la même géométrie que les
-// icônes (`scripts/make_icons.py`).
+// La marque de Melos à côté de son nom : la tuile verte et l’égaliseur en M, la même géométrie que les
+// icônes (`scripts/make_icons.py`). La fenêtre du dessin doit contenir les cinq barres en entier, sinon les
+// deux du bord sont rognées et paraissent plus étroites : elles vont de 15 à 85, la fenêtre va de 14 à 86.
 export function Logo() {
-  return html`<span class="mark" aria-hidden="true"><svg viewBox="18 18 64 64">
+  return html`<span class="mark" aria-hidden="true"><svg viewBox="14 17 72 66">
     ${[[20, 18], [35, 34], [50, 52], [65, 34], [80, 18]].map(([x, top]) => html`<rect x=${x - 5} y=${top} width="10" height=${82 - top} rx="5" />`)}
   </svg></span>`;
 }

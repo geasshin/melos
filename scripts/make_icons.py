@@ -72,7 +72,8 @@ def main() -> None:
             '<feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity=".32"/></filter></defs>'
             f'<path d="{squircle(100, 100, 824)}" fill="{BG}" filter="url(#sh)"/>{placed(.6, 824, 100, 100)}</svg>'),
         # La marque à côté du mot Melos (app.js, home.js) : le signe seul, l’encre suit le CSS.
-        SRC / "sign.svg": f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 64 64">{sign("currentColor")}</svg>',
+        # Même fenêtre que la marque de l’interface (`Logo`, ui.js) : les cinq barres entières, de 15 à 85.
+        SRC / "sign.svg": f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 17 72 66">{sign("currentColor")}</svg>',
     }
     for path, text in sources.items():
         path.write_text(text + "\n", encoding="utf-8")
