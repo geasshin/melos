@@ -2,7 +2,7 @@
    Chargée par app.js après melos.css. Aucune valeur propre : tout vient des jetons (DESIGN.md). */
 
 /* ------------------------------------------------------------------ communs */
-.view-lead { padding: 0 var(--gutter) var(--s-7); color: var(--ink-2); font-size: var(--t-md); line-height: 1.5; max-width: 68ch; }
+.view-lead { padding: 0 var(--gutter) var(--s-7); color: var(--ink-2); font-size: var(--t-md); line-height: 1.5; max-width: 68ch; text-wrap: pretty; }
 .view-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); padding: 0 var(--gutter) var(--s-10); }
 .view-count { margin-left: auto; font-size: var(--t-md); }
 .section.flush { padding: 0; }
@@ -201,6 +201,10 @@ button.cover-action:active { transform: scale(.92); }
   .pl-hero.is-empty .meta, .pl-hero.is-empty .actions { display: none; }
   .pl-hero ~ .empty { justify-items: center; text-align: center; margin: 0 auto; padding-top: var(--s-10); }
   .pl-hero ~ .empty .actions { justify-content: center; align-items: center; }
+  /* Radar et mix d’artistes : l’en-tête est centré, son état vide aussi (il restait calé à gauche,
+     sous un en-tête centré). */
+  .radar-hero ~ .empty, .cmix-hero ~ .empty { justify-items: center; text-align: center; margin: 0 auto; }
+  .radar-hero ~ .empty .actions, .cmix-hero ~ .empty .actions { justify-content: center; }
   /* La ligne des titres likés quitte son encadré : une ligne de liste, sur la gouttière. */
   .list.artist-lib { margin: 0 0 var(--s-6); background: none; border-radius: 0; }
   .artist-lib .li { padding: var(--s-5) var(--gutter); }
@@ -286,6 +290,10 @@ button.cover-action:active { transform: scale(.92); }
 .dev-open { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: var(--s-6); min-width: 0; color: var(--ink); }
 .dev-open .cover { width: 40px; border-radius: var(--r-xs); }
 .dev-meter { margin-top: var(--s-5); }
+/* La ligne de place est une colonne : sans ce réglage, l’écart de la grille (12 px) s’ajoutait entre le
+   titre et « Place accordée », quand les autres lignes les serrent à 2 px. La jauge garde ses 22 px. */
+.dev-space { row-gap: 0; }
+.dev-space .dev-meter { margin-top: calc(var(--s-5) + var(--s-6)); }
 .dev-transfer .btn svg { width: var(--t-lg); height: var(--t-lg); }
 /* Interrompu : la jauge s’éteint (elle ne joue plus), la ligne garde l’encre du texte. */
 .dev-transfer.halted .meter i { background: var(--ink-3); }

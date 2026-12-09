@@ -64,7 +64,7 @@ function ArtistRail({ artists, onOpen }) {
   if (!artists || !artists.length) return null;
   return html`<div class="artist-rail">${artists.map((a) => html`<button class="artist-pill" key=${a.deezer_id || a.name} onClick=${() => onOpen(a)}>
     <${Cover} src=${a.picture} title=${a.name} seed=${a.name} round />
-    <span class="n ellipsis">${a.name}</span><span class="k">Artiste</span></button>`)}</div>`;
+    <span class="n">${a.name}</span><span class="k">Artiste</span></button>`)}</div>`;
 }
 
 // Avant toute saisie : les artistes récents en ronds, puis les dernières requêtes. Un appui sur un

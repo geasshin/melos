@@ -138,7 +138,7 @@ function Playlists() {
       ${recap && html`<a class="btn btn-sm btn-secondary" href=${link('/bilan')}><${Icon} name="wave" />Ton année</a>`}
     </div>
     <div class="grid">${data.items.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} title=${p.name}
-      art=${html`<${Artwork} image=${p.image} covers=${p.covers} name=${p.name} />`} subtitle=${(p.kind === 'radar' ? 'Radar · ' : '') + plural(p.track_count, 'titre', 'titres')} />`)}</div></div>`;
+      art=${html`<${Artwork} image=${p.image} covers=${p.covers} name=${p.name} />`} subtitle=${plural(p.track_count, 'titre', 'titres')} />`)}</div></div>`;
 }
 
 // ------------------------------------------------------------------ import d’un dossier
