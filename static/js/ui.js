@@ -10,7 +10,7 @@ import { back as goBack, forward as forwardHistory, link, navigate } from './rou
 import { trackMenu } from './actions.js';
 import { connection } from './api.js';
 import { initOffline, offlineStore, keyOf, progressOf, haltedLeft, haltedLabel, device, supported as offlineSupported } from './offline.js';
-import { useTrackDrag } from './panel.js';
+import { useTrackDrag, usePageDrag } from './panel.js';
 
 // ------------------------------------------------------------------ données
 // useApi('/api/albums/3') → { data, error, loading, reload }. Recharge quand la bibliothèque change.
@@ -155,11 +155,12 @@ export function RowArt({ track, playing = false }) {
   </span>`;
 }
 
-export function TrackRow({ track, list, index, context, numbered = false, showCover = true, showAlbum = true, menu = {}, onPlay, trailing, note }) {
+export function TrackRow({ track, list, index, context, numbered = false, showCover = true, showAlbum = true, menu = {}, onPlay, trailing, note, handle, rowStyle = null, rowClass = '', noDrag = false }) {
   const now = useStore(playerStore, (s) => ({ id: (s.queue[s.index] || {}).id, playing: s.playing }));
   const isCurrent = now.id === track.id;
   // Une playlist ouverte dans le panneau du Mac reçoit la ligne qu’on y glisse (panel.js) ; sinon rien.
-  const drag = useTrackDrag(track);
+  // Une ligne du panneau, elle, ne se glisse pas (elle n’a pas de destination qui ne soit elle-même).
+  const drag = useTrackDrag(track, !noDrag);
   // Appui long sur un écran tactile : le clic droit n’existe pas sur iPhone, et c’est le geste
   // naturel pour ouvrir les options d’un titre (ajouter à une playlist, liker, etc.).
   const press = useRef(null);
@@ -195,7 +196,7 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
         <span class="hover-play" aria-hidden="true"><${Icon} name=${isCurrent && now.playing ? 'pause' : 'play'} /></span>
       </span>`
     : html`<${RowArt} track=${track} playing=${isCurrent && now.playing} />`;
-  return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''} ${isCurrent ? 'playing' : ''}`} role="button" tabindex="0" data-track=${track.id} ...${drag}
+  return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''} ${isCurrent ? 'playing' : ''} ${rowClass}`} role="button" tabindex="0" data-track=${track.id} style=${rowStyle} ...${drag}
       onClick=${play} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }}
       onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context, ...menu }); }}
       onPointerDown=${startPress} onPointerUp=${endPress} onPointerCancel=${endPress} onPointerMove=${endPress}>
@@ -210,6 +211,7 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
     </div>
     ${showAlbum && html`<div class="album hide-mobile">${track.album_id ? html`<a href=${link('/album/' + track.album_id)} onClick=${(e) => e.stopPropagation()}>${track.album}</a>` : ''}</div>`}
     <div class="end">
+      ${handle}
       ${trailing}
       <span class="dur">${fmtTime(track.duration)}</span>
       <button aria-haspopup="menu" class="icon-btn more" aria-label=${`Options pour ${track.title}`} onClick=${(e) => { e.stopPropagation(); trackMenu(track, { context, ...menu }); }}>
@@ -268,8 +270,11 @@ export function Artwork({ image, pictures, covers, name, eager = false }) {
   return html`<${Cover} src=${c[0]} title=${name} seed=${name} eager=${eager} />`;
 }
 
+// Une carte d’album ou de playlist se glisse vers le panneau (H4) ; le reste (artiste, mix) garde son clic.
 export function Tile({ href, cover, art, title, subtitle, round = false, seed, extra, onPlay, artist = false }) {
-  return html`<a class=${'tile' + (artist ? ' artist' : '')} href=${href}>
+  const m = String(href || '').match(/^#\/(album|playlist)\/(\d+)$/);
+  const pageDrag = usePageDrag(m ? m[1] : null, m ? Number(m[2]) : 0);
+  return html`<a class=${'tile' + (artist ? ' artist' : '')} href=${href} ...${pageDrag}>
     ${art || html`<${Cover} src=${cover} title=${title} seed=${seed || title} round=${round} />`}
     ${onPlay && html`<button class="play-btn hover-play hide-mobile" aria-label=${`Lire ${title}`} onClick=${(e) => { e.preventDefault(); e.stopPropagation(); onPlay(); }}><${Icon} name="play" /></button>`}
     <div><div class="t">${title}</div>${subtitle && html`<div class="s">${subtitle}</div>`}${extra}</div>

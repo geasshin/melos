@@ -25,6 +25,8 @@ const TITLES = { lyrics: 'Paroles', queue: 'File d’attente', track: 'Morceau',
 const QUEUE_LIMIT = 50;
 // Le type des données d’un titre qu’on glisse : rien d’autre (un lien, un fichier, du texte) n’entre.
 export const TRACK_TYPE = 'application/x-melos-track';
+// Le type des données d’une carte d’album ou de playlist glissée vers le panneau (H4).
+export const PAGE_TYPE = 'application/x-melos-page';
 
 function saved() {
   try {
@@ -40,8 +42,9 @@ function saved() {
 // null, les paroles suivent ce qui joue. id : l’album ou la playlist tenus par le panneau. target : la
 // playlist qui accepte un dépôt ({id, name}), posée quand ses données sont là et qu’elle est modifiable.
 // drag : le titre qu’on glisse ; over : il survole le panneau. fresh : le titre qui vient d’arriver.
+// page : la carte d’album ou de playlist qu’on glisse vers le panneau (H4) ; pageOver : elle le survole.
 const start0 = saved();
-export const panelStore = createStore({ kind: start0.kind, id: start0.id, track: null, target: null, drag: null, over: false, fresh: null });
+export const panelStore = createStore({ kind: start0.kind, id: start0.id, track: null, target: null, drag: null, over: false, fresh: null, page: null, pageOver: false });
 let trigger = null;
 
 function persist(kind, id = null) {
@@ -67,6 +70,7 @@ function useMedia(query) {
 }
 
 export function useWide() { return useMedia(WIDE); }
+export function usePageWide() { return useMedia(PAGE_WIDE); }
 
 // Au clavier (Entrée, Espace : `detail` vaut 0), le focus entre dans le panneau ; à la souris, il
 // reste sur le bouton, qui ne s’allume pas d’un anneau qu’on n’a pas demandé.
@@ -182,40 +186,73 @@ function usePageGestures() {
   }, []);
 }
 
-// ------------------------------------------------------------------ glisser un titre (H2)
-// Une ligne de titre se glisse seulement quand une playlist modifiable est ouverte dans le panneau :
-// ailleurs, rien ne change (ni curseur, ni geste, ni image fantôme).
-export function useTrackDrag(track) {
-  const ready = useStore(panelStore, (s) => !!s.target);
-  if (!ready || !track || !track.id) return {};
+// ------------------------------------------------------------------ glisser un titre (H2, H4)
+// Une ligne de titre se glisse quand une playlist peut la recevoir : celle que le panneau tient, ou
+// n’importe quelle playlist de la barre latérale (H4). Sur iPhone il n’y a ni panneau ni barre
+// latérale, et le glisser HTML ne doit pas toucher au défilement : le geste ne s’arme pas.
+export function useTrackDrag(track, enabled = true) {
+  const wide = useWide();
+  const target = useStore(panelStore, (s) => !!s.target);
+  const sidebar = useStore(ui, (s) => (s.playlists || []).some((p) => p.kind === 'user'));
+  if (!enabled || !wide || (!target && !sidebar) || !track || !track.id) return {};
   return { draggable: 'true', onDragStart: (e) => dragTrack(e, track), onDragEnd: endDrag };
 }
 
 let ghost = null;
-export function dragTrack(e, track) {
-  // Une ligne du panneau ne se dépose pas dans sa propre playlist.
-  if (e.currentTarget.closest('.panel') || !panelStore.get().target) { e.preventDefault(); return; }
-  e.dataTransfer.effectAllowed = 'copy';
-  e.dataTransfer.setData(TRACK_TYPE, JSON.stringify({ id: track.id }));
-  // L’image qui suit le pointeur : une étiquette au nom du titre, pas la ligne entière.
+function makeGhost(e, label) {
+  // L’image qui suit le pointeur : une étiquette au nom de l’objet, pas la ligne entière.
   ghost = document.createElement('div');
   ghost.className = 'drag-ghost';
-  ghost.textContent = track.title;
+  ghost.textContent = label || '';
   // Posée sous le pointeur, derrière la page : WebKit ne photographie pas un élément hors de l’écran.
   ghost.style.left = `${e.clientX - 14}px`;
   ghost.style.top = `${e.clientY - 18}px`;
   document.body.appendChild(ghost);
   try { e.dataTransfer.setDragImage(ghost, 14, 18); } catch { /* image par défaut */ }
+}
+function clearGhost() { if (ghost) { ghost.remove(); ghost = null; } }
+
+export function dragTrack(e, track) {
+  // Une ligne du panneau ne se dépose pas dans sa propre playlist.
+  if (e.currentTarget.closest('.panel')) { e.preventDefault(); return; }
+  e.dataTransfer.effectAllowed = 'copy';
+  e.dataTransfer.setData(TRACK_TYPE, JSON.stringify({ id: track.id }));
+  makeGhost(e, track.title);
   // Le panneau change d’état au tour suivant : modifier la page pendant dragstart peut annuler le geste.
   setTimeout(() => {
-    if (ghost) { ghost.remove(); ghost = null; }
+    clearGhost();
     panelStore.set({ drag: { id: track.id }, over: false });
   }, 0);
 }
 
 export function endDrag() {
-  if (ghost) { ghost.remove(); ghost = null; }
+  clearGhost();
   panelStore.set({ drag: null, over: false });
+}
+
+// ------------------------------------------------------------------ glisser une carte (H4)
+// Une carte d’album ou de playlist se glisse vers le panneau à partir de 1 100 px : en dessous, il n’y
+// a pas de panneau, le geste ne s’arme pas et la carte garde son clic.
+export function usePageDrag(type, id) {
+  const pageWide = usePageWide();
+  if (!pageWide || !PAGES.includes(type) || !(id > 0)) return {};
+  return { draggable: 'true', onDragStart: (e) => dragPage(e, type, Number(id)), onDragEnd: endPageDrag };
+}
+
+export function dragPage(e, type, id) {
+  e.dataTransfer.effectAllowed = 'copy';
+  e.dataTransfer.setData(PAGE_TYPE, JSON.stringify({ type, id }));
+  const label = e.currentTarget.querySelector('.t, .ellipsis');
+  makeGhost(e, label ? label.textContent.trim() : '');
+  setTimeout(() => {
+    clearGhost();
+    panelStore.set({ page: { type, id }, pageOver: false });
+  }, 0);
+}
+
+export function endPageDrag() {
+  clearGhost();
+  panelStore.set({ page: null, pageOver: false });
 }
 
 // Ajoute un titre à la playlist du panneau : le dépôt et l’entrée de menu passent par là.
@@ -228,6 +265,7 @@ export async function addToPanelPlaylist(trackId) {
 }
 
 const carries = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes(TRACK_TYPE);
+const pageCarries = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes(PAGE_TYPE);
 
 // Les icônes de la barre : un clic ouvre le panneau sur leur contenu, un second le referme.
 export function togglePanel(kind, e) {
@@ -310,8 +348,10 @@ export function LyricsBody({ track }) {
 // D1 : la poignée réordonne la file. Au doigt ou à la souris, on la tient et on glisse : la ligne suit,
 // les autres s’écartent, et le lâcher décide la place. Au clavier, les flèches haut et bas sur la
 // poignée déplacent d’un cran. La croix retire. « Lire ensuite » (menu ⋯ d’un titre) insère.
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const scroller = (el) => {
+// La page d’une playlist reprend exactement ce geste (H4) : les deux endroits partagent ces deux
+// fonctions.
+export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+export const scroller = (el) => {
   for (let n = el && el.parentElement; n; n = n.parentElement) {
     const o = getComputedStyle(n).overflowY;
     if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n;
@@ -503,7 +543,7 @@ function PlaylistPane({ id }) {
         onPlay=${() => (isThis ? player.toggle() : tracks.length && player.playList(tracks, 0, context))} />
       ${tracks.length
         ? html`<div class="tracks">${tracks.map((t, i) => html`<${TrackRow} key=${t.id + ':' + i} track=${t} list=${tracks} index=${i}
-            context=${context} showAlbum=${false} menu=${{ playlistId: playlist.id, playlistEditable: playlist.editable }} />`)}</div>`
+            context=${context} showAlbum=${false} menu=${{ playlistId: playlist.id, playlistEditable: playlist.editable }} noDrag=${true} />`)}</div>`
         : html`<p class="panel-note">Playlist vide.</p>`}
     </div>
     ${accepts && html`<div class=${'pp-drop' + (drag ? ' on' : '') + (drag && over ? ' over' : '')} aria-hidden="true">
@@ -563,7 +603,7 @@ function AlbumPane({ id }) {
       if (!row.track) return html`<${MissingRow} key=${'m' + row.position + row.title} row=${row} onPlay=${playMissing} />`;
       seen += 1;
       return html`<${TrackRow} key=${'t' + row.track.id} track=${{ ...row.track, track_no: row.position }} list=${present} index=${seen}
-        context=${context} numbered showCover=${false} showAlbum=${false} />`;
+        context=${context} numbered showCover=${false} showAlbum=${false} noDrag=${true} />`;
     })}</div>
   </div>`;
 }
@@ -572,7 +612,9 @@ function AlbumPane({ id }) {
 export function Panel() {
   const wide = useWide();
   const pageWide = useMedia(PAGE_WIDE);
-  const { kind, id, track: pin, target, drag, over } = useStore(panelStore, (s) => ({ kind: s.kind, id: s.id, track: s.track, target: s.target, drag: s.drag, over: s.over }));
+  const { kind, id, track: pin, target, drag, over, page: pageDrag, pageOver } = useStore(panelStore, (s) => ({
+    kind: s.kind, id: s.id, track: s.track, target: s.target, drag: s.drag, over: s.over, page: s.page, pageOver: s.pageOver,
+  }));
   const cur = useStore(playerStore, (s) => s.queue[s.index] || null);
   usePageGestures();
   // Des paroles ouvertes sur un autre titre rejoignent la lecture quand ce titre se met à jouer.
@@ -592,31 +634,53 @@ export function Panel() {
   }, [kind, wide]);
   // Pendant un glisser, le panneau sait si le pointeur le survole ; un geste qui finit n’importe où (sur
   // la page, hors de la fenêtre, par Échap) remet tout à zéro, même si la ligne de départ a disparu.
+  // Le panneau ne s’allume pour un titre que s’il peut le recevoir (une playlist modifiable) ; pour une
+  // carte d’album ou de playlist (H4), il s’allume parce qu’il accepte de s’ouvrir.
   useEffect(() => {
-    if (!drag) return undefined;
+    if (!drag && !pageDrag) return undefined;
     const onOver = (e) => {
       const inside = e.target instanceof Element && !!e.target.closest('.panel');
-      if (panelStore.get().over !== inside) panelStore.set({ over: inside });
+      const st = panelStore.get();
+      if (drag && st.target && st.over !== inside) panelStore.set({ over: inside });
+      if (pageDrag && st.pageOver !== inside) panelStore.set({ pageOver: inside });
     };
+    const onEnd = () => { endDrag(); endPageDrag(); };
     document.addEventListener('dragover', onOver, true);
-    document.addEventListener('dragend', endDrag, true);
-    document.addEventListener('drop', endDrag);
+    document.addEventListener('dragend', onEnd, true);
+    document.addEventListener('drop', onEnd);
     return () => {
       document.removeEventListener('dragover', onOver, true);
-      document.removeEventListener('dragend', endDrag, true);
-      document.removeEventListener('drop', endDrag);
+      document.removeEventListener('dragend', onEnd, true);
+      document.removeEventListener('drop', onEnd);
     };
-  }, [!!drag]);
+  }, [!!drag, !!pageDrag]);
   const page = PAGES.includes(kind);
   if (!kind || !wide || (page && !pageWide)) return null;
   const shown = pin || cur;
-  // Le dépôt : seulement une playlist modifiable, seulement un titre de Melos.
+  // Le dépôt : une playlist modifiable pour un titre, le panneau entier pour une carte (H4).
+  // Un dragenter suffit à dire « je suis au-dessus » : WebKit n’envoie pas toujours de dragover
+  // quand le pointeur passe sur un élément lui-même glissable (un lien, une ligne).
   const accept = (e) => {
+    if (pageCarries(e)) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      if (!panelStore.get().pageOver) panelStore.set({ pageOver: true });
+      return;
+    }
     if (!target || !carries(e)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
+    if (!panelStore.get().over) panelStore.set({ over: true });
   };
   const drop = (e) => {
+    if (pageCarries(e)) {
+      e.preventDefault();
+      let p = null;
+      try { p = JSON.parse(e.dataTransfer.getData(PAGE_TYPE)); } catch { /* données illisibles */ }
+      endPageDrag();
+      if (p && PAGES.includes(p.type) && p.id > 0) openPage(p.type, Number(p.id));
+      return;
+    }
     if (!target || !carries(e)) return;
     e.preventDefault();
     let trackId = null;
@@ -625,7 +689,7 @@ export function Panel() {
     if (trackId) addToPanelPlaylist(trackId);
   };
   const dropping = kind === 'playlist' && target && drag;
-  return html`<aside class=${'panel' + (page ? ' panel-page-kind' : '') + (dropping ? ' drop-ready' : '') + (dropping && over ? ' drop-over' : '')} aria-label=${TITLES[kind]} tabindex="-1" data-kind=${kind}
+  return html`<aside class=${'panel' + (page ? ' panel-page-kind' : '') + (pageDrag ? ' page-drop-ready' : '') + (dropping ? ' drop-ready' : '') + ((dropping && over) || (pageDrag && pageOver) ? ' drop-over' : '')} aria-label=${TITLES[kind]} tabindex="-1" data-kind=${kind}
       onDragEnter=${accept} onDragOver=${accept} onDrop=${drop}>
     <header class="panel-head">
       <h2 class="panel-title">${TITLES[kind]}</h2>
