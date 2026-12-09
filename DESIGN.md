@@ -49,10 +49,12 @@ encres restent ; elles ne se posent plus en traits, et `tests/test_no_bands.py` 
 - **Texte d’une jaquette**, mesuré à sa largeur (`cqw`) : le numéro à 44 % de la largeur, « MIX » centré dessous
   à la même largeur que lui (29,1 %), un nom centré, à la taille où « NOUVEAUTÉS » remplit la jaquette (23,4 %). Pas de
   disque noir.
-- **Logo** : l’égaliseur en M, cinq barres posées sur une ligne (hauts 18, 34, 52, 34, 18 sur 100), craie
-  sur le fond sombre de l’app. Une seule source, `scripts/make_icons.py` ; la marque de l’interface est
-  `Logo` (`ui.js`), le signe seul, sans tuile. Barre latérale du Mac : le logo sans le mot Melos, centré,
-  une flèche d’historique de chaque côté, à la craie pleine quand elle sert.
+- **Logo** : l’égaliseur en M, cinq barres posées sur une ligne (hauts 18, 34, 52, 34, 18 sur 100), noir
+  sur une tuile verte, `#1ed760`, le vert de Spotify (choix d’Aurélien le 9 décembre 2026 ; l’app est
+  personnelle et locale, la ressemblance avec Spotify est assumée). Une seule source, `scripts/make_icons.py`
+  et `--logo` dans `melos.css` : les deux valeurs vont ensemble. La marque de l’interface est `Logo` (`ui.js`),
+  la tuile en petit. Barre latérale du Mac et en-tête de l’iPhone : la tuile puis le mot Melos ; sur le Mac,
+  les deux flèches d’historique à droite, à la craie pleine quand elles servent.
 - **Pochette d’une playlist** : la mosaïque de ses quatre premiers albums **ajoutés** (`playlists.playlist_json`,
   ordre d’ajout, la position ne départage qu’un ajout groupé : réordonner ne rebat pas la mosaïque). Quatre :
   deux sur deux ; trois : la quatrième case prend la surface ; deux : deux moitiés ; un : la pochette seule.

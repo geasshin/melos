@@ -107,7 +107,7 @@ function Sidebar({ route }) {
   };
   return html`<aside class="sidebar" aria-label="Navigation">
     <div class="side-head">
-      <a class="side-home" href=${link('/')} aria-label="Melos, accueil"><${Logo} /></a>
+      <a class="wordmark" href=${link('/')}><${Logo} />Melos</a>
       <${HistoryArrows} />
     </div>
     <nav>
