@@ -1,6 +1,6 @@
 # État de Melos
 
-Dernière mise à jour : 9 décembre 2026 ; la dernière version publiée est la 0.4.5, et tout ce que ce document marque fait y est, au plus tard. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
+Dernière mise à jour : 9 décembre 2026 ; la dernière version publiée est la 0.4.6, et tout ce que ce document marque fait y est, au plus tard. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
 
 ## Ce qui marche
 
