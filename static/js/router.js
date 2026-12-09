@@ -18,7 +18,6 @@ const ROUTES = [
   ['/reglages', 'settings'],
   ['/bilan', 'recap'],
   ['/mois', 'month'],
-  ['/decouvertes', 'discoveries'],
   ['/mois/:month', 'month'],
   ['/import-spotify', 'spotify'],
   ['/file', 'queue'],

@@ -66,15 +66,15 @@ class RelatedFake:
 
 # ---------------------------------------------------------------- generation
 
-def test_daily_mixes_are_deterministic_for_a_day(app, tmp_path):
+def test_daily_mix_is_deterministic_for_a_day(app, tmp_path):
     _library(app, tmp_path, {"Alpha": 8, "Bravo": 8, "Charlie": 8}, added_at=_iso_days_ago(60))
     first = mixes.generate(app, "2026-12-06", force=True)
-    assert [m["name"] for m in first] == ["Mix quotidien 1", "Mix quotidien 2", "Mix quotidien 3"]
-    assert [m["kind"] for m in first] == ["daily", "daily", "daily"]
+    assert [m["name"] for m in first] == ["Mix quotidien"]
+    assert [m["kind"] for m in first] == ["daily"]
 
-    snapshot = [(m["slot"], m["seed_artist_id"], m["hue"], _ids(app, m)) for m in first]
+    snapshot = [(m["slot"], m["hue"], _ids(app, m)) for m in first]
     second = mixes.generate(app, "2026-12-06", force=True)
-    assert [(m["slot"], m["seed_artist_id"], m["hue"], _ids(app, m)) for m in second] == snapshot
+    assert [(m["slot"], m["hue"], _ids(app, m)) for m in second] == snapshot
 
 
 def test_mixes_change_on_another_day_and_old_days_are_purged(app, tmp_path):
@@ -86,21 +86,21 @@ def test_mixes_change_on_another_day_and_old_days_are_purged(app, tmp_path):
         days = [r[0] for r in conn.execute("SELECT DISTINCT day FROM mixes").fetchall()]
         slots = [r[0] for r in conn.execute("SELECT slot FROM mixes ORDER BY slot").fetchall()]
     assert days == ["2026-12-07"]
-    assert slots == [1, 2, 3]
+    assert slots == [1]
 
 
-def test_three_mixes_with_two_artists(app, tmp_path):
+def test_one_daily_mix_with_two_artists(app, tmp_path):
     _library(app, tmp_path, {"Duo A": 4, "Duo B": 4}, added_at=_iso_days_ago(60))
     items = mixes.generate(app, "2026-12-06", force=True)
-    assert len(items) == 3
-    assert all(m["track_count"] > 0 for m in items)
+    assert [m["kind"] for m in items] == ["daily"]
+    assert items[0]["track_count"] == 8
 
 
-def test_three_mixes_with_a_single_artist(app, tmp_path):
+def test_one_daily_mix_with_a_single_artist(app, tmp_path):
     _library(app, tmp_path, {"Solo": 6}, added_at=_iso_days_ago(60))
     items = mixes.generate(app, "2026-12-06", force=True)
-    assert len(items) == 3
-    assert all(m["track_count"] > 0 for m in items)
+    assert [m["kind"] for m in items] == ["daily"]
+    assert items[0]["track_count"] == 6
 
 
 def test_empty_library_yields_no_mix(app):
@@ -110,31 +110,35 @@ def test_empty_library_yields_no_mix(app):
 
 
 def test_daily_mix_shape(app, tmp_path):
-    _library(app, tmp_path, {"Alpha": 15, "Bravo": 15, "Charlie": 15}, added_at=_iso_days_ago(60))
+    _library(app, tmp_path, {"Alpha": 30, "Bravo": 30, "Charlie": 30}, added_at=_iso_days_ago(60))
     items = mixes.generate(app, "2026-12-06", force=True)
     daily = [m for m in items if m["kind"] == "daily"]
-    assert len(daily) == 3
-    assert len({m["seed_artist_id"] for m in daily}) == 3
+    assert len(daily) == 1 and daily[0]["seed_artist_id"] is None
 
-    for mix in daily:
-        tracks = mixes.mix_detail(app, mix["id"])["tracks"]
-        ids = [t["id"] for t in tracks]
-        assert 20 <= len(ids) <= 40
-        assert len(ids) == len(set(ids))
-        artists = [t["artist_id"] for t in tracks]
-        assert all(a != b for a, b in zip(artists, artists[1:])), "two tracks of the same artist back to back"
-
-    seed_mix = daily[0]
-    seed_tracks = mixes.mix_detail(app, seed_mix["id"])["tracks"]
-    share = sum(1 for t in seed_tracks if t["artist_id"] == seed_mix["seed_artist_id"]) / len(seed_tracks)
-    assert 0.3 <= share <= 0.5
+    detail = mixes.mix_detail(app, daily[0]["id"])
+    ids = [t["id"] for t in detail["tracks"]]
+    assert 40 <= len(ids) <= 60, "deux heures et demie, entre 40 et 60 entrées"
+    assert len(ids) == len(set(ids))
+    assert detail["catalog"] == [], "sans réseau, aucune découverte"
+    artists = [t["artist_id"] for t in detail["tracks"]]
+    assert all(a != b for a, b in zip(artists, artists[1:])), "two tracks of the same artist back to back"
 
 
-def test_hue_is_stable_for_a_seed_artist(app, tmp_path):
+def test_daily_mix_size_follows_two_and_a_half_hours(app, tmp_path):
+    _library(app, tmp_path, {"Alpha": 40, "Bravo": 40}, added_at=_iso_days_ago(60))
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET duration = 200")
+    daily = mixes.generate(app, "2026-12-06", force=True)[0]
+    assert daily["track_count"] == 45           # 9 000 s / 200 s
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET duration = 100")
+    assert mixes.generate(app, "2026-12-07", force=True)[0]["track_count"] == 60   # plafond
+
+
+def test_hue_is_stable_for_the_daily_mix(app, tmp_path):
     _library(app, tmp_path, {"Alpha": 8, "Bravo": 8, "Charlie": 8}, added_at=_iso_days_ago(60))
     day_one = mixes.generate(app, "2026-12-06", force=True)[0]
     day_two = mixes.generate(app, "2026-12-07", force=True)[0]
-    assert day_one["seed_artist_id"] == day_two["seed_artist_id"]
     assert day_one["hue"] == day_two["hue"]
     assert 0 <= day_one["hue"] <= 359
 
@@ -143,71 +147,19 @@ def test_affinity_ranks_played_artists_first(app, tmp_path):
     lib = _library(app, tmp_path, {"Alpha": 5, "Bravo": 5, "Charlie": 5})
     for track_id in lib["Charlie"]:
         _play(app, track_id, days_ago=0)
-    items = mixes.generate(app, "2026-12-06", force=True)
-    assert items[0]["seed_artist_id"] == _artist_id(app, "Charlie")
+    assert mixes.affinity_artists(app, 1)[0]["id"] == _artist_id(app, "Charlie")
 
 
-def test_related_artists_join_the_seed_mix(app, tmp_path):
-    lib = _library(app, tmp_path, {"Alpha": 10, "Bravo": 10, "Charlie": 10, "Delta": 10})
-    with app.db() as conn:
-        conn.execute("UPDATE artists SET deezer_id = 100 WHERE name = 'Alpha'")
-    fake = RelatedFake({100: [{"id": 900, "name": "Delta", "picture": None, "nb_fan": 12}]})
-    app.deezer = fake
-
-    items = mixes.generate(app, "2026-12-06", force=True)
-    seed_mix = items[0]
-    assert seed_mix["seed_artist_id"] == _artist_id(app, "Alpha")
-    detail = mixes.mix_detail(app, seed_mix["id"])
-    delta = _artist_id(app, "Delta")
-    assert any(t["artist_id"] == delta for t in detail["tracks"])
-    assert fake.calls == [100]
-    assert len(lib["Delta"]) == 10
-
-
-def test_ensure_today_generates_once_and_does_not_refetch(app, tmp_path):
-    _library(app, tmp_path, {"Alpha": 9, "Bravo": 9, "Charlie": 9})
-    with app.db() as conn:
-        conn.execute("UPDATE artists SET deezer_id = 100 WHERE name = 'Alpha'")
-    fake = RelatedFake()
-    app.deezer = fake
-
-    first = mixes.ensure_today(app)
-    second = mixes.ensure_today(app)
-    assert first and [m["id"] for m in first] == [m["id"] for m in second]
-    assert fake.calls == [100]
-
-
-def test_related_artists_is_called_without_an_open_database(app, tmp_path):
-    _library(app, tmp_path, {"Alpha": 5, "Bravo": 5, "Charlie": 5}, added_at=_iso_days_ago(60))
-    with app.db() as conn:
-        conn.execute("UPDATE artists SET deezer_id = 100 WHERE name = 'Alpha'")
-
-    active = {"count": 0}
-    real_db = app.db
-
-    @contextmanager
-    def tracked_db():
-        with real_db() as conn:
-            active["count"] += 1
-            try:
-                yield conn
-            finally:
-                active["count"] -= 1
-
-    class StrictFake:
-        def __init__(self) -> None:
-            self.calls = 0
-
-        def related_artists(self, deezer_id: int, limit: int = 10) -> list[dict]:
-            self.calls += 1
-            assert active["count"] == 0, "a SQLite connection is open during the Deezer call"
-            return []
-
-    strict = StrictFake()
-    app.db = tracked_db
-    app.deezer = strict
-    assert len(mixes.generate(app, "2026-12-06", force=True)) == 3
-    assert strict.calls == 1
+def test_four_mixes_at_most_and_no_rediscover(app, tmp_path):
+    lib = _library(app, tmp_path, {"Alpha": 20, "Bravo": 20}, added_at=_iso_days_ago(90))
+    ids = lib["Alpha"] + lib["Bravo"]
+    for track_id in ids[:10]:
+        _play(app, track_id, days_ago=2)
+    for track_id in ids[10:20]:
+        _played_long_ago(app, track_id)
+    _library(app, tmp_path, {"Charlie": 6})
+    kinds = [m["kind"] for m in mixes.generate(app, "2026-12-06", force=True)]
+    assert kinds == ["daily", "recent", "loop"]
 
 
 def test_recent_mix_needs_five_additions(app, tmp_path):
@@ -230,21 +182,6 @@ def test_recent_mix_needs_five_additions(app, tmp_path):
     assert len(sectors) == len(set(sectors))
     assert recent[0]["track_count"] == 5
     assert _ids(app, recent[0]) == list(reversed(new_ids))
-
-
-def test_rediscover_mix_needs_eight_tracks(app, tmp_path):
-    lib = _library(app, tmp_path, {"Alpha": 4, "Bravo": 4}, added_at=_iso_days_ago(90))
-    ids = lib["Alpha"] + lib["Bravo"]
-    for track_id in ids[:7]:
-        _played_long_ago(app, track_id)
-    assert not [m for m in mixes.generate(app, "2026-12-06", force=True) if m["kind"] == "rediscover"]
-
-    _played_long_ago(app, ids[7])
-    items = mixes.generate(app, "2026-12-06", force=True)
-    rediscover = [m for m in items if m["kind"] == "rediscover"]
-    assert len(rediscover) == 1
-    assert rediscover[0]["name"] == "Redécouvertes" and rediscover[0]["hue"] == 190
-    assert rediscover[0]["track_count"] == 8
 
 
 def test_loop_mix_needs_eight_tracks_played_in_fourteen_days(app, tmp_path):
@@ -314,17 +251,18 @@ def test_mix_routes(app, client, tmp_path):
     status, body = client.get("/api/mixes")
     assert status == 200 and body["items"] == [] and body["day"] == local_day()
 
-    _library(app, tmp_path, {"Alpha": 8, "Bravo": 8, "Charlie": 8})
+    _library(app, tmp_path, {"Alpha": 8, "Bravo": 8, "Charlie": 8}, added_at=_iso_days_ago(60))
+    _library(app, tmp_path, {"Delta": 5})
     status, body = client.get("/api/mixes")
-    assert status == 200 and len(body["items"]) >= 3
+    assert status == 200 and [m["name"] for m in body["items"]] == ["Mix quotidien", "Nouveautés"]
     mix = body["items"][0]
 
     status, detail = client.get(f"/api/mixes/{mix['id']}")
-    assert status == 200 and len(detail["tracks"]) == mix["track_count"]
+    assert status == 200 and len(detail["tracks"]) + len(detail["catalog"]) == mix["track_count"]
     assert {"id", "title", "artist", "stream", "deletable"} <= set(detail["tracks"][0])
 
     status, body = client.get("/api/mixes/999999")
     assert status == 404 and body["error"]["code"] == "mix_not_found"
 
     status, body = client.post("/api/mixes/regenerate")
-    assert status == 200 and len(body["items"]) >= 3
+    assert status == 200 and len(body["items"]) == 2

@@ -262,7 +262,6 @@ export function contextHref(c) {
   if (map[c.type] && c.id) return map[c.type] + c.id;
   if (c.type === 'liked') return '/likes';
   if (c.type === 'radar') return '/radar';
-  if (c.type === 'discoveries') return '/decouvertes';
   if (c.type === 'library') return '/bibliotheque';
   return null;
 }
