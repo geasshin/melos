@@ -982,8 +982,9 @@ button.lyr-line { cursor: pointer; }
    son cœur glissait de 6 px vers la droite. */
 .trow .heart-slot, .trow .more-slot { width: 40px; height: 40px; flex: none; }
 /* Masqué depuis l’album (décision du 9 décembre 2026) : la ligne s’éteint, le cœur barré reste net. */
-.trow.muted .idx, .trow.muted .txt .t, .trow.muted .txt .s { opacity: .45; }
-.trow.muted .icon-btn.heart.muted { opacity: 1; }
+.trow.muted .idx, .trow.muted .art, .trow.muted .txt .t, .trow.muted .txt .s, .trow.muted .album { opacity: .45; }
+/* Partout ailleurs que dans l’album, le cœur barré se lit dans le sous-titre, à la place du cœur rose. */
+.trow .s .heart.muted { color: var(--ink-2); }
 
 /* Mix : une découverte du catalogue pendant son téléchargement, l’anneau sur la pochette */
 .trow .art .art-ring { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink);

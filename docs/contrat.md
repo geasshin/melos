@@ -235,7 +235,7 @@ Produites uniquement par `melos/models.py`, `melos/playlists.py` et `melos/dlque
 
 ```text
 Track    {id, title, artist, artist_id, artist_credit, album, album_id, track_no, disc_no, year,
-          duration (s), cover (url|null), liked, source, yt_id, play_count, added_at, last_played_at,
+          duration (s), cover (url|null), liked, muted, source, yt_id, play_count, added_at, last_played_at,
           stream ("/api/stream/<id>"), deletable, gain (1.0 si non mesuré)}
 Album    {id, title, artist, artist_id, year, cover, track_count, duration, added_at}
 Artist   {id, name, image, cover, track_count, album_count, liked, liked_at, deezer_id}

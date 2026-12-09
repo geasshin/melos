@@ -119,12 +119,10 @@ export function AlbumView({ params }) {
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
   const { album, rows } = data;
   const present = rows.filter((r) => r.track && !r.away).map((r) => r.track);
-  // Masqué : le titre quitte les propositions et l’album le saute, mais sa ligne reste jouable.
-  const playable = present.filter((t) => !t.muted);
-  const queue = playable.length ? playable : present;
+  // Une ligne cliquée est un choix : le lecteur la joue même masquée, puis continue dans l’ordre de
+  // l’album en sautant les autres titres masqués (static/js/muted.js).
   const playTrack = (track) => {
-    const list = track.muted ? [track, ...playable.filter((t) => t.id !== track.id)] : queue;
-    player.playList(list, Math.max(0, list.findIndex((t) => t.id === track.id)), context);
+    player.playList(present, Math.max(0, present.findIndex((t) => t.id === track.id)), context, { chosen: true });
   };
   const context = { type: 'album', id: album.id, name: album.title };
   const isThis = ctx.c && ctx.c.type === 'album' && ctx.c.id === album.id;
@@ -170,7 +168,7 @@ export function AlbumView({ params }) {
   const listen = () => {
     if (isThis) { player.toggle(); return; }
     if (missing > 0 && data.deezer_id) { listenAlbum(data.deezer_id).finally(reload); return; }
-    player.playList(queue, 0, context);
+    player.playList(present, 0, context);
   };
 
   // Une image choisie sur l’appareil devient la pochette de l’album, et la garde.
@@ -186,9 +184,9 @@ export function AlbumView({ params }) {
   };
 
   const menu = () => openSheet('menu', { title: album.title, items: [
-    { group: 'play', icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(queue, context) },
-    { group: 'play', icon: 'play-next', label: 'Lire ensuite', onClick: () => player.addNext(queue) },
-    { group: 'play', icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(queue) },
+    { group: 'play', icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(present, context) },
+    { group: 'play', icon: 'play-next', label: 'Lire ensuite', onClick: () => player.addNext(present) },
+    { group: 'play', icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(present) },
     { group: 'play', icon: 'list-plus', label: 'Ajouter à une playlist…', onClick: () => setTimeout(() => openSheet('add-to-playlist', { tracks: present }), 0) },
     keepMenuItem({ kind: 'album', id: album.id, name: album.title, cover: album.cover, tracks: present, payload: data, offline: data.offline }),
     { group: 'go', icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + album.artist_id) },

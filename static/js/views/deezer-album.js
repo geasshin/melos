@@ -153,7 +153,7 @@ export async function listenAlbum(deezerId) {
   // Chaque titre rejoint la file quand il est prêt, tant que l’album est encore ce qui joue.
   for (const r of rest) {
     const t = r.track || (r.id ? await trackOf(r.id) : await waitForJob(r.job));
-    if (!t) continue;
+    if (!t || t.muted) continue;   // masqué : l’album le saute (un ajout seul vaudrait un choix)
     if (!playerStore.get().queue.some((q) => q.id === anchor)) return;
     player.addToQueue([t]);
   }
@@ -286,7 +286,7 @@ export function DeezerAlbumView({ params, query }) {
   const isThis = context && ctx.c && ctx.c.type === 'album' && ctx.c.id === context.id;
   const playOwned = (track) => {
     const list = owned.map((r) => r.own);
-    player.playList(list, Math.max(0, list.findIndex((t) => t.id === track.id)), context);
+    player.playList(list, Math.max(0, list.findIndex((t) => t.id === track.id)), context, { chosen: true });
   };
   const year = String(album.release_date || '').slice(0, 4);
   // Sans position de piste, la liste arrive triée par titre : un numéro serait faux, on n’en montre pas.

@@ -65,7 +65,7 @@ function Header() {
 function Quick({ tracks }) {
   const nowId = useStore(playerStore, (s) => (s.queue[s.index] || {}).id);
   return html`<div class="quick">${tracks.slice(0, 6).map((t, i) => html`<button class=${'qitem' + (t.id === nowId ? ' playing' : '')}
-      onClick=${() => player.playList(tracks, i, { type: 'recent', name: 'Écoutés récemment' })}>
+      onClick=${() => player.playList(tracks, i, { type: 'recent', name: 'Écoutés récemment' }, { chosen: true })}>
     <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} /><span class="t">${t.title}</span></button>`)}</div>`;
 }
 
@@ -95,10 +95,10 @@ export function HomeView() {
     <${MesMix} />
     ${radar.tracks && radar.tracks.length > 0 && html`<${Section} title="Radar" more=${plural(radar.count, 'sortie', 'sorties')} href=${link('/radar')}>
       <div class="rail">${radar.tracks.map((t, i) => html`<${Tile} key=${t.id} href=${link('/radar')} cover=${t.cover} title=${t.title} subtitle=${t.artist}
-        seed=${t.album || t.artist} extra=${html`<div class="new">Nouveau</div>`} onPlay=${() => player.playList(radar.tracks, i, { type: 'radar', name: 'Radar' })} />`)}</div></${Section}>`}
+        seed=${t.album || t.artist} extra=${html`<div class="new">Nouveau</div>`} onPlay=${() => player.playList(radar.tracks, i, { type: 'radar', name: 'Radar' }, { chosen: true })} />`)}</div></${Section}>`}
     ${d.added && d.added.length > 0 && html`<${Section} title="Ajouts récents" more="Bibliothèque" href=${link('/bibliotheque?sort=added')}>
       <div class="rail">${d.added.map((t, i) => html`<button key=${t.id} class="tile"
-          onClick=${() => player.playList(d.added, i, { type: 'recent-added', name: 'Ajouts récents' })}>
+          onClick=${() => player.playList(d.added, i, { type: 'recent-added', name: 'Ajouts récents' }, { chosen: true })}>
         <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} />
         <div><div class="t">${t.title}</div><div class="s">${t.artist}</div></div></button>`)}</div></${Section}>`}
     ${d.playlists && d.playlists.length > 0 && html`<${Section} title="Tes playlists" more="Toutes" href=${link('/bibliotheque/playlists')}>
