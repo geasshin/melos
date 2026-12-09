@@ -132,11 +132,9 @@ input, textarea, select { font: inherit; font-size: 16px; color: inherit; }
   .topbar:has(> .back) > :not(.back):not(.page-title) { order: 1; margin-left: auto; }
 }
 .wordmark { display: inline-flex; align-items: center; gap: var(--s-5); font: 900 28px/1 var(--cond); letter-spacing: .02em; text-transform: uppercase; }
-.mark { width: 30px; height: 30px; border-radius: 8px; background: var(--raised); position: relative; overflow: hidden; flex: none; }
-.mark i { position: absolute; left: -10px; width: 60px; height: 5px; transform: rotate(-35deg); transform-origin: left center; }
-.mark i:nth-child(1) { top: 26px; background: var(--vermillon); }
-.mark i:nth-child(2) { top: 34px; background: var(--soleil); }
-.mark i:nth-child(3) { top: 42px; background: var(--cobalt); }
+/* La marque : la tuile de l’icône en petit, le signe à 62 % de son côté. */
+.mark { width: 30px; height: 30px; border-radius: 7px; background: var(--soleil); color: var(--ink-inv); display: grid; place-items: center; flex: none; }
+.mark svg { width: 62%; height: 62%; fill: currentColor; }
 
 .section { padding: 0 var(--gutter); margin-bottom: var(--s-10); }
 /* Respiration entre deux blocs d’une même page, sans titre : deux hauteurs seulement. */
@@ -348,16 +346,20 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .mixes::-webkit-scrollbar { display: none; }
 .mixes > * { scroll-snap-align: start; }
 .mixcard { display: grid; gap: var(--s-4); min-width: 0; }
-.mixcard .jcard { aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 9px 10px; color: var(--ink); background: var(--jacket, var(--lead)); transition: transform var(--d-fast) var(--ease); }
+.mixcard .jcard { container-type: inline-size; aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 9px 10px; color: var(--ink); background: var(--jacket, var(--lead)); transition: transform var(--d-fast) var(--ease); }
 .mixcard .jcard.light { color: var(--ink); }
-.mixcard .n { font: 900 clamp(44px, 16vw, 72px)/.8 var(--cond); letter-spacing: -.01em; }
-.mixcard .k { font: 800 12px/1 var(--cond); letter-spacing: .09em; text-transform: uppercase; margin-top: 4px; }
-/* Mix nommé plutôt que numéroté : le nom tient la place du numéro, à sa taille de lecture. */
-.mixcard .k.big { font-size: 19px; line-height: 1; opacity: 1; }
+/* Le texte d’une jaquette se mesure à sa largeur (`cqw`), donc il garde ses proportions de la carte de
+   l’accueil à l’en-tête du mix. Numéro : « 01 » en grand, « MIX » centré dessous, à la même largeur que le
+   numéro (« MIX » mesure 1,51 fois « 01 » à taille égale dans la police condensée, d’où 44 / 1,51 = 29,1).
+   Nom : la taille où le plus long des noms, « NOUVEAUTÉS », prend toute la largeur (4,19 fois sa taille). */
+.jcard .num { display: inline-grid; justify-items: center; row-gap: 2cqw; }
+.jcard .n { font: 900 44cqw/.8 var(--cond); letter-spacing: -.01em; }
+.jcard .num .k { font: 900 29.1cqw/.8 var(--cond); letter-spacing: 0; text-transform: uppercase; }
+.jcard .k.big { font: 800 23.4cqw/.92 var(--cond); letter-spacing: 0; text-transform: uppercase; overflow-wrap: anywhere; }
 /* Le dessin de la jaquette (`MixArt`, G7) couvre l’aplat ; le numéro et le nom passent devant, toujours en
    blanc, sur le fond de jaquette (`--jacket`, l’encre foncée juste assez pour le grand texte). */
 .jcard .mixart { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
-.jcard > .n, .jcard > .k { position: relative; z-index: 1; }
+.jcard > .num, .jcard > .k { position: relative; z-index: 1; }
 .mixcard .covers { position: absolute; right: 8px; bottom: 6px; display: flex; }
 .mixcard .covers .cover { width: 22px; border-radius: 3px; box-shadow: 0 0 0 2px var(--jacket, var(--lead)); }
 .mixcard .covers .cover + .cover { margin-left: -6px; }
@@ -393,12 +395,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 /* Toutes les commandes d’en-tête offrent 44 px et partagent le même axe. */
 .hero .actions .icon-btn { width: 44px; height: 44px; }
 .hero .actions .btn { height: 44px; }
-.hero.mixhero .jcard { width: min(62vw, 260px); justify-self: center; aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 14px 16px; background: var(--jacket, var(--lead)); color: var(--ink); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
+.hero.mixhero .jcard { container-type: inline-size; width: min(62vw, 260px); justify-self: center; aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 14px 16px; background: var(--jacket, var(--lead)); color: var(--ink); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
 .hero.mixhero .jcard.light { color: var(--ink); }
-.hero.mixhero .jcard .n { font: 900 120px/.8 var(--cond); }
-.hero.mixhero .jcard .k { font: 800 16px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; margin-top: 6px; }
-/* Mix nommé : le nom prend la place du numéro, en grand. */
-.hero.mixhero .jcard .k.big { font-size: 30px; line-height: 1; opacity: 1; }
 .hero-tint { position: absolute; inset: 0 0 auto; height: 420px; z-index: -1; opacity: .3; background: linear-gradient(to bottom, var(--lead, var(--raised)), transparent); pointer-events: none; }
 
 /* ------------------------------------------------------------------ états vides, erreurs, chargement */
@@ -727,7 +725,6 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .disco { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--s-9) var(--s-8); }
   .rail { grid-auto-columns: 176px; gap: var(--s-8); }
   .mixes { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: var(--s-8); overflow: visible; margin: 0; padding: 0; }
-  .mixcard .n { font-size: 84px; }
   .quick { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s-5); }
   .qitem { height: 64px; grid-template-columns: 64px minmax(0, 1fr); } .qitem .cover { width: 64px; } .qitem .t { font-size: 14px; }
 
@@ -776,7 +773,6 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 @media (min-width: 900px) { .hide-desktop { display: none !important; } }
 @media (max-width: 360px) {
   :root { --gutter: 12px; }
-  .mixcard .n { font-size: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }

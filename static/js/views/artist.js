@@ -237,8 +237,7 @@ function LikedTitles({ artistId }) {
     <span class="likes-head">
       <span class="likes-heart" aria-hidden="true"><${Icon} name=${n ? 'heart-fill' : 'heart'} /></span>
       <span class="likes-num">${new Intl.NumberFormat('fr-FR').format(n)}</span>
-      <span class="likes-label">${n > 1 ? 'titres likés' : 'titre liké'}</span>
-      ${n > 0 && html`<span class="likes-go" aria-hidden="true"><${Icon} name="chevron-right" /></span>`}
+      <span class="likes-label">${n > 1 ? 'titres likés' : 'titre liké'}${n > 0 && html`<span class="likes-go" aria-hidden="true"><${Icon} name="arrow-right" /></span>`}</span>
     </span>
     <span class="likes-row">
       ${covers.length > 0 && html`<span class="likes-covers" aria-hidden="true">${covers.map((src) => html`<span class="cover" key=${src}><img src=${src} alt="" loading="lazy" decoding="async" onError=${(e) => { e.currentTarget.parentElement.hidden = true; }} /></span>`)}</span>`}

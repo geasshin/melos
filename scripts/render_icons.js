@@ -1,0 +1,26 @@
+// Rend les icônes PNG de Melos depuis les sources SVG de `scripts/make_icons.py`.
+//
+//   python3 scripts/make_icons.py
+//   playwright-cli -s=icons run-code --filename=scripts/render_icons.js
+//
+// Réglage en tête : ROOT, le dossier du dépôt (run-code n’a ni `process` ni `require`).
+async (page) => {
+  const ROOT = '/Users/aurelientrouble/Documents/Hermes/melos';
+  const jobs = [
+    ['src/square.svg', 'apple-touch-icon.png', 180, false],
+    ['src/square.svg', 'icon-192.png', 192, false],
+    ['src/square.svg', 'icon-512.png', 512, false],
+    ['src/square.svg', 'icon-1024.png', 1024, false],
+    ['src/maskable.svg', 'icon-maskable-512.png', 512, false],
+    ['src/macos.svg', 'icon-macos-1024.png', 1024, true],
+  ];
+  const done = [];
+  for (const [src, out, size, transparent] of jobs) {
+    await page.setViewportSize({ width: size, height: size });
+    // Un SVG sans largeur ni hauteur remplit la fenêtre : la fenêtre a la taille de l’icône.
+    await page.goto(`file://${ROOT}/static/icons/${src}`);
+    await page.screenshot({ path: `${ROOT}/static/icons/${out}`, omitBackground: transparent });
+    done.push(`${out} ${size}`);
+  }
+  return done.join(', ');
+}

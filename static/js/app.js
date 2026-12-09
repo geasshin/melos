@@ -9,7 +9,7 @@ import { startRouter, link, forward as forwardHistory } from './router.js';
 import * as player from './player.js';
 import { playerStore, audio } from './player.js';
 import { refreshPlaylists, openCreate, addToPlaylist } from './actions.js';
-import { Artwork } from './ui.js';
+import { Artwork, Logo } from './ui.js';
 import { SheetHost } from './sheets.js';
 import { MiniPlayer, PlayerBar, PlayerSheet } from './playerui.js';
 import { Panel, panelStore, TRACK_TYPE, endDrag } from './panel.js';
@@ -107,7 +107,7 @@ function Sidebar({ route }) {
   };
   return html`<aside class="sidebar" aria-label="Navigation">
     <div class="side-head">
-      <a class="wordmark" href=${link('/')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Melos</a>
+      <a class="wordmark" href=${link('/')}><${Logo} />Melos</a>
       <${HistoryArrows} />
     </div>
     <nav>

@@ -37,6 +37,7 @@ code le lit d’abord et le met à jour ensuite, sans qu’on ait à le demander
 | Bibliothèque fictive de QA | `.venv/bin/python scripts/qa_library.py <scratch>/import` puis `POST /api/library/import` |
 | Captures des 13 routes, iPhone et Mac | `playwright-cli -s=<s> run-code --filename=scripts/qa_capture.js` (réglages en tête du fichier) |
 | Parcours réels scriptés | `scripts/qa_flow_play.js`, `qa_flow_library.js`, `qa_flow_follow.js` |
+| Icônes (logo) | `python3 scripts/make_icons.py`, puis `playwright-cli -s=<s> run-code --filename=scripts/render_icons.js` (`ROOT` en tête du fichier) |
 | App macOS, DMG, zip | `bash desktop/build.sh` (sortie dans `dist/`) |
 | Publier une version | `./scripts/release.sh 0.2.0` (ou `patch`/`minor`/`major`) : version, tests, commit, tag, push, release par GitHub Actions |
 | Suivre une release | `gh run watch`, `gh release view vX.Y.Z` |
