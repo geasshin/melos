@@ -1,5 +1,5 @@
 // Coque de l’app : navigation (barre latérale sur Mac, onglets sur iPhone), vues, lecteur, feuilles, toasts.
-import { html, render } from './h.js';
+import { html, render, useState, useEffect } from './h.js';
 import { Icon } from './icons.js';
 import { HistoryArrows, NavBar } from './ui.js';
 import { api, connection, OFFLINE_MESSAGE } from './api.js';
@@ -8,11 +8,11 @@ import { isJobNotice, showJobNotice } from './jobs.js';
 import { startRouter, link, forward as forwardHistory } from './router.js';
 import * as player from './player.js';
 import { playerStore, audio } from './player.js';
-import { refreshPlaylists, openCreate } from './actions.js';
+import { refreshPlaylists, openCreate, addToPlaylist } from './actions.js';
 import { Cover } from './ui.js';
 import { SheetHost } from './sheets.js';
 import { MiniPlayer, PlayerBar, PlayerSheet } from './playerui.js';
-import { Panel, panelStore } from './panel.js';
+import { Panel, panelStore, TRACK_TYPE, endDrag } from './panel.js';
 import { initOffline, isLocal, offlineStore, device } from './offline.js';
 
 import { HomeView } from './views/home.js';
@@ -74,6 +74,37 @@ function Sidebar({ route }) {
   const dl = useStore(ui, (s) => s.downloads);
   const ctx = useStore(playerStore, (s) => s.context);
   const is = (...names) => names.includes(route.name);
+  // H4 : un titre se dépose sur une playlist de la barre latérale. Pendant le geste, la playlist
+  // survolée s’allume ; le lâcher ajoute par la route d’ajout ordinaire, qui dit le résultat et
+  // rafraîchit la liste ouverte (page ou panneau). Lâché ailleurs, rien ne se passe.
+  const [overId, setOverId] = useState(null);
+  useEffect(() => {
+    const clear = () => setOverId(null);
+    document.addEventListener('dragend', clear);
+    document.addEventListener('drop', clear);
+    return () => { document.removeEventListener('dragend', clear); document.removeEventListener('drop', clear); };
+  }, []);
+  const carriesTrack = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes(TRACK_TYPE);
+  const over = (e, p) => {
+    if (!carriesTrack(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    if (overId !== p.id) setOverId(p.id);
+  };
+  const leave = (e, p) => {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    if (overId === p.id) setOverId(null);
+  };
+  const drop = async (e, p) => {
+    if (!carriesTrack(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    let trackId = null;
+    try { trackId = Number(JSON.parse(e.dataTransfer.getData(TRACK_TYPE)).id); } catch { /* données illisibles */ }
+    setOverId(null);
+    endDrag();
+    if (trackId) await addToPlaylist(p.id, [trackId], p.name);
+  };
   return html`<aside class="sidebar" aria-label="Navigation">
     <div class="side-head">
       <a class="wordmark" href=${link('/')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Melos</a>
@@ -87,8 +118,9 @@ function Sidebar({ route }) {
     </nav>
     <div class="lists">
       <h3>Playlists <button class="icon-btn side-add" aria-label="Créer une playlist ou un mix" aria-haspopup="menu" onClick=${openCreate}><${Icon} name="plus" /></button></h3>
-      ${playlists.filter((p) => p.kind === 'user').map((p) => html`<a class=${'pl-item' + (ctx && ctx.type === 'playlist' && ctx.id === p.id ? ' playing' : '')} href=${link('/playlist/' + p.id)}
-          aria-current=${route.name === 'playlist' && String(route.params.id) === String(p.id) ? 'page' : undefined}>
+      ${playlists.filter((p) => p.kind === 'user').map((p) => html`<a class=${'pl-item' + (ctx && ctx.type === 'playlist' && ctx.id === p.id ? ' playing' : '') + (overId === p.id ? ' drop-over' : '')} href=${link('/playlist/' + p.id)}
+          aria-current=${route.name === 'playlist' && String(route.params.id) === String(p.id) ? 'page' : undefined}
+          onDragEnter=${(e) => over(e, p)} onDragOver=${(e) => over(e, p)} onDragLeave=${(e) => leave(e, p)} onDrop=${(e) => drop(e, p)}>
         <${Cover} src=${p.covers && p.covers[0]} title=${p.name} /><span class="ellipsis">${p.name}</span></a>`)}
       ${!playlists.some((p) => p.kind === 'user') && html`<p class="muted side-empty">Aucune playlist pour l’instant.</p>`}
     </div>

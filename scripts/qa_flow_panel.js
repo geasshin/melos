@@ -69,7 +69,7 @@ async (page) => {
     await p.reload();
     await p.waitForTimeout(1200);
     const routeBefore = (await state()).route;
-    check('aucune ligne ne se glisse sans playlist dans le panneau', (await state()).draggable === 0, (await state()).draggable);
+    check('une ligne se glisse dès que la barre latérale a une playlist (H4)', (await state()).draggable > 0, (await state()).draggable);
     await p.locator('.sidebar .pl-item', { hasText: NAME }).click({ button: 'right' });
     await p.waitForTimeout(300);
     await p.locator(':is(.pop, .sheet) .menu button', { hasText: 'Ouvrir dans le panneau' }).click();
@@ -175,7 +175,7 @@ async (page) => {
     await p.goto(`${BASE}/?dev#/bibliotheque`);
     await p.waitForTimeout(1200);
     s = await state();
-    check('album dans le panneau : aucune ligne ne se glisse', s.draggable === 0, s.draggable);
+    check('album dans le panneau : les lignes se glissent toujours vers la barre latérale', s.draggable > 0, s.draggable);
     const before = (await call('GET', '/api/playlists')).items.map((x) => `${x.id}:${x.track_count}`).join(',');
     const albumBox = await p.locator('.panel').boundingBox({ timeout: 5000 });
     during = await drag('#main .trow', { x: albumBox.x + albumBox.width / 2, y: albumBox.y + albumBox.height / 2 });
@@ -210,7 +210,7 @@ async (page) => {
     await p.waitForTimeout(1000);
     s = await state();
     check('à 1 000 px, la playlist ne s’affiche pas dans le panneau', !s.kind, JSON.stringify(s));
-    check('à 1 000 px, aucune ligne ne se glisse', s.draggable === 0, s.draggable);
+    check('à 1 000 px, les lignes se glissent vers la barre latérale', s.draggable > 0, s.draggable);
     await p.locator('.sidebar .pl-item', { hasText: NAME }).click({ button: 'right' });
     await p.waitForTimeout(300);
     check('à 1 000 px, le clic droit n’ouvre pas le choix du panneau', await p.locator(':is(.pop, .sheet)').count() === 0);
