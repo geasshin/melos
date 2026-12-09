@@ -116,36 +116,38 @@
 }
 
 /* ------------------------------------------------------------------ fiche artiste : les titres likés (G8, G8b)
-   Le cœur et leur nombre en grands chiffres, les pochettes des derniers aimés, l’accès à leur liste. Aucun
-   titre cité, aucun cadre, aucun fond, aucun surtitre : il appartient à l’en-tête. À zéro, le cœur se vide,
-   le chiffre reste, et le bloc n’est plus un lien. Sur Mac il occupe la droite de l’en-tête : le chiffre sur
-   la ligne du nom, les pochettes et le libellé sur la rangée des commandes, centrés sur le bouton de
-   lecture ; les deux côtés de l’en-tête finissent à la même hauteur. Sur iPhone il se pose sous les
-   commandes, sur l’axe de la photo. */
-.artist-likes { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--s-6);
-  min-width: 0; color: var(--ink); text-align: left; }
+   Un bloc carré. Première ligne d’un seul tenant : le cœur, le nombre en grands chiffres, « titres likés »
+   dans la même capitale condensée, et une flèche en pastille qui dit que le bloc s’ouvre. Dessous, les
+   pochettes des derniers aimés côte à côte. Aucun titre cité, aucun cadre, aucun fond, aucun surtitre : il
+   appartient à l’en-tête. À zéro, le cœur se vide, le chiffre reste, et le bloc n’est plus un lien. Sur Mac,
+   la première ligne tient la ligne du nom et les pochettes la rangée des commandes : les deux côtés de
+   l’en-tête finissent à la même hauteur. Sur iPhone, la première ligne seule, sur l’axe de la photo. */
+.artist-likes { display: grid; justify-items: stretch; row-gap: var(--s-6); min-width: 0; color: var(--ink); }
 .artist-likes.is-loading { min-height: var(--s-11); }
-.likes-covers .cover[hidden] { display: none; }
-.likes-num { display: inline-flex; align-items: center; gap: var(--s-3); font: 800 44px/.8 var(--cond);
-  letter-spacing: .005em; font-variant-numeric: tabular-nums; }
-.likes-heart { display: inline-grid; color: var(--like); }
-.likes-heart svg { width: .62em; height: .62em; }
+.likes-head { display: flex; align-items: baseline; gap: var(--s-3); white-space: nowrap; font: 800 44px/.8 var(--cond);
+  text-transform: uppercase; }
+.likes-num { letter-spacing: .005em; font-variant-numeric: tabular-nums; }
+/* Le cœur et la flèche se centrent sur la hauteur des capitales du chiffre, pas sur la boîte de la ligne. */
+.likes-heart { display: inline-grid; color: var(--like); transform: translateY(-.06em); }
+.likes-heart svg { width: .56em; height: .56em; }
+.likes-label { font-size: .42em; letter-spacing: .06em; }
+.likes-go { display: inline-grid; place-items: center; align-self: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--raised); color: var(--ink); margin-left: auto;
+  transition: transform var(--d-fast) var(--ease), background var(--d-fast); }
+.likes-go svg { width: 16px; height: 16px; }
 .artist-likes.is-zero .likes-heart { color: var(--ink-3); }
-.artist-likes.is-zero .likes-num { color: var(--ink-2); }
-.likes-row { display: flex; align-items: center; gap: var(--s-5); min-width: 0; }
+.artist-likes.is-zero .likes-head { color: var(--ink-2); }
+.likes-row { display: flex; align-items: center; min-width: 0; }
 .likes-covers { display: none; }
-.likes-label { display: inline-flex; align-items: center; gap: var(--s-2); font: 600 var(--t-base)/1.25 var(--ui);
-  white-space: nowrap; }
-.likes-label svg { width: var(--t-base); height: var(--t-base); flex: none; color: var(--ink-3);
-  transition: transform var(--d-fast) var(--ease), color var(--d-fast); }
-.artist-likes.is-zero .likes-label { color: var(--ink-2); font-weight: 500; }
+.likes-covers .cover[hidden] { display: none; }
 a.artist-likes { border-radius: var(--r-sm); }
-a.artist-likes:active .likes-label svg { transform: translateX(var(--s-1)); }
+a.artist-likes:active .likes-go { transform: translateX(var(--s-1)); }
 @media (hover: hover) and (pointer: fine) {
-  a.artist-likes:hover .likes-label svg { transform: translateX(var(--s-2)); color: var(--ink); }
+  a.artist-likes:hover .likes-go { transform: translateX(var(--s-2)); background: var(--ink); color: var(--ink-inv); }
 }
 @media (max-width: 899px) {
-  .artist-likes { justify-self: center; max-width: 100%; margin-top: var(--s-2); }
+  .artist-likes { justify-self: center; justify-items: center; max-width: 100%; margin-top: var(--s-2); }
+  .likes-row { display: none; }
 }
 @media (min-width: 900px) {
   /* La photo passe de 232 à 272 px : la hauteur de la jaquette d’un mix (269 px). Le nom garde la taille
@@ -153,28 +155,24 @@ a.artist-likes:active .likes-label svg { transform: translateX(var(--s-1)); }
   .artist-top { container: artist-top / inline-size; }
   .artist-hero { grid-template-columns: auto minmax(0, 1fr) auto; }
   .artist-hero > .cover { width: 272px; }
-  /* Deux lignes partagées avec la colonne du nom : le chiffre se pose sur la ligne de base du nom, les
-     pochettes et le libellé occupent la rangée de commandes (56 px, la taille du play), centrés sur elle. */
-  .artist-likes { grid-column: 3; align-self: end; justify-self: end; grid-template-columns: minmax(0, 1fr);
-    row-gap: calc(var(--s-4) + var(--s-3)); justify-items: end; text-align: right; }
-  .likes-row { height: 56px; justify-content: flex-end; }
-  /* Jusqu’à quatre pochettes empilées, 44 px, un liseré du fond pour les détacher ; la plus récente au-dessus,
-     contre le libellé. */
-  .likes-covers { display: flex; flex: none; }
-  .artist-likes .likes-covers .cover { width: 44px; border-radius: var(--r-xs); box-shadow: 0 0 0 2px var(--bg); }
-  .likes-covers .cover + .cover { margin-left: calc(-1 * var(--s-6)); }
+  /* Deux lignes partagées avec la colonne du nom : la première ligne du bloc se pose sur la ligne de base du
+     nom, les pochettes occupent la rangée des commandes (56 px, la taille du play). */
+  .artist-likes { grid-column: 3; align-self: end; justify-self: end; }
+  /* Les pochettes prennent exactement la largeur de la première ligne : quatre colonnes égales, carrées ;
+     la flèche, au bout de la ligne, tombe sur le bord droit de la dernière. Le bas des pochettes est le bas
+     du bouton de lecture. */
+  .likes-row { display: block; contain: inline-size; } /* la largeur du bloc vient de la première ligne seule */
+  .likes-covers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); }
+  .artist-likes .likes-covers .cover { width: 100%; border-radius: var(--r-xs); }
   /* Le chiffre porte le bloc : 5 % de la fenêtre, juste sous les 5,4 % du titre de page. */
-  .likes-num { font-size: clamp(64px, 5vw, 88px); gap: var(--s-5); margin-bottom: -.21em; }
-  .likes-label { font-size: var(--t-lg); }
+  .likes-head { font-size: clamp(60px, 5vw, 84px); gap: var(--s-4); }
   /* Une page centrale étroite (fenêtre réduite, panneau de droite ouvert) : le bloc passe sous les
      commandes, à côté de la photo, plutôt que d’écraser le nom. */
   @container artist-top (max-width: 980px) {
     .artist-hero { grid-template-columns: auto minmax(0, 1fr); }
     .artist-hero > .cover { grid-row: span 2; align-self: end; }
-    .artist-likes { grid-column: 2; justify-self: start; grid-template-columns: auto minmax(0, 1fr);
-      justify-items: start; text-align: left; }
-    .likes-row { justify-content: flex-start; }
-    .likes-num { font-size: 56px; margin-bottom: 0; }
+    .artist-likes { grid-column: 2; justify-self: start; }
+    .likes-head { font-size: 56px; margin-bottom: 0; }
   }
 }
 

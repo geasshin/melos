@@ -348,17 +348,18 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .mixes::-webkit-scrollbar { display: none; }
 .mixes > * { scroll-snap-align: start; }
 .mixcard { display: grid; gap: var(--s-4); min-width: 0; }
-.mixcard .jcard { aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 9px 10px; color: var(--ink-inv); background: var(--lead); transition: transform var(--d-fast) var(--ease); }
+.mixcard .jcard { aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 9px 10px; color: var(--ink); background: var(--jacket, var(--lead)); transition: transform var(--d-fast) var(--ease); }
 .mixcard .jcard.light { color: var(--ink); }
 .mixcard .n { font: 900 clamp(44px, 16vw, 72px)/.8 var(--cond); letter-spacing: -.01em; }
-.mixcard .k { font: 800 12px/1 var(--cond); letter-spacing: .09em; text-transform: uppercase; margin-top: 4px; opacity: .8; }
+.mixcard .k { font: 800 12px/1 var(--cond); letter-spacing: .09em; text-transform: uppercase; margin-top: 4px; }
 /* Mix nommé plutôt que numéroté : le nom tient la place du numéro, à sa taille de lecture. */
 .mixcard .k.big { font-size: 19px; line-height: 1; opacity: 1; }
-/* Le dessin de la jaquette (`MixArt`, G7) couvre l’aplat ; le numéro et le nom passent devant. */
+/* Le dessin de la jaquette (`MixArt`, G7) couvre l’aplat ; le numéro et le nom passent devant, toujours en
+   blanc, sur le fond de jaquette (`--jacket`, l’encre foncée juste assez pour le grand texte). */
 .jcard .mixart { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
 .jcard > .n, .jcard > .k { position: relative; z-index: 1; }
 .mixcard .covers { position: absolute; right: 8px; bottom: 6px; display: flex; }
-.mixcard .covers .cover { width: 22px; border-radius: 3px; box-shadow: 0 0 0 2px var(--lead); }
+.mixcard .covers .cover { width: 22px; border-radius: 3px; box-shadow: 0 0 0 2px var(--jacket, var(--lead)); }
 .mixcard .covers .cover + .cover { margin-left: -6px; }
 .mixcard .t { font: 600 var(--t-md)/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mixcard .s { font-size: var(--t-sm); color: var(--ink-2); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -392,10 +393,10 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 /* Toutes les commandes d’en-tête offrent 44 px et partagent le même axe. */
 .hero .actions .icon-btn { width: 44px; height: 44px; }
 .hero .actions .btn { height: 44px; }
-.hero.mixhero .jcard { width: min(62vw, 260px); justify-self: center; aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 14px 16px; background: var(--lead); color: var(--ink-inv); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
+.hero.mixhero .jcard { width: min(62vw, 260px); justify-self: center; aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 14px 16px; background: var(--jacket, var(--lead)); color: var(--ink); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
 .hero.mixhero .jcard.light { color: var(--ink); }
 .hero.mixhero .jcard .n { font: 900 120px/.8 var(--cond); }
-.hero.mixhero .jcard .k { font: 800 16px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; margin-top: 6px; opacity: .8; }
+.hero.mixhero .jcard .k { font: 800 16px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; margin-top: 6px; }
 /* Mix nommé : le nom prend la place du numéro, en grand. */
 .hero.mixhero .jcard .k.big { font-size: 30px; line-height: 1; opacity: 1; }
 .hero-tint { position: absolute; inset: 0 0 auto; height: 420px; z-index: -1; opacity: .3; background: linear-gradient(to bottom, var(--lead, var(--raised)), transparent); pointer-events: none; }

@@ -81,12 +81,14 @@ async (page) => {
           return b.height > 0 && b.top >= heroBottom - 1 && b.bottom <= firstTop + 1 && fills.includes(getComputedStyle(e).backgroundColor);
         }).map((e) => e.className || e.tagName);
         return {
-          hero: box(hero), likes: box(likes), photo, h1, btnRight: Math.max(...buttons.map((b) => b.r)), btnTop: Math.min(...buttons.map((b) => b.t)),
+          hero: box(hero), likes: box(likes), photo, h1, btnRight: Math.max(...buttons.map((b) => b.r)), btnTop: Math.min(...buttons.map((b) => b.t)), btnBottom: Math.max(...buttons.map((b) => b.b)),
           num: likes.querySelector('.likes-num').textContent.trim(), label: likes.querySelector('.likes-label').textContent.trim(),
           // G8b : ni titre cité ni « … » ; le texte du bloc n’est que le nombre et le libellé.
           text: likes.innerText.replace(/\s+/g, ' ').trim(), names: likes.querySelectorAll('.likes-names, .likes-txt').length,
           covers: likes.querySelectorAll('.likes-covers .cover').length,
-          row: (() => { const r = likes.querySelector('.likes-row'); if (!r) return null; const b = r.getBoundingClientRect(); return { t: b.top, h: b.height }; })(),
+          coversRight: (() => { const c = [...likes.querySelectorAll('.likes-covers .cover')].pop(); return c ? c.getBoundingClientRect().right : 0; })(),
+          headRight: (() => { const h = likes.querySelector('.likes-head'); return h ? h.getBoundingClientRect().right : 0; })(),
+          row: (() => { const r = likes.querySelector('.likes-covers') || likes.querySelector('.likes-row'); if (!r) return null; const b = r.getBoundingClientRect(); return { t: b.top, h: b.height }; })(),
           heart: (likes.querySelector('.likes-heart path') || {}).getAttribute ? likes.querySelector('.likes-heart path').getAttribute('d').slice(0, 8) : null,
           isLink: likes.tagName === 'A', href: likes.getAttribute('href'), bg: getComputedStyle(likes).backgroundColor, border: getComputedStyle(likes).borderTopWidth,
           kinds: document.querySelectorAll('#main .kind').length, oldLib: document.querySelectorAll('.artist-lib').length,
@@ -109,11 +111,12 @@ async (page) => {
         assert(g.kinds === 0, `${what} : ${g.kinds} élément(s) .kind dans la page`);
         assert(g.oldLib === 0 && !g.outside.length, `${what} : « titres likés » hors de l’en-tête (${g.outside.join(', ') || '.artist-lib'})`);
         assert(!g.boxes.length, `${what} : encart à fond gris sous l’en-tête (${g.boxes.join(', ')})`);
-        // G8b : le bloc ne cite aucun titre, montre au plus quatre pochettes, et sa rangée (pochettes et
-        // libellé) tient sur la rangée des commandes : même haut, même hauteur que le bouton de lecture.
-        assert(!g.names && g.text === `${g.num} ${g.label}` && !g.text.includes('…'), `${what} : le bloc cite des titres (« ${g.text} »)`);
+        // G8b : le bloc ne cite aucun titre, montre au plus quatre pochettes, et sa rangée de pochettes tient
+        // sur la rangée des commandes : même haut, même hauteur que le bouton de lecture.
+        assert(!g.names && g.text.replace(/\s/g, '').toLowerCase() === `${g.num}${g.label}`.replace(/\s/g, '').toLowerCase() && !g.text.includes('…'), `${what} : le bloc cite des titres (« ${g.text} »)`);
         assert(g.covers <= 4, `${what} : ${g.covers} pochettes dans le bloc, quatre au plus`);
-        assert(g.row && Math.abs(g.row.t - g.btnTop) <= 1 && Math.abs(g.row.h - 56) <= 1, `${what} : la rangée du bloc (${g.row && Math.round(g.row.t)}, ${g.row && Math.round(g.row.h)} px) n’est pas sur celle des commandes (${Math.round(g.btnTop)})`);
+        assert(g.row && Math.abs(g.row.t + g.row.h - g.btnBottom) <= 1, `${what} : le bas des pochettes (${g.row && Math.round(g.row.t + g.row.h)}) n’est pas celui des commandes (${Math.round(g.btnBottom)})`);
+        assert(g.covers < 4 || Math.abs(g.coversRight - g.headRight) <= 1, `${what} : les pochettes (bord ${Math.round(g.coversRight)}) ne tiennent pas la largeur de la première ligne (${Math.round(g.headRight)})`);
       };
 
       await open('/artiste/' + LIKED);

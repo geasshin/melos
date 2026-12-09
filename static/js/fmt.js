@@ -3,6 +3,10 @@
 export const INKS = ['#ff5b3a', '#ffc83d', '#3e63ff', '#2fd69a', '#ff4dae', '#7fd3ff'];
 // Encres sur lesquelles le texte clair est plus lisible que le texte sombre.
 const LIGHT_TEXT = new Set(['#3e63ff']);
+// Le fond de la jaquette d’un mix, par encre : le texte y est toujours blanc (décision du 9 décembre
+// 2026), donc chaque encre fonce juste assez pour que la craie tienne le grand texte (3:1), en gardant sa
+// teinte ; le soleil, qui deviendrait ocre, glisse vers l’orange vif. Mesuré dans tests/test_contrast.py.
+export const JACKET = { '#ff5b3a': '#fb4721', '#ffc83d': '#dc6900', '#3e63ff': '#3e63ff', '#2fd69a': '#009e62', '#ff4dae': '#f932a5', '#7fd3ff': '#3193bf' };
 
 export function hashString(str) {
   let h = 2166136261;
@@ -15,7 +19,7 @@ export function hashString(str) {
 export function bandFor(seed) {
   const n = typeof seed === 'number' ? Math.floor(((seed % 360) + 360) % 360 / 60) : hashString(seed) % INKS.length;
   const lead = INKS[n];
-  return { lead, second: INKS[(n + 2) % INKS.length], third: INKS[(n + 4) % INKS.length], light: LIGHT_TEXT.has(lead) };
+  return { lead, second: INKS[(n + 2) % INKS.length], third: INKS[(n + 4) % INKS.length], light: LIGHT_TEXT.has(lead), jacket: JACKET[lead] || lead };
 }
 
 export function fmtTime(sec) {

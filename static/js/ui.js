@@ -56,35 +56,38 @@ export function useApi(path, { deps = [], watchLibrary = true, offline = null } 
 // Les trois encres de `bandFor()` passent en variables sur le porteur : le CSS peint la jaquette d’un mix
 // et la pochette de remplacement. La vue ne connaît que la graine ou la teinte. (Le motif à trois bandes
 // qui leur a donné leur nom a quitté l’interface en G7.)
-export const bandStyle = (b) => ({ '--lead': b.lead, '--second': b.second, '--third': b.third });
+export const bandStyle = (b) => ({ '--lead': b.lead, '--second': b.second, '--third': b.third, '--jacket': b.jacket });
 
 // Le dessin d’une jaquette de mix (G7) : des disques, un anneau et une trame de points sur l’aplat vif du
-// mix, dans ses deux autres encres et en noir. Déterministe : la graine est l’identifiant du mix, le même
-// mix donne le même dessin à chaque affichage, et deux mix voisins ne se ressemblent pas. Les formes sont
-// grandes et peu nombreuses : elles se lisent encore quand la jaquette rétrécit.
+// mix, dans ses deux autres encres, en noir et en blanc. Une règle de composition : le texte (numéro et
+// « Mix », ou le nom) tient le haut à gauche, les formes tiennent le bas et n’y montent jamais ; une jaquette
+// numérotée garde un petit accent en haut à droite, une jaquette à nom n’en a pas (son nom prend la largeur).
+// Déterministe : la graine est l’identifiant du mix, le même mix donne le même dessin à chaque affichage.
 function seeded(seed) {
   let a = hashString(String(seed)) || 1;
   return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-export function MixArt({ seed }) {
+export function MixArt({ seed, named = false }) {
   const r = seeded(seed);
   const between = (lo, hi) => lo + (hi - lo) * r();
   const left = r() < 0.5;
-  // La grande forme : un disque plein, bas, à droite ou à gauche ; l’anneau s’y accroche sur un bord.
-  const big = { x: left ? between(14, 36) : between(64, 86), y: between(82, 98), r: between(28, 36) };
-  const ang = between(-2.6, -0.5) + (left ? 0 : Math.PI / 2.6);
-  const ring = { x: big.x + Math.cos(ang) * big.r * 0.95, y: big.y + Math.sin(ang) * big.r * 0.95, r: between(9, 14) };
-  // Un disque noir, petit, de l’autre côté ; une trame de points en haut, du côté libre du numéro.
-  const dot = { x: left ? between(70, 86) : between(12, 30), y: between(84, 104), r: between(4.5, 7.5) };
-  const cols = 4 + Math.floor(r() * 2); const rows = 3 + Math.floor(r() * 2);
-  const gx = between(56, 92 - cols * 6.4); const gy = between(10, 22);
+  // Le grand disque dans un coin du bas, l’anneau accroché à son bord haut, vers l’intérieur.
+  const big = { x: left ? between(18, 28) : between(72, 82), y: between(98, 106), r: between(27, 33) };
+  const ang = -Math.PI / 2 + (left ? 1 : -1) * between(0.35, 0.75);
+  const ring = { x: big.x + Math.cos(ang) * big.r, y: big.y + Math.sin(ang) * big.r, r: between(8.5, 11.5) };
+  // De l’autre côté, la trame de points, et le petit disque noir entre les deux, au ras du bas.
+  const cols = 4; const rows = 3;
+  const gx = left ? between(60, 66) : between(10, 16); const gy = between(74, 80);
   const grid = [];
-  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) grid.push([gx + i * 6.4, gy + j * 6.4]);
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) grid.push([gx + i * 6.2, gy + j * 6.2]);
+  const dot = { x: left ? between(66, 74) : between(26, 34), y: between(101, 106), r: between(4.5, 6) };
+  const accent = { x: between(80, 87), y: between(13, 20), r: between(3.5, 5) };
   return html`<svg class="mixart" viewBox="0 0 100 116" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <circle cx=${big.x} cy=${big.y} r=${big.r} fill="var(--second)" />
-    <circle cx=${ring.x} cy=${ring.y} r=${ring.r} fill="none" stroke="var(--third)" stroke-width="5" />
-    <circle cx=${dot.x} cy=${dot.y} r=${dot.r} fill="#111214" />
+    <circle cx=${ring.x} cy=${ring.y} r=${ring.r} fill="none" stroke="var(--third)" stroke-width="4.5" />
     <g fill="currentColor">${grid.map(([x, y]) => html`<circle cx=${x} cy=${y} r="1.7" />`)}</g>
+    <circle cx=${dot.x} cy=${dot.y} r=${dot.r} fill="#111214" />
+    ${!named && html`<circle cx=${accent.x} cy=${accent.y} r=${accent.r} fill="var(--third)" />`}
   </svg>`;
 }
 
@@ -313,7 +316,7 @@ export function MixCard({ mix }) {
   return html`<a class="mixcard" href=${link('/mix/' + mix.id)} style=${bandStyle(b)}>
     <div class=${'jcard' + (b.light ? ' light' : '')}>
       ${n ? html`<div class="n">${n}</div><div class="k">${label}</div>` : html`<div class="k big">${mix.name}</div>`}
-      <${MixArt} seed=${mix.id} />
+      <${MixArt} seed=${mix.id} named=${!n} />
       <div class="covers">${(mix.covers || []).slice(0, 3).map((c) => html`<${Cover} src=${c} />`)}</div>
     </div>
     <div><div class="t">${mix.name}</div><div class="s">${mix.subtitle || ''}</div></div>

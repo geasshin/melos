@@ -25,6 +25,6 @@ def test_no_stylesheet_styles_the_band_motif():
 
 def test_a_mix_jacket_draws_its_shapes_from_the_mix_id():
     ui = (STATIC / "js" / "ui.js").read_text(encoding="utf-8")
-    assert "<${MixArt} seed=${mix.id} />" in ui, "la carte de mix ne passe plus par MixArt avec l’identifiant du mix"
+    assert "<${MixArt} seed=${mix.id} named=${!n} />" in ui, "la carte de mix ne passe plus par MixArt avec l’identifiant du mix"
     mix = (STATIC / "js" / "views" / "mix.js").read_text(encoding="utf-8")
-    assert "<${MixArt} seed=${mix.id} />" in mix, "l’en-tête du mix ne passe plus par MixArt avec l’identifiant du mix"
+    assert "<${MixArt} seed=${mix.id} named=${!daily} />" in mix, "l’en-tête du mix ne passe plus par MixArt avec l’identifiant du mix"
