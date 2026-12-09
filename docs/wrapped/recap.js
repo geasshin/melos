@@ -1,3 +1,7 @@
+// VUE DORMANTE. Sortie de static/js/views/ le 9 décembre 2026 (décision H6 : aucune statistique
+// d’écoute dans l’interface) et gardée telle quelle pour le récap de décembre (D12, docs/ROADMAP.md).
+// Rien ne l’importe ni ne la sert : ses imports relatifs (../h.js, ../ui.js…) visent static/js/ et ne
+// se résolvent qu’une fois le fichier remis dans static/js/views/. Sa feuille est docs/wrapped/bilan.css.
 // Ton année : le bilan d’écoute. Chiffres calculés côté serveur (melos/stats.py, docs/WRAPPED.md),
 // cette vue ne fait que les mettre en scène.
 import { html, useState } from '../h.js';

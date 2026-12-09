@@ -90,7 +90,7 @@ export function HomeView() {
   }
   const radar = d.radar || {};
   return html`<${Header} />
-    ${d.recent && d.recent.length > 0 && html`<${Section} title="Reprendre" more="Ton mois" href=${link('/mois')}><${Quick} tracks=${d.recent} /></${Section}>`}
+    ${d.recent && d.recent.length > 0 && html`<${Section} title="Reprendre"><${Quick} tracks=${d.recent} /></${Section}>`}
     ${d.mixes && d.mixes.length > 0 && html`<${Section} title="Mix du jour">
       <div class="mixes">${d.mixes.map((m) => html`<${MixCard} key=${m.id} mix=${m} />`)}</div></${Section}>`}
     <${MesMix} />

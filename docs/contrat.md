@@ -149,6 +149,9 @@ GET /api/library/verify                 contrôle jusqu’à N morceaux : la vid
 
 ### Bilans et découvertes
 
+Depuis le 9 décembre 2026 (H6), aucun écran n’appelle `/api/stats` ni `/api/stats/playlist` : il n’y a plus de route
+d’interface `#/bilan` ni `#/mois`. Le calcul reste servi, tel que décrit ici, pour le récap de décembre (D12).
+
 ```text
 GET /api/stats            bilan d’une année (`?year=`) ou d’un mois (`?month=AAAA-MM`)
 POST /api/stats/playlist  crée une playlist à partir du bilan (`{year|month}`)

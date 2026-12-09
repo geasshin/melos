@@ -120,22 +120,15 @@ function Artists({ sort }) {
     cover=${a.image || a.cover} title=${a.name} subtitle=${plural(a.track_count, 'titre', 'titres') + (a.followed ? ' · suivi' : '')} />`)}</div></div>`;
 }
 
-// Le bilan de l’année ne paraît qu’en décembre : son bouton n’existe que ce mois-là, et c’est le seul
-// chemin vers /bilan.
-function recapSeason(now = new Date()) { return now.getMonth() === 11; }
-
 function Playlists() {
   const { data, error, loading, reload } = useApi('/api/playlists', { offline: () => nonEmpty(localPlaylists()) });
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
-  const recap = recapSeason();
-  // Sur iPhone, créer et importer passent par le + de la rangée d’onglets : la barre ne garde que le
-  // bilan, et disparaît hors décembre.
+  // Sur iPhone, créer et importer passent par le + de la rangée d’onglets : la barre n’y paraît pas.
   return html`<div class="section">
-    <div class=${'section-actions' + (recap ? '' : ' hide-mobile')}>
+    <div class="section-actions hide-mobile">
       <button class="btn btn-sm btn-primary hide-mobile" onClick=${() => openSheet('new-playlist', {})}><${Icon} name="plus" />Nouvelle playlist</button>
       <a class="btn btn-sm btn-secondary hide-mobile" href=${link('/import-spotify')}><${Icon} name="spotify" />Importer de Spotify</a>
-      ${recap && html`<a class="btn btn-sm btn-secondary" href=${link('/bilan')}><${Icon} name="wave" />Ton année</a>`}
     </div>
     <div class="grid">${data.items.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} title=${p.name}
       art=${html`<${Artwork} image=${p.image} covers=${p.covers} name=${p.name} />`} subtitle=${(p.kind === 'radar' ? 'Radar · ' : '') + plural(p.track_count, 'titre', 'titres')} />`)}</div></div>`;
