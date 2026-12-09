@@ -163,8 +163,9 @@ function ImportJob({ job }) {
 
 // J1 : un seul geste pour faire entrer de la musique. On parcourt le Mac ; sans sélection, le bouton
 // importe le dossier ouvert (sous-dossiers compris) ; des fichiers touchés, il importe ceux-là, d’où
-// qu’ils viennent. Dans les deux cas un seul travail côté serveur, et les mêmes règles.
-function ImportSheet() {
+// qu’ils viennent. Dans les deux cas un seul travail côté serveur, et les mêmes règles. `drop` porte
+// les chemins lâchés sur la fenêtre de l’app Mac (C2) : l’import part dès l’ouverture.
+function ImportSheet({ drop = null }) {
   const [path, setPath] = useState('');
   const [dir, setDir] = useState(null);
   const [picked, setPicked] = useState([]);
@@ -176,7 +177,7 @@ function ImportSheet() {
   };
   useEffect(() => {
     api.get('/api/library/import').then((r) => { if (r.job && r.job.status === 'running') setJob(r.job); }).catch(() => {});
-    browse('');
+    if (!drop) browse('');
   }, []);
   useEffect(() => {
     if (!job || job.status !== 'running') return undefined;
@@ -193,6 +194,8 @@ function ImportSheet() {
     try { const r = await api.post('/api/library/import', body); setPicked([]); setJob(r.job); }
     catch (err) { toastError(err); }
   };
+  // Un nouveau dépôt sur une feuille déjà ouverte relance l’import : la liste change d’identité.
+  useEffect(() => { if (drop) start(drop.length === 1 ? { path: drop[0] } : { paths: drop }); }, [drop]);
   const toggle = (file) => setPicked((p) => (p.includes(file) ? p.filter((x) => x !== file) : [...p, file]));
   const native = window.melosNative && window.melosNative.pickFolder;
   const files = picked.length;
@@ -228,6 +231,19 @@ function ImportSheet() {
 }
 
 export function openImport() { openSheet('custom', { label: 'Importer', render: () => html`<${ImportSheet} />` }); }
+
+// C2 : des chemins lâchés sur la fenêtre de l’app Mac (`melosNative.onDrop`, desktop/MelosApp.swift).
+// Le dépôt est la commande : la bibliothèque s’affiche, d’où qu’on soit, et la feuille d’import s’ouvre
+// sur l’import déjà parti, suivi comme depuis la feuille. Rendu à la coque : 'started' ou 'refused'.
+export function importDropped(paths) {
+  const list = [...new Set((Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string' && p.startsWith('/')))];
+  if (!list.length) return 'refused';
+  const route = ui.get().route;
+  if (!route || route.name !== 'library' || route.query.has('ajouter')) navigate('/bibliotheque');
+  else ui.set({ playerOpen: false });
+  openSheet('custom', { label: 'Importer', render: () => html`<${ImportSheet} drop=${list} />` });
+  return 'started';
+}
 
 // Le filtre par artiste : une puce dans la barre, qu’un clic retire.
 function ArtistChip({ id }) {
