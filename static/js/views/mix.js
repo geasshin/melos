@@ -227,7 +227,7 @@ export function MixView({ params }) {
     <div class="hero mixhero" style=${bandStyle(b)}>
       <div class="hero-tint"></div>
       <div class=${'jcard' + (b.light ? ' light' : '')}>
-        ${daily ? html`<div class="n">${String(mix.slot).padStart(2, '0')}</div><div class="k">Mix</div>` : html`<div class="k big">${mix.name}</div>`}
+        ${daily ? html`<div class="num"><div class="n">${String(mix.slot).padStart(2, '0')}</div><div class="k">Mix</div></div>` : html`<div class="k big">${mix.name}</div>`}
         <${MixArt} seed=${mix.id} named=${!daily} />
       </div>
       <div class="info">

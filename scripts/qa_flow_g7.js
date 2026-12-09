@@ -68,6 +68,44 @@ async (page) => {
       assert(once && once === twice, 'la jaquette du mix ne redessine pas la même chose au rechargement');
       log.push({ mix: mixes[0].name, formes: (once.match(/<circle/g) || []).length });
     }
+    // Les jaquettes (reprise du 9 décembre au soir) : 64 dessins, texte blanc, « MIX » de la largeur du
+    // numéro (à 3 px près), un nom de mix sur une seule ligne, et jamais une forme sous le texte.
+    await page.goto(BASE + '/?dev#/reglages');
+    await page.reload();
+    await page.waitForTimeout(700);
+    const jackets = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const { html, render } = await import('/js/h.js');
+      const { MixCard } = await import('/js/ui.js');
+      const host = document.createElement('div');
+      host.style.cssText = 'position:fixed;inset:0;z-index:9999;display:grid;grid-template-columns:repeat(8,180px);gap:10px;overflow:auto';
+      document.body.appendChild(host);
+      const kinds = [['daily', 'Mix quotidien'], ['recent', 'Nouveautés'], ['loop', 'En boucle'], ['discovery', 'Découverte']];
+      const mixes = Array.from({ length: 64 }, (_, i) => ({ id: 1000 + i, kind: kinds[i % 4][0], slot: 1 + (i % 3), name: kinds[i % 4][1], hue: (i * 47) % 360 }));
+      render(html`${mixes.map((m) => html`<${MixCard} mix=${m} />`)}`, host);
+      await new Promise((r) => setTimeout(r, 300));
+      const white = 'rgb(241, 240, 236)';
+      const bad = [];
+      for (const card of host.querySelectorAll('.jcard')) {
+        const j = card.getBoundingClientRect();
+        const text = card.querySelector('.num') || card.querySelector('.k.big');
+        const tb = text.getBoundingClientRect();
+        const label = card.textContent.trim();
+        if (getComputedStyle(text).color !== white) bad.push(`${label} : texte ${getComputedStyle(text).color}`);
+        const n = card.querySelector('.n'); const k = card.querySelector('.num .k');
+        if (n && Math.abs(n.getBoundingClientRect().width - k.getBoundingClientRect().width) > 3) bad.push(`${label} : MIX ${Math.round(k.getBoundingClientRect().width)} px contre ${Math.round(n.getBoundingClientRect().width)} px pour le numéro`);
+        if (!n && tb.height > parseFloat(getComputedStyle(text).fontSize) * 1.2) bad.push(`${label} : le nom passe sur deux lignes`);
+        for (const c of card.querySelectorAll('.mixart circle')) {
+          const b = c.getBoundingClientRect();
+          if (b.top < j.top + j.height * 0.2 && b.left > tb.right) continue;   // l’accent en haut à droite
+          if (b.top < tb.bottom + 2 && b.right > tb.left && b.left < tb.right) { bad.push(`${label} : une forme passe sous le texte`); break; }
+        }
+      }
+      host.remove();
+      return bad;
+    });
+    assert(!jackets.length, `jaquettes : ${jackets.slice(0, 4).join(' ; ')}`);
+    log.push({ jaquettes: 64 });
   } finally {
     for (const pid of Object.values(made)) await call('DELETE', `/api/playlists/${pid}`);
   }

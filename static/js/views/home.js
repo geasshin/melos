@@ -4,7 +4,7 @@ import { Icon } from '../icons.js';
 import { ui, useStore, openSheet } from '../store.js';
 import { api } from '../api.js';
 import { toast, toastError } from '../store.js';
-import { useApi, Section, MixCard, Tile, Cover, Artwork, Loader, ErrorNotice, Empty } from '../ui.js';
+import { useApi, Section, MixCard, Tile, Cover, Artwork, Loader, ErrorNotice, Empty, Logo } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { link } from '../router.js';
@@ -52,7 +52,7 @@ function Header() {
   const dl = useStore(ui, (s) => s.downloads);
   const pending = (dl.active || 0) + (dl.choice || 0);
   return html`<header class="topbar">
-    <a class="wordmark" href=${link('/')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Melos</a>
+    <a class="wordmark" href=${link('/')}><${Logo} />Melos</a>
     <span class="hide-mobile grow"></span>
     <div class="hide-desktop topbar-acts">
       <a class="icon-btn solid" href=${link('/telechargements')} aria-label=${pending ? `Téléchargements, ${pending} en cours` : 'Téléchargements'}>

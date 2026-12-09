@@ -130,11 +130,13 @@
 /* Le cœur et la flèche se centrent sur la hauteur des capitales du chiffre, pas sur la boîte de la ligne. */
 .likes-heart { display: inline-grid; color: var(--like); transform: translateY(-.06em); }
 .likes-heart svg { width: .56em; height: .56em; }
-.likes-label { font-size: .42em; letter-spacing: .06em; }
-.likes-go { display: inline-grid; place-items: center; align-self: center; width: 28px; height: 28px; border-radius: 50%;
-  background: var(--raised); color: var(--ink); margin-left: auto;
-  transition: transform var(--d-fast) var(--ease), background var(--d-fast); }
-.likes-go svg { width: 16px; height: 16px; }
+/* Le libellé porte la flèche : même ligne, centrée sur la hauteur de ses capitales, au bout du bloc. Une
+   flèche au trait, de la taille des capitales, sans pastille ; elle avance au survol. */
+.likes-label { display: inline-flex; align-items: center; gap: .32em; flex: 1; font-size: .42em; letter-spacing: .06em;
+  line-height: .74; }
+.likes-go { display: inline-grid; margin-left: auto; color: var(--ink-2);
+  transition: transform var(--d-fast) var(--ease), color var(--d-fast); }
+.likes-go svg { width: .92em; height: .92em; stroke-width: 2.6; }
 .artist-likes.is-zero .likes-heart { color: var(--ink-3); }
 .artist-likes.is-zero .likes-head { color: var(--ink-2); }
 .likes-row { display: flex; align-items: center; min-width: 0; }
@@ -143,7 +145,7 @@
 a.artist-likes { border-radius: var(--r-sm); }
 a.artist-likes:active .likes-go { transform: translateX(var(--s-1)); }
 @media (hover: hover) and (pointer: fine) {
-  a.artist-likes:hover .likes-go { transform: translateX(var(--s-2)); background: var(--ink); color: var(--ink-inv); }
+  a.artist-likes:hover .likes-go { transform: translateX(var(--s-2)); color: var(--ink); }
 }
 @media (max-width: 899px) {
   .artist-likes { justify-self: center; justify-items: center; max-width: 100%; margin-top: var(--s-2); }

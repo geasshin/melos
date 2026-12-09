@@ -55,6 +55,7 @@ const ICONS = {
   phone: [S, '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>'],
   expand: [S, '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>'],
   'arrow-left': [S, '<path d="M19 12H5m6-6-6 6 6 6"/>'],
+  'arrow-right': [S, '<path d="M5 12h14m-6-6 6 6-6 6"/>'],
   sort: [S, '<path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3"/>'],
   spotify: [S, '<circle cx="12" cy="12" r="9"/><path d="M7.5 9.5c3-1 6.5-.7 9.2.8M8 12.6c2.4-.7 5-.4 7.2.8M8.6 15.5c1.8-.4 3.7-.2 5.3.6"/>'],
   bell: [S, '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>'],
