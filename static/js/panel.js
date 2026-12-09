@@ -8,7 +8,7 @@ import { Icon } from './icons.js';
 import { ui, useStore, createStore, openSheet, toastError } from './store.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
-import { useApi, Cover, Artwork, ErrorNotice, RowArt, BandChip, Loader, TrackRow, PlayButton, Ring } from './ui.js';
+import { useApi, Cover, Artwork, ErrorNotice, RowArt, Loader, TrackRow, PlayButton, Ring } from './ui.js';
 import { link, navigate } from './router.js';
 import { fmtTime, fmtTotal, plural } from './fmt.js';
 import { addToPlaylist, trackMenu } from './actions.js';
@@ -451,8 +451,8 @@ function QueuePane() {
   return html`<div class="panel-scroll">
     ${ctx && html`<div class="panel-from">
       <small>Depuis</small>
-      ${href ? html`<a href=${link(href)}><${BandChip} seed=${ctx.name} hue=${ctx.hue} /><span class="ellipsis">${ctx.name}</span></a>`
-        : html`<span><${BandChip} seed=${ctx.name} hue=${ctx.hue} /><span class="ellipsis">${ctx.name}</span></span>`}
+      ${href ? html`<a href=${link(href)}><span class="ellipsis">${ctx.name}</span></a>`
+        : html`<span><span class="ellipsis">${ctx.name}</span></span>`}
     </div>`}
     <div class="panel-sec"><h3>En cours</h3></div>
     <div class="trow playing" role="button" tabindex="0" onClick=${player.toggle} onKeyDown=${(e) => { if (e.key === 'Enter') player.toggle(); }}

@@ -221,40 +221,23 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .check[aria-checked="true"] { background: var(--ink); border-color: var(--ink); }
 .check[aria-checked="true"] svg { opacity: 1; }
 
-/* ------------------------------------------------------------------ bande (signature) */
-.band { display: grid; gap: 3px; }
-.band i { display: block; height: 6px; }
-/* Les trois encres viennent de l’état (`bandFor`), posées en variables sur le porteur : la vue
-   nomme la bande, le CSS peint les traits. */
-.band i:nth-child(1), .band-chip i:nth-child(1) { background: var(--lead); }
-.band i:nth-child(2), .band-chip i:nth-child(2) { background: var(--second); }
-.band i:nth-child(3), .band-chip i:nth-child(3) { background: var(--third); }
-.band i:nth-child(2) { height: 4px; }
-.band i:nth-child(3) { height: 2px; }
-.band-chip { display: inline-grid; gap: 2px; width: 18px; flex: none; }
-.band-chip i { height: 3px; display: block; }
-
 /* ------------------------------------------------------------------ pochettes */
 .cover { position: relative; overflow: hidden; background: var(--raised); border-radius: var(--r-sm); flex: none; aspect-ratio: 1; }
 .cover img { width: 100%; height: 100%; object-fit: cover; }
 .cover.round { border-radius: 50%; }
-/* Pochette mosaïque d’une playlist : quatre pochettes en deux colonnes, sans air entre elles. */
+/* Pochette mosaïque d’une playlist (G7) : ses premiers albums en deux colonnes, sans air entre eux. Trois :
+   la quatrième case prend la surface ; deux : deux moitiés. */
 .cover.mosaic { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 0; }
 .cover.mosaic img { min-width: 0; min-height: 0; }
 /* Deux photos côte à côte ; trois : la première tient la moitié gauche, les deux autres se partagent la droite. */
 .cover.mosaic.n2 { grid-template-rows: 1fr; }
 .cover.mosaic.n3 img:first-child { grid-row: 1 / 3; }
+.cover.mosaic.short > i { background: var(--surface); }
 .cover .ph { position: absolute; inset: 0; display: grid; align-content: end; padding: 12%; }
-.cover .ph b { font: 900 clamp(16px, 42cqw, 64px)/.8 var(--cond); text-transform: uppercase; color: var(--ink-inv); }
-.cover.ph-box { container-type: inline-size; background: var(--lead); }
-/* Le premier trait d’une bande posée sur une pochette prend le fond : elle se découpe dans l’aplat. */
-.cover .ph .band i:nth-child(1) { background: var(--bg); }
-/* Encre claire sur la seule teinte où le texte sombre ne se lit pas (bandFor().light). */
-.cover.ph-box.light b { color: var(--ink); }
-.cover .ph .band { position: absolute; left: 0; right: 0; top: 14%; gap: 2px; }
-.cover .ph .band i { height: 9%; min-height: 3px; }
-.cover .ph .band i:nth-child(2) { height: 6%; min-height: 2px; }
-.cover .ph .band i:nth-child(3) { height: 3%; min-height: 1px; }
+/* Pochette de remplacement (pas d’image) : un aplat mat de la teinte de la collection, l’initiale en craie.
+   Mat : l’encre vive, mêlée à la surface, garde la couleur sans crier à côté des vraies pochettes. */
+.cover .ph b { font: 900 clamp(16px, 42cqw, 64px)/.8 var(--cond); text-transform: uppercase; color: var(--ink); }
+.cover.ph-box { container-type: inline-size; background: color-mix(in oklab, var(--lead) 46%, var(--raised)); }
 
 /* ------------------------------------------------------------------ rangées de morceaux */
 .tracks { display: grid; }
@@ -371,9 +354,9 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .mixcard .k { font: 800 12px/1 var(--cond); letter-spacing: .09em; text-transform: uppercase; margin-top: 4px; opacity: .8; }
 /* Mix nommé plutôt que numéroté : le nom tient la place du numéro, à sa taille de lecture. */
 .mixcard .k.big { font-size: 19px; line-height: 1; opacity: 1; }
-.mixcard .jcard .band { position: absolute; left: 0; right: 0; bottom: 18%; gap: 3px; }
-.mixcard .jcard .band i:nth-child(1) { background: var(--bg); }
-.mixcard .jcard .band i { height: 10px; } .mixcard .jcard .band i:nth-child(2) { height: 6px; } .mixcard .jcard .band i:nth-child(3) { height: 3px; }
+/* Le dessin de la jaquette (`MixArt`, G7) couvre l’aplat ; le numéro et le nom passent devant. */
+.jcard .mixart { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.jcard > .n, .jcard > .k { position: relative; z-index: 1; }
 .mixcard .covers { position: absolute; right: 8px; bottom: 6px; display: flex; }
 .mixcard .covers .cover { width: 22px; border-radius: 3px; box-shadow: 0 0 0 2px var(--lead); }
 .mixcard .covers .cover + .cover { margin-left: -6px; }
@@ -409,16 +392,12 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 /* Toutes les commandes d’en-tête offrent 44 px et partagent le même axe. */
 .hero .actions .icon-btn { width: 44px; height: 44px; }
 .hero .actions .btn { height: 44px; }
-.hero .band { margin-top: var(--s-2); }
 .hero.mixhero .jcard { width: min(62vw, 260px); justify-self: center; aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 14px 16px; background: var(--lead); color: var(--ink-inv); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
 .hero.mixhero .jcard.light { color: var(--ink); }
 .hero.mixhero .jcard .n { font: 900 120px/.8 var(--cond); }
 .hero.mixhero .jcard .k { font: 800 16px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; margin-top: 6px; opacity: .8; }
 /* Mix nommé : le nom prend la place du numéro, en grand. */
 .hero.mixhero .jcard .k.big { font-size: 30px; line-height: 1; opacity: 1; }
-.hero.mixhero .jcard .band { position: absolute; left: 0; right: 0; bottom: 18%; }
-.hero.mixhero .jcard .band i:nth-child(1) { background: var(--bg); }
-.hero.mixhero .jcard .band i { height: 16px; } .hero.mixhero .jcard .band i:nth-child(2) { height: 10px; } .hero.mixhero .jcard .band i:nth-child(3) { height: 5px; }
 .hero-tint { position: absolute; inset: 0 0 auto; height: 420px; z-index: -1; opacity: .3; background: linear-gradient(to bottom, var(--lead, var(--raised)), transparent); pointer-events: none; }
 
 /* ------------------------------------------------------------------ états vides, erreurs, chargement */
@@ -426,17 +405,12 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .empty h2 { font: 800 30px/.95 var(--cond); text-transform: uppercase; }
 .empty p { color: var(--ink-2); line-height: 1.5; text-wrap: pretty; }
 .empty .actions { display: flex; gap: var(--s-4); flex-wrap: wrap; margin-top: var(--s-3); }
-.empty .band { width: 120px; }
 .notice { margin: 0 var(--gutter) var(--s-7); padding: var(--s-6) var(--s-7); border-radius: var(--r-md); background: var(--surface); display: grid; grid-template-columns: auto 1fr auto; gap: var(--s-6); align-items: center; font-size: var(--t-md); line-height: 1.45; }
 .notice svg { width: 20px; height: 20px; }
 .notice.warn svg { color: var(--soleil); }
 .notice.error svg { color: var(--danger); }
 .notice.ok svg { color: var(--menthe); }
 .loader { padding: var(--s-11) var(--gutter); display: grid; gap: var(--s-4); justify-items: start; color: var(--ink-2); font-size: var(--t-md); }
-.band-run { width: 72px; height: 14px; display: grid; gap: 2px; overflow: hidden; }
-.band-run i { display: block; height: 3px; background: linear-gradient(90deg, transparent, var(--c), transparent); background-size: 200% 100%; animation: run 1.1s linear infinite; }
-.band-run i:nth-child(1) { --c: var(--vermillon); } .band-run i:nth-child(2) { --c: var(--soleil); animation-delay: -.2s; } .band-run i:nth-child(3) { --c: var(--cobalt); animation-delay: -.4s; }
-@keyframes run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .skel { background: var(--surface); border-radius: var(--r-sm); }
 
 /* ------------------------------------------------------------------ mini-lecteur (mobile) */

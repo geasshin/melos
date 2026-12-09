@@ -3,7 +3,7 @@ import { html, useState, useEffect, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { openSheet, bumpLibrary, toast, toastError } from '../store.js';
 import { api } from '../api.js';
-import { useApi, Cover, Artwork, TrackList, TrackRow, Loader, ErrorNotice, PlayButton, Empty, Band, onPhone, KeptMark } from '../ui.js';
+import { useApi, Cover, Artwork, TrackList, TrackRow, Loader, ErrorNotice, PlayButton, Empty, onPhone, KeptMark } from '../ui.js';
 import { keepMenuItem, localPlaylist } from '../offline.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
@@ -197,8 +197,7 @@ export function PlaylistView({ params }) {
         onConfirm: async () => { if (await actions.deletePlaylist(playlist.id)) navigate('/bibliotheque/playlists'); } }), 0) },
     ] : []),
   ].filter(Boolean) });
-  // iPhone : ni étiquette « Playlist » ni bande sous le titre (la pochette porte déjà l’encre de la
-  // playlist) ; ajouter, lire et ⋯ sur une rangée, l’aléatoire et le tri passent dans le ⋯. Vide,
+  // iPhone : pas d’étiquette « Playlist » ; ajouter, lire et ⋯ sur une rangée, l’aléatoire et le tri passent dans le ⋯. Vide,
   // l’en-tête ne garde que la pochette et le nom, et l’état vide offre une action, ajouter des titres,
   // avec le ⋯ à côté.
   return html`
@@ -206,7 +205,6 @@ export function PlaylistView({ params }) {
       <${Artwork} image=${playlist.image} covers=${playlist.covers} name=${playlist.name} eager />
       <div class="info">
         <h1>${playlist.name}</h1>
-        <${Band} seed=${playlist.name} />
         <div class="meta">${plural(playlist.track_count, 'titre', 'titres')}${playlist.duration ? ' · ' + fmtTotal(playlist.duration) : ''}<${KeptMark} kind="playlist" id=${playlist.id} /></div>
         <div class="actions">
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire la playlist'}

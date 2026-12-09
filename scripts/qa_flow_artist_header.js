@@ -83,6 +83,10 @@ async (page) => {
         return {
           hero: box(hero), likes: box(likes), photo, h1, btnRight: Math.max(...buttons.map((b) => b.r)), btnTop: Math.min(...buttons.map((b) => b.t)),
           num: likes.querySelector('.likes-num').textContent.trim(), label: likes.querySelector('.likes-label').textContent.trim(),
+          // G8b : ni titre cité ni « … » ; le texte du bloc n’est que le nombre et le libellé.
+          text: likes.innerText.replace(/\s+/g, ' ').trim(), names: likes.querySelectorAll('.likes-names, .likes-txt').length,
+          covers: likes.querySelectorAll('.likes-covers .cover').length,
+          row: (() => { const r = likes.querySelector('.likes-row'); if (!r) return null; const b = r.getBoundingClientRect(); return { t: b.top, h: b.height }; })(),
           heart: (likes.querySelector('.likes-heart path') || {}).getAttribute ? likes.querySelector('.likes-heart path').getAttribute('d').slice(0, 8) : null,
           isLink: likes.tagName === 'A', href: likes.getAttribute('href'), bg: getComputedStyle(likes).backgroundColor, border: getComputedStyle(likes).borderTopWidth,
           kinds: document.querySelectorAll('#main .kind').length, oldLib: document.querySelectorAll('.artist-lib').length,
@@ -105,6 +109,11 @@ async (page) => {
         assert(g.kinds === 0, `${what} : ${g.kinds} élément(s) .kind dans la page`);
         assert(g.oldLib === 0 && !g.outside.length, `${what} : « titres likés » hors de l’en-tête (${g.outside.join(', ') || '.artist-lib'})`);
         assert(!g.boxes.length, `${what} : encart à fond gris sous l’en-tête (${g.boxes.join(', ')})`);
+        // G8b : le bloc ne cite aucun titre, montre au plus quatre pochettes, et sa rangée (pochettes et
+        // libellé) tient sur la rangée des commandes : même haut, même hauteur que le bouton de lecture.
+        assert(!g.names && g.text === `${g.num} ${g.label}` && !g.text.includes('…'), `${what} : le bloc cite des titres (« ${g.text} »)`);
+        assert(g.covers <= 4, `${what} : ${g.covers} pochettes dans le bloc, quatre au plus`);
+        assert(g.row && Math.abs(g.row.t - g.btnTop) <= 1 && Math.abs(g.row.h - 56) <= 1, `${what} : la rangée du bloc (${g.row && Math.round(g.row.t)}, ${g.row && Math.round(g.row.h)} px) n’est pas sur celle des commandes (${Math.round(g.btnTop)})`);
       };
 
       await open('/artiste/' + LIKED);

@@ -115,11 +115,13 @@
   .lib-bar.filtered .filter-chip { margin-right: auto; }
 }
 
-/* ------------------------------------------------------------------ fiche artiste : les titres likés (G8)
-   Le cœur, leur nombre en grands chiffres, les trois plus écoutés ; le bloc mène à leur liste. Aucun cadre,
-   aucun fond, aucun surtitre : il appartient à l’en-tête. À zéro, le cœur se vide, le chiffre reste, et le
-   bloc n’est plus un lien. Sur Mac il occupe la droite de l’en-tête, qui garde sa construction, calé sur le
-   bord droit des lignes de titres ; sur iPhone il se pose sous les commandes, sur l’axe de la photo. */
+/* ------------------------------------------------------------------ fiche artiste : les titres likés (G8, G8b)
+   Le cœur et leur nombre en grands chiffres, les pochettes des derniers aimés, l’accès à leur liste. Aucun
+   titre cité, aucun cadre, aucun fond, aucun surtitre : il appartient à l’en-tête. À zéro, le cœur se vide,
+   le chiffre reste, et le bloc n’est plus un lien. Sur Mac il occupe la droite de l’en-tête : le chiffre sur
+   la ligne du nom, les pochettes et le libellé sur la rangée des commandes, centrés sur le bouton de
+   lecture ; les deux côtés de l’en-tête finissent à la même hauteur. Sur iPhone il se pose sous les
+   commandes, sur l’axe de la photo. */
 .artist-likes { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--s-6);
   min-width: 0; color: var(--ink); text-align: left; }
 .artist-likes.is-loading { min-height: var(--s-11); }
@@ -130,20 +132,17 @@
 .likes-heart svg { width: .62em; height: .62em; }
 .artist-likes.is-zero .likes-heart { color: var(--ink-3); }
 .artist-likes.is-zero .likes-num { color: var(--ink-2); }
-.likes-row { display: flex; align-items: center; gap: var(--s-6); min-width: 0; }
+.likes-row { display: flex; align-items: center; gap: var(--s-5); min-width: 0; }
 .likes-covers { display: none; }
-.likes-txt { display: grid; gap: var(--s-1); min-width: 0; }
-.likes-label { display: inline-flex; align-items: center; gap: var(--s-2); font: 600 var(--t-base)/1.25 var(--ui); }
+.likes-label { display: inline-flex; align-items: center; gap: var(--s-2); font: 600 var(--t-base)/1.25 var(--ui);
+  white-space: nowrap; }
 .likes-label svg { width: var(--t-base); height: var(--t-base); flex: none; color: var(--ink-3);
   transition: transform var(--d-fast) var(--ease), color var(--d-fast); }
 .artist-likes.is-zero .likes-label { color: var(--ink-2); font-weight: 500; }
-.likes-names { font-size: var(--t-md); line-height: 1.35; color: var(--ink-2); overflow: hidden;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 a.artist-likes { border-radius: var(--r-sm); }
 a.artist-likes:active .likes-label svg { transform: translateX(var(--s-1)); }
 @media (hover: hover) and (pointer: fine) {
   a.artist-likes:hover .likes-label svg { transform: translateX(var(--s-2)); color: var(--ink); }
-  a.artist-likes:hover .likes-names { color: var(--ink); }
 }
 @media (max-width: 899px) {
   .artist-likes { justify-self: center; max-width: 100%; margin-top: var(--s-2); }
@@ -154,28 +153,26 @@ a.artist-likes:active .likes-label svg { transform: translateX(var(--s-1)); }
   .artist-top { container: artist-top / inline-size; }
   .artist-hero { grid-template-columns: auto minmax(0, 1fr) auto; }
   .artist-hero > .cover { width: 272px; }
-  /* Deux lignes partagées avec la colonne du nom : le chiffre se pose sur la ligne de base du nom, le
-     libellé et les titres occupent la hauteur de la rangée de commandes (56 px, la taille du play). */
+  /* Deux lignes partagées avec la colonne du nom : le chiffre se pose sur la ligne de base du nom, les
+     pochettes et le libellé occupent la rangée de commandes (56 px, la taille du play), centrés sur elle. */
   .artist-likes { grid-column: 3; align-self: end; justify-self: end; grid-template-columns: minmax(0, 1fr);
-    row-gap: calc(var(--s-4) + var(--s-3)); max-width: 320px; justify-items: end; text-align: right; }
-  .likes-row { min-height: 56px; justify-content: flex-end; }
-  .likes-txt { justify-items: end; }
-  /* Les pochettes des titres likés, empilées : 48 px, un liseré du fond pour les détacher. */
+    row-gap: calc(var(--s-4) + var(--s-3)); justify-items: end; text-align: right; }
+  .likes-row { height: 56px; justify-content: flex-end; }
+  /* Jusqu’à quatre pochettes empilées, 44 px, un liseré du fond pour les détacher ; la plus récente au-dessus,
+     contre le libellé. */
   .likes-covers { display: flex; flex: none; }
-  .artist-likes .likes-covers .cover { width: var(--s-12); border-radius: var(--r-xs); box-shadow: 0 0 0 2px var(--bg); }
-  .likes-covers .cover + .cover { margin-left: calc(-1 * var(--s-7)); }
-  /* Le chiffre reste sous le nom : 4,4 % de la fenêtre contre 5,4 % pour le titre de page. */
-  .likes-num { font-size: clamp(56px, 4.4vw, 72px); gap: var(--s-5); margin-bottom: -.21em; }
+  .artist-likes .likes-covers .cover { width: 44px; border-radius: var(--r-xs); box-shadow: 0 0 0 2px var(--bg); }
+  .likes-covers .cover + .cover { margin-left: calc(-1 * var(--s-6)); }
+  /* Le chiffre porte le bloc : 5 % de la fenêtre, juste sous les 5,4 % du titre de page. */
+  .likes-num { font-size: clamp(64px, 5vw, 88px); gap: var(--s-5); margin-bottom: -.21em; }
   .likes-label { font-size: var(--t-lg); }
-  .likes-names { font-size: var(--t-base); }
   /* Une page centrale étroite (fenêtre réduite, panneau de droite ouvert) : le bloc passe sous les
      commandes, à côté de la photo, plutôt que d’écraser le nom. */
   @container artist-top (max-width: 980px) {
     .artist-hero { grid-template-columns: auto minmax(0, 1fr); }
     .artist-hero > .cover { grid-row: span 2; align-self: end; }
-    .artist-likes { grid-column: 2; justify-self: start; grid-template-columns: auto minmax(0, 1fr); max-width: 420px;
+    .artist-likes { grid-column: 2; justify-self: start; grid-template-columns: auto minmax(0, 1fr);
       justify-items: start; text-align: left; }
-    .likes-txt { justify-items: start; }
     .likes-row { justify-content: flex-start; }
     .likes-num { font-size: 56px; margin-bottom: 0; }
   }
@@ -260,9 +257,7 @@ button.cover-action:active { transform: scale(.92); }
   .cmix-hero.is-empty .actions .hero-more { grid-column: 2; justify-self: center; }
   /* Les deux cases autour du play pèsent le même poids : le + perd son aplat. */
   .pl-hero .actions .add-btn { background: none; color: var(--ink-2); }
-  /* Playlist : la pochette porte l’encre ; ni bande sous le titre, ni bande dans l’état vide.
-     Vide, l’en-tête ne garde que la pochette et le nom : l’état vide porte l’action et le ⋯. */
-  .pl-hero > .info > .band, .pl-hero ~ .empty .band { display: none; }
+  /* Playlist vide : l’en-tête ne garde que la pochette et le nom, l’état vide porte l’action et le ⋯. */
   .pl-hero.is-empty .meta, .pl-hero.is-empty .actions { display: none; }
   .pl-hero ~ .empty { justify-items: center; text-align: center; margin: 0 auto; padding-top: var(--s-10); }
   .pl-hero ~ .empty .actions { justify-content: center; align-items: center; }
@@ -272,12 +267,10 @@ button.cover-action:active { transform: scale(.92); }
   .radar-hero ~ .empty .actions, .cmix-hero ~ .empty .actions { justify-content: center; }
 
   /* Mix et radar : la même règle d’un seul axe que l’album et la playlist, sinon deux écrans
-     voisins se lisent de deux façons (titre centré ici, calé à gauche là). Pas de bande sous le
-     titre ; le play au centre, l’action secondaire à sa gauche, la file d’attente du mix à sa droite.
+     voisins se lisent de deux façons (titre centré ici, calé à gauche là). Le play au centre, l’action secondaire à sa gauche, la file d’attente du mix à sa droite.
      Le bouton du radar porte un libellé trop long pour une case : il passe dessous, centré. */
   .mixhero, .radar-hero { justify-items: center; }
   .mixhero > .info, .radar-hero > .info { width: 100%; justify-items: center; text-align: center; gap: var(--s-3); }
-  .radar-hero > .info > .band { display: none; }
   .mixhero .actions, .radar-hero .actions {
     display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: var(--s-8);
     row-gap: var(--s-6); width: 100%; margin-top: var(--s-6); }

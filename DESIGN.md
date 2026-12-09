@@ -1,10 +1,10 @@
-# DESIGN.md · Melos, direction « Bande »
+# DESIGN.md · Melos
 
 Direction retenue par l’agent le 6 décembre 2026 et construite dans toute l’application. Aurélien n’a pas encore arbitré : les deux autres directions restent en maquettes dans `docs/design/` (voir « Les trois directions » en fin de document). Ce fichier décrit ce qui est livré, jeton par jeton ; toute valeur vient de `static/css/melos.css`.
 
 ## L’idée
 
-La jaquette de cassette, ramenée à son système : un fond graphite froid, et des bandes de trois encres qui donnent à chaque mix, playlist et lecture sa signature de couleur. La couleur ne décore pas, elle dit d’où vient ce qui joue. Le reste reste sobre, comme Sylloge : capitales condensées pour les pages et les sections, police système pour tout ce qu’on lit en liste.
+Un fond graphite froid, et des encres vives réservées à ce qui joue et aux mix que Melos compose : la jaquette d’un mix est un aplat franc avec un dessin de disques et de points, la pochette d’une playlist est faite de ses albums. La couleur ne décore pas, elle dit d’où vient ce qui joue. (Direction « Bande » du 6 décembre ; son motif à trois traits est retiré depuis G7.) Le reste reste sobre, comme Sylloge : capitales condensées pour les pages et les sections, police système pour tout ce qu’on lit en liste.
 
 Scène d’usage qui a décidé le sombre : l’iPhone, le soir, souvent écran verrouillé, dans une main. Les pochettes portent l’image ; l’interface ne leur fait pas concurrence.
 
@@ -23,27 +23,35 @@ Scène d’usage qui a décidé le sombre : l’iPhone, le soir, souvent écran 
 | `--ink-3` | `#85868E` | onglets inactifs, indices |
 | `--ink-inv` | `#111214` | texte sur craie et sur encre claire |
 
-Les six encres des bandes : vermillon `#FF5B3A`, soleil `#FFC83D`, cobalt `#3E63FF`, menthe `#2FD69A`, fuchsia `#FF4DAE`, glacier `#7FD3FF`.
+Les six encres : vermillon `#FF5B3A`, soleil `#FFC83D`, cobalt `#3E63FF`, menthe `#2FD69A`, fuchsia `#FF4DAE`, glacier `#7FD3FF`.
 
 Rôles fixes, quelle que soit la collection : soleil = ce qui joue (rangée en cours, aléatoire et répétition actifs, badge de téléchargements) ; fuchsia = like ; menthe = nouveau et réussite ; vermillon adouci `#FF6A4D` = danger, et sa teinte de texte `#FF9A85` (`--danger-soft`) pour une phrase d’erreur ; glacier = focus clavier.
 
-## La bande, signature
+## Les encres, sans les bandes
 
-> **Retirée le 9 décembre 2026, décision d’Aurélien.** Le motif des trois bandes quitte l’application, le
-> logo change avec lui, et la section qui suit ne décrit plus qu’un état passé. Rien de ce motif ne doit
-> être employé dans un écran neuf : ni dans une pochette de remplacement, ni dans un chargement, ni dans
-> un en-tête, ni dans une pastille. La nouvelle direction est à écrire (chantier G7 de `docs/ROADMAP.md`).
-> Ce qui survit pour l’instant, faute de remplaçant, est listé dans la section : pochette sans image,
-> indicateur de chargement, états vides. Le noir et le graphite, la typographie et l’encre d’accent, eux,
-> ne bougent pas.
+Le motif des trois bandes a quitté l’application le 9 décembre 2026, décision d’Aurélien (G7). Les six
+encres restent ; elles ne se posent plus en traits, et `tests/test_no_bands.py` empêche le motif de revenir.
 
-
-Trois traits horizontaux d’épaisseur décroissante (3 : 2 : 1), trois encres.
-
-- Une collection reçoit sa bande de `bandFor()` (`static/js/fmt.js`) : l’encre principale vient de la teinte (mix, 0 à 359, fournie par le serveur) ou d’un hachage du nom (playlist, album) ; les deux autres sont décalées de deux et quatre rangs dans la liste des six encres. Même nom, même bande, d’un jour à l’autre.
-- Les mix d’un même jour ont chacun une encre différente : le serveur décale la teinte d’un mix quand un mix précédent occupe déjà son encre (`mixes._day_hues`).
-- Où elle apparaît : la jaquette des mix (aplat de l’encre principale, numéro, bande au tiers bas), l’en-tête des playlists, la puce « Depuis » du lecteur, les pochettes de remplacement, l’indicateur de chargement (trois traits qui défilent). Le trait de progression du lecteur prend l’encre principale du contexte en cours.
-- Règle : une seule bande par objet, jamais en motif de fond, jamais plus de trois traits.
+- **Une collection reçoit ses encres de `bandFor()`** (`static/js/fmt.js`, le nom est resté) : l’encre
+  principale vient de la teinte (mix, 0 à 359, fournie par le serveur) ou d’un hachage du nom (playlist,
+  album) ; les deux autres sont décalées de deux et quatre rangs. Même nom, mêmes encres, d’un jour à l’autre.
+- **Les mix d’un même jour ont chacun une encre différente** : le serveur décale la teinte d’un mix quand un
+  mix précédent occupe déjà son encre (`mixes._day_hues`).
+- **Jaquette d’un mix déjà fait** (quotidien, Nouveautés, En boucle, Découverte) : l’aplat vif de l’encre
+  principale, le numéro et « Mix » (ou le nom du mix), et un dessin géométrique, `MixArt` (`ui.js`) : un
+  grand disque dans la deuxième encre, un anneau dans la troisième accroché à son bord, un petit disque noir
+  de l’autre côté, une trame de points dans la couleur du texte, en haut, du côté libre du numéro. Le dessin
+  est déterministe (graine : l’identifiant du mix), il ne scintille pas au rechargement et deux mix voisins
+  ne se ressemblent pas. C’est le seul endroit où l’app est franchement pop ; il ne s’applique pas aux
+  playlists d’Aurélien.
+- **Pochette d’une playlist** : la mosaïque de ses quatre premiers albums **ajoutés** (`playlists.playlist_json`,
+  ordre d’ajout, la position ne départage qu’un ajout groupé : réordonner ne rebat pas la mosaïque). Quatre :
+  deux sur deux ; trois : la quatrième case prend la surface ; deux : deux moitiés ; un : la pochette seule.
+  Partout où la playlist s’affiche (barre latérale, bibliothèque, accueil, feuille d’ajout, panneau, en-tête),
+  par `Artwork`. Une image choisie à la main l’emporte.
+- **Pochette de remplacement** (aucune image) : l’encre principale mêlée à 46 % à la surface (`color-mix`
+  en oklab), l’initiale en craie ; au moins 4,7:1 sur les six encres.
+- **Le trait de progression du lecteur** prend encore l’encre principale du contexte en cours.
 
 ## Typographie
 
@@ -96,10 +104,10 @@ Sofia Sans Extra Condensed est auto-hébergée (`static/fonts/`, sous-ensembles 
 - **Feuilles** : confirmations, formulaires d’un champ, choix d’une playlist. Échap ferme ; le focus revient au déclencheur. Un menu ⋯ n’est plus une feuille.
 - **Menu ⋯ ancré** (H7, 9 décembre 2026) : collé à son bouton, centré sur lui, en dessous s’il y a la place et sinon au-dessus, à 6 px du bouton ; décalé contre une marge de 8 px quand le bouton touche un bord. Pas de voile, la page reste vivante, le morceau continue. `--raised`, rayon `--r-lg`, filet `--line`, `--shadow-pop`, apparition `--d-fast` depuis le côté du bouton. 44 px par entrée au doigt, 34 à la souris, icône de 20 px ; ni en-tête ni titre, la ligne qui l’a ouvert s’allume (`--surface`). Trop haut pour la place, il défile dans sa boîte. Se ferme au clic ailleurs (ce clic ne fait rien d’autre), à Échap (le focus revient au ⋯), au défilement. Au clavier : Entrée ouvre sur la première entrée, flèches, Début, Fin, Tab boucle. Le clic droit ouvre le même menu à partir du pointeur, comme un menu du Mac : ligne de titre, ligne de la file, en-tête de page, barre de lecture, mini-lecteur ; ailleurs il ne fait rien, et seul un champ de saisie garde le menu du système. Tout ⋯ porte `aria-haspopup="menu"`. Sur iPhone aussi (mesure dans `docs/design-pass.md`).
 - **Ordre d’un menu ⋯** (décision D8) : écouter (lecture aléatoire, lire ensuite, ajouter à la file d’attente, ajouter à une playlist), garder (mettre sur l’iPhone, retirer de l’iPhone), aller ailleurs (l’artiste, l’album, les paroles, le panneau), modifier (corriger, pochette, renommer, réordonner, liker, fusionner), exporter, puis **l’action destructive seule, en dernier, derrière un trait**. Un trait sépare quatre familles : écouter et garder, aller ailleurs, modifier et exporter, la suppression. Un groupe vide disparaît, et son trait avec lui. Chaque entrée déclare son groupe ; le menu les range dans cet ordre quel que soit l’ordre écrit par la vue (`static/js/menu-order.js`, appelé par `sheets.js`). Un menu de choix (« Créer », les périodes de l’historique) ne déclare aucun groupe et garde son ordre écrit.
-- **États vides** : une bande, un titre condensé, une phrase qui dit quoi faire, les actions. Jamais d’écran vide sans issue.
+- **États vides** : un titre condensé, une phrase qui dit quoi faire, les actions. Jamais d’écran vide sans issue.
 - **Erreurs** : bandeau sur surface avec icône, message du serveur en français, « Réessayer ». Mac injoignable : bandeau persistant en haut de page.
 - **Toast qui attend un geste** (travail interrompu par un redémarrage) : le toast ordinaire (craie, texte `--ink`), une phrase qui dit ce qui s’est arrêté, l’action soulignée (« Relancer ») puis une croix à 0,72 d’opacité ; les deux gardent 44 px de cible sans épaissir le toast (55 px). Il ne part qu’au geste, n’est jamais chassé par les toasts ordinaires, et ne sert qu’à ce qui attend une réponse. Pendant le travail, il dit l’avancement avec sa seule croix, puis le résultat, qui part seul après 6 s.
-- **Chargement** : la bande qui défile et une phrase (« Le Mac interroge le catalogue… »).
+- **Chargement** : l’anneau indéterminé (`Ring`) et une phrase (« Le Mac interroge le catalogue… »).
 - **Progression d’un téléchargement** : anneau soleil autour de la pochette ou à droite de la rangée, puis lecture automatique.
 - **Musique sur l’iPhone** (hors ligne, iPhone, iPad et Android seulement) : le geste s’appelle « Mettre sur l’iPhone » (« Retirer de l’iPhone » pour défaire), icône téléphone, dans le ⋯ d’une collection et le menu d’un titre ; le libellé suit l’appareil. Une collection gardée porte la même icône au bout de sa ligne de détails, en `--ink-2`, avec « 3/4 » tant qu’elle n’y est pas entière. L’écran « Sur cet iPhone » reprend la colonne et les listes des réglages : la place prise et la place accordée (la jauge `.meter` de Réglages › Musique, partie gardée en soleil), le transfert en cours avec Pause ou Reprendre, une ligne par collection (pochette de 40 px, nom, taille, corbeille). **Aucun texte de consigne** : pas de paragraphe sur le hors ligne, Safari ni la veille du Mac (D7).
 - **Transfert arrêté** (décision D7) : quand un transfert vers l’appareil s’arrête sans qu’on l’ait demandé, l’écran « Sur cet iPhone » et la marque de la collection le disent au moment où ça arrive, d’une ligne d’état : « Transfert interrompu · 12 titres restants », un bouton « Reprendre », la jauge éteinte. La même phrase sert aux trois causes (le Mac ne répond plus, l’app a été suspendue par l’iPhone, un titre n’est pas venu), sans en nommer aucune. La marque d’une collection passe alors à l’icône d’alerte en `--danger-soft` avec ses « 3/4 ». Le Mac revenu, le transfert repart seul et l’état disparaît ; « Reprendre » rejoue les titres manquants et relance un flux muet. Un titre arrivé plus tard efface son échec. Le transfert vers l’iPhone n’apparaît jamais dans l’écran Téléchargements, qui suit ce que le Mac va chercher.
@@ -108,7 +116,7 @@ Sofia Sans Extra Condensed est auto-hébergée (`static/fonts/`, sous-ensembles 
 ## Ce qui est interdit dans ce système
 
 - Une couleur hors des jetons ; une encre pour décorer un élément qui n’identifie rien.
-- Plus d’une bande par objet ; une bande en motif répété.
+- Le motif des trois bandes, sous quelque forme que ce soit (trait, puce, chargement, en-tête).
 - Une ombre décorative ; un dégradé sur du texte ; un verre dépoli décoratif.
 - Un état de survol non protégé par `(hover: hover) and (pointer: fine)`.
 

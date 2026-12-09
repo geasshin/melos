@@ -5,7 +5,7 @@ import { html, useState, useEffect, useLayoutEffect, useRef } from './h.js';
 import { Icon } from './icons.js';
 import { ui, useStore, bumpLibrary, closeSheet, openSheet, toast, toastError } from './store.js';
 import { api } from './api.js';
-import { Cover, useApi, BusyLabel } from './ui.js';
+import { Artwork, Cover, useApi, BusyLabel } from './ui.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
 import * as actions from './actions.js';
@@ -384,7 +384,7 @@ function AddToPlaylist({ tracks }) {
       <${Item} icon="plus" label="Nouvelle playlist…" onClick=${() => setTimeout(() => openSheet('new-playlist', { tracks }), 0)} />
       ${editable.length > 0 && html`<div class="sep"></div>`}
       ${editable.map((p) => html`<button onClick=${() => { closeSheet(); actions.addToPlaylist(p.id, tracks, p.name); }}>
-        <${Cover} src=${p.image || (p.covers && p.covers[0])} title=${p.name} class="" />
+        <${Artwork} image=${p.image} covers=${p.covers} name=${p.name} />
         <span class="ellipsis">${p.name}</span><span class="count">${p.track_count}</span></button>`)}
     </div>
   </${Shell}>`;
