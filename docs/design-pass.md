@@ -588,3 +588,83 @@ Les jetons `--vermillon` et `--cobalt` disparaissent (ils ne servaient qu’aux 
 arrivent à la place des six encres de `fmt.js`. Le serveur ne change pas : la teinte des mix
 (`hue`) garde son usage. Le traitement 2 coûte les mêmes fichiers, supprime `bandFor` et les encres
 sans rien ajouter, et rend `hue` inutile côté client.
+
+## G7, temps 2 : ce qui est décidé (9 décembre 2026, soir)
+
+Aurélien a lu les planches et n’a retenu ni les trois logos ni les deux traitements tels quels. Le sujet
+se découpe par objet. Rien n’est appliqué à l’heure où cette section est écrite ; le travail se fait sur
+images d’abord, puis s’applique une fois qu’il a vu.
+
+### Pochette d’une playlist : la mosaïque de ses albums
+
+La pochette d’une playlist est la mosaïque des **quatre premiers albums** de la playlist, dans l’ordre
+où ils y sont entrés. Un morceau ajouté compte : le premier morceau d’un album le fait apparaître. Une
+playlist qui reçoit deux morceaux du même album n’en montre qu’une pochette.
+
+Le serveur fournit déjà la liste : `covers`, quatre URL de pochettes distinctes, triées par la première
+position de la playlist (`melos/playlists.py`, `playlist_json`). Aucune migration, aucune route
+nouvelle : c’est un travail de `static/`.
+
+Une partie du chemin existe : `Artwork` (`static/js/ui.js:260`) fait déjà une grille de deux sur deux
+au-delà de quatre pochettes, une seule pochette sinon, et retombe sur `Cover` sans image. Il manque les
+cas **deux** et **trois**, et surtout le branchement : la liste des playlists (`static/js/app.js:92`),
+la feuille d’ajout (`static/js/sheets.js:387`) et le panneau de droite lisent `covers[0]` au lieu de
+passer par `Artwork`. La mosaïque à deux doit se peindre en deux moitiés, la troisième case de la grille
+à trois prend l’encre de surface la plus sombre.
+
+Composition, à tenir partout où une pochette de playlist s’affiche (liste des playlists, accueil, barre
+de lecture, panneau de droite, en-tête de la page, iPhone comme Mac) :
+
+| Pochettes | Dessin |
+|---|---|
+| 4 | grille de deux sur deux, sans gouttière visible, coins arrondis de la pochette |
+| 3 | la même grille, la quatrième case prend l’encre de surface la plus sombre |
+| 2 | deux moitiés verticales |
+| 1 | la pochette seule, comme aujourd’hui |
+| 0 | la pochette de remplacement actuelle, **sans les bandes** : fond mat de la teinte de la collection, initiale en craie |
+
+La mosaïque doit rester lisible à 32 px (liste) comme à 400 px (en-tête). Une image de playlist posée à
+la main garde la priorité sur la mosaïque : `image` non vide l’emporte.
+
+### Jaquette d’un mix : la couleur reste, les bandes partent
+
+Aurélien : « on garde un peu cette couleur un peu pop », « cette espèce de couleur flash un peu vive »,
+un dessin exprès fait de « points, des cercles, des ronds ». Le numéro et « MIX » restent.
+
+- Un fond vif par mix, franc, différent du voisin : le quotidien, « En boucle », « Nouveautés » et
+  « Découverte » ne doivent pas se confondre dans une liste.
+- À la place des trois bandes, un dessin géométrique coloré (points, anneaux, disques), généré en SVG
+  dans la page, **déterministe** : le même mix donne le même dessin à chaque affichage, sinon la
+  pochette scintille au rechargement. La graine est l’identifiant du mix, jamais un tirage au hasard.
+- Le dessin tient à 32 px : les formes se simplifient quand la pochette rétrécit (container query ou
+  deux jeux de formes), plutôt que de devenir une bouillie.
+- Il ne s’applique qu’aux mixes déjà faits (quotidien, nouveautés, en boucle, découverte). Les playlists
+  d’Aurélien suivent la règle de la mosaïque, pas celle-ci.
+
+### En-tête d’une playlist
+
+Les deux traitements y font la même chose : mesuré sur `bandes-0` et `bandes-1`, 3 770 pixels changent,
+et ce sont les mêmes à 100 %. Il n’y a donc pas de choix à faire. L’en-tête perd ses bandes, le fond de
+la couleur de la collection reste en teinte mate, et le reste de la page ne bouge pas.
+
+### Logo : une onde qui se lit comme un M
+
+Les trois directions sont écartées. L’onde seule aussi, « on dirait un peu un Z en horizontal ». Ce qui
+est demandé : **une onde qui ressemble à un M**, lisible à 16 px comme à 512 px, en une seule encre,
+sans dégradé.
+
+Contraintes de forme : deux arches ou trois jambages, une seule épaisseur de trait, pas de fioriture,
+et une version simplifiée pour 16 px si le dessin détaillé s’y perd. Les planches montrent le logo sur
+trois fonds (craie, graphite, couleur du soleil), à 512, 128, 32 et 16 px, et dans une barre d’onglets
+de navigateur simulée.
+
+### Ce qui est attendu de l’agent
+
+1. Des planches, pas une application : deux ou trois variantes de jaquette de mix, la mosaïque de
+   playlist aux cinq cas, l’en-tête sans bandes, et trois tracés de logo. Captures sur les mêmes
+   écrans, aux mêmes largeurs, avant et après.
+2. Une recommandation par objet, en une phrase avec son prix.
+3. Rien qui reste dans le code servi tant qu’Aurélien n’a pas choisi.
+4. Une fois le choix fait : application, nettoyage de `bandFor` et des encres devenues inutiles,
+   régénération des icônes, `DESIGN.md` réécrit, `sw.js` incrémenté, référence de géométrie
+   régénérée et expliquée mesure par mesure.
