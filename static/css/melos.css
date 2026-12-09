@@ -441,7 +441,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 
 /* ------------------------------------------------------------------ mini-lecteur (mobile) */
 .mini { position: fixed; left: 8px; right: 8px; bottom: calc(var(--tabbar-h) + var(--safe-b) + 6px); z-index: 45; height: var(--mini-h); border-radius: var(--r-lg);
-  background: #232428; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: var(--s-6); align-items: center; padding: 0 var(--s-3) 0 var(--s-4); box-shadow: var(--shadow-float); overflow: hidden; }
+  background: #232428; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto auto; gap: var(--s-6); align-items: center; padding: 0 var(--s-3) 0 var(--s-4); box-shadow: var(--shadow-float); overflow: hidden; }
 .mini .cover { width: 44px; border-radius: var(--r-sm); }
 .mini .txt { min-width: 0; display: grid; gap: 1px; }
 .mini .t { font: 600 14px/1.2 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -470,6 +470,11 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .np-art { margin-top: var(--s-8); width: 100%; aspect-ratio: 1; border-radius: var(--r-md); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
 .np-meta { margin-top: var(--s-9); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-6); }
 .np-meta .t { font: 700 23px/1.15 var(--ui); overflow-wrap: anywhere; }
+/* Le titre ouvre l’album du morceau : 44 px au doigt sans déplacer le texte, le padding élargit la
+   boîte vers le haut et la marge négative rend la hauteur prise ; vers le bas, elle s’arrête au ras
+   de la ligne artiste, sinon celle-ci reprendrait les six derniers pixels de la cible. Couleur et
+   graisse suivent .t, sans soulignement. */
+.np-meta .t a { display: block; padding: 15px 0 3px; margin: -15px 0 -3px; }
 .np-meta .s { font-size: 16px; color: var(--ink-2); margin-top: 3px; }
 .np-meta .s a { color: inherit; }
 .np-meta .txt { min-width: 0; }
