@@ -30,11 +30,12 @@ async (page) => {
     const r = document.querySelectorAll('.tracks .trow')[n];
     const b = r.querySelector('.icon-btn.heart');
     return {
-      muted: r.classList.contains('muted'),
+      muted: r.classList.contains('is-muted'),
       label: b ? b.getAttribute('aria-label') : null,
       iconPaths: b ? b.querySelectorAll('path').length : 0,
       title: r.querySelector('.t').textContent,
       opacity: getComputedStyle(r.querySelector('.t')).opacity,
+      color: getComputedStyle(r.querySelector('.t')).color,
     };
   }, n);
 
@@ -68,7 +69,11 @@ async (page) => {
   assert(after.muted, 'la ligne doit être masquée');
   assert(/Ne plus masquer/.test(after.label || ''), `libellé attendu « Ne plus masquer », reçu ${after.label}`);
   assert(after.iconPaths === 2, `cœur barré attendu (2 tracés), ${after.iconPaths}`);
-  assert(Number(after.opacity) < 0.7, `la ligne doit s’éteindre, opacité ${after.opacity}`);
+  // Le titre s’éteint par l’encre (ink-3, contraste mesuré par tests/test_contrast.py), pas par une
+  // opacité posée sur l’encre : deux réglages empilés le rendaient plus pâle qu’un titre absent.
+  assert(after.color !== before.color, `le titre masqué doit changer d’encre : ${after.color}`);
+  assert(after.color === 'rgb(133, 134, 142)', `encre attendue ink-3, reçue ${after.color}`);
+  assert(after.opacity === '1', `aucune opacité sur le titre, ${after.opacity}`);
   log.push({ step: 'masquer', after });
   await page.screenshot({ path: `${OUT}/album-masque.png`, clip: { x: 0, y: 0, width: 1280, height: 620 } });
 
@@ -102,7 +107,8 @@ async (page) => {
   const elsewhere = await page.evaluate(() => {
     const r = document.querySelector('.trow[data-track="1"]');
     if (!r) return null;
-    return { muted: r.classList.contains('muted'), mark: !!r.querySelector('.s .heart.muted'), opacity: getComputedStyle(r.querySelector('.t')).opacity };
+    return { muted: r.classList.contains('is-muted'), mark: !!r.querySelector('.s .heart.is-muted'),
+             color: getComputedStyle(r.querySelector('.t')).color };
   });
   assert(elsewhere, 'le titre masqué doit rester visible dans la bibliothèque');
   assert(elsewhere.muted && elsewhere.mark, `la bibliothèque doit montrer l’état masqué : ${JSON.stringify(elsewhere)}`);
@@ -112,7 +118,7 @@ async (page) => {
   // 6. Le geste se défait par le cœur barré de l’album.
   await mute(3, false);
   await openAlbum();
-  await page.evaluate(() => document.querySelector('.tracks .trow .icon-btn.heart.muted').click());
+  await page.evaluate(() => document.querySelector('.tracks .trow .icon-btn.heart.is-muted').click());
   await page.waitForTimeout(700);
   const restored = await row(0);
   assert(!restored.muted, 'le titre doit être remis dans les propositions');

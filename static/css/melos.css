@@ -982,9 +982,15 @@ button.lyr-line { cursor: pointer; }
    son cœur glissait de 6 px vers la droite. */
 .trow .heart-slot, .trow .more-slot { width: 40px; height: 40px; flex: none; }
 /* Masqué depuis l’album (décision du 9 décembre 2026) : la ligne s’éteint, le cœur barré reste net. */
-.trow.muted .idx, .trow.muted .art, .trow.muted .txt .t, .trow.muted .txt .s, .trow.muted .album { opacity: .45; }
+/* Un titre masqué s’éteint sans perdre sa lisibilité : une seule encre plus sourde (ink-3, mesurée
+   par tests/test_contrast.py), et la pochette atténuée. La classe s’appelle `is-muted` pour ne pas
+   percuter l’utilitaire `.muted` (encre ink-2), qui rendait le titre à 2,52:1, plus pâle qu’un titre
+   absent de la bibliothèque. */
+.trow.is-muted .idx, .trow.is-muted .txt .t, .trow.is-muted .txt .s, .trow.is-muted .album { color: var(--ink-3); }
+.trow.is-muted .art { opacity: .55; }
+.trow.is-muted:hover .txt .t, .trow.is-muted:hover .txt .s, .trow.is-muted:hover .album { color: var(--ink-3); }
 /* Partout ailleurs que dans l’album, le cœur barré se lit dans le sous-titre, à la place du cœur rose. */
-.trow .s .heart.muted { color: var(--ink-2); }
+.trow .s .heart.is-muted { color: var(--ink-3); }
 
 /* Mix : une découverte du catalogue pendant son téléchargement, l’anneau sur la pochette */
 .trow .art .art-ring { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink);

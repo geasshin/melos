@@ -38,7 +38,7 @@ function AlbumRow({ row, present, index, context, current, playing, onPlay, onLi
   if (row.track) {
     const track = row.track;
     const isCurrent = current && current.id === track.id;
-    return html`<div class=${'trow no-cover' + (isCurrent ? ' playing' : '') + (track.muted ? ' muted' : '')} role="button" tabindex="0"
+    return html`<div class=${'trow no-cover' + (isCurrent ? ' playing' : '') + (track.muted ? ' is-muted' : '')} role="button" tabindex="0"
         key=${'t' + track.id}
         onClick=${() => (isCurrent ? player.toggle() : onPlayTrack(track))}
         onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context }); }}>
@@ -52,7 +52,7 @@ function AlbumRow({ row, present, index, context, current, playing, onPlay, onLi
       </div>
       <div class="end">
         ${track.muted
-          ? html`<button class="icon-btn heart muted" aria-pressed="true"
+          ? html`<button class="icon-btn heart is-muted" aria-pressed="true"
               aria-label=${'Ne plus masquer ' + row.title}
               onClick=${(e) => { e.stopPropagation(); setMuted(track, false); }}>
               <${Icon} name="heart-off" />

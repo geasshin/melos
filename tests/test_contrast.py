@@ -158,6 +158,10 @@ COUPLES: list[dict] = [
     dict(key="focus/bg", fg="focus", bg="bg", min=3.0, where=":focus-visible (melos.css:84)"),
     dict(key="focus/surface", fg="focus", bg="surface", min=3.0, where="rangée survolée au clavier (melos.css:84, 270)"),
     dict(key="focus/raised", fg="focus", bg="raised", min=3.0, where="feuille au clavier (melos.css:84, 462)"),
+    # Titre masqué : une seule encre sourde, jamais une opacité posée sur une autre encre (la classe
+    # `muted` de la 0.4.11 percutait l’utilitaire `.muted` et donnait 2,52:1, mesuré le 9 décembre).
+    dict(key="ink-3/surface muted", fg="ink-3", bg="surface", min=4.5,
+         where=".trow.is-muted .txt .t (melos.css:989)"),
 ]
 
 
@@ -317,3 +321,21 @@ if __name__ == "__main__":  # lecture rapide du tableau sans pytest
     for couple in all_couples():
         fg, bg = compose(couple, tokens)
         print(f"{couple['key']:22s} {fg} sur {bg} {contrast(fg, bg):6.2f}  seuil {couple['min']}")
+
+
+def test_a_muted_row_does_not_stack_an_opacity_on_its_ink():
+    """Le titre masqué s’éteint par une encre (ink-3), pas par une opacité : deux réglages empilés
+    l’avaient rendu plus pâle qu’un titre absent de la bibliothèque. La classe porte `is-muted` pour ne
+    pas ramasser l’utilitaire `.muted`."""
+    css = CSS.read_text(encoding="utf-8")
+    assert ".trow.is-muted" in css
+    assert ".trow.muted" not in css
+    rules = [line for line in css.splitlines() if ".trow.is-muted" in line and "{" in line]
+    assert rules, "les règles du titre masqué ont disparu"
+    for rule in rules:
+        selector, body = rule.split("{", 1)
+        if "opacity" not in body:
+            continue
+        # Seule la pochette (une image, sans encre) peut s’atténuer : jamais le texte.
+        assert selector.strip().endswith(".art"), rule
+

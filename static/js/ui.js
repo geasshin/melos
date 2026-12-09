@@ -227,7 +227,7 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
         <span class="hover-play" aria-hidden="true"><${Icon} name=${isCurrent && now.playing ? 'pause' : 'play'} /></span>
       </span>`
     : html`<${RowArt} track=${track} playing=${isCurrent && now.playing} />`;
-  return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''} ${isCurrent ? 'playing' : ''} ${track.muted ? 'muted' : ''} ${rowClass}`} role="button" tabindex="0" data-track=${track.id} style=${rowStyle} ...${drag}
+  return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''} ${isCurrent ? 'playing' : ''} ${track.muted ? 'is-muted' : ''} ${rowClass}`} role="button" tabindex="0" data-track=${track.id} style=${rowStyle} ...${drag}
       onClick=${play} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }}
       onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context, ...menu }); }}
       onPointerDown=${startPress} onPointerUp=${endPress} onPointerCancel=${endPress} onPointerMove=${endPress}>
@@ -235,7 +235,7 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
     <div class="txt">
       <div class="t">${track.title}</div>
       <div class="s">
-        ${track.muted ? html`<span class="heart muted" title="Masqué"><${Icon} name="heart-off" /></span>`
+        ${track.muted ? html`<span class="heart is-muted" title="Masqué"><${Icon} name="heart-off" /></span>`
           : track.liked && html`<span class="heart" title="Liké"><${Icon} name="heart-fill" /></span>`}
         <span class="ellipsis">${track.artist_credit || track.artist}${!showAlbum || !track.album ? '' : html`<span class="hide-desktop"> · ${track.album}</span>`}</span>
       </div>
