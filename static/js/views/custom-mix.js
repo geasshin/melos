@@ -74,7 +74,6 @@ export function CustomMixView({ params }) {
     <div class=${'hero cmix-hero' + (empty ? ' is-empty' : '')}>
       <${Artwork} image=${mix.image} pictures=${mix.pictures} covers=${mix.covers} name=${mix.name} eager />
       <div class="info">
-        <div class="kind">Mon mix</div>
         <h1>${mix.name}</h1>
         <div class="meta"><${ArtistLine} artists=${mix.artists || []} />${empty ? '' : ' · ' + plural(data.tracks.length, 'titre', 'titres')}${mix.duration ? ' · ' + fmtTotal(mix.duration) : ''}<${KeptMark} kind="custom-mix" id=${mix.id} /></div>
         <div class="actions">

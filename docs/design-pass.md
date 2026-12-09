@@ -340,3 +340,23 @@ Le dernier défaut a été trouvé en route : la durée se recopiait dans le cha
 - **Un lien profond vers une section sans historique** (`#/reglages?s=lecture` ouvert à froid) : le retour de l’iPhone mène à l’Accueil, pas à la page d’entrée des Réglages, parce que `NavBar` donne `/` comme parent de toute route hors bibliothèque.
 - **Le volume nivelé (A10)** a son réglage serveur (`normalize_volume`) mais pas d’interrupteur : sa place est la section Lecture, une ligne de plus.
 - `static/sw.js` n’est pas touché : la version du cache monte à l’intégration.
+
+## Lecture à l’œil des routes (9 décembre 2026, lot `r5`)
+
+Bibliothèque fictive (`scripts/qa_library.py`, 32 titres), complétée sur le serveur d’essai par une playlist de 12 titres (« Route de nuit »), une playlist vide, un mix d’artistes (« Soirée calme ») et quinze écoutes ; serveur `--no-background --offline` sur 8870, WebKit. 36 routes, chacune en 402 × 874 (agent utilisateur d’iPhone, tactile) et en 1440 × 900, soit 72 captures lues une à une. « Avant » = `lot/r5` au départ (`388293c`), « après » = le commit qui porte la ligne. Captures avant/après dans `docs/captures/r5/` (pixels 1x, haut de page).
+
+### G5 : le surtitre des en-têtes disparaît, cadre et texte
+
+Mesuré avant : le libellé « Mix du jour » occupe 852 × 37 px de fond `rgb(23, 24, 27)` (`--surface`) au-dessus du titre de `#/mix/1` à 1440 px, de même « Playlist » sur `#/playlist/2` et « Mon mix » sur `#/mes-mix/1`. La cause : la règle `.kind { padding; background; box-shadow }` des cartes de genre de « Nouvelle playlist », retirées avec les playlists à règles (`eb062cb`) sans leur CSS, s’appliquait au libellé qui portait le même nom. Sur iPhone le libellé était déjà masqué page par page (`views-extra.css`).
+
+| Écran | Ce qu’on voit | Ce qu’on veut | Capture |
+|---|---|---|---|
+| Mix du jour (`#/mix/1`), Mac | « MIX DU JOUR » dans un rectangle gris au-dessus du titre | Plus rien au-dessus du titre | `r5/g5-d-mix_1.png` |
+| Playlist (`#/playlist/2`), Mac | « PLAYLIST » dans le même rectangle | Plus rien | `r5/g5-d-playlist_2.png` |
+| Mix d’artistes (`#/mes-mix/1`), Mac | « MON MIX » dans le même rectangle | Plus rien | `r5/g5-d-mes_mix_1.png` |
+| Aperçu d’un import Spotify, Mac et iPhone | « FICHIER CSV » (ou « Lien public », « API Spotify ») au-dessus du nom : le mode de lecture, donc le mécanisme | Plus rien au-dessus du nom ; le propriétaire de la playlist, quand le service le donne, passe en tête de la ligne de détails (« Nom · 3 titres lus ») | `r5/g5-d-import_spotify.png` |
+| Bilan (`#/bilan`) et mois (`#/mois`), vues dormantes (H6) | « TON ANNÉE », « TON MOIS » dans le rectangle | Plus rien ; le titre (« 2026 », « Décembre ») reste seul | `r5/g5-d-bilan.png`, `r5/g5-d-mois.png` |
+
+**Aucune exception gardée.** Les seuls surtitres restants étaient ceux-ci ; aucun ne portait une information introuvable ailleurs. Le type d’une sortie de catalogue (Album, Single, EP) ne s’affichait pas en surtitre : il vit dans les tuiles de la discographie, où il reste.
+
+Le CSS mort des cartes de genre part avec `.hero .kind` et `.rec-head .kind` ; les quatre `display: none` de `views-extra.css` qui masquaient le libellé sur iPhone n’ont plus d’objet. `tests/test_header_surtitle.py` refuse le retour d’une classe `kind` dans une vue comme d’une règle `.kind` dans une feuille (mutation : surtitre remis dans `mix.js` et règle `.hero .kind` remise, les deux tests échouent ; restaurés, ils passent). Les parcours `qa_flow_playlist.js` et `qa_flow_mix.js` vérifient l’absence de surtitre ; `qa_flow_library.js` lit la ligne de détails au lieu du surtitre.

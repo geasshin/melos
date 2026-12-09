@@ -34,7 +34,6 @@ export function MixView({ params }) {
         <div class="band"><i></i><i></i><i></i></div>
       </div>
       <div class="info">
-        <div class="kind">Mix du jour</div>
         <h1>${mix.name}</h1>
         <div class="meta">${mix.subtitle ? mix.subtitle + ' · ' : ''}${plural(data.tracks.length, 'titre', 'titres')}${mix.duration ? ' · ' + fmtTotal(mix.duration) : ''}<${KeptMark} kind="mix" id=${mix.id} /></div>
         <div class="actions">

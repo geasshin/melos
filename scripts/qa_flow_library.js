@@ -85,7 +85,7 @@ async (page) => {
   await p.waitForSelector('input[type=file]', { state: 'attached' });
   await p.setInputFiles('input[type=file]', CSV);
   await p.waitForSelector('.pick', { timeout: 15000 });
-  const preview = await p.evaluate(() => ({ items: document.querySelectorAll('.pick').length, kind: document.querySelector('.hero .kind').textContent, title: document.querySelector('.hero h1').textContent }));
+  const preview = await p.evaluate(() => ({ items: document.querySelectorAll('.pick').length, meta: document.querySelector('.hero .meta').textContent, title: document.querySelector('.hero h1').textContent }));
   await p.screenshot({ path: `${OUT}/flow-spotify-csv.png` });
   await p.click('.stickybar button:has-text("Importer")');
   await p.waitForFunction(() => location.hash.startsWith('#/playlist/'), null, { timeout: 10000 });
@@ -106,7 +106,7 @@ async (page) => {
   await p.fill('input[inputmode=url]', 'https://open.spotify.com/playlist/3cEYpjA9oz9GiPac4AsH4n?si=test');
   await p.click('button:has-text("Lire la playlist")');
   await p.waitForSelector('.pick', { timeout: 15000 });
-  const embed = await p.evaluate(() => ({ items: document.querySelectorAll('.pick').length, kind: document.querySelector('.hero .kind').textContent,
+  const embed = await p.evaluate(() => ({ items: document.querySelectorAll('.pick').length, meta: document.querySelector('.hero .meta').textContent,
     first: document.querySelector('.pick .t').textContent, name: document.querySelector('.hero h1').textContent }));
   await p.screenshot({ path: `${OUT}/flow-spotify-embed.png` });
   log.push({ step: 'spotify-lien', embed });
