@@ -34,7 +34,8 @@ async (page) => {
   await p.waitForFunction(() => location.hash.startsWith('#/playlist/'), null, { timeout: 8000 });
   const pid = Number(p.url().split('/').pop());
   await p.waitForFunction(() => document.querySelector('.hero h1'), null, { timeout: 8000 });
-  const created = await p.evaluate(() => ({ title: document.querySelector('.hero h1').textContent, rows: document.querySelectorAll('.trow').length, kind: document.querySelector('.hero .kind').textContent }));
+  const created = await p.evaluate(() => ({ title: document.querySelector('.hero h1').textContent, rows: document.querySelectorAll('.trow').length, surtitle: !!document.querySelector('.hero .kind') }));
+  assert(!created.surtitle, 'la playlist neuve porte encore un surtitre (G5)');
   assert(created.title === NAME, `la playlist ouverte s’appelle « ${created.title} »`);
   assert(created.rows === 0, `la playlist neuve montre déjà ${created.rows} titre(s)`);
   log.push({ step: 'creation', id: pid, ...created });

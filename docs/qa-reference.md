@@ -186,3 +186,17 @@ avec une autre sélection. Le lendemain d’un enregistrement, la comparaison si
 8 décembre à 0 h 07, 32 lignes sont devenues 27. Pour trancher, remesure sans tes modifications
 (`git stash -u`, mesure, `git stash pop`) : si les mêmes écarts reviennent, ils viennent du jour, et la
 référence se réenregistre avec `--record --force`.
+
+## Le navigateur aussi
+
+La référence se capture dans le navigateur par défaut de `playwright-cli` (Chromium), ouvert par
+`playwright-cli -s=<s> open about:blank` sans `--browser`. Une session ouverte en `--browser webkit`
+dessine une barre de défilement de 12 px : toute page plus haute que la fenêtre perd 12 px de largeur
+(`.app`, `.main`, `.view`, `footer.bar`, 1 440 → 1 428) et la comparaison signale près de 80 écarts
+sans qu’aucun code n’ait bougé (mesuré le 9 décembre 2026, lot `r5`). WebKit y ajoute en console
+l’interruption de `PUT /api/player` au `pagehide` de chaque rechargement. Les captures d’écran à lire
+(`qa_capture.js`) se font en WebKit ; la référence de géométrie, en Chromium.
+
+Réenregistrée le 9 décembre 2026 (lot `r5`) : les seuls écarts étaient le mix du jour (32 lignes au
+lieu de 27, la sélection change chaque jour) et `/bilan` (−21 px, surtitre « Ton année » retiré par G5),
+puis une seconde capture a rendu « Aucun écart : 40 mesures identiques ».

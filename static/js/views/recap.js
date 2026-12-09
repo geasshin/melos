@@ -150,7 +150,7 @@ export function RecapView() {
 
   return html`<div class="recap">
     <div class="rec-head">
-      <div><div class="kind">Ton année</div><h1>${annee}</h1></div>
+      <h1>${annee}</h1>
       <button class="icon-btn" aria-label="Partager le résumé" onClick=${partager}><${Icon} name="share" /></button>
     </div>
     ${period.partial && html`<p class="muted small">Année en cours : ${period.days_covered} jours comptés.</p>`}

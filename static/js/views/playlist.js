@@ -104,7 +104,6 @@ export function PlaylistView({ params }) {
     <div class=${'hero pl-hero' + (empty ? ' is-empty' : '')}>
       <${Artwork} image=${playlist.image} covers=${playlist.covers} name=${playlist.name} eager />
       <div class="info">
-        ${!radar && html`<div class="kind">Playlist</div>`}
         <h1>${playlist.name}</h1>
         <${Band} seed=${playlist.name} />
         <div class="meta">${plural(playlist.track_count, 'titre', 'titres')}${playlist.duration ? ' · ' + fmtTotal(playlist.duration) : ''}<${KeptMark} kind="playlist" id=${playlist.id} /></div>

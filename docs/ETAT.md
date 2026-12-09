@@ -1,6 +1,6 @@
 # État de Melos
 
-Dernière mise à jour : 8 décembre 2026 ; la dernière version publiée est la 0.4.1, les lignes « non publié » attendent la suivante. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
+Dernière mise à jour : 9 décembre 2026 ; la dernière version publiée est la 0.4.2, les lignes « non publié » attendent la suivante. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
 
 ## Ce qui marche
 
@@ -198,3 +198,24 @@ Preuves : 26 parcours verts sur le code final (Chromium et WebKit, iPhone et Mac
 Non fait dans ce lot : la référence de géométrie (`qa_reference.js` + `qa_compare.py`) et les 48 captures (`qa_capture.js`) n’ont pas été rejouées, faute de temps ; une seule ligne d’interface est née (« Lecture interrompue », visible seulement après un refus).
 
 Limites et à voir sur l’iPhone réel : un refus de `play()` sans geste par Safari n’est que simulé ; une vraie veille du Mac (capot fermé) et le tailnet qui se rebranche au réveil ne sont pas mesurés ; au lancement pendant le sommeil, le lecteur et les vues attendent encore jusqu’à 15 s le délai des requêtes avant de passer à ce que l’appareil garde ; un arrêt de 3 s au réveil sur un titre gardé a été vu une fois sur deux essais du cas « seul titre gardé » en Chromium, non reproduit ensuite.
+
+## Lecture à l’œil de l’interface (R5, G5, 9 décembre 2026, branche `lot/r5`, non publié)
+
+36 routes lues une à une en 402 × 874 et 1 440 × 900 (72 captures, bibliothèque fictive), chaque constat recontrôlé par une mesure DOM. Ce qui change à l’écran :
+
+| Où | Avant | Maintenant |
+|---|---|---|
+| Mix du jour, playlist, mix d’artistes (Mac) | un rectangle gris « MIX DU JOUR », « PLAYLIST », « MON MIX » au-dessus du titre | plus rien au-dessus du titre (G5), sur aucune page |
+| Aperçu d’un import Spotify | « FICHIER CSV » au-dessus du nom | le nom seul ; le propriétaire de la playlist passe dans la ligne de détails |
+| Barre latérale (Mac) | filet de Téléchargements plus court que celui des playlists | les deux filets d’un bord à l’autre |
+| Bibliothèque › Playlists | « Radar · 0 titre » sous « Radar » | « 0 titre » |
+| Sur cet iPhone | « Place accordée » décalée de 14 px sous sa ligne | serrée comme les autres lignes |
+| Recherche, ronds d’artistes | « Brume Électri… » | le nom entier, sur deux lignes au besoin |
+| Tous les boutons, iPhone | 40 px de cible | 44 px, dessin inchangé |
+| Radar et mix d’artistes vides, iPhone | état vide calé à gauche sous un en-tête centré | centré |
+| Réglages › Réseau | « Ouvre une de ces adresses » pour une seule adresse | « Ouvre cette adresse » |
+| Paragraphes d’aide | un mot seul en fin de paragraphe (« que ce soit. ») | lignes équilibrées |
+
+Preuves : `tests/test_header_surtitle.py` et `tests/test_touch_targets.py` (une mutation chacun, vue rouge puis verte) ; `scripts/qa_capture.js` sur 36 routes × 2 tailles sans débordement ni erreur JavaScript (seul le 503 du catalogue coupé, attendu hors ligne) ; référence de géométrie : seuls écarts le mix du jour (date) et `/bilan` (−21 px, G5), réenregistrée puis reconfirmée sans écart. Détail et captures avant/après : `docs/design-pass.md` § « Lecture à l’œil des routes », `docs/captures/r5/`.
+
+Pas appliqué : les pages larges (G6) attendent un choix entre trois directions montrées en planches (`docs/captures/r5/g6/`). À voir sur l’iPhone réel : la cible de 44 px des boutons se mesure ici par `elementFromPoint` dans WebKit émulé, pas au doigt.

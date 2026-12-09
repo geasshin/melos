@@ -7,8 +7,6 @@ import { Cover, Loader, BusyLabel } from '../ui.js';
 import { navigate } from '../router.js';
 import { fmtTime, plural } from '../fmt.js';
 
-const SOURCE = { embed: 'Lien public', api: 'API Spotify', csv: 'Fichier CSV' };
-
 function Preview({ data, onReset }) {
   const [sel, setSel] = useState(() => new Set(data.items.filter((i) => !i.in_library).map((i) => i.index)));
   const [name, setName] = useState(data.name || 'Import Spotify');
@@ -34,9 +32,8 @@ function Preview({ data, onReset }) {
     <div class="hero compact">
       <${Cover} src=${data.cover} title=${data.name} eager />
       <div class="info">
-        <div class="kind">${SOURCE[data.source] || 'Import'}${data.owner ? ' · ' + data.owner : ''}</div>
         <h1>${data.name || 'Playlist'}</h1>
-        <div class="meta">${plural(data.items.length, 'titre lu', 'titres lus')}${data.total && data.total > data.items.length ? ` sur ${data.total}` : ''}${owned ? ` · ${owned} déjà dans ta bibliothèque` : ''}</div>
+        <div class="meta">${data.owner ? data.owner + ' · ' : ''}${plural(data.items.length, 'titre lu', 'titres lus')}${data.total && data.total > data.items.length ? ` sur ${data.total}` : ''}${owned ? ` · ${owned} déjà dans ta bibliothèque` : ''}</div>
       </div>
     </div>
     ${(data.notes || []).map((n) => html`<div class="notice warn"><${Icon} name="info" /><div>${n}</div><span></span></div>`)}

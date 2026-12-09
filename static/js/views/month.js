@@ -36,7 +36,6 @@ export function MonthView({ params }) {
 
   // Les flèches partagent la ligne du titre : alignées sur lui, pas sur le bloc étiquette + titre.
   const head = html`<div class="rec-head month-head">
-    <div class="kind">Ton mois</div>
     <div class="month-title"><h1>${titre}</h1>
     <div class="rec-nav">
       <a class="icon-btn solid" href=${link('/mois/' + prev)} aria-label=${'Mois précédent : ' + MOIS[Number(prev.slice(5)) - 1]}><${Icon} name="chevron-left" /></a>

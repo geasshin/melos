@@ -4,7 +4,9 @@
 async (page) => {
   const BASE = 'http://127.0.0.1:8777';
   const OUT = '/Users/aurelientrouble/.hermes/profiles/promethee/cache/scratch/melos-ui5/shots';
-  const ROUTES = '/,/recherche,/recherche?q=PNL,/bibliotheque,/bibliotheque/albums,/bibliotheque/artistes,/bibliotheque/playlists,/album/5,/artiste/1,/playlist/1,/radar,/mois,/decouvertes,/telechargements,/reglages,/reglages?s=musique,/reglages?s=lecture,/reglages?s=reseau,/reglages?s=application,/reglages?s=avance,/import-spotify,/fichiers,/bilan,/appareil'.split(',');
+  const ROUTES = '/,/recherche,/recherche?q=lune,/bibliotheque,/bibliotheque/albums,/bibliotheque/artistes,/bibliotheque/playlists,/bibliotheque?artiste=8,/album/5,/album/1,/artiste/1,/artiste/5,/playlist/1,/mix/1,/mix/4,/mix/5,/radar,/mois,/decouvertes,/telechargements,/reglages,/reglages?s=musique,/reglages?s=lecture,/reglages?s=reseau,/reglages?s=application,/reglages?s=avance,/import-spotify,/file,/historique,/sauvegarde,/fichiers,/bilan,/appareil'.split(',');
+  // Avec une playlist, une playlist vide et un mix d’artistes créés à la main (lot R5), ajouter :
+  // /playlist/2, /playlist/3, /mes-mix/1.
   // 402 × 874 : l’iPhone 17 d’Aurélien, en PWA. Pour un contrôle à 390 × 844, ajoute « s:390x844 ».
   const SIZES = 'm:402x874,d:1440x900'.split(',').map((s) => {
     const [name, dim] = s.split(':'); const [w, h] = dim.split('x').map(Number); return { name, w, h };
@@ -21,7 +23,14 @@ async (page) => {
     const errors = [];
     p.on('pageerror', (e) => errors.push(String(e)));
     p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    // Un changement d’ancre garde la vue montée quand le chemin ne change pas : `/recherche` puis
+    // `/recherche?q=…` montrait encore la recherche vide. On passe alors par l’accueil, sans recharger
+    // la page (un rechargement par route interrompt l’enregistrement du lecteur et pollue la console).
+    let prev = null;
     for (const route of ROUTES) {
+      const path = route.split('?')[0];
+      if (path === prev) { await p.goto(`${BASE}/?dev#/`); await p.waitForTimeout(300); }
+      prev = path;
       await p.goto(`${BASE}/?dev#${route}`);
       await p.waitForTimeout(1300);
       const m = await p.evaluate(() => ({

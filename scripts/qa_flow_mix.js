@@ -25,7 +25,8 @@ async (page) => {
   await p.click('.mixcard >> nth=0');
   await p.waitForFunction(() => location.hash.startsWith('#/mix/'), null, { timeout: 8000 });
   await p.waitForFunction(() => document.querySelectorAll('.trow').length > 0, null, { timeout: 8000 });
-  const view = await p.evaluate(() => ({ title: document.querySelector('.hero h1').textContent, rows: document.querySelectorAll('.trow').length, context: document.querySelector('.hero .kind').textContent }));
+  const view = await p.evaluate(() => ({ title: document.querySelector('.hero h1').textContent, rows: document.querySelectorAll('.trow').length, surtitle: !!document.querySelector('.hero .kind') }));
+  assert(!view.surtitle, 'la page du mix porte encore un surtitre (G5)');
   assert(view.title === cards[0].name, `la page ouverte est « ${view.title} », pas « ${cards[0].name} »`);
   assert(view.rows === expected.length, `la page montre ${view.rows} titres, le mix en compte ${expected.length}`);
 

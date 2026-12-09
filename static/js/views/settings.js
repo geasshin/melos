@@ -205,7 +205,7 @@ function NetworkPage({ s, reload }) {
     </${Group}>
     <${Group} title="Sur l’iPhone">
       <div class="li col">
-        <div class="s set-lead">Ouvre une de ces adresses dans Safari, puis Partager › Sur l’écran d’accueil.</div>
+        <div class="s set-lead">${shown.length > 1 ? 'Ouvre une de ces adresses' : 'Ouvre cette adresse'} dans Safari, puis Partager › Sur l’écran d’accueil.</div>
         <div class="set-phone">
           ${phoneUrl && html`<${QR} text=${phoneUrl} />`}
           <div class="set-addr">

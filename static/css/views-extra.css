@@ -2,7 +2,7 @@
    Chargée par app.js après melos.css. Aucune valeur propre : tout vient des jetons (DESIGN.md). */
 
 /* ------------------------------------------------------------------ communs */
-.view-lead { padding: 0 var(--gutter) var(--s-7); color: var(--ink-2); font-size: var(--t-md); line-height: 1.5; max-width: 68ch; }
+.view-lead { padding: 0 var(--gutter) var(--s-7); color: var(--ink-2); font-size: var(--t-md); line-height: 1.5; max-width: 68ch; text-wrap: pretty; }
 .view-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); padding: 0 var(--gutter) var(--s-10); }
 .view-count { margin-left: auto; font-size: var(--t-md); }
 .section.flush { padding: 0; }
@@ -190,29 +190,32 @@ button.cover-action:active { transform: scale(.92); }
   .album-hero .actions .icon-btn, .artist-hero .actions .follow-btn, .pl-hero .actions .add-btn, .cmix-hero .actions .hero-shuffle { grid-column: 1; justify-self: end; }
   .album-hero .actions .play-btn, .artist-hero .actions .play-btn, .pl-hero .actions .play-btn, .cmix-hero .actions .play-btn { grid-column: 2; margin: 0; }
   .album-hero .actions .hero-more, .artist-hero .actions .hero-more, .pl-hero .actions .hero-more, .cmix-hero .actions .hero-more { grid-column: 3; justify-self: start; }
-  /* Mix d’artistes : ni étiquette « Mon mix » ; vide, le ⋯ reste seul, au centre, sous les artistes. */
-  .cmix-hero .kind { display: none; }
+  /* Mix d’artistes vide : le ⋯ reste seul, au centre, sous les artistes. */
   .cmix-hero.is-empty .actions .hero-more { grid-column: 2; justify-self: center; }
   .artist-hero .actions.artist-actions .follow-btn { order: 0; margin: 0; }
   /* Les deux cases autour du play pèsent le même poids : le + perd son aplat. */
   .pl-hero .actions .add-btn { background: none; color: var(--ink-2); }
-  /* Playlist : la pochette porte l’encre ; ni étiquette, ni bande sous le titre, ni bande dans l’état vide.
+  /* Playlist : la pochette porte l’encre ; ni bande sous le titre, ni bande dans l’état vide.
      Vide, l’en-tête ne garde que la pochette et le nom : l’état vide porte l’action et le ⋯. */
-  .pl-hero .kind, .pl-hero > .info > .band, .pl-hero ~ .empty .band { display: none; }
+  .pl-hero > .info > .band, .pl-hero ~ .empty .band { display: none; }
   .pl-hero.is-empty .meta, .pl-hero.is-empty .actions { display: none; }
   .pl-hero ~ .empty { justify-items: center; text-align: center; margin: 0 auto; padding-top: var(--s-10); }
   .pl-hero ~ .empty .actions { justify-content: center; align-items: center; }
+  /* Radar et mix d’artistes : l’en-tête est centré, son état vide aussi (il restait calé à gauche,
+     sous un en-tête centré). */
+  .radar-hero ~ .empty, .cmix-hero ~ .empty { justify-items: center; text-align: center; margin: 0 auto; }
+  .radar-hero ~ .empty .actions, .cmix-hero ~ .empty .actions { justify-content: center; }
   /* La ligne des titres likés quitte son encadré : une ligne de liste, sur la gouttière. */
   .list.artist-lib { margin: 0 0 var(--s-6); background: none; border-radius: 0; }
   .artist-lib .li { padding: var(--s-5) var(--gutter); }
 
   /* Mix et radar : la même règle d’un seul axe que l’album et la playlist, sinon deux écrans
-     voisins se lisent de deux façons (titre centré ici, calé à gauche là). Ni étiquette ni bande sous le
+     voisins se lisent de deux façons (titre centré ici, calé à gauche là). Pas de bande sous le
      titre ; le play au centre, l’action secondaire à sa gauche, la file d’attente du mix à sa droite.
      Le bouton du radar porte un libellé trop long pour une case : il passe dessous, centré. */
   .mixhero, .radar-hero { justify-items: center; }
   .mixhero > .info, .radar-hero > .info { width: 100%; justify-items: center; text-align: center; gap: var(--s-3); }
-  .mixhero .kind, .radar-hero > .info > .band { display: none; }
+  .radar-hero > .info > .band { display: none; }
   .mixhero .actions, .radar-hero .actions {
     display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: var(--s-8);
     row-gap: var(--s-6); width: 100%; margin-top: var(--s-6); }
@@ -287,6 +290,10 @@ button.cover-action:active { transform: scale(.92); }
 .dev-open { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: var(--s-6); min-width: 0; color: var(--ink); }
 .dev-open .cover { width: 40px; border-radius: var(--r-xs); }
 .dev-meter { margin-top: var(--s-5); }
+/* La ligne de place est une colonne : sans ce réglage, l’écart de la grille (12 px) s’ajoutait entre le
+   titre et « Place accordée », quand les autres lignes les serrent à 2 px. La jauge garde ses 22 px. */
+.dev-space { row-gap: 0; }
+.dev-space .dev-meter { margin-top: calc(var(--s-5) + var(--s-6)); }
 .dev-transfer .btn svg { width: var(--t-lg); height: var(--t-lg); }
 /* Interrompu : la jauge s’éteint (elle ne joue plus), la ligne garde l’encre du texte. */
 .dev-transfer.halted .meter i { background: var(--ink-3); }
