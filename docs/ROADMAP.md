@@ -980,6 +980,13 @@ d’écoutes, seulement une liste ordonnée : la position est le seul signal. Il
 figée « 1, 4 et 7 » (le 2, 3 ou 5 vaut autant), mais **trois à cinq titres par artiste**, pris dans les
 dix premiers avec un décalage déterministe par artiste et par semaine, de sorte que deux artistes ne
 servent pas les mêmes rangs et qu’une même semaine ne rejoue pas la précédente.
+
+**Troisième précision : la majorité aux artistes qu’il ne connaît pas, et deux titres au plus chez eux.**
+La part est inversée : **70 % de la sélection** vient d’artistes qu’il n’a jamais aimés, **30 %**
+d’artistes qu’il aime déjà, pour des titres qu’il n’a pas encore aimés. Le plafond dépend de la famille :
+chez un artiste inconnu, **jamais plus de deux titres** ; chez un artiste aimé, trois à cinq, et pas à
+chaque semaine, les titres se gardent d’une Découverte à l’autre. Aucune règle de rang figé : trois à
+cinq titres pris parmi les dix premiers, décalage déterministe par artiste et par semaine.
 proposée puis retirée par lui : rien à ajouter dans l’interface.
 
 **Décision du 9 décembre 2026 (soir) : le bloc des titres aimés d’une fiche artiste perd ses titres.**
