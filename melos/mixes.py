@@ -189,7 +189,9 @@ def _snapshot(app, day: str) -> dict:
     now = datetime.now(timezone.utc)
     since_added = _iso(now - timedelta(days=AFFINITY_DAYS))
     with app.db() as conn:
-        tracks = models.query_tracks(conn, order="t.id")
+        # Un titre masqué ne compte nulle part : ni dans les réserves, ni dans la taille du mix, ni
+        # dans « Nouveautés » et « En boucle », qui lisent la même photographie.
+        tracks = [t for t in models.query_tracks(conn, order="t.id") if not t.get("muted")]
         liked_at = {r["id"]: r["liked_at"] for r in conn.execute("SELECT id, liked_at FROM tracks").fetchall()}
         artists = {r["id"]: dict(r) for r in conn.execute(
             "SELECT id, name, name_key, deezer_id FROM artists").fetchall()}

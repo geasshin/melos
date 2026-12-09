@@ -104,6 +104,18 @@ export async function likeArtist(artistId, liked) {
   catch (err) { toastError(err); return null; }
 }
 
+// Masquer un titre le retire des propositions (mix, découverte, lecture au hasard) et le fait
+// sauter quand on lance l’album ; il reste dans la bibliothèque et se joue si on clique sa ligne.
+export async function setMuted(track, muted) {
+  try {
+    const res = await api.post(`/api/tracks/${track.id}/mute`, { muted });
+    player.patchTrack(track.id, { muted });
+    bumpLibrary();
+    toast(muted ? 'Titre masqué' : 'Titre remis dans les propositions');
+    return res;
+  } catch (err) { toastError(err); return null; }
+}
+
 export function trackMenu(track, extra = {}) { openSheet('track', { track, ...extra }); }
 
 // Créer, d’un geste : le + de la barre du bas (iPhone) et de la barre latérale (Mac). L’import d’une

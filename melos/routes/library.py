@@ -71,6 +71,14 @@ def like_track(req):
     return library.set_like(req.app, req.params["track_id"], liked)
 
 
+@route("POST", "/api/tracks/<int:track_id>/mute")
+def mute_track(req):
+    muted = req.json().get("muted")
+    if not isinstance(muted, bool):
+        raise HttpError(422, "Indique si le morceau est masqué (muted: true ou false).", "invalid_muted")
+    return library.set_muted(req.app, req.params["track_id"], muted)
+
+
 @route("POST", "/api/tracks/delete")
 def delete_tracks(req):
     """Suppression groupée : mêmes règles fichier par fichier que la suppression d'un seul titre."""

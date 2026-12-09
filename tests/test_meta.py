@@ -21,7 +21,7 @@ from melos import covers, custom_mixes, db, health, library
 
 TRACK_KEYS = {
     "id", "title", "artist", "artist_id", "artist_credit", "album", "album_id", "track_no",
-    "disc_no", "year", "duration", "cover", "liked", "source", "yt_id", "play_count",
+    "disc_no", "year", "duration", "cover", "liked", "muted", "source", "yt_id", "play_count",
     "added_at", "last_played_at", "stream", "deletable", "gain",
 }
 

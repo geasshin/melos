@@ -981,6 +981,9 @@ button.lyr-line { cursor: pointer; }
    durée se décalent de ligne en ligne : une ligne absente ou sans fichier n'a pas le bouton « options », et
    son cœur glissait de 6 px vers la droite. */
 .trow .heart-slot, .trow .more-slot { width: 40px; height: 40px; flex: none; }
+/* Masqué depuis l’album (décision du 9 décembre 2026) : la ligne s’éteint, le cœur barré reste net. */
+.trow.muted .idx, .trow.muted .txt .t, .trow.muted .txt .s { opacity: .45; }
+.trow.muted .icon-btn.heart.muted { opacity: 1; }
 
 /* Mix : une découverte du catalogue pendant son téléchargement, l’anneau sur la pochette */
 .trow .art .art-ring { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink);

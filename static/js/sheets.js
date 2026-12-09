@@ -203,6 +203,7 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex, anchor }) 
       track.album_id && { group: 'go', icon: 'disc', label: 'Aller à l’album', onClick: () => navigate('/album/' + track.album_id) },
       track.id && { group: 'go', icon: 'lyrics', label: 'Paroles', onClick: () => setTimeout(() => showLyrics(track), 0) },
       track.id && { group: 'edit', icon: 'edit', label: 'Corriger les informations', onClick: () => setTimeout(() => openSheet('edit-track', { track }), 0) },
+      track.id && { group: 'edit', icon: track.muted ? 'heart' : 'heart-off', label: track.muted ? 'Ne plus masquer ce titre' : 'Masquer ce titre', onClick: () => actions.setMuted(track, !track.muted) },
       { group: 'edit', icon: track.liked ? 'heart-fill' : 'heart', label: track.liked ? 'Retirer de la bibliothèque' : 'Liker', onClick: () => actions.setLike(track, !track.liked) },
       playlistId && playlistEditable && { group: 'edit', icon: 'close', label: 'Retirer de cette playlist', onClick: () => actions.removeFromPlaylist(playlistId, track) },
       { group: 'danger', icon: 'trash', label: 'Supprimer de la bibliothèque…', danger: true, onClick: () => setTimeout(() => openSheet('delete-track', { track }), 0) },

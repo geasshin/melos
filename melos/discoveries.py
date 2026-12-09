@@ -302,6 +302,7 @@ def _rediscoveries(app, seeds: list[dict], blocked_pairs: set, blocked_isrcs: se
             "FROM tracks t JOIN artists ar ON ar.id = t.artist_id "
             "LEFT JOIN albums al ON al.id = t.album_id "
             f"WHERE t.artist_id IN ({marks}) AND COALESCE(t.liked, 0) = 0 "
+            "AND COALESCE(t.muted, 0) = 0 "
             "AND t.play_count BETWEEN 1 AND ? "
             "AND COALESCE(t.added_at, t.last_played_at) < ? ORDER BY t.id",
             (*artist_ids, LIBRARY_MAX_PLAYS, cutoff)).fetchall()

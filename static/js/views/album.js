@@ -12,12 +12,12 @@ import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
 import { link, navigate } from '../router.js';
 import { albumFacts, fmtTime, fmtTotal, plural } from '../fmt.js';
-import { setLike, trackMenu } from '../actions.js';
+import { setLike, setMuted, trackMenu } from '../actions.js';
 import { keepTrack, likeAlbum, listenAlbum, waitForJob } from './deezer-album.js';
 import { panelMenuItem } from '../panel.js';
 
 // Une ligne : possédée, elle se joue et s’aime ; manquante, le clic l’écoute et le cœur la garde.
-function AlbumRow({ row, present, index, context, current, playing, onPlay, onLike }) {
+function AlbumRow({ row, present, index, context, current, playing, onPlay, onLike, onPlayTrack }) {
   const [busy, setBusy] = useState(false);
   const [kept, setKept] = useState(false);
   // Sans le Mac, un titre qui n’est pas sur l’appareil se grise et ne propose rien.
@@ -38,9 +38,9 @@ function AlbumRow({ row, present, index, context, current, playing, onPlay, onLi
   if (row.track) {
     const track = row.track;
     const isCurrent = current && current.id === track.id;
-    return html`<div class=${'trow no-cover' + (isCurrent ? ' playing' : '')} role="button" tabindex="0"
+    return html`<div class=${'trow no-cover' + (isCurrent ? ' playing' : '') + (track.muted ? ' muted' : '')} role="button" tabindex="0"
         key=${'t' + track.id}
-        onClick=${() => (isCurrent ? player.toggle() : player.playList(present, index, context))}
+        onClick=${() => (isCurrent ? player.toggle() : onPlayTrack(track))}
         onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context }); }}>
       <span class="idx">
         ${isCurrent ? html`<${Icon} name=${playing ? 'pause' : 'play'} />` : html`<span class="n">${row.position}</span>`}
@@ -51,11 +51,17 @@ function AlbumRow({ row, present, index, context, current, playing, onPlay, onLi
         <div class="s"><span class="ellipsis">${row.artist || ''}</span></div>
       </div>
       <div class="end">
-        <button class=${'icon-btn heart' + (row.liked ? ' liked' : '')}
-          aria-label=${row.liked ? 'Retirer de la bibliothèque' : 'Garder dans la bibliothèque'} aria-pressed=${row.liked}
-          onClick=${(e) => { e.stopPropagation(); setLike(track, !row.liked); }}>
-          <${Icon} name=${row.liked ? 'heart-fill' : 'heart'} />
-        </button>
+        ${track.muted
+          ? html`<button class="icon-btn heart muted" aria-pressed="true"
+              aria-label=${'Ne plus masquer ' + row.title}
+              onClick=${(e) => { e.stopPropagation(); setMuted(track, false); }}>
+              <${Icon} name="heart-off" />
+            </button>`
+          : html`<button class=${'icon-btn heart' + (row.liked ? ' liked' : '')}
+              aria-label=${row.liked ? 'Retirer de la bibliothèque' : 'Garder dans la bibliothèque'} aria-pressed=${row.liked}
+              onClick=${(e) => { e.stopPropagation(); setLike(track, !row.liked); }}>
+              <${Icon} name=${row.liked ? 'heart-fill' : 'heart'} />
+            </button>`}
         <span class="dur">${fmtTime(row.duration || track.duration)}</span>
         <button aria-haspopup="menu" class="icon-btn more" aria-label=${'Options pour ' + row.title}
           onClick=${(e) => { e.stopPropagation(); trackMenu(track, { context }); }}><${Icon} name="more" /></button>
@@ -105,13 +111,21 @@ export function AlbumView({ params }) {
   const { data, error, loading, reload } = useApi(`/api/albums/${params.id}/tracklist`, { offline: () => localAlbum(params.id) });
   const artistId = data && data.album && data.album.artist_id;
   const more = useApi(artistId ? `/api/artists/${artistId}` : null);
-  const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing, current: s.current }));
+  // Le lecteur ne tient pas de `current` : le titre en cours est la tête de la file à l’index.
+  const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing, current: s.queue[s.index] || null }));
   const [likeBusy, setLikeBusy] = useState(false);
   const coverInput = useRef(null);
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
   const { album, rows } = data;
   const present = rows.filter((r) => r.track && !r.away).map((r) => r.track);
+  // Masqué : le titre quitte les propositions et l’album le saute, mais sa ligne reste jouable.
+  const playable = present.filter((t) => !t.muted);
+  const queue = playable.length ? playable : present;
+  const playTrack = (track) => {
+    const list = track.muted ? [track, ...playable.filter((t) => t.id !== track.id)] : queue;
+    player.playList(list, Math.max(0, list.findIndex((t) => t.id === track.id)), context);
+  };
   const context = { type: 'album', id: album.id, name: album.title };
   const isThis = ctx.c && ctx.c.type === 'album' && ctx.c.id === album.id;
   const others = more.data ? (more.data.albums || []).filter((a) => a.id !== album.id) : [];
@@ -156,7 +170,7 @@ export function AlbumView({ params }) {
   const listen = () => {
     if (isThis) { player.toggle(); return; }
     if (missing > 0 && data.deezer_id) { listenAlbum(data.deezer_id).finally(reload); return; }
-    player.playList(present, 0, context);
+    player.playList(queue, 0, context);
   };
 
   // Une image choisie sur l’appareil devient la pochette de l’album, et la garde.
@@ -172,9 +186,9 @@ export function AlbumView({ params }) {
   };
 
   const menu = () => openSheet('menu', { title: album.title, items: [
-    { group: 'play', icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(present, context) },
-    { group: 'play', icon: 'play-next', label: 'Lire ensuite', onClick: () => player.addNext(present) },
-    { group: 'play', icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(present) },
+    { group: 'play', icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(queue, context) },
+    { group: 'play', icon: 'play-next', label: 'Lire ensuite', onClick: () => player.addNext(queue) },
+    { group: 'play', icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(queue) },
     { group: 'play', icon: 'list-plus', label: 'Ajouter à une playlist…', onClick: () => setTimeout(() => openSheet('add-to-playlist', { tracks: present }), 0) },
     keepMenuItem({ kind: 'album', id: album.id, name: album.title, cover: album.cover, tracks: present, payload: data, offline: data.offline }),
     { group: 'go', icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + album.artist_id) },
@@ -228,7 +242,7 @@ export function AlbumView({ params }) {
       return html`<${AlbumRow} key=${row.track ? 't' + row.track.id : 'm' + row.position + row.title}
         row=${{ ...row, artist: album.artist }} present=${present} index=${at} context=${context}
         current=${ctx.current} playing=${isThis && ctx.playing} onPlay=${playMissing}
-        onLike=${likeMissing} />`;
+        onPlayTrack=${playTrack} onLike=${likeMissing} />`;
     })}</div>
     ${facts && html`<p class="tracks-foot hide-desktop">${facts}</p>`}
     ${others.length > 0 && html`<div class="spacer lg"></div><${Section} title=${'Plus de ' + album.artist}>
