@@ -736,7 +736,8 @@ et 60 entrées, par parts : un tiers de titres écoutés ces quatorze jours, qu�
 aussi ; un quart de titres aimés écoutés trois fois ou plus, mais pas depuis soixante jours ; un quart
 de titres entamés une ou deux fois et de titres jamais écoutés d’un artiste aimé dont moins de la moitié
 des titres a été écoutée ; un sixième de découvertes du catalogue (artistes liés, jamais un titre de la
-sélection de la semaine), aucune sans réseau. Une part courte se complète par ce que les autres parts
+sélection de la semaine), aucune sans réseau ; une bibliothèque trop petite pour remplir sa part
+garde les découvertes au sixième du mix réellement tiré (20 titres : 4 découvertes). Une part courte se complète par ce que les autres parts
 n’ont pas pris, puis par les meilleurs titres libres. Les titres de « Nouveautés » sont laissés de côté
 quand la bibliothèque a de quoi remplir les deux mix, jamais sinon. Moins de 6 titres libres : pas de
 mix quotidien. Les deux premières entrées sont des titres familiers,

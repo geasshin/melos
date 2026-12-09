@@ -227,6 +227,36 @@ def test_small_library_takes_what_there_is_and_borrows_nothing(app, tmp_path):
     assert sorted(_entries(app, daily)) == sorted(loop + rest), "le mix prend toute la bibliothèque"
 
 
+def test_a_small_connected_library_keeps_discoveries_to_a_sixth(app, tmp_path):
+    """Audit du 9 décembre, constat 13 : vingt titres, tous écoutés, réseau ouvert. Le quotidien
+    reprend les vingt, et les découvertes restent un sixième du mix tiré (4 sur 24), pas le sixième
+    de la taille visée (8 sur 28, 29 %)."""
+    ids = [_add(app, tmp_path, f"Art {i % 4}", f"Petit {i}", added_days=90) for i in range(20)]
+    for i, track_id in enumerate(ids):
+        _plays(app, track_id, 1 + i % 3, days_ago=5)
+    with app.db() as conn:
+        seeds = []
+        for n, row in enumerate(conn.execute("SELECT id FROM artists ORDER BY id").fetchall()):
+            conn.execute("UPDATE artists SET deezer_id = ? WHERE id = ?", (100 + n, row[0]))
+            seeds.append(100 + n)
+    app.config.network = True
+    app.deezer = _catalog(seeds)
+
+    detail = mixes.mix_detail(app, _mixes(app)["daily"]["id"])
+    assert sorted(t["id"] for t in detail["tracks"]) == sorted(ids)
+    assert len(detail["catalog"]) == 4
+    positions = [e["position"] for e in detail["catalog"]]
+    assert all(b - a > 1 for a, b in zip(positions, positions[1:])), "deux découvertes ne se suivent pas"
+
+
+def test_discovery_count_is_a_sixth_of_the_mix_drawn():
+    assert mixes._discovery_count(37, 8) == 8      # taille visée remplie (45) : le quota entier
+    assert mixes._discovery_count(50, 10) == 10    # 60 entrées
+    assert mixes._discovery_count(20, 8) == 4      # 4 sur 24
+    assert mixes._discovery_count(6, 8) == 1       # 1 sur 7
+    assert mixes._discovery_count(20, 0) == 0      # sans réseau, aucune
+
+
 def test_a_brand_new_library_still_has_a_daily_mix(app, tmp_path):
     # Bibliothèque toute neuve : « Nouveautés » la tient entière. Le quotidien ne s'abstient plus, il
     # reprend ces titres : c'était le cas réel d'Aurélien le 9 décembre (68 titres, tous de moins de

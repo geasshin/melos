@@ -32,7 +32,8 @@ Rules (décision D9 du 9 décembre 2026, docs/ROADMAP.md):
                    with a liked track already played) of whom less than half the tracks were played;
     1/6 discovery  catalogue tracks from discoveries.daily_candidates (the affinity artists and
                    their related artists), never one of the week's « Découverte » selection; none
-                   without network.
+                   without network. A library too small to fill its share keeps the discoveries to
+                   a sixth of the mix actually drawn (20 library tracks: 4 discoveries, not 8).
   Size: two and a half hours at the library's average duration, between 40 and 60 entries. A short
   share is filled by the fallback ladder: first what the other pools did not take, then the best
   remaining library tracks (liked, played, artist affinity). « En boucle » and the daily mix share
@@ -367,6 +368,19 @@ def _daily_quotas(size: int) -> dict[str, int]:
             "explore": size - rotation - neglected - discovery}
 
 
+def _discovery_count(library_count: int, quota: int) -> int:
+    """Le nombre de découvertes que tient un mix de `library_count` titres de la bibliothèque.
+
+    La part reste un sixième du mix réellement tiré, arrondi comme le quota : sur une petite
+    bibliothèque, le sixième se compte sur ce qu'elle remplit, pas sur la taille visée. Une
+    bibliothèque qui remplit sa part rend le quota entier.
+    """
+    count = max(0, quota)
+    while count and count > round((library_count + count) / 6):
+        count -= 1
+    return count
+
+
 def _daily_pools(snap: dict, excluded: set[int]) -> dict[str, list[dict]]:
     """Range chaque titre libre dans une seule réserve, dans l'ordre des parts.
 
@@ -487,6 +501,8 @@ def _daily_tracks(snap: dict, excluded: set[int], catalog_pool: list[dict]) -> l
 
     if len(picked) < DAILY_MIN_LIBRARY:
         return []
+    # Une bibliothèque qui n'a pas rempli sa part ne laisse pas les découvertes dépasser le sixième.
+    catalog = catalog[:_discovery_count(len(picked), quotas["discovery"])]
     return _daily_order(picked, catalog, recent_plays, rng)
 
 
