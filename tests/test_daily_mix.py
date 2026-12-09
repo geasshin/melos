@@ -91,7 +91,7 @@ def _fixture(app, tmp_path, network: bool = True) -> dict[str, list[int]]:
 
     for track_id in add("loop", 30):            # trois écoutes cette quinzaine : « En boucle » les prend
         _plays(app, track_id, 3)
-    for track_id in add("rotation", 20):        # une écoute cette quinzaine : ce qui tourne, hors En boucle
+    for track_id in add("rotation", 20):        # une écoute cette quinzaine : ce qui tourne aussi
         _plays(app, track_id, 1)
     for track_id in add("neglected", 20):       # aimés, souvent écoutés, plus rien depuis trois mois
         _history(app, track_id, 5, 90)
@@ -147,7 +147,7 @@ def test_daily_mix_respects_its_shares(app, tmp_path):
     catalog = [e for e in entries if isinstance(e, dict)]
     library = [e for e in entries if not isinstance(e, dict)]
     counts = {
-        "rotation": sum(1 for i in library if i in groups["rotation"]),
+        "rotation": sum(1 for i in library if i in groups["rotation"] or i in groups["loop"]),
         "neglected": sum(1 for i in library if i in groups["neglected"]),
         "explore": sum(1 for i in library if i in groups["started"] or i in groups["unplayed"]),
         "discovery": len(catalog),
@@ -159,7 +159,7 @@ def test_daily_mix_respects_its_shares(app, tmp_path):
     assert sum(counts.values()) == SIZE, "chaque entrée relève d'une part, rien ne vient de l'échelle de repli"
 
 
-def test_daily_mix_never_shares_a_track_with_the_three_other_mixes(app, tmp_path):
+def test_daily_mix_shares_en_boucle_but_not_nouveautes_nor_the_weeks_discoveries(app, tmp_path):
     groups = _fixture(app, tmp_path)
     found = _mixes(app)
     entries = _entries(app, found["daily"])
@@ -172,16 +172,15 @@ def test_daily_mix_never_shares_a_track_with_the_three_other_mixes(app, tmp_path
     # D10 : « Nouveautés » prend aussi les trente derniers ajouts, donc au moins le groupe récent du décor.
     assert loop == set(groups["loop"]) and recent >= set(groups["recent"]) and selection
 
-    assert not library & loop, "un titre d'« En boucle » dans le mix quotidien"
+    # Décision du 9 décembre : ce qui tourne ces jours-ci est dans les deux mix, par nature.
+    assert library & loop, "aucun titre d'« En boucle » dans le tiers « ce qui tourne »"
     assert not library & recent, "un titre de « Nouveautés » dans le mix quotidien"
     assert not catalog & {_pair(item) for item in selection}, "une découverte de la semaine reprise"
-    # La part « ce qui tourne » existe bel et bien : elle se sert hors d'En boucle, pas nulle part.
-    assert library & set(groups["rotation"])
 
 
 def test_daily_mix_order_starts_familiar_and_spaces_discoveries(app, tmp_path):
     groups = _fixture(app, tmp_path)
-    familiar = set(groups["rotation"]) | set(groups["neglected"])
+    familiar = set(groups["loop"]) | set(groups["rotation"]) | set(groups["neglected"])
     # Sept jours : un titre familier en tête par hasard ne suffit pas à passer (26 sur 37 le sont).
     for day in range(1, 8):
         entries = _entries(app, _mixes(app, f"2026-12-{day:02d}")["daily"])
@@ -211,7 +210,7 @@ def test_without_network_the_library_fills_the_discovery_share(app, tmp_path):
     found = _mixes(app)
     entries = _entries(app, found["daily"])
     assert len(entries) == SIZE and not [e for e in entries if isinstance(e, dict)]
-    assert not set(entries) & (set(groups["loop"]) | set(groups["recent"]))
+    assert not set(entries) & set(groups["recent"])
 
 
 def test_small_library_takes_what_there_is_and_borrows_nothing(app, tmp_path):
@@ -220,12 +219,12 @@ def test_small_library_takes_what_there_is_and_borrows_nothing(app, tmp_path):
         _plays(app, track_id, 2)
     rest = [_add(app, tmp_path, f"Petit {i % 3}", f"Reste {i}") for i in range(12)]
     found = _mixes(app)
-    # Les vingt titres sont neufs : « Nouveautés » les tient tous. Le quotidien les reprend (la
-    # bibliothèque n'a pas de quoi remplir les deux), mais jamais un titre d'« En boucle ».
+    # Les vingt titres sont neufs : « Nouveautés » les tient tous, et la bibliothèque n'a pas de quoi
+    # remplir les deux. Le quotidien reprend tout, titres d'« En boucle » compris.
     assert set(found) == {"daily", "loop", "recent"}
     daily = found["daily"]
     assert daily["name"] == "Mix quotidien"
-    assert sorted(_entries(app, daily)) == sorted(rest), "le mix prend ce qu'il reste, rien d'En boucle"
+    assert sorted(_entries(app, daily)) == sorted(loop + rest), "le mix prend toute la bibliothèque"
 
 
 def test_a_brand_new_library_still_has_a_daily_mix(app, tmp_path):
@@ -238,13 +237,30 @@ def test_a_brand_new_library_still_has_a_daily_mix(app, tmp_path):
     assert set(_entries(app, found["daily"])) <= set(ids)
 
 
-def test_no_daily_mix_when_en_boucle_holds_the_whole_library(app, tmp_path):
-    # « En boucle » ne cède jamais un titre au quotidien : s'il tient tout, le quotidien s'abstient.
+def test_nouveautes_stay_out_when_the_library_can_fill_both(app, tmp_path):
+    # Six ajouts d'hier, écoutés cette quinzaine : sans la règle, le tiers « ce qui tourne » les
+    # prendrait tous. La bibliothèque a soixante-dix titres plus anciens, de quoi remplir le quotidien.
+    old = [_add(app, tmp_path, f"Ancien {i % 5}", f"Ancien {i}", added_days=90) for i in range(70)]
+    for track_id in old:
+        _history(app, track_id, 1, 70)
+    new = [_add(app, tmp_path, f"Ancien {i % 5}", f"Neuf {i}", added_days=1) for i in range(6)]
+    for track_id in new:
+        _plays(app, track_id, 1)
+    app.config.network = False
+    found = {m["kind"]: m for m in mixes.generate(app, DAY, force=True)}
+    assert set(new) <= set(_entries(app, found["recent"]))
+    daily = set(_entries(app, found["daily"]))
+    assert daily and not daily & set(new), "un titre de « Nouveautés » dans le mix quotidien"
+
+
+def test_a_daily_mix_even_when_en_boucle_holds_the_whole_library(app, tmp_path):
+    # « En boucle » et le quotidien partagent leurs titres : s'il tient tout, le quotidien les reprend.
     ids = [_add(app, tmp_path, f"Vieux {i % 2}", f"Vieux {i}", added_days=90) for i in range(8)]
     for track_id in ids:
         _plays(app, track_id, 3)
-    kinds = [m["kind"] for m in mixes.generate(app, DAY, force=True)]
-    assert "daily" not in kinds and "loop" in kinds
+    found = {m["kind"]: m for m in mixes.generate(app, DAY, force=True)}
+    assert {"daily", "loop"} <= set(found)
+    assert set(_entries(app, found["daily"])) == set(ids)
 
 
 def test_mixes_drawn_by_the_old_code_are_redrawn(app, tmp_path):

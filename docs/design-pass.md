@@ -381,6 +381,8 @@ Chaque constat de l’outil de vision a été recontrôlé par une mesure DOM av
 
 ### G6 : les pages larges, trois directions à choisir sur les images
 
+**Tranché par Aurélien le 9 décembre 2026 : aucune des trois.** La construction actuelle reste. B est écarté parce que Deezer ne donne qu’une photo par artiste, et un bandeau fait de l’avatar flouté derrière lui-même ne vaut pas une bannière. Le vide à droite de l’en-tête reçoit les titres aimés de l’artiste : chantier G8 de `docs/ROADMAP.md`. Les planches ci-dessous restent comme trace.
+
 **Rien n’est appliqué dans le code servi.** Les trois directions sont posées au moment de la capture (feuille de style et un élément de fond injectés par Playwright, script gardé dans `docs/captures/r5/g6/variantes.js`), sur la bibliothèque fictive, en WebKit, à 1 280 × 800, 1 440 × 900 et 1 920 × 1 080, sur la fiche artiste, l’album, la playlist et le mix du jour.
 
 **Mesure de départ, à 1 920 px** : l’en-tête finit à 57 % de la largeur sur la fiche artiste (x = 1 093), à 49 % sur l’album et à 50 % sur la playlist, quand les lignes de titres vont jusqu’à 98 % (x = 1 876). Rien ne borne la page : `.main` s’arrête à 1 400 px plus la barre latérale, et l’en-tête est un bloc calé à gauche.
@@ -401,7 +403,7 @@ Captures pleine taille à 1 920 px des quatre versions : `r5/g6/1920/`. Deux ré
 
 | Question | État mesuré | Ce qui se décide |
 |---|---|---|
-| G6, pages larges | Voir ci-dessus, planches `r5/g6/` | A, B ou C |
+| G6, pages larges | Voir ci-dessus, planches `r5/g6/` | Tranché le 9 décembre : aucune, voir G8 |
 | Le `+` d’une playlist sur Mac | Sur Mac, « Ajouter des titres » garde un aplat `--raised` (44 px, x = 608) quand ses voisins (aléatoire, réordonner, ⋯) n’en ont pas ; sur iPhone, l’aplat a déjà été retiré pour que les deux cases autour du play pèsent le même poids | Garder l’aplat sur Mac (il désigne l’action principale après la lecture) ou l’aligner sur l’iPhone |
 
 ## Vu à la lecture, laissé hors de ce lot

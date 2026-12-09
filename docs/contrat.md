@@ -714,13 +714,14 @@ Un seul « Mix quotidien » depuis D9 (9 décembre 2026) : créneau 1, `kind: "d
 `seed_artist_id: null`, nom fixe. Les créneaux 2 et 3 (« Mix quotidien 2 » et 3) et le 5
 (« Redécouvertes », `kind: "rediscover"`) n’existent plus ; un jour tiré par l’ancien code est retiré
 à la première lecture. Le mix vise deux heures et demie à la durée moyenne de la bibliothèque, entre 40
-et 60 entrées, par parts : un tiers de titres écoutés ces quatorze jours, jamais un titre d’« En
-boucle » ; un quart de titres aimés écoutés trois fois ou plus, mais pas depuis soixante jours ; un quart
+et 60 entrées, par parts : un tiers de titres écoutés ces quatorze jours, qu’« En boucle » peut tenir
+aussi ; un quart de titres aimés écoutés trois fois ou plus, mais pas depuis soixante jours ; un quart
 de titres entamés une ou deux fois et de titres jamais écoutés d’un artiste aimé dont moins de la moitié
 des titres a été écoutée ; un sixième de découvertes du catalogue (artistes liés, jamais un titre de la
 sélection de la semaine), aucune sans réseau. Une part courte se complète par ce que les autres parts
-n’ont pas pris, puis par les meilleurs titres libres ; jamais par un titre d’un autre mix du jour.
-Moins de 6 titres libres : pas de mix quotidien. Les deux premières entrées sont des titres familiers,
+n’ont pas pris, puis par les meilleurs titres libres. Les titres de « Nouveautés » sont laissés de côté
+quand la bibliothèque a de quoi remplir les deux mix, jamais sinon. Moins de 6 titres libres : pas de
+mix quotidien. Les deux premières entrées sont des titres familiers,
 deux découvertes ne se suivent jamais. Tirage figé par la date (`random.Random("<jour>:1")`).
 
 Le mix « Découverte » (D11, 9 décembre 2026) : créneau 7, `kind: "discovery"`, nom fixe, sous-titre fait

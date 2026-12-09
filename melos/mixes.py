@@ -25,7 +25,7 @@ Rules (décision D9 du 9 décembre 2026, docs/ROADMAP.md):
   off and nothing stored, empty catalogue): no slot. A day already drawn without it gets it on the next
   read as soon as the week's selection is stored, without touching the network.
 - Slot 1 « Mix quotidien » (kind 'daily'), a single blend of the library, by shares of its size:
-    1/3 rotation   tracks played these last 14 days, never one that « En boucle » holds;
+    1/3 rotation   tracks played these last 14 days; « En boucle » shares them, by nature;
     1/4 neglected  liked tracks played three times or more, not played for 60 days;
     1/4 explore    tracks started once or twice, and never-played tracks of a liked artist (an artist
                    with a liked track already played) of whom less than half the tracks were played;
@@ -33,7 +33,8 @@ Rules (décision D9 du 9 décembre 2026, docs/ROADMAP.md):
                    the week's « Découverte » selection; none without network.
   Size: two and a half hours at the library's average duration, between 40 and 60 entries. A short
   share is filled by the fallback ladder: first what the other pools did not take, then the best
-  remaining library tracks (liked, played, artist affinity). Never a track of "En boucle"; the tracks of
+  remaining library tracks (liked, played, artist affinity). « En boucle » and the daily mix share
+  tracks freely (decision of 9 December: what turns these days is in both); the tracks of
   "Nouveautés" are left aside only when the library has enough to fill both (a brand-new library sits
   entirely in "Nouveautés"). Fewer than 6 library tracks
   left: no daily mix. The two first entries are familiar (played these two weeks, or three times
@@ -505,14 +506,13 @@ def _plan(snap: dict, catalog_pool: list[dict] | None = None) -> list[dict]:
         others.append(_plan_row(LOOP_SLOT, "loop", "En boucle",
                                 "Les plus écoutés des quatorze derniers jours", None, snap["loop"]))
 
-    # « En boucle » ne partage jamais un titre avec le quotidien : c'est le double emploi qu'Aurélien a
-    # nommé. « Nouveautés » ne le prive de ses titres que si la bibliothèque a de quoi remplir les deux :
-    # une bibliothèque toute neuve est entière dans « Nouveautés » (ses 68 titres réels, le 9 décembre),
-    # et l'exclure laissait l'utilisateur sans mix quotidien pendant un mois.
-    loop_ids = {i for plan in others if plan["kind"] == "loop" for i in plan["track_ids"] if isinstance(i, int)}
+    # « En boucle » et le quotidien partagent librement leurs titres : le tiers « ce qui tourne » est par
+    # nature dans les deux (décision d'Aurélien, 9 décembre). « Nouveautés » ne prive le quotidien de ses
+    # titres que si la bibliothèque a de quoi remplir les deux : une bibliothèque toute neuve est entière
+    # dans « Nouveautés » (ses 68 titres réels, le 9 décembre).
     recent_ids = {i for plan in others if plan["kind"] == "recent" for i in plan["track_ids"] if isinstance(i, int)}
-    free = sum(1 for t in snap["tracks"] if t["id"] not in loop_ids and t["id"] not in recent_ids)
-    excluded = loop_ids | recent_ids if free >= _daily_size(snap["tracks"]) else loop_ids
+    free = sum(1 for t in snap["tracks"] if t["id"] not in recent_ids)
+    excluded = recent_ids if free >= _daily_size(snap["tracks"]) else set()
     daily = _daily_tracks(snap, excluded, catalog_pool or [])
     if not daily:
         return others
