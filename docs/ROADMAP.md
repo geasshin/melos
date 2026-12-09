@@ -912,12 +912,31 @@ tranché les six questions posées après l’audit.
 - **Réglages › Réseau garde son texte.** Il nomme Tailscale et donne la consigne d’installation :
   exception assumée à la règle d’interface, comme l’import Spotify. Rien à corriger.
 
-**Reste à trancher : un titre importé retiré de la bibliothèque.** Le fichier importé n’est jamais
-supprimé (invariant du projet), et les mix lisent tous les titres de la base, pas seulement les aimés,
-sinon les écoutes de passage n’existeraient pas. Un titre importé qu’on retire de la bibliothèque
-garde donc sa ligne et continue d’être proposé, sans fin. A : retiré de la bibliothèque, il sort aussi
-des propositions, le fichier reste et le clic le joue encore. B : il expire au bout de la rétention
-comme une écoute de passage. C : ne rien changer. Recommandation : A.
+**Décision du 10 décembre 2026 : retirer de la bibliothèque sort le titre des propositions (option A).**
+« Retirer de la bibliothèque » veut dire la même chose que pour un titre téléchargé : le titre quitte
+la bibliothèque et cesse d’être proposé, dans les quatre mix comme dans la découverte et les mix
+d’artistes. Il redevient visible si on l’aime à nouveau. Le fichier importé reste où il est, sur le
+disque d’Aurélien, et Melos n’y touche pas : l’invariant tient.
+
+Ce qu’il faut ajouter pour ça : la base ne sait pas distinguer un titre **retiré** d’un titre **jamais
+aimé**, et les deux valent aujourd’hui `liked = 0`. Or les écoutes de passage, jamais aimées, doivent
+continuer d’alimenter les mix. D’où une colonne `dismissed_at`, posée par le geste de retrait, effacée
+par un like, et lue par les mix : migration de schéma 18, petite et réversible.
+
+**Copier les fichiers importés dans le dossier de Melos : écarté, et pourquoi.** Aurélien a proposé de
+copier chaque fichier importé dans `~/Music/Melos`, pour que le retrait supprime une copie que Melos
+possède. L’idée a été examinée et écartée pour trois raisons. Elle double l’espace disque de toute
+importation, alors que la bibliothèque importée peut peser des dizaines de gigaoctets. Elle crée deux
+vérités, et le fichier qu’il modifie ou déplace n’est plus celui que Melos joue. Et elle ne sert à rien
+au but visé : l’option A fait déjà disparaître le titre de l’application, fichier intact, sans risque de
+supprimer quoi que ce soit. Elle garde un intérêt, la robustesse quand le dossier d’origine est
+débranché, et se reproposera le jour où Melos devra posséder ses fichiers, pas avant.
+
+**La fiche catalogue reprend le dessin de la page album (décision du 10 décembre 2026).** La fiche
+catalogue (`#/disque/<id>`, l’album d’un artiste qu’on ne possède pas encore) a été oubliée quand la
+page album a été refaite. Elle garde le sous-titre « Dans tes titres aimés » avec sa coche, l’ordre de
+colonnes inverse et ses rangées qui sautent de 44 px. Elle s’aligne sur la page album : même ordre,
+même sous-titre, et les éléments d’un autre temps disparaissent.
 
 **Restant de l’audit, sans décision, à corriger ensemble** (mesuré, non corrigé) : la file commune qui
 n’est pas commune quand la fenêtre du Mac reste ouverte ; un album ou une playlist mis sur l’iPhone qui
