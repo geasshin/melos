@@ -1,5 +1,5 @@
 """Les icônes de Melos, depuis une seule géométrie : le logo « égaliseur » (G7, choisi par Aurélien le
-9 décembre 2026), cinq barres posées sur une ligne dont les sommets dessinent un M, craie sur le fond sombre.
+9 décembre 2026), cinq barres posées sur une ligne dont les sommets dessinent un M, noir sur une couleur vive.
 
 Écrit les sources SVG dans `static/icons/` ; `scripts/render_icons.js` (playwright-cli) les rend en PNG.
 Bibliothèque standard seulement.
@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "static" / "icons"
 SRC = OUT / "src"
 
-BG = "#0F1012"     # le fond de l’app (choix d’Aurélien, 9 décembre 2026 : fond sombre, signe blanc)
-INK = "#F1F0EC"    # la craie, le blanc de l’app
+BG = "#1ED760"     # la couleur du logo, même valeur que --logo dans static/css/melos.css
+INK = "#141518"    # le signe, noir
 
 # Le signe dans une boîte de 100 : (x du centre, haut) de chaque barre, pied commun, largeur.
 BARS = [(20, 18), (35, 34), (50, 52), (65, 34), (80, 18)]
@@ -70,10 +70,7 @@ def main() -> None:
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs>'
             '<filter id="sh" x="-10%" y="-10%" width="120%" height="125%">'
             '<feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity=".32"/></filter></defs>'
-            # Un liseré clair à peine visible : la tuile sombre se détache d’un Dock sombre.
-            f'<path d="{squircle(100, 100, 824)}" fill="{BG}" filter="url(#sh)"/>'
-            f'<path d="{squircle(102, 102, 820)}" fill="none" stroke="#FFFFFF" stroke-opacity=".1" stroke-width="4"/>'
-            f'{placed(.6, 824, 100, 100)}</svg>'),
+            f'<path d="{squircle(100, 100, 824)}" fill="{BG}" filter="url(#sh)"/>{placed(.6, 824, 100, 100)}</svg>'),
         # La marque à côté du mot Melos (app.js, home.js) : le signe seul, l’encre suit le CSS.
         SRC / "sign.svg": f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 64 64">{sign("currentColor")}</svg>',
     }

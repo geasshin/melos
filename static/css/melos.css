@@ -29,6 +29,7 @@
   --ink-3: #85868e;
   --ink-inv: #111214;
   /* Encres des bandes */
+  --logo: #1ed760;      /* le fond du logo et des icônes, même valeur que BG de scripts/make_icons.py */
   --vermillon: #ff5b3a;
   --soleil: #ffc83d;
   --cobalt: #3e63ff;
@@ -132,9 +133,9 @@ input, textarea, select { font: inherit; font-size: 16px; color: inherit; }
   .topbar:has(> .back) > :not(.back):not(.page-title) { order: 1; margin-left: auto; }
 }
 .wordmark { display: inline-flex; align-items: center; gap: var(--s-5); font: 900 28px/1 var(--cond); letter-spacing: .02em; text-transform: uppercase; }
-/* La marque : le signe de l’icône seul, en craie sur le fond de l’app (l’icône est la même tuile sombre). */
-.mark { width: 30px; height: 30px; color: var(--ink); display: grid; place-items: center; flex: none; }
-.mark svg { width: 100%; height: 100%; fill: currentColor; }
+/* La marque : la tuile de l’icône en petit, le signe noir à 62 % de son côté, sur la couleur du logo. */
+.mark { width: 30px; height: 30px; border-radius: 7px; background: var(--logo); color: #141518; display: grid; place-items: center; flex: none; }
+.mark svg { width: 62%; height: 62%; fill: currentColor; }
 
 .section { padding: 0 var(--gutter); margin-bottom: var(--s-10); }
 /* Respiration entre deux blocs d’une même page, sans titre : deux hauteurs seulement. */
@@ -806,19 +807,12 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 @media (prefers-reduced-motion: reduce) { .nav-title { transform: none; } }
 
 /* Mac : deux flèches compactes à côté du mot Melos, dans la barre latérale qui ne défile pas. */
-/* L’en-tête de la barre latérale (bureau) : le logo seul au centre, sans le nom, une flèche de chaque côté
-   (page précédente à gauche, page suivante à droite). Les flèches s’alignent sur les bords des entrées du menu. */
-.side-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 var(--s-2) var(--s-8); }
-.side-head .hist { display: contents; }
-.side-head .hist-btn:first-child { justify-self: start; grid-column: 1; grid-row: 1; }
-.side-head .hist-btn:last-child { justify-self: end; grid-column: 3; grid-row: 1; }
-/* Les flèches à la force du logo : la craie pleine quand elles servent, effacées sinon. */
+/* L’en-tête de la barre latérale (bureau) : le logo et le mot Melos à gauche, les deux flèches d’historique à
+   droite, à la craie pleine quand elles servent, effacées sinon. */
+.side-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); padding: 0 var(--s-2) var(--s-8) var(--s-5); }
+.sidebar .side-head .wordmark { padding: 0; }
 .side-head .hist-btn { width: 32px; height: 32px; color: var(--ink); }
 .side-head .hist-btn svg { width: 20px; height: 20px; stroke-width: 2.4; }
-.side-home { grid-column: 2; grid-row: 1; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-md);
-  transition: background var(--d-fast); }
-.side-home .mark { width: 32px; height: 32px; }
-@media (hover: hover) and (pointer: fine) { .side-home:hover { background: var(--surface); } }
 .hist { display: flex; gap: var(--s-1); }
 .hist-btn { width: 28px; height: 28px; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--ink-2);
   transition: background-color var(--d-fast), color var(--d-fast); }
