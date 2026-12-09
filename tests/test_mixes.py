@@ -213,6 +213,25 @@ def test_recent_mix_takes_the_larger_set_when_the_month_is_short(app, tmp_path):
     assert _ids(app, recent[0]) == list(reversed(old + new))
 
 
+def test_recent_mix_holds_liked_tracks_only(app, tmp_path):
+    """Audit du 9 décembre, constat 8 : « Nouveautés » se présente comme les derniers ajouts à la
+    bibliothèque, qui est la liste des titres aimés (D4). Une écoute de passage et une sortie du Radar
+    non aimées, plus récentes que tout, n'y entrent pas ; aimées, elles y entrent."""
+    liked = [_add(app, tmp_path, "Alpha", f"Aimé {i}", added_at=_iso_days_ago(10 - i)) for i in range(5)]
+    passing = _add(app, tmp_path, "Bravo", "Écoute de passage", added_at=_iso_days_ago(1))
+    radar = _add(app, tmp_path, "Charlie", "Sortie du Radar", added_at=_iso_days_ago(0.5))
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET liked = 0, liked_at = NULL, source = 'search' WHERE id = ?", (passing,))
+        conn.execute("UPDATE tracks SET liked = 0, liked_at = NULL, source = 'radar' WHERE id = ?", (radar,))
+    recent = _recent(mixes.generate(app, "2026-12-06", force=True))
+    assert _ids(app, recent[0]) == list(reversed(liked))
+
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET liked = 1, liked_at = ? WHERE id = ?", (_iso_days_ago(0), passing))
+    recent = _recent(mixes.generate(app, "2026-12-06", force=True))
+    assert _ids(app, recent[0]) == [passing] + list(reversed(liked))
+
+
 def test_recent_mix_on_an_empty_library(app):
     assert mixes.generate(app, "2026-12-06", force=True) == []
     assert mixes.list_mixes(app)["items"] == []

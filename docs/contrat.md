@@ -48,7 +48,7 @@ POST /api/artists/<int:artist_id>/like          aime ou n’aime plus un artiste
 GET /api/artists/<int:artist_id>/top            titres les plus écoutés d’un artiste, avec les indisponibles grisés
 POST /api/artists/open                          ouvre la fiche d’un artiste du catalogue (`{name|deezer_id}`), même absent de la bibliothèque
 GET /api/liked                                  morceaux aimés
-GET /api/home                                   accueil : mix du jour, ajouts récents, reprises
+GET /api/home                                   accueil : mix du jour, ajouts récents (titres aimés seulement), reprises
 PATCH /api/tracks/<int:track_id>                corrige les métadonnées d’un morceau (`{title?, artist?, album?, year?, …}`)
 PATCH /api/albums/<int:album_id>                corrige le nom, l’artiste ou l’année d’un album ; le fichier audio n’est pas touché
 POST /api/albums/<int:album_id>/cover           choisit la pochette d’un album (corps image brut ou `{url}`), et la verrouille contre la réparation automatique
@@ -711,6 +711,12 @@ chaque jour du mois (jours vides compris, 28 à 31 valeurs) : la courbe des douz
 qu’une barre. `POST /api/stats/playlist {month}` crée la playlist « Décembre 2026 » des cent titres
 les plus écoutés du mois, figée comme celle de l’année. Un mois invalide rend 422
 `month_invalid` (« Mois attendu au format AAAA-MM. »).
+
+Le mix « Nouveautés » est le créneau 4 (`kind: "recent"`) : les titres aimés ajoutés depuis trente
+jours, ou les trente derniers titres aimés si l’ensemble est plus grand, du plus récent au plus ancien,
+seulement à partir de 5. Une écoute de passage ou une sortie du Radar non aimée n’en fait pas partie,
+pas plus que des « Ajouts récents » de l’accueil (`added` de `GET /api/home`) : les deux montrent la
+Bibliothèque, qui est la liste des titres aimés.
 
 Le mix « En boucle » est le créneau 6 des mixes quotidiens (`kind: "loop"`) : les titres les plus
 écoutés des quatorze derniers jours, une écoute comptant si elle est terminée ou dure plus de 30 s,

@@ -203,6 +203,22 @@ def test_home_aggregate(app, client, tmp_path):
     assert home["radar"]["count"] == 0 and home["downloads"] == {"active": 0, "choice": 0}
 
 
+def test_home_recent_additions_hold_liked_tracks_only(app, client, tmp_path):
+    """Audit du 9 décembre, constat 8 : « Ajouts récents » mène à la Bibliothèque, liste des titres
+    aimés (D4). Une écoute de passage plus récente n'y entre pas ; aimée, elle y entre en tête."""
+    from conftest import add_track
+    kept = add_track(app, tmp_path / "garde.m4a", "Gardé", "Les Fixtures", added_at="2026-12-01T10:00:00Z")
+    passing = add_track(app, tmp_path / "passage.m4a", "Passage", "Les Fixtures", source="search",
+                        liked=0, added_at="2026-12-08T10:00:00Z")
+    status, home = client.get("/api/home")
+    assert status == 200 and [t["id"] for t in home["added"]] == [kept]
+    library = [t["id"] for t in client.get("/api/tracks?limit=100")[1]["items"]]
+    assert library == [kept]
+
+    assert client.post(f"/api/tracks/{passing}/like", {"liked": True})[0] == 200
+    assert [t["id"] for t in client.get("/api/home")[1]["added"]] == [passing, kept]
+
+
 def test_deleting_an_album_removes_rows_and_only_managed_files(app, tmp_path):
     """Supprimer un album part avec ses fichiers gérés, mais épargne un fichier importé ailleurs."""
     from melos import library, models
