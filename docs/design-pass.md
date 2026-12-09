@@ -378,3 +378,36 @@ Chaque constat de l’outil de vision a été recontrôlé par une mesure DOM av
 | Banc `scripts/qa_capture.js` | `/recherche?q=PNL` suivait `/recherche` : le changement d’ancre gardait la vue montée, et la capture montrait la recherche vide, sans résultats, depuis toujours | Le script repasse par l’accueil quand deux routes partagent leur chemin (un rechargement complet interrompait l’enregistrement du lecteur au `pagehide`) ; la liste passe de 24 à 33 routes | mesure seule |
 
 `tests/test_touch_targets.py` fige la zone de 44 px : elle doit viser `.btn`, `.icon-btn`, `.nav-back` et `.switch` (mutation : `.btn` remis en `.btn-sm`, le test échoue ; restauré, il passe).
+
+### G6 : les pages larges, trois directions à choisir sur les images
+
+**Rien n’est appliqué dans le code servi.** Les trois directions sont posées au moment de la capture (feuille de style et un élément de fond injectés par Playwright, script gardé dans `docs/captures/r5/g6/variantes.js`), sur la bibliothèque fictive, en WebKit, à 1 280 × 800, 1 440 × 900 et 1 920 × 1 080, sur la fiche artiste, l’album, la playlist et le mix du jour.
+
+**Mesure de départ, à 1 920 px** : l’en-tête finit à 57 % de la largeur sur la fiche artiste (x = 1 093), à 49 % sur l’album et à 50 % sur la playlist, quand les lignes de titres vont jusqu’à 98 % (x = 1 876). Rien ne borne la page : `.main` s’arrête à 1 400 px plus la barre latérale, et l’en-tête est un bloc calé à gauche.
+
+**Deezer ne renvoie pas de bannière**, seulement une photo carrée (`picture_xl`, 1 000 × 1 000) et les pochettes. Ce que j’en tire : une bannière nette taillée dans cette photo ne tient pas sur un grand écran. À 1 920 px, le bandeau mesure 1 650 px de large : la photo serait agrandie 1,65 fois, et un bandeau de 4 pour 1 n’en garderait qu’un quart de la hauteur, souvent sans le visage. Une bannière se fabrique donc en floutant l’image (le flou efface l’agrandissement et le cadrage), ou elle ne se fait pas. La même image sert pour l’album (sa pochette), la playlist (sa première pochette) et le mix (son encre, faute d’image).
+
+| Direction | Ce que ça change | Prix | Planches |
+|---|---|---|---|
+| **A · Colonne commune** | Toute la page (en-tête, sections, listes) tient dans une colonne de 1 200 px au plus, centrée dans la place que laisse la barre latérale. À 1 920 px, l’en-tête et les lignes partagent les deux bords (x = 478 à 1 678), avec deux marges égales. À 1 280 et 1 440 px, rien ne bouge. L’en-tête reste un bloc à gauche dans la colonne | 2 règles CSS. Le plus sûr, le moins spectaculaire | `r5/g6/g6-*-{1280,1440,1920}.jpg`, case en haut à droite |
+| **B · Bandeau** | La colonne de A, plus un fond pleine largeur derrière l’en-tête, fait de l’image de la page agrandie, floutée et assombrie vers le fond ; le nom passe en très grand dessus, la photo nette reste à gauche. Le bandeau remplit la largeur que l’en-tête laissait vide | Un élément de fond et une variable d’image dans six en-têtes (artiste, album, fiche catalogue, playlist, mix, mix d’artistes), un bloc CSS, et une mesure de contraste du texte sur le fond flouté à ajouter au test (le texte passe en `--ink`) | case en bas à gauche |
+| **C · Deux colonnes** | À partir de 1 400 px, l’en-tête devient une colonne de 300 px à gauche (image, nom, détails, commandes) qui reste en place pendant que la liste défile à droite (x = 636 à 1 776 à 1 920 px). Aucune zone vide sous l’en-tête, mais une page courte (un album de 4 titres) laisse un grand vide sous les deux colonnes | Le plus cher : six en-têtes à reprendre en mode large, et un seuil sur la largeur de la page centrale et non de la fenêtre, puisque le panneau de droite (H1, H3) la ramène à 820 px à 1 440 | case en bas à droite |
+
+**Ma recommandation : B, posé sur la colonne de A.** C’est la seule qui donne à la fiche artiste la bannière demandée sans inventer d’image, et elle coûte un bloc CSS et un élément par en-tête ; son risque est la lisibilité du texte sur un fond flouté clair, qui se mesure. A seule est la sortie la moins chère si le bandeau déplaît.
+
+Captures pleine taille à 1 920 px des quatre versions : `r5/g6/1920/`. Deux réserves sur ces images : la barre de défilement de 12 px à droite vient du WebKit de test (un Mac réglé sur « automatiquement » la cache), et la fiche artiste fictive n’a ni discographie ni populaires du catalogue (serveur hors ligne) : sur une vraie fiche, la liste sous l’en-tête est plus longue.
+
+## À trancher
+
+| Question | État mesuré | Ce qui se décide |
+|---|---|---|
+| G6, pages larges | Voir ci-dessus, planches `r5/g6/` | A, B ou C |
+| Le `+` d’une playlist sur Mac | Sur Mac, « Ajouter des titres » garde un aplat `--raised` (44 px, x = 608) quand ses voisins (aléatoire, réordonner, ⋯) n’en ont pas ; sur iPhone, l’aplat a déjà été retiré pour que les deux cases autour du play pèsent le même poids | Garder l’aplat sur Mac (il désigne l’action principale après la lecture) ou l’aligner sur l’iPhone |
+
+## Vu à la lecture, laissé hors de ce lot
+
+- **H6 pas encore fait** : le lien « Ton mois » de l’accueil (section Reprendre) et le bouton « Ton année » de Bibliothèque › Playlists sont encore à l’écran, et les routes `#/mois` et `#/bilan` répondent. La décision est prise (§15) ; son chantier retire aussi les routes et leurs tests, il n’a pas sa place dans une passe de lecture.
+- **Bandes (G7)** : elles restent dans les états vides (File, Téléchargements, Découvertes, Radar, mix vide), sous le titre d’une playlist sur Mac, dans la pochette de remplacement (« V » sur bleu de la playlist vide) et dans le mot Melos. Non touchées : elles changent avec le logo.
+- **Barre collante de l’iPhone** : elle recouvre les 2 px du haut de la zone tactile des boutons posés juste dessous (actualiser de l’État des fichiers, flèches du mois, partage du bilan) : 44 × 42 px au lieu de 44 × 44. Écart jugé négligeable.
+- **Bilan (vue dormante, D12)** : les barres des mois font 28 × 31 px au doigt ; la vue sera refaite.
+- **Enregistrement du lecteur au rechargement** : sur un rechargement de page, WebKit interrompt la requête `PUT /api/player` envoyée au `pagehide` (« Fetch API cannot load … due to access control checks » en console). `keepalive: true` sur cette requête la laisserait partir ; ce n’est pas un défaut d’affichage, il est noté pour le lecteur.
