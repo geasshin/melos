@@ -4,7 +4,7 @@
 async (page) => {
   const BASE = 'http://127.0.0.1:8777';
   const OUT = '/Users/aurelientrouble/.hermes/profiles/promethee/cache/scratch/melos-ui5/shots';
-  const ROUTES = '/,/recherche,/recherche?q=lune,/bibliotheque,/bibliotheque/albums,/bibliotheque/artistes,/bibliotheque/playlists,/bibliotheque?artiste=8,/album/5,/album/1,/artiste/1,/artiste/5,/playlist/1,/mix/1,/mix/4,/mix/5,/radar,/telechargements,/reglages,/reglages?s=musique,/reglages?s=lecture,/reglages?s=reseau,/reglages?s=application,/reglages?s=avance,/import-spotify,/file,/historique,/sauvegarde,/fichiers,/appareil'.split(',');
+  const ROUTES = '/,/recherche,/recherche?q=lune,/bibliotheque,/bibliotheque/albums,/bibliotheque/artistes,/bibliotheque/playlists,/bibliotheque?artiste=8,/album/5,/album/1,/artiste/1,/artiste/5,/playlist/1,/mix/1,/mix/2,/radar,/telechargements,/reglages,/reglages?s=musique,/reglages?s=lecture,/reglages?s=reseau,/reglages?s=application,/reglages?s=avance,/import-spotify,/file,/historique,/sauvegarde,/fichiers,/appareil'.split(',');
   // Avec une playlist, une playlist vide et un mix d’artistes créés à la main (lot R5), ajouter :
   // /playlist/2, /playlist/3, /mes-mix/1.
   // 402 × 874 : l’iPhone 17 d’Aurélien, en PWA. Pour un contrôle à 390 × 844, ajoute « s:390x844 ».

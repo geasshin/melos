@@ -2,8 +2,8 @@
  "meta": {
   "tool": "melos-qa-reference",
   "schema": 1,
-  "base": "http://127.0.0.1:8871",
-  "captured_at": "2026-12-09T02:43:39.145Z",
+  "base": "http://127.0.0.1:8793",
+  "captured_at": "2026-12-09T08:44:52.232Z",
   "routes": [
    "/",
    "/recherche",
@@ -122,7 +122,7 @@
     ".section": 3,
     ".section-head": 3,
     ".tile": 12,
-    ".mixcard": 4,
+    ".mixcard": 2,
     ".trow": 0,
     ".li": 0,
     ".rail": 1,
@@ -902,7 +902,7 @@
     ".rail": 0,
     ".grid": 1,
     ".list": 1,
-    ".icon-btn": 15
+    ".icon-btn": 16
    },
    "rows": {
     "total": 5,
@@ -914,12 +914,11 @@
     "Albums",
     "Discographie"
    ],
-   "actions": [
-    "Suivre"
-   ],
+   "actions": [],
    "labels": [
     "Retour",
     "Lire",
+    "Ajouter Brume Électrique à ta bibliothèque",
     "Plus d’options"
    ]
   },
@@ -1021,7 +1020,7 @@
     "w": 402,
     "h": 874,
     "sw": 402,
-    "sh": 2523,
+    "sh": 2542,
     "x": 0,
     "y": 0
    },
@@ -1030,7 +1029,7 @@
      0,
      0,
      402,
-     2523.5
+     2541.7
     ],
     ".sidebar": [
      0,
@@ -1048,13 +1047,13 @@
      0,
      0,
      402,
-     2523.5
+     2541.7
     ],
     ".view": [
      0,
      44,
      402,
-     2391.5
+     2409.7
     ],
     ".topbar": null,
     ".page-title": null,
@@ -1062,20 +1061,20 @@
      0,
      44,
      402,
-     471.5
+     489.7
     ],
     ".section": null,
     ".section-head": null,
     ".grid": null,
     ".tracks": [
      0,
-     515.5,
+     533.7,
      402,
      1920
     ],
     ".trow": [
      0,
-     515.5,
+     533.7,
      402,
      60
     ],
@@ -2152,7 +2151,7 @@
     ".section": 3,
     ".section-head": 3,
     ".tile": 12,
-    ".mixcard": 4,
+    ".mixcard": 2,
     ".trow": 0,
     ".li": 0,
     ".rail": 1,
@@ -3024,7 +3023,7 @@
     ".rail": 0,
     ".grid": 1,
     ".list": 1,
-    ".icon-btn": 16
+    ".icon-btn": 17
    },
    "rows": {
     "total": 5,
@@ -3036,15 +3035,14 @@
     "Albums",
     "Discographie"
    ],
-   "actions": [
-    "Suivre"
-   ],
+   "actions": [],
    "labels": [
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
     "Lire",
     "Lecture aléatoire",
+    "Ajouter Brume Électrique à ta bibliothèque",
     "Plus d’options",
     "Lecture aléatoire",
     "Précédent",
