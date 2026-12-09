@@ -419,9 +419,8 @@ def _merge_fixture(app, tmp_path):
     with app.db() as conn:
         conn.execute("UPDATE tracks SET artist_credit = 'Ancien Nom' WHERE id IN (?, ?)",
                      (old_track, moved_track))
-        conn.execute("INSERT INTO follows (artist_id, name, deezer_id, created_at) "
-                     "VALUES (?, 'Ancien Nom', 111, ?)", (old_id, db.now_iso()))
-        conn.execute("UPDATE artists SET deezer_id = 222, image_url = 'https://i.scdn.co/x.jpg' "
+        conn.execute("UPDATE artists SET deezer_id = 222, image_url = 'https://i.scdn.co/x.jpg', "
+                     "liked = 1, liked_at = '2026-11-02T08:00:00Z', radar_release_date = '2026-10-01' "
                      "WHERE id = ?", (old_id,))
         conn.execute("UPDATE artists SET deezer_id = 333 WHERE id = ?", (new_id,))
     mix = custom_mixes.create(app, "Mix des deux", [old_id, new_id])
@@ -476,29 +475,32 @@ def test_merge_rewrites_only_the_credit_that_was_the_old_name(app, client, tmp_p
     assert _row(app, fixture["moved_track"])["artist_credit"] == "Ancien Nom (invité)"
 
 
-def test_merge_moves_the_follow_without_duplicating_it(app, client, tmp_path):
+def test_merge_moves_the_like_to_the_kept_artist(app, client, tmp_path):
     fixture = _merge_fixture(app, tmp_path)
 
     status, _ = client.post(f"/api/artists/{fixture['old']}/merge", {"into": fixture["new"]})
 
     assert status == 200
     with app.db() as conn:
-        rows = conn.execute("SELECT artist_id FROM follows ORDER BY id").fetchall()
-    assert [r[0] for r in rows] == [fixture["new"]]
+        rows = conn.execute("SELECT id, liked, liked_at FROM artists WHERE liked = 1").fetchall()
+    assert [(r[0], r[2]) for r in rows] == [(fixture["new"], "2026-11-02T08:00:00Z")]
 
 
-def test_merge_keeps_a_single_follow_when_both_artists_were_followed(app, client, tmp_path):
+def test_merge_keeps_the_earliest_like_when_both_artists_were_liked(app, client, tmp_path):
     fixture = _merge_fixture(app, tmp_path)
     with app.db() as conn:
-        conn.execute("INSERT INTO follows (artist_id, name, deezer_id, created_at) "
-                     "VALUES (?, 'Nouveau Nom', 444, ?)", (fixture["new"], db.now_iso()))
+        conn.execute("UPDATE artists SET liked = 1, liked_at = '2026-11-20T08:00:00Z', "
+                     "radar_release_date = '2026-11-15' WHERE id = ?", (fixture["new"],))
 
     status, _ = client.post(f"/api/artists/{fixture['old']}/merge", {"into": fixture["new"]})
 
     assert status == 200
     with app.db() as conn:
-        rows = conn.execute("SELECT artist_id, deezer_id FROM follows ORDER BY id").fetchall()
-    assert len(rows) == 1 and rows[0]["artist_id"] == fixture["new"] and rows[0]["deezer_id"] == 444
+        rows = conn.execute("SELECT id, liked_at, deezer_id, radar_release_date FROM artists "
+                            "WHERE liked = 1").fetchall()
+    assert len(rows) == 1 and rows[0]["id"] == fixture["new"]
+    assert rows[0]["liked_at"] == "2026-11-02T08:00:00Z" and rows[0]["deezer_id"] == 333
+    assert rows[0]["radar_release_date"] == "2026-11-15", "l’artiste gardé garde son propre repère"
 
 
 def test_merge_moves_the_mix_artist_without_duplicating_it(app, client, tmp_path):

@@ -1,23 +1,31 @@
-"""Followed artists, Deezer new releases, the Radar playlist and its 30-day retention.
+"""Liked artists under the Radar, Deezer new releases, the Radar playlist and its 30-day retention.
 OWNER: lot « mix et suivi ».
+
+Schema 16 (decision of 9 December 2026): there is no subscription of its own any more. Liking an
+artist (`artists.liked`) puts it in the library AND under the Radar; the Radar reads that state and
+keeps only its bookmarks on the artist row (`radar_release_date`, `radar_checked_at`).
 
 Contract (see docs/contrat.md § Suivi et radar):
 
     resolve_deezer_artist(app, artist_id: int | None = None, name: str | None = None) -> dict | None
         Best Deezer artist for a library artist (exact name_key match first, then most fans).
         Stores artists.deezer_id and artists.image_url when found.
-    follow(app, artist_id=None, name=None, deezer_id=None) -> Follow
-        last_release_date = the newest EXISTING release at follow time, so the back catalogue
-        is never treated as new. Following twice returns the existing follow.
-    unfollow(app, follow_id) -> None
-    list_follows(app) -> {"items": [Follow]}
+    set_artist_like(app, artist_id, liked: bool) -> {"artist": Artist}
+        like: liked = 1, liked_at = now (kept when already liked), then, outside any connection,
+        the Radar bookmark: radar_release_date = the newest EXISTING release, so the back catalogue
+        is never treated as new. A silent catalogue leaves it NULL and check_all sets it first.
+        unlike: liked = 0, the bookmarks are cleared and the artist's radar_releases rows go.
+        Never fails on the network: the heart works offline.
+    liked_artists(app) -> [Artist + {"last_release_date"}]   # name order
     check_all(app) -> {"checked", "new_releases": [Release], "queued": int}
-        Runs under JobBoard 'radar'. For each follow: artist_albums(); fresh = release_date >
-        last_release_date (and ≤ today); cap 6 releases per check overall, 12 tracks per release;
+        Runs under JobBoard 'radar'. For each liked artist: resolve its Deezer id when missing,
+        artist_albums(); a first pass only sets the bookmark; then fresh = release_date >
+        radar_release_date (and ≤ today); cap 6 releases per check overall, 12 tracks per release;
         record radar_releases rows (never queue the same deezer album twice); queue each track
         with dlqueue.create_download(source='radar', playlist_id=db.radar_playlist_id(conn),
         title, artist, album, ref_duration=Deezer duration, isrc); then app.wake_downloader();
-        advance last_release_date and last_checked_at.
+        advance radar_release_date and radar_checked_at. An artist unliked during the check
+        gets nothing queued.
     start_check(app) -> dict          # same in a thread, returns JobBoard 'radar' state
     apply_retention(app, days: int | None = None) -> {"deleted": int, "kept_liked": int}
         For every passing listen older than `days` (setting 'radar_days', default 30): liked = 0,
@@ -28,11 +36,11 @@ Contract (see docs/contrat.md § Suivi et radar):
         delay. kept_liked counts the liked radar tracks the rule spares. The file guard of
         models.can_delete_file still decides whether the file goes with the row.
     radar_view(app) -> {"playlist_id", "retention_days", "last_check_at", "job": JobBoard state|None,
-                        "tracks": [Track + {"days_left": int}], "releases": [Release] (latest 30)}
+                        "tracks": [Track + {"days_left": int}], "releases": [Release] (latest 30),
+                        "artists": liked_artists(app)}
     discography(app, artist_id) -> {"artist_id", "deezer_id", "items": [Album + {"in_library": bool,
                                     "album_id": int|None, "cover": proxied url}]}
 
-    Follow  = {id, artist_id, name, deezer_id, picture (proxied url), last_release_date, last_checked_at, created_at}
     Release = {deezer_album_id, artist, title, release_date, record_type, cover (proxied url), track_count, queued_at}
 """
 from __future__ import annotations
@@ -91,20 +99,6 @@ def _client(app):
     return getattr(app, "deezer", None)
 
 
-def _follow_json(row) -> dict:
-    data = dict(row)
-    return {
-        "id": data["id"],
-        "artist_id": data.get("artist_id"),
-        "name": data["name"],
-        "deezer_id": data["deezer_id"],
-        "picture": models.image_proxy_url(data.get("picture")),
-        "last_release_date": data.get("last_release_date"),
-        "last_checked_at": data.get("last_checked_at"),
-        "created_at": data.get("created_at"),
-    }
-
-
 def _release_json(row) -> dict:
     data = dict(row)
     return {
@@ -122,14 +116,6 @@ def _release_json(row) -> dict:
 def _local_artist(conn, artist_id: int) -> dict | None:
     return db.row(conn.execute(
         "SELECT id, name, name_key, deezer_id, image_url FROM artists WHERE id = ?", (int(artist_id),)))
-
-
-def _local_artist_by_name(conn, name: str | None) -> dict | None:
-    key = models.name_key(name)
-    if not key:
-        return None
-    return db.row(conn.execute(
-        "SELECT id, name, name_key, deezer_id, image_url FROM artists WHERE name_key = ?", (key,)))
 
 
 def _store_deezer_artist(app, artist_id: int, deezer_id: int, picture: str | None) -> None:
@@ -180,92 +166,83 @@ def resolve_deezer_artist(app, artist_id: int | None = None, name: str | None = 
     return found
 
 
-# ---------------------------------------------------------------- follows
+# ---------------------------------------------------------------- liked artists
 
-def follow(app, artist_id: int | None = None, name: str | None = None, deezer_id: int | None = None) -> dict:
-    local = None
-    if artist_id is not None:
-        with app.db() as conn:
-            local = _local_artist(conn, artist_id)
-        if local is None:
-            raise HttpError(404, "Artiste introuvable.", "artist_not_found")
+def _artist_payload(conn, artist_id: int) -> dict:
+    row = conn.execute(models.ARTIST_SELECT_WITHOUT_TRACKS + " WHERE ar.id = ? GROUP BY ar.id",
+                       (int(artist_id),)).fetchone()
+    return models.artist_json(row)
 
-    client = _client(app)
-    target: dict | None = None
-    if deezer_id is not None:
-        if client is not None:
-            try:
-                info = client.artist(int(deezer_id))
-            except Exception:
-                info = None
-            if info:
-                target = {"id": int(deezer_id), "name": info.get("name"), "picture": info.get("picture")}
-        if target is None or not target.get("name"):
-            raise HttpError(404, "Artiste introuvable au catalogue.", "deezer_artist_not_found")
-    else:
-        query = (local or {}).get("name") or name
-        if not str(query or "").strip():
-            raise HttpError(422, "Indique un artiste à suivre.", "artist_required")
-        target = resolve_deezer_artist(app, artist_id=artist_id, name=query)
-        if target is None:
-            raise HttpError(404, "Artiste introuvable au catalogue.", "deezer_artist_not_found")
 
-    deezer_key = int(target["id"])
-
-    if local is None:
-        with app.db() as conn:
-            local = db.row(conn.execute(
-                "SELECT id, name, name_key, deezer_id, image_url FROM artists WHERE deezer_id = ?",
-                (deezer_key,)))
-            if local is None:
-                local = _local_artist_by_name(conn, target.get("name"))
-    if local is not None:
-        _store_deezer_artist(app, local["id"], deezer_key, target.get("picture"))
-
-    with app.db() as conn:
-        existing = db.row(conn.execute("SELECT * FROM follows WHERE deezer_id = ?", (deezer_key,)))
-        if existing is not None:
-            if existing["artist_id"] is None and local is not None:
-                conn.execute("UPDATE follows SET artist_id = ? WHERE id = ?", (local["id"], existing["id"]))
-                existing["artist_id"] = local["id"]
-            return _follow_json(existing)
-
-    albums = []
-    if client is not None:
-        try:
-            albums = client.artist_albums(deezer_key, max_albums=RADAR_ALBUMS) or []
-        except Exception:
-            albums = []
-    today = _today()
+def _newest_release(albums: list[dict], today: str) -> str:
+    """Le repère du Radar : la sortie la plus récente déjà parue, sinon aujourd’hui."""
     dates = [a["release_date"] for a in albums
              if isinstance(a.get("release_date"), str) and a["release_date"] and a["release_date"] <= today]
-    last_release = max(dates) if dates else today
+    return max(dates) if dates else today
 
+
+def _set_bookmark(app, artist_id: int, release_date: str) -> None:
+    """Pose le premier repère, seulement si l’artiste est toujours aimé et n’en a pas encore."""
     with app.db() as conn:
-        existing = db.row(conn.execute("SELECT * FROM follows WHERE deezer_id = ?", (deezer_key,)))
-        if existing is not None:
-            return _follow_json(existing)
-        cursor = conn.execute(
-            "INSERT INTO follows (artist_id, name, deezer_id, picture, last_release_date, last_checked_at, created_at) "
-            "VALUES (?, ?, ?, ?, ?, NULL, ?)",
-            (local["id"] if local else None, target.get("name") or name, deezer_key, target.get("picture"),
-             last_release, db.now_iso()),
-        )
-        row = db.row(conn.execute("SELECT * FROM follows WHERE id = ?", (int(cursor.lastrowid),)))
-    return _follow_json(row)
+        conn.execute(
+            "UPDATE artists SET radar_release_date = ? "
+            "WHERE id = ? AND liked = 1 AND radar_release_date IS NULL",
+            (release_date, int(artist_id)))
 
 
-def unfollow(app, follow_id: int) -> None:
+def _watch(app, artist_id: int) -> None:
+    """Le Radar commence à surveiller un artiste qu’on vient d’aimer : son identifiant de catalogue
+    et son repère. Tout se fait hors connexion SQLite, et rien n’échoue : un catalogue muet laisse
+    le repère vide, et le premier passage du Radar le posera avant de chercher des nouveautés.
+    """
     with app.db() as conn:
-        cursor = conn.execute("DELETE FROM follows WHERE id = ?", (int(follow_id),))
-        if not cursor.rowcount:
-            raise HttpError(404, "Abonnement introuvable.", "follow_not_found")
+        row = db.row(conn.execute(
+            "SELECT deezer_id, radar_release_date FROM artists WHERE id = ?", (int(artist_id),)))
+    if row is None or row["radar_release_date"]:
+        return
+    deezer_id = row["deezer_id"]
+    if deezer_id is None:
+        found = resolve_deezer_artist(app, artist_id=artist_id)
+        deezer_id = found["id"] if found else None
+    client = _client(app)
+    if deezer_id is None or client is None:
+        return
+    try:
+        albums = client.artist_albums(int(deezer_id), max_albums=RADAR_ALBUMS) or []
+    except Exception:
+        return
+    _set_bookmark(app, artist_id, _newest_release(albums, _today()))
 
 
-def list_follows(app) -> dict:
+def set_artist_like(app, artist_id: int, liked: bool) -> dict:
+    artist_id = int(artist_id)
     with app.db() as conn:
-        rows = conn.execute("SELECT * FROM follows ORDER BY name COLLATE NOCASE, id").fetchall()
-        return {"items": [_follow_json(row) for row in rows]}
+        row = conn.execute("SELECT liked FROM artists WHERE id = ?", (artist_id,)).fetchone()
+        if row is None:
+            raise HttpError(404, "Artiste introuvable.", "artist_not_found")
+        if liked:
+            # Aimer deux fois garde la date du premier cœur : c’est la date de suivi.
+            conn.execute("UPDATE artists SET liked = 1, liked_at = CASE WHEN liked = 1 AND liked_at "
+                         "IS NOT NULL THEN liked_at ELSE ? END WHERE id = ?", (db.now_iso(), artist_id))
+        else:
+            # Ne plus l’aimer le retire aussi du Radar : repères effacés, sorties repérées oubliées.
+            # Un nouveau cœur reposera un repère neuf, donc rien d’ancien ne repassera pour neuf.
+            conn.execute("UPDATE artists SET liked = 0, radar_release_date = NULL, "
+                         "radar_checked_at = NULL WHERE id = ?", (artist_id,))
+            conn.execute("DELETE FROM radar_releases WHERE artist_id = ?", (artist_id,))
+    if liked:
+        _watch(app, artist_id)
+    with app.db() as conn:
+        return {"artist": _artist_payload(conn, artist_id)}
+
+
+def liked_artists(app) -> list[dict]:
+    with app.db() as conn:
+        rows = conn.execute(
+            models.ARTIST_SELECT_WITHOUT_TRACKS.replace(
+                "ar.liked, ar.liked_at,", "ar.liked, ar.liked_at, ar.radar_release_date,")
+            + " WHERE ar.liked = 1 GROUP BY ar.id ORDER BY ar.name_key, ar.id").fetchall()
+    return [{**models.artist_json(row), "last_release_date": row["radar_release_date"]} for row in rows]
 
 
 # ---------------------------------------------------------------- radar
@@ -273,8 +250,10 @@ def list_follows(app) -> dict:
 def check_all(app) -> dict:
     today = _today()
     with app.db() as conn:
-        follows = db.rows(conn.execute(
-            "SELECT * FROM follows ORDER BY COALESCE(last_checked_at, '') ASC, id ASC"))
+        # Le Radar surveille les artistes aimés, et seulement eux : il n’a pas de liste à lui.
+        watched = db.rows(conn.execute(
+            "SELECT id, name, deezer_id, radar_release_date, radar_checked_at FROM artists "
+            "WHERE liked = 1 ORDER BY COALESCE(radar_checked_at, '') ASC, id ASC"))
         known = {int(r[0]) for r in conn.execute("SELECT deezer_album_id FROM radar_releases").fetchall()}
 
     client = _client(app)
@@ -283,20 +262,33 @@ def check_all(app) -> dict:
     checked = 0
     budget = MAX_RELEASES_PER_CHECK
 
-    for followed in follows:
+    for followed in watched:
         checked += 1
-        albums = []
-        if client is not None:
+        deezer_id = followed["deezer_id"]
+        if deezer_id is None:
+            found = resolve_deezer_artist(app, artist_id=followed["id"])
+            deezer_id = found["id"] if found else None
+        albums: list[dict] | None = None  # None : le catalogue n’a pas répondu
+        if client is not None and deezer_id is not None:
             try:
-                albums = client.artist_albums(int(followed["deezer_id"]), max_albums=RADAR_ALBUMS) or []
+                albums = client.artist_albums(int(deezer_id), max_albums=RADAR_ALBUMS) or []
             except Exception:
-                albums = []
-        baseline = followed.get("last_release_date") or ""
-        fresh = [a for a in albums
+                albums = None
+        baseline = followed.get("radar_release_date") or ""
+        if not baseline:
+            # Premier passage (cœur posé sans catalogue joignable) : le repère d’abord, jamais
+            # le catalogue entier en file. Sans réponse du catalogue, le repère attend le suivant.
+            if albums is not None:
+                _set_bookmark(app, followed["id"], _newest_release(albums, today))
+            with app.db() as conn:
+                conn.execute("UPDATE artists SET radar_checked_at = ? WHERE id = ? AND liked = 1",
+                             (db.now_iso(), followed["id"]))
+            continue
+        fresh = [a for a in albums or []
                  if a.get("id") and isinstance(a.get("release_date"), str)
                  and baseline < a["release_date"] <= today]
         # Oldest first: with a 6-release cap, processing the newest first would push the
-        # leftovers behind last_release_date and lose them for good.
+        # leftovers behind radar_release_date and lose them for good.
         fresh.sort(key=lambda a: (a["release_date"], a.get("title") or "", int(a["id"])))
 
         advanced: str | None = None
@@ -317,9 +309,12 @@ def check_all(app) -> dict:
             release_title = album.get("title") or ""
             queued_at = db.now_iso()
             with app.db() as conn:
+                still = conn.execute("SELECT liked FROM artists WHERE id = ?", (followed["id"],)).fetchone()
+                if still is None or not still["liked"]:
+                    break  # plus aimé pendant la vérification : rien en file pour lui
                 radar_playlist = db.radar_playlist_id(conn)
                 cursor = conn.execute(
-                    "INSERT OR IGNORE INTO radar_releases (deezer_album_id, follow_id, artist, title, release_date, "
+                    "INSERT OR IGNORE INTO radar_releases (deezer_album_id, artist_id, artist, title, release_date, "
                     "record_type, cover_url, track_count, queued_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (album_id, followed["id"], release_artist, release_title, album["release_date"],
                      album.get("record_type"), album.get("cover"),
@@ -360,11 +355,12 @@ def check_all(app) -> dict:
         with app.db() as conn:
             if advanced:
                 conn.execute(
-                    "UPDATE follows SET last_release_date = ?, last_checked_at = ? WHERE id = ?",
-                    (max(followed.get("last_release_date") or "", advanced), db.now_iso(), followed["id"]),
+                    "UPDATE artists SET radar_release_date = ?, radar_checked_at = ? "
+                    "WHERE id = ? AND liked = 1",
+                    (max(baseline, advanced), db.now_iso(), followed["id"]),
                 )
             else:
-                conn.execute("UPDATE follows SET last_checked_at = ? WHERE id = ?",
+                conn.execute("UPDATE artists SET radar_checked_at = ? WHERE id = ? AND liked = 1",
                              (db.now_iso(), followed["id"]))
 
     if queued:
@@ -456,7 +452,8 @@ def radar_view(app) -> dict:
                     ids).fetchall():
                 meta[row["id"]] = dict(row)
         tracks = models.get_tracks(conn, ids, music_dir)
-        last_check = conn.execute("SELECT MAX(last_checked_at) FROM follows").fetchone()[0]
+        last_check = conn.execute(
+            "SELECT MAX(radar_checked_at) FROM artists WHERE liked = 1").fetchone()[0]
         releases = db.rows(conn.execute(
             "SELECT * FROM radar_releases ORDER BY queued_at DESC, deezer_album_id DESC LIMIT ?",
             (RADAR_RELEASES_SHOWN,)))
@@ -480,6 +477,7 @@ def radar_view(app) -> dict:
         "job": jobs.get(RADAR_JOB) if jobs is not None else None,
         "tracks": enriched,
         "releases": [_release_json(row) for row in releases],
+        "artists": liked_artists(app),
     }
 
 

@@ -258,7 +258,7 @@ def test_album_and_artist_views(app, client, audio_dir, tmp_path):
     assert status == 200 and {a["name"] for a in body["items"]} == {"Les Fixtures", "Autre Groupe"}
     fixtures = [a for a in body["items"] if a["name"] == "Les Fixtures"][0]
     assert fixtures["track_count"] == 2 and fixtures["album_count"] == 1
-    assert fixtures["followed"] is False and fixtures["deezer_id"] is None
+    assert fixtures["liked"] is False and fixtures["deezer_id"] is None
 
     solo = tmp_path / "solo.m4a"
     shutil.copy(FIXTURES / "tone-a.m4a", solo)
@@ -270,15 +270,13 @@ def test_album_and_artist_views(app, client, audio_dir, tmp_path):
     assert len(body["top_tracks"]) == 3 and body["top_tracks"][0]["title"] == "Solo"
     assert [a["title"] for a in body["albums"]] == ["Premier Disque"]
     assert [t["title"] for t in body["singles"]] == ["Solo"]
-    assert body["follow"] is None
+    assert body["artist"]["liked"] is False and "follow" not in body
 
     with app.db() as conn:
-        conn.execute(
-            "INSERT INTO follows (artist_id, name, deezer_id, last_release_date, created_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (fixtures["id"], "Les Fixtures", 42, "2026-01-01", "2026-01-01T00:00:00Z"))
+        conn.execute("UPDATE artists SET liked = 1, liked_at = '2026-01-01T00:00:00Z' WHERE id = ?",
+                     (fixtures["id"],))
     _, body = client.get(f"/api/artists/{fixtures['id']}")
-    assert body["follow"] == {"id": 1, "deezer_id": 42, "last_release_date": "2026-01-01"}
+    assert body["artist"]["liked"] is True and body["artist"]["liked_at"] == "2026-01-01T00:00:00Z"
 
     status, body = client.get("/api/artists/99999")
     assert status == 404 and body["error"]["code"] == "artist_not_found"
@@ -347,11 +345,25 @@ def test_open_an_artist_without_any_track(app, client):
     assert body["artist"]["name"] == "Daft Punk" and body["artist"]["deezer_id"] == 27
     assert body["artist"]["image"].startswith("/api/image?u=")
     assert body["track_count"] == 0 and body["top_tracks"] == []
-    assert body["albums"] == [] and body["singles"] == [] and body["follow"] is None
+    assert body["albums"] == [] and body["singles"] == [] and body["artist"]["liked"] is False
 
-    # La liste de la bibliothèque ne montre pas un artiste sans titre aimé.
+    # La liste de la bibliothèque ne montre pas un artiste ouvert sans titre aimé ni cœur…
     status, body = client.get("/api/artists")
     assert status == 200 and body["items"] == []
+    # … mais elle montre celui qu’on a aimé, même sans aucun titre (schéma 16), et le retire avec
+    # son cœur.
+    status, _ = client.post(f"/api/artists/{artist_id}/like", {"liked": True})
+    assert status == 200
+    status, body = client.get("/api/artists")
+    assert [(a["id"], a["liked"], a["track_count"]) for a in body["items"]] == [(artist_id, True, 0)]
+    for sort in ("name", "tracks", "added"):
+        _, body = client.get(f"/api/artists?sort={sort}")
+        assert [a["id"] for a in body["items"]] == [artist_id], sort
+    _, body = client.get("/api/search/local?q=daft")
+    assert [a["id"] for a in body["artists"]] == [artist_id]
+    status, _ = client.post(f"/api/artists/{artist_id}/like", {"liked": False})
+    _, body = client.get("/api/artists")
+    assert body["items"] == []
 
     # Rouvrir le même artiste, même avec un autre nom, rend la même ligne.
     status, body = client.post("/api/artists/open", {"deezer_id": 27, "name": "Daft Punk FR"})

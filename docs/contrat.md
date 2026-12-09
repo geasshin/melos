@@ -42,7 +42,8 @@ GET /api/albums/<int:album_id>/tracklist        pistes d’un album du catalogue
 POST /api/albums/<int:album_id>/like            aime ou n’aime plus un album (`{liked}`), et ses morceaux avec lui
 DELETE /api/albums/<int:album_id>               supprime un album et ses morceaux, fichiers compris s’ils peuvent partir
 GET /api/artists                                artistes de la bibliothèque (`?sort=`)
-GET /api/artists/<int:artist_id>                fiche d’un artiste : albums, morceaux, suivi
+GET /api/artists/<int:artist_id>                fiche d’un artiste : albums, morceaux, cœur (`artist.liked`)
+POST /api/artists/<int:artist_id>/like          aime ou n’aime plus un artiste (`{liked}`) : bibliothèque et Radar d’un seul geste
 GET /api/artists/<int:artist_id>/top            titres les plus écoutés d’un artiste, avec les indisponibles grisés
 POST /api/artists/open                          ouvre la fiche d’un artiste du catalogue (`{name|deezer_id}`), même absent de la bibliothèque
 GET /api/liked                                  morceaux aimés
@@ -125,10 +126,7 @@ DELETE /api/downloads/<int:did>               retire un téléchargement de la f
 POST /api/downloads/<int:did>/choose          choisit une version parmi les candidats (`{video_id}`)
 POST /api/downloads/<int:did>/retry           relance un téléchargement en échec
 POST /api/downloads/clear                     vide l’historique de la file, les travaux en cours restent
-GET /api/follows                              artistes suivis
-POST /api/follows                             suit un artiste (`{artist_id|name, deezer_id}`)
-DELETE /api/follows/<int:follow_id>           ne suit plus un artiste
-GET /api/radar                                contenu du Radar : nouveautés des artistes suivis
+GET /api/radar                                contenu du Radar : nouveautés des artistes aimés, et ces artistes
 POST /api/radar/check                         vérifie les nouveautés maintenant (ouvre un travail de fond)
 POST /api/radar/retention                     applique la rétention de trente jours au Radar
 ```
@@ -236,7 +234,7 @@ Track    {id, title, artist, artist_id, artist_credit, album, album_id, track_no
           duration (s), cover (url|null), liked, source, yt_id, play_count, added_at, last_played_at,
           stream ("/api/stream/<id>"), deletable, gain (1.0 si non mesuré)}
 Album    {id, title, artist, artist_id, year, cover, track_count, duration, added_at}
-Artist   {id, name, image, cover, track_count, album_count, followed, deezer_id}
+Artist   {id, name, image, cover, track_count, album_count, liked, liked_at, deezer_id}
 Playlist {id, name, kind ('user'|'radar'), description, image, track_count, duration, covers [≤4],
           created_at, updated_at, editable}
 CustomMix {id, name, created_at, day, artists [{id, name}], track_count, duration, covers [≤4],
@@ -254,9 +252,10 @@ Statuts d’un téléchargement : `queued` → `searching` → `downloading` →
 ## Écoute de passage, bibliothèque et artistes du catalogue
 
 La bibliothèque, ce sont les titres aimés : `list_tracks`, la recherche locale, `/api/albums` et
-`/api/artists` ne rendent que `liked = 1`, et un album ou un artiste n’apparaît que s’il porte au
-moins un titre aimé. `album_detail` et `artist_detail` gardent tous les titres présents, chacun avec
-son `liked`. Un fichier importé entre aimé, avec la date de son like ; une base d’avant cette règle
+`/api/artists` ne rendent que `liked = 1`. Un album apparaît quand il est aimé lui-même ; un artiste
+quand il porte au moins un titre aimé **ou qu’il est aimé lui-même, même sans aucun titre** (schéma 16),
+et ses compteurs ne comptent que les titres aimés. `album_detail` et `artist_detail` gardent tous les
+titres présents, chacun avec son `liked`. Un fichier importé entre aimé, avec la date de son like ; une base d’avant cette règle
 voit ses imports aimés au démarrage, sauf ceux retirés à la main (qui gardent `liked_at`).
 
 ```
@@ -269,6 +268,9 @@ POST /api/artists/open                 {deezer_id?, name, picture?} → {artist_
                                          retrouve par deezer_id puis par nom, complète l’image
                                          (adresse d’origine, jamais une adresse proxifiée)
 GET  /api/artists/<id>                 → 200 même sans aucun titre (track_count 0, top_tracks [])
+POST /api/artists/<id>/like            {liked: bool} → {artist: Artist}
+                                         404 artist_not_found | 422 liked_invalid
+                                         voir « Aimer un artiste » plus bas
 GET  /api/artists/<id>/top             → {items: [{title, artist, album, duration, cover, deezer_id,
                                           in_library: track_id|null}]}
                                          populaires selon Deezer ; [] hors ligne ou sans deezer_id
@@ -282,6 +284,32 @@ POST /api/downloads                    {…, like: true|false} → {download}
 Une écoute de passage (`liked = 0`, source autre qu’`import`) est effacée par la rétention quand
 `MAX(liked_at, added_at, last_played_at)` dépasse `radar_days` (30 par défaut) : seul un like, un
 fichier importé ou une place dans une playlist à soi la garde.
+
+### Aimer un artiste (schéma 16, décision du 9 décembre 2026)
+
+Un seul état, `artists.liked`, lu par la bibliothèque et par le Radar : il n’y a plus d’abonnement à
+part (la table `follows` et les routes `/api/follows` ont disparu). Le Radar garde seulement ses repères
+sur la ligne de l’artiste : `radar_release_date` (la sortie la plus récente déjà vue) et
+`radar_checked_at` (son dernier passage).
+
+```
+POST /api/artists/<id>/like  {liked: true}  → {artist: Artist}   liked = 1 ; liked_at posé au premier
+                                             cœur et gardé ensuite (c’est la date de suivi). Puis, hors
+                                             connexion SQLite, le repère du Radar : identifiant de
+                                             catalogue résolu s’il manque, radar_release_date = la
+                                             sortie la plus récente déjà parue (le catalogue n’est
+                                             jamais une nouveauté). Le cœur ne dépend pas du réseau :
+                                             sans catalogue, le repère reste vide et le premier
+                                             passage du Radar le pose sans rien mettre en file.
+POST /api/artists/<id>/like  {liked: false} → {artist: Artist}   liked = 0 ; repères effacés et sorties
+                                             repérées de l’artiste oubliées : il quitte la bibliothèque
+                                             (s’il n’a aucun titre aimé) et le Radar en même temps.
+GET  /api/radar → {…, artists: [Artist + {last_release_date}]}   les artistes aimés, par nom
+```
+
+Un artiste aimé sans titre n’est jamais retiré par le nettoyage des orphelins. La vérification du
+Radar relit le cœur avant d’écrire : un artiste qui n’est plus aimé pendant la vérification n’a rien
+en file.
 
 ## Bilans et ajouts du 6 décembre
 
@@ -454,10 +482,10 @@ message disant combien sont partis et combien de fichiers n’ont pas pu aller �
 ### Les décisions d’Aurélien, appliquées le 7 décembre (schéma 14)
 
 - **Aperçu de fusion** : `GET /api/artists/<id>/merge-preview?into=<id>` porte en plus
-  `"followed": {"kept": bool, "absorbed": bool}` et `"radar_releases": n`, le nombre de sorties du
-  Radar qui disparaissent vraiment. La feuille de fusion doit l’annoncer avant de valider : un artiste
-  suivi qui est absorbé perd son suivi, et ses sorties avec lui, sauf si l’artiste gardé n’était pas
-  suivi (dans ce cas le suivi passe à lui et rien ne se perd).
+  `"liked": {"kept": bool, "absorbed": bool}` (schéma 16, qui remplace `followed` et
+  `radar_releases`) : un artiste aimé qui est absorbé rend l’artiste gardé aimé, avec la date de son
+  cœur, et ses sorties du Radar passent à lui. La fusion n’efface plus aucun suivi ; la feuille dit
+  seulement que le cœur passe quand l’artiste gardé n’était pas aimé.
 - **Corriger l’artiste d’un album** (`PATCH /api/albums/<id>`) : seuls les titres qui portaient
   l’ancien artiste de l’album changent d’artiste et de crédit. Les invités, les `feat.` et les
   interprètes d’une compilation gardent le leur.
@@ -754,8 +782,8 @@ pose `albums.cover_locked = 1` et ses titres la suivent : la réparation automat
 (`library._remember_album`) ne remplace plus une pochette choisie, même non carrée.
 
 Une fusion d’artistes est une transaction : les titres et les albums passent à `into`, un album dont
-le titre normalisé existe chez les deux fusionne ses titres dans celui de `into`, les suivis et les
-mix qui pointaient l’ancien pointent `into` sans doublon, `deezer_id` et `image_url` de `into` sont
+le titre normalisé existe chez les deux fusionne ses titres dans celui de `into`, le cœur, les
+sorties du Radar et les mix qui pointaient l’ancien passent à `into` sans doublon, `deezer_id` et `image_url` de `into` sont
 gardés et complétés par ceux de l’ancien s’ils manquaient, puis l’ancien artiste est supprimé.
 `id == into` est un 422 `same_artist`.
 

@@ -53,7 +53,7 @@ Le Mac doit rester allumé et éveillé. Sur secteur, il ne se met pas en veille
 - **Playlists** : créer, renommer, ajouter depuis le menu ⋯ de n’importe quel titre, retirer, réordonner.
 - **Mix du jour** : au moins trois mix renouvelés chaque matin, tirés de tes artistes les plus écoutés, des ajouts récents et des likes.
 - **Artistes et albums** : chaque page lit l’album entier ou les titres populaires ; la discographie complète (Deezer) permet de télécharger un album manquant.
-- **Suivre un artiste** : ses sorties arrivent dans la playlist Radar, déjà téléchargées. Un titre du radar sans like est supprimé au bout de trente jours (réglable).
+- **Aimer un artiste** : il entre dans la bibliothèque, même sans titre, et ses sorties arrivent dans la playlist Radar, déjà téléchargées. Un titre du radar sans like est supprimé au bout de trente jours (réglable).
 - **Likes** : le cœur garde un titre. Retirer un like propose de supprimer le fichier.
 - **Importer de Spotify** : coller le lien d’une playlist publique (100 premiers titres), ou déposer un export CSV (Exportify, TuneMyMusic, Soundiiz) pour une playlist entière. Chaque titre passe par la même recherche YouTube Music et arrive dans une playlist du même nom.
 - **Réglages** : dossier musique, espace utilisé, mise à jour de yt-dlp, durée du radar, identifiants Spotify facultatifs, adresses pour l’iPhone.

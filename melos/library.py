@@ -54,13 +54,16 @@ Contract (see docs/contrat.md § Bibliothèque):
     list_artists(app, sort='name'|'tracks'|'added') -> {"items": [Artist]}
 
     The library is the liked tracks: list_tracks, search_local, list_albums, list_artists and
-    local_search only render `liked = 1` rows. An album or an artist appears only when it holds at
-    least one liked track, and its counters count those only. album_detail and artist_detail keep
+    local_search only render `liked = 1` rows. An album appears when it is liked itself; an artist
+    when it holds at least one liked track or when it is liked itself (even without any track,
+    schema 16), and its counters count the liked tracks only. album_detail and artist_detail keep
     showing every track present, liked or not: each one carries its own `liked` flag.
     album_detail(app, album_id) -> {"album": Album, "tracks": [Track]}       # disc, track_no, title order
     artist_detail(app, artist_id) -> {"artist": Artist, "top_tracks": [Track] (≤10, plays then likes then recent),
                                       "albums": [Album] (year desc), "singles": [Track] (no album),
-                                      "track_count", "follow": Follow-like dict | None}
+                                      "track_count"}
+        `artist.liked` is the heart of the fiche: a liked artist is in the library and under the
+        Radar (follows.set_artist_like).
         Answers 200 for an artist with no track at all (track_count 0, top_tracks []): a fiche opened
         from the catalogue exists before its first download.
     open_artist(app, deezer_id=None, name=None, picture=None) -> {"artist_id": int}
@@ -1097,11 +1100,13 @@ def list_artists(app, sort: str = "name") -> dict:
     orders = {
         "name": "ar.name_key ASC",
         "tracks": "track_count DESC, ar.name_key ASC",
-        "added": "last_added_at DESC, ar.name_key ASC",
+        # Un artiste aimé sans titre se range à la date où on l’a aimé.
+        "added": "COALESCE(last_added_at, ar.liked_at) DESC, ar.name_key ASC",
     }
     order = orders.get(sort, orders["name"])
     with app.db() as conn:
-        rows = conn.execute(models.ARTIST_SELECT + f" WHERE t.liked = 1 GROUP BY ar.id ORDER BY {order}").fetchall()
+        rows = conn.execute(models.ARTIST_SELECT_LIBRARY + f" GROUP BY ar.id "
+                            f"HAVING {models.LIBRARY_ARTIST_HAVING} ORDER BY {order}").fetchall()
         return {"items": [models.artist_json(r) for r in rows]}
 
 
@@ -1339,16 +1344,12 @@ def artist_detail(app, artist_id: int) -> dict:
         singles = models.query_tracks(
             conn, "t.artist_id = ? AND t.album_id IS NULL", [artist_id],
             "t.added_at DESC, t.id DESC", music_dir=app.music_dir())
-        follow_row = conn.execute(
-            "SELECT id, deezer_id, last_release_date FROM follows WHERE artist_id = ? ORDER BY id LIMIT 1",
-            (artist_id,)).fetchone()
         return {
             "artist": models.artist_json(row),
             "top_tracks": top_tracks,
             "albums": [models.album_json(r) for r in album_rows],
             "singles": singles,
             "track_count": track_count,
-            "follow": dict(follow_row) if follow_row is not None else None,
         }
 
 
@@ -1539,8 +1540,8 @@ def local_search(app, q: str | None) -> dict:
             "ORDER BY CASE WHEN al.title_key LIKE ? THEN 0 ELSE 1 END ASC, al.title_key ASC LIMIT 8",
             [like, like, prefix]).fetchall()
         artist_rows = conn.execute(
-            models.ARTIST_SELECT + " WHERE t.liked = 1 AND ar.name_key LIKE ? GROUP BY ar.id "
-            "ORDER BY CASE WHEN ar.name_key LIKE ? THEN 0 ELSE 1 END ASC, ar.name_key ASC LIMIT 8",
+            models.ARTIST_SELECT_LIBRARY + " WHERE ar.name_key LIKE ? GROUP BY ar.id "
+            f"HAVING {models.LIBRARY_ARTIST_HAVING} ORDER BY CASE WHEN ar.name_key LIKE ? THEN 0 ELSE 1 END ASC, ar.name_key ASC LIMIT 8",
             [like, prefix]).fetchall()
         playlist_rows = conn.execute(
             "SELECT * FROM playlists WHERE melos_key(name) LIKE ? "

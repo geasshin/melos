@@ -15,16 +15,13 @@ Contract:
 
     merge_preview(app, artist_id, into_id) -> {"from": Artist, "into": Artist, "tracks": int,
                                                "albums": int, "conflicts": [str],
-                                               "followed": {"kept": bool, "absorbed": bool},
-                                               "radar_releases": int}
+                                               "liked": {"kept": bool, "absorbed": bool}}
         What merging `artist_id` into `into_id` would move, the album titles both artists
-        already own (those albums merge their tracks), and what it would erase: which of the
-        two is followed, and how many Radar releases of the absorbed artist would go with the
-        follow (`radar_releases` counts only what actually disappears: the follow of the
-        absorbed artist is deleted when `into` is followed, and moved to `into` otherwise).
+        already own (those albums merge their tracks), and which of the two is liked (schema 16:
+        a liked absorbed artist makes `into` liked; its Radar releases move, none disappears).
 
     merge_artists(app, artist_id, into_id) -> Artist
-        Move every track, album, follow and custom mix of `artist_id` to `into_id`, merge the
+        Move every track, album, like, Radar release and custom mix of `artist_id` to `into_id`, merge the
         albums whose normalized title exists on both sides, then delete the emptied artist.
 
 Rules:
@@ -412,8 +409,8 @@ def _artist_row(conn, artist_id: Any) -> tuple[int, Any]:
         value = int(artist_id)
     except (TypeError, ValueError):
         raise HttpError(422, "Identifiant d’artiste invalide.", "artist_invalid")
-    row = conn.execute("SELECT id, name, deezer_id, image_url FROM artists WHERE id = ?",
-                       (value,)).fetchone()
+    row = conn.execute("SELECT id, name, deezer_id, image_url, liked, liked_at, radar_release_date, "
+                       "radar_checked_at FROM artists WHERE id = ?", (value,)).fetchone()
     if row is None:
         raise HttpError(404, "Artiste introuvable.", "artist_not_found")
     return value, row
@@ -439,18 +436,17 @@ def _conflict_titles(conn, source_id: int, target_id: int) -> list[str]:
     return found
 
 
-def _is_followed(conn, artist_id: int) -> bool:
-    return conn.execute("SELECT 1 FROM follows WHERE artist_id = ? LIMIT 1",
-                        (int(artist_id),)).fetchone() is not None
+def _is_liked(conn, artist_id: int) -> bool:
+    row = conn.execute("SELECT liked FROM artists WHERE id = ?", (int(artist_id),)).fetchone()
+    return bool(row and row["liked"])
 
 
 def merge_preview(app, artist_id: Any, into_id: Any) -> dict:
     """Ce que la fusion déplacerait : les deux fiches, les compteurs, les albums en conflit.
 
-    L’aperçu dit aussi ce que la fusion effacerait, pour que la feuille puisse l’annoncer avant de
-    valider : `followed` nomme lequel des deux artistes est suivi, et `radar_releases` compte les
-    sorties du Radar de l’absorbé qui partiront avec son suivi. Elles ne partent que si l’artiste
-    gardé est déjà suivi : dans l’autre cas, son suivi passe à `into` et ses sorties restent.
+    L’aperçu dit aussi lequel des deux artistes est aimé (`liked`) : un absorbé aimé rend l’artiste
+    gardé aimé, et ses sorties du Radar passent à lui. Depuis le schéma 16, la fusion n’efface
+    plus aucun suivi.
     """
     source_id, target_id = _merge_ids(artist_id, into_id)
     with app.db() as conn:
@@ -461,24 +457,17 @@ def merge_preview(app, artist_id: Any, into_id: Any) -> dict:
         albums = conn.execute("SELECT COUNT(*) FROM albums WHERE artist_id = ?",
                               (source_id,)).fetchone()[0]
         conflicts = _conflict_titles(conn, source_id, target_id)
-        followed = {"kept": _is_followed(conn, target_id),
-                    "absorbed": _is_followed(conn, source_id)}
-        radar_releases = 0
-        if followed["kept"]:
-            radar_releases = conn.execute(
-                "SELECT COUNT(*) FROM radar_releases WHERE follow_id IN "
-                "(SELECT id FROM follows WHERE artist_id = ?)", (source_id,)).fetchone()[0]
+        liked = {"kept": _is_liked(conn, target_id), "absorbed": _is_liked(conn, source_id)}
         return {"from": source, "into": target, "tracks": int(tracks), "albums": int(albums),
-                "conflicts": conflicts, "followed": followed,
-                "radar_releases": int(radar_releases)}
+                "conflicts": conflicts, "liked": liked}
 
 
 def merge_artists(app, artist_id: Any, into_id: Any) -> dict:
     """Fusionne deux artistes en une transaction : tout passe à `into_id`, puis l’ancien s’efface.
 
     Un album dont le titre normalisé existe chez les deux fusionne ses titres dans celui de
-    `into_id` (les deux lignes portent le même nom, le client n’en verrait qu’une). Les suivis
-    et les mix qui pointaient l’ancien pointent `into_id` sans doublon, et `deezer_id` et
+    `into_id` (les deux lignes portent le même nom, le client n’en verrait qu’une). Le cœur, les
+    sorties du Radar et les mix qui pointaient l’ancien passent à `into_id` sans doublon, et `deezer_id` et
     `image_url` de `into_id` sont gardés, complétés par ceux de l’ancien s’ils manquaient.
     """
     source_id, target_id = _merge_ids(artist_id, into_id)
@@ -529,15 +518,23 @@ def merge_artists(app, artist_id: Any, into_id: Any) -> dict:
                 conn.execute("UPDATE tracks SET edited = ? WHERE id = ?",
                              (_edited_json(merged), track_id))
 
-        # Suivis : un seul suivi par artiste. Si `into` est déjà suivi, celui de l’ancien est
-        # redondant et partirait en double dans le Radar.
-        followed = conn.execute("SELECT 1 FROM follows WHERE artist_id = ? LIMIT 1",
-                                (target_id,)).fetchone() is not None
-        if followed:
-            conn.execute("DELETE FROM follows WHERE artist_id = ?", (source_id,))
-        else:
-            conn.execute("UPDATE follows SET artist_id = ? WHERE artist_id = ?",
-                         (target_id, source_id))
+        # Le cœur : un absorbé aimé rend `into` aimé, avec la date du premier cœur. Le repère du
+        # Radar ne suit que s’il vise le même artiste du catalogue ; sinon il se repose au
+        # prochain passage, sans quoi un vieux repère ferait passer le catalogue pour du neuf.
+        # Les sorties déjà repérées passent à `into` (avant que l’ancien parte avec elles).
+        if source["liked"]:
+            if target["liked"] and source["liked_at"]:
+                conn.execute("UPDATE artists SET liked_at = MIN(COALESCE(liked_at, ?), ?) WHERE id = ?",
+                             (source["liked_at"], source["liked_at"], target_id))
+            elif not target["liked"]:
+                same = target["deezer_id"] is None or target["deezer_id"] == source["deezer_id"]
+                conn.execute(
+                    "UPDATE artists SET liked = 1, liked_at = ?, radar_release_date = ?, "
+                    "radar_checked_at = ? WHERE id = ?",
+                    (source["liked_at"], source["radar_release_date"] if same else None,
+                     source["radar_checked_at"] if same else None, target_id))
+        conn.execute("UPDATE radar_releases SET artist_id = ? WHERE artist_id = ?",
+                     (target_id, source_id))
         # Mix d’artistes : l’ancien devient `into` sans doublon (clé primaire mix_id, artist_id).
         conn.execute(
             "INSERT OR IGNORE INTO custom_mix_artists (mix_id, artist_id) "

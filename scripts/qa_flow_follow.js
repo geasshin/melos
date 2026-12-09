@@ -1,4 +1,4 @@
-// Parcours suivi et réglages : suivre un artiste réel (Deezer), discographie, vérification du radar,
+// Parcours suivi et réglages : aimer un artiste réel (Deezer), discographie, vérification du radar,
 // rétention simulée sur la base de QA, réglages, navigateur de dossiers, téléchargements, vue bureau.
 async (page) => {
   const BASE = 'http://127.0.0.1:8766';
@@ -13,25 +13,28 @@ async (page) => {
   await p.goto(`${BASE}/?dev#/`);
   await p.waitForTimeout(600);
 
-  // 1. Suivre Kevin MacLeod (artiste réel, titres CC déjà téléchargés)
+  // 1. Aimer Kevin MacLeod (artiste réel, titres CC déjà téléchargés) : bibliothèque et Radar
   const artists = (await api('/api/artists?sort=name')).body.items;
   const kevin = artists.find((a) => a.name === 'Kevin MacLeod');
   await p.goto(`${BASE}/?dev#/artiste/${kevin.id}`);
-  await p.waitForSelector('.follow-btn');
-  await p.click('.follow-btn');
-  await p.waitForFunction(() => document.querySelector('.follow-btn').getAttribute('aria-pressed') === 'true', null, { timeout: 15000 });
+  await p.waitForSelector('.artist-heart');
+  await p.click('.artist-heart');
+  await p.waitForFunction(() => document.querySelector('.artist-heart').getAttribute('aria-pressed') === 'true', null, { timeout: 15000 });
   await p.waitForSelector('.disco .tile', { timeout: 20000 });
   const disco = await p.evaluate(() => ({ count: document.querySelectorAll('.disco .tile').length,
     owned: document.querySelectorAll('.disco .badge-own').length, first: document.querySelector('.disco .tile .t').textContent,
     hint: (document.querySelector('.hero .hint') || {}).textContent }));
   await p.screenshot({ path: `${OUT}/flow-artist.png` });
-  const follows = (await api('/api/follows')).body.items;
-  log.push({ step: 'suivi', follows: follows.map((f) => ({ name: f.name, deezer_id: f.deezer_id, last: f.last_release_date })), disco });
+  const follows = (await api('/api/radar')).body.artists;
+  log.push({ step: 'aime', follows: follows.map((f) => ({ name: f.name, deezer_id: f.deezer_id, last: f.last_release_date })), disco });
 
-  // 2. Fictif : un artiste inconnu de Deezer donne un message clair
+  // 2. Fictif : un artiste inconnu du catalogue s’aime quand même (le cœur ne dépend pas du réseau),
+  // le Radar posera son repère s’il le trouve un jour. On le retire aussitôt.
   const fake = artists.find((a) => a.name === 'Néons Sauvages');
-  const r = await api('/api/follows', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ artist_id: fake.id }) });
-  log.push({ step: 'suivi-inconnu', status: r.status, message: r.body && r.body.error && r.body.error.message });
+  const like = (liked) => api(`/api/artists/${fake.id}/like`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ liked }) });
+  const r = await like(true);
+  await like(false);
+  log.push({ step: 'aime-inconnu', status: r.status, liked: r.body && r.body.artist && r.body.artist.liked, deezer_id: r.body && r.body.artist && r.body.artist.deezer_id });
 
   // 3. Radar : vérification réelle (rien de neuf attendu), vue
   await p.goto(`${BASE}/?dev#/radar`);

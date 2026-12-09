@@ -162,7 +162,7 @@ def save_track(conn: sqlite3.Connection, fields: dict[str, Any]) -> tuple[int, b
 
 
 def prune_orphans(conn: sqlite3.Connection) -> None:
-    """Remove albums and artists left without any track (followed artists are kept).
+    """Remove albums and artists left without any track (liked artists are kept).
 
     Un artiste d’un mix personnalisé est épargné comme un artiste suivi : sans lui, supprimer son
     dernier titre le retirerait en silence de chaque mix où il figurait, et un retéléchargement ne
@@ -172,7 +172,7 @@ def prune_orphans(conn: sqlite3.Connection) -> None:
     conn.execute(
         "DELETE FROM artists WHERE id NOT IN (SELECT DISTINCT artist_id FROM tracks) "
         "AND id NOT IN (SELECT artist_id FROM albums) "
-        "AND id NOT IN (SELECT artist_id FROM follows WHERE artist_id IS NOT NULL) "
+        "AND COALESCE(liked, 0) = 0 "
         "AND id NOT IN (SELECT artist_id FROM custom_mix_artists)"
     )
 
@@ -329,7 +329,7 @@ SELECT ar.id, ar.name, ar.image_url, ar.deezer_id,
        (SELECT COALESCE(al2.cover, t2.cover) FROM tracks t2 LEFT JOIN albums al2 ON al2.id = t2.album_id
          WHERE t2.artist_id = ar.id AND COALESCE(al2.cover, t2.cover) IS NOT NULL
          ORDER BY t2.added_at DESC LIMIT 1) AS cover,
-       EXISTS (SELECT 1 FROM follows f WHERE f.artist_id = ar.id) AS followed,
+       ar.liked, ar.liked_at,
        MAX(t.added_at) AS last_added_at
 FROM artists ar
 JOIN tracks t ON t.artist_id = ar.id
@@ -338,6 +338,12 @@ JOIN tracks t ON t.artist_id = ar.id
 # its fiche must also open for an artist that has no track yet.
 ARTIST_SELECT_WITHOUT_TRACKS = ARTIST_SELECT.replace(
     "JOIN tracks t ON t.artist_id = ar.id", "LEFT JOIN tracks t ON t.artist_id = ar.id")
+# Les artistes de la bibliothèque : ceux qui ont un titre aimé, et ceux qu’on a aimés eux-mêmes,
+# même sans aucun titre (schéma 16). Les compteurs ne portent que sur les titres aimés. À compléter
+# par `GROUP BY ar.id HAVING <LIBRARY_ARTIST_HAVING>`.
+ARTIST_SELECT_LIBRARY = ARTIST_SELECT.replace(
+    "JOIN tracks t ON t.artist_id = ar.id", "LEFT JOIN tracks t ON t.artist_id = ar.id AND t.liked = 1")
+LIBRARY_ARTIST_HAVING = "(COUNT(t.id) > 0 OR ar.liked = 1)"
 
 
 def artist_json(r: sqlite3.Row | dict) -> dict[str, Any]:
@@ -351,7 +357,8 @@ def artist_json(r: sqlite3.Row | dict) -> dict[str, Any]:
         "cover_raw": d.get("cover") or None,
         "track_count": d.get("track_count") or 0,
         "album_count": d.get("album_count") or 0,
-        "followed": bool(d.get("followed")),
+        "liked": bool(d.get("liked")),
+        "liked_at": d.get("liked_at"),
         "deezer_id": d.get("deezer_id"),
     }
 

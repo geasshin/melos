@@ -174,6 +174,9 @@ button.cover-action:active { transform: scale(.92); }
 .artist-lib .t { display: flex; align-items: center; gap: var(--s-4); min-width: 0; }
 .lib-heart { display: inline-grid; flex: none; color: var(--like); }
 .lib-heart svg { width: var(--t-base); height: var(--t-base); }
+/* Bibliothèque › Artistes : un artiste aimé porte le cœur devant son compte de titres (C7). */
+.tile .s .tile-heart { margin-right: var(--s-2); vertical-align: -1px; }
+.tile .s .tile-heart svg { width: var(--t-sm); height: var(--t-sm); }
 @media (max-width: 899px) {
   .album-hero, .artist-hero, .pl-hero, .cmix-hero { gap: var(--s-8); justify-items: center; }
   .album-hero .hero-art { display: block; position: relative; width: min(62vw, 260px); }
@@ -187,12 +190,11 @@ button.cover-action:active { transform: scale(.92); }
     display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: var(--s-8);
     width: 100%; margin-top: var(--s-6); }
   .album-hero .actions > *, .artist-hero .actions > *, .pl-hero .actions > *, .cmix-hero .actions > * { grid-row: 1; }
-  .album-hero .actions .icon-btn, .artist-hero .actions .follow-btn, .pl-hero .actions .add-btn, .cmix-hero .actions .hero-shuffle { grid-column: 1; justify-self: end; }
+  .album-hero .actions .icon-btn, .artist-hero .actions .artist-heart, .pl-hero .actions .add-btn, .cmix-hero .actions .hero-shuffle { grid-column: 1; justify-self: end; }
   .album-hero .actions .play-btn, .artist-hero .actions .play-btn, .pl-hero .actions .play-btn, .cmix-hero .actions .play-btn { grid-column: 2; margin: 0; }
   .album-hero .actions .hero-more, .artist-hero .actions .hero-more, .pl-hero .actions .hero-more, .cmix-hero .actions .hero-more { grid-column: 3; justify-self: start; }
   /* Mix d’artistes vide : le ⋯ reste seul, au centre, sous les artistes. */
   .cmix-hero.is-empty .actions .hero-more { grid-column: 2; justify-self: center; }
-  .artist-hero .actions.artist-actions .follow-btn { order: 0; margin: 0; }
   /* Les deux cases autour du play pèsent le même poids : le + perd son aplat. */
   .pl-hero .actions .add-btn { background: none; color: var(--ink-2); }
   /* Playlist : la pochette porte l’encre ; ni bande sous le titre, ni bande dans l’état vide.
