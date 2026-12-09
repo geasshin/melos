@@ -69,7 +69,7 @@ async (page) => {
       log.push({ mix: mixes[0].name, formes: (once.match(/<circle/g) || []).length });
     }
     // Les jaquettes (reprise du 9 décembre au soir) : 64 dessins, texte blanc, « MIX » de la largeur du
-    // numéro (à 3 px près), un nom de mix sur une seule ligne, et jamais une forme sous le texte.
+    // numéro (à 3 px près), un nom de mix sur une seule ligne et centré, et jamais une forme sous le texte.
     await page.goto(BASE + '/?dev#/reglages');
     await page.reload();
     await page.waitForTimeout(700);
@@ -95,6 +95,12 @@ async (page) => {
         const n = card.querySelector('.n'); const k = card.querySelector('.num .k');
         if (n && Math.abs(n.getBoundingClientRect().width - k.getBoundingClientRect().width) > 3) bad.push(`${label} : MIX ${Math.round(k.getBoundingClientRect().width)} px contre ${Math.round(n.getBoundingClientRect().width)} px pour le numéro`);
         if (!n && tb.height > parseFloat(getComputedStyle(text).fontSize) * 1.2) bad.push(`${label} : le nom passe sur deux lignes`);
+        if (!n) {
+          // Le nom est centré sur la largeur de la jaquette : l’encre du texte, pas sa boîte (à 2 px près).
+          const range = document.createRange(); range.selectNodeContents(text); const ink = range.getBoundingClientRect();
+          const cs = getComputedStyle(card); const inner = [j.left + parseFloat(cs.paddingLeft), j.right - parseFloat(cs.paddingRight)];
+          if (Math.abs((ink.left - inner[0]) - (inner[1] - ink.right)) > 2) bad.push(`${label} : nom décentré (${Math.round(ink.left - inner[0])} px à gauche, ${Math.round(inner[1] - ink.right)} px à droite)`);
+        }
         for (const c of card.querySelectorAll('.mixart circle')) {
           const b = c.getBoundingClientRect();
           if (b.top < j.top + j.height * 0.2 && b.left > tb.right) continue;   // l’accent en haut à droite

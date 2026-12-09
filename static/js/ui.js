@@ -342,7 +342,7 @@ export function useInfinite(onMore, enabled) {
 }
 
 // Navigation de page. Deux formes, une par appareil, jamais les deux à la fois :
-// - Mac : deux flèches compactes dans la barre latérale, à côté du mot Melos (HistoryArrows) ;
+// - Mac : deux flèches compactes dans la barre latérale, de part et d’autre du logo (HistoryArrows) ;
 // - iPhone : un bouton retour collé en haut des pages de détail, dont la barre se floute et reçoit
 //   le titre de la page quand celui-ci passe dessous (NavBar), comme dans les apps d’Apple.
 // La recherche n’y figure pas : la barre latérale et les onglets l’ont déjà.

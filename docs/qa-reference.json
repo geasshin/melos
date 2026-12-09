@@ -3,7 +3,7 @@
   "tool": "melos-qa-reference",
   "schema": 1,
   "base": "http://127.0.0.1:8793",
-  "captured_at": "2026-12-09T16:46:35.188Z",
+  "captured_at": "2026-12-09T18:17:20.155Z",
   "routes": [
    "/",
    "/recherche",
@@ -2167,6 +2167,7 @@
    ],
    "actions": [],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -2281,6 +2282,7 @@
    ],
    "actions": [],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -2407,6 +2409,7 @@
     "Aléatoire"
    ],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -2527,6 +2530,7 @@
    ],
    "actions": [],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -2655,6 +2659,7 @@
    ],
    "actions": [],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -2778,6 +2783,7 @@
     "Importer de Spotify"
    ],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -2890,6 +2896,7 @@
    "titles": [],
    "actions": [],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -3028,6 +3035,7 @@
    ],
    "actions": [],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -3136,6 +3144,7 @@
     "Chercher"
    ],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -3250,6 +3259,7 @@
    "titles": [],
    "actions": [],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -3379,6 +3389,7 @@
     "Aléatoire"
    ],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -3485,6 +3496,7 @@
     "Voir les artistes"
    ],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -3596,6 +3608,7 @@
     "Chercher un titre"
    ],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -3714,6 +3727,7 @@
    ],
    "actions": [],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -3835,6 +3849,7 @@
     "Choisir"
    ],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -3945,6 +3960,7 @@
     "Ouvrir la bibliothèque"
    ],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -4055,6 +4071,7 @@
     "Ouvrir la bibliothèque"
    ],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -4184,6 +4201,7 @@
     "Restaurer"
    ],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
@@ -4305,6 +4323,7 @@
    ],
    "actions": [],
    "labels": [
+    "Melos, accueil",
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
