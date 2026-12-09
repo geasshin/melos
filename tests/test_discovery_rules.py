@@ -230,3 +230,57 @@ def test_the_registry_stays_put_when_the_selection_is_empty(app, tmp_path):
     app.deezer = CatalogFake()
     assert discoveries.build(app, WEEK) == []
     assert registry(app) == []
+
+
+# ---------------------------------------------------------------- règle 3 : le récent devant
+
+def test_a_short_recent_harvest_is_completed_with_older_releases(app, tmp_path):
+    library(app, tmp_path, {"Alpha": 100})
+    fake = CatalogFake(
+        related={100: [artist(500, "Echo"), artist(600, "Foxtrot"), artist(700, "Golf")]},
+        top={500: top_tracks(500, 2, "Echo"),
+             600: top_tracks(600, 2, "Foxtrot"),
+             700: top_tracks(700, 3, "Golf", release_date="2020-01-01")},
+    )
+    app.deezer = fake
+    app.config.network = True
+
+    items = discoveries.build(app, WEEK)
+    found = titles(items)
+    recent = ["Echo 1", "Echo 2", "Foxtrot 1", "Foxtrot 2"]
+    assert all(title in found for title in recent), "les quatre sorties récentes sont gardées"
+    assert any(title.startswith("Golf") for title in found), \
+        "quatre titres récents ne suffisent pas : la sélection se complète avec les anciens"
+
+
+def test_a_full_recent_harvest_leaves_the_older_ones_out(app, tmp_path):
+    library(app, tmp_path, {"Alpha": 100})
+    fake = CatalogFake(
+        related={100: [artist(500, "Echo"), artist(600, "Foxtrot"), artist(700, "Golf"),
+                       artist(800, "Hotel"), artist(900, "India"), artist(950, "Juliet")]},
+        top={500: top_tracks(500, 10, "Echo"),
+             600: top_tracks(600, 10, "Foxtrot"),
+             700: top_tracks(700, 10, "Golf"),
+             800: top_tracks(800, 10, "Hotel"),
+             900: top_tracks(900, 2, "India"),
+             950: top_tracks(950, 3, "Juliet", release_date="2020-01-01")},
+    )
+    app.deezer = fake
+    app.config.network = True
+
+    items = discoveries.build(app, WEEK)
+    found = titles(items)
+    recent = [title for title in found if not title.startswith("Juliet")]
+    assert len(recent) == 12, "douze titres récents, la moisson pleine"
+    assert not any(title.startswith("Juliet") for title in found), \
+        "douze titres récents : aucun ancien n'est appelé"
+
+
+def test_a_track_without_a_known_year_stays_eligible(app, tmp_path):
+    library(app, tmp_path, {"Alpha": 100})
+    unknown = track(5001, "Sans année", 500, "Echo", release_date=None)
+    fake = CatalogFake(related={100: [artist(500, "Echo")]}, top={500: [unknown]})
+    app.deezer = fake
+    app.config.network = True
+
+    assert "Sans année" in titles(discoveries.build(app, WEEK))

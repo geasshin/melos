@@ -24,6 +24,9 @@ Règles (décisions D11 et du 9 décembre 2026 au soir) :
   écouté une à trois fois (`plays BETWEEN 1 AND 3`), vient d'un des cinq artistes d'affinité,
   a des métadonnées Melos plus vieilles que quatorze jours (`added_at`, à défaut `played_at`)
   et que son fichier est présent ;
+- pour le catalogue, une sortie des trois dernières années passe devant les autres quand
+  l'année est connue ; si la moisson récente donne moins de dix titres, la sélection se
+  complète avec les plus anciens, dans l'ordre d'affinité. Une année inconnue reste éligible ;
 - tout titre proposé entre dans le registre cumulatif `discoveries:proposed` avec sa semaine ;
   un titre déjà proposé ne revient jamais, aimé ou non. Douze mois glissants, les plus anciens
   partent à l'écriture. Un titre proposé la semaine où il est construit ne se bloque pas
@@ -66,6 +69,11 @@ MAX_ITEMS = 25
 SETTING_PREFIX = "discoveries:"
 PROPOSED_SETTING = "discoveries:proposed"
 
+# Préférence pour le récent (décision du 9 décembre 2026 au soir) : trois années civiles, et une
+# sélection complétée par les plus anciens tant que la moisson récente n'atteint pas dix titres.
+RECENT_YEARS = 3
+RECENT_MIN_ITEMS = 10
+
 # Un titre de la bibliothèque redevient éligible après quatorze jours de métadonnées Melos, jamais
 # aimé et écouté une à trois fois.
 LIBRARY_MAX_PLAYS = 3
@@ -101,6 +109,12 @@ def previous_week(value: str) -> str:
     """La semaine ISO juste avant « 2026-W49 »."""
     monday = _monday(value)
     return week(monday - timedelta(days=7)) if monday else ""
+
+
+def _week_year(value: str) -> int:
+    """L'année ISO d'une semaine, pour situer « les trois dernières années »."""
+    year, _, _ = str(value).partition("-W")
+    return int(year) if year.isdigit() else date.today().isocalendar().year
 
 
 # ---------------------------------------------------------------- storage
@@ -330,6 +344,13 @@ def _related(client, seeds: list[dict], artist_keys: set) -> list[dict]:
     return found
 
 
+def _release_year(track: dict) -> int | None:
+    raw = track.get("release_date")
+    if not isinstance(raw, str) or len(raw) < 4 or not raw[:4].isdigit():
+        return None
+    return int(raw[:4])
+
+
 def build(app, value: str) -> list[dict]:
     """Construit la sélection d'une semaine. Réseau hors de toute connexion SQLite."""
     value = str(value)
@@ -350,8 +371,12 @@ def build(app, value: str) -> list[dict]:
     isrcs = library["isrcs"] | blocked_isrcs
     rediscoveries = _rediscoveries(app, seeds, blocked_pairs, blocked_isrcs)
 
-    items: list[dict] = []
+    recent: list[dict] = []
+    unknown: list[dict] = []
+    old: list[dict] = []
     chosen: set[tuple[str, str]] = set()
+    year = _week_year(value)
+    taken = 0
     for index, artist in enumerate(_related(client, seeds, library["artist_keys"])):
         deezer_id = artist.get("id")
         if not deezer_id:
@@ -369,14 +394,24 @@ def build(app, value: str) -> list[dict]:
             if not pair[0] or pair in chosen or _known(track, pairs, isrcs):
                 continue
             chosen.add(pair)
-            items.append(track)
+            release = _release_year(track)
+            if release is None:
+                unknown.append(track)        # année inconnue : éligible comme avant
+            elif release >= year - (RECENT_YEARS - 1):
+                recent.append(track)
+            else:
+                old.append(track)
             kept += 1
-            if kept >= wanted or len(items) >= MAX_ITEMS:
+            taken += 1
+            if kept >= wanted or taken >= MAX_ITEMS:
                 break
-        if len(items) >= MAX_ITEMS:
+        if taken >= MAX_ITEMS:
             break
 
-    selected = (items + rediscoveries)[:MAX_ITEMS]
+    selected = recent + unknown + rediscoveries
+    if len(recent) < RECENT_MIN_ITEMS:
+        selected += old                      # moisson récente courte : on complète, affinité d'abord
+    selected = selected[:MAX_ITEMS]
     if not selected:
         return []
     random.Random(value).shuffle(selected)
