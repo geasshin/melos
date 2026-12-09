@@ -18,15 +18,21 @@ Règles (décisions D11 et du 9 décembre 2026 au soir) :
 
 - les 5 artistes de plus forte affinité de la bibliothèque partent la sélection, avec le
   calcul de `mixes.affinity_artists` (une seule formule d'affinité dans le projet) ;
-- leurs artistes liés viennent du catalogue (Deezer `related_artists`, comme les mixes) ;
-  un artiste déjà présent en bibliothèque, comparé par `name_key`, est écarté ;
+- leurs artistes liés viennent du catalogue (Deezer `related_artists`, comme les mixes), et
+  leurs propres titres populaires aussi (`top_tracks` de leur `deezer_id`) : les morceaux des
+  artistes préférés qui ne sont pas encore dans la bibliothèque. Un artiste déjà présent en
+  bibliothèque est écarté des artistes liés, comparé par `name_key` ;
+- sur les dix premiers titres d'un artiste, la sélection vise les positions 1, 4 et 7 (une très
+  populaire, une moyenne, une plus profonde), avec un décalage déterministe tiré de la semaine
+  et de l'artiste, sans jamais sortir des positions 1 à 10 ; un artiste qui a moins de titres
+  donne ce qui existe. Deux ou trois titres par artiste, comme avant ;
+- pour le catalogue, une sortie des trois dernières années passe devant les autres quand
+  l'année est connue ; si la moisson récente donne moins de dix titres, la sélection se
+  complète avec les plus anciens, dans l'ordre d'affinité. Une année inconnue reste éligible ;
 - un titre de la bibliothèque redevient éligible s'il n'a jamais été aimé (`liked = 0`), a été
   écouté une à trois fois (`plays BETWEEN 1 AND 3`), vient d'un des cinq artistes d'affinité,
   a des métadonnées Melos plus vieilles que quatorze jours (`added_at`, à défaut `played_at`)
   et que son fichier est présent ;
-- pour le catalogue, une sortie des trois dernières années passe devant les autres quand
-  l'année est connue ; si la moisson récente donne moins de dix titres, la sélection se
-  complète avec les plus anciens, dans l'ordre d'affinité. Une année inconnue reste éligible ;
 - tout titre proposé entre dans le registre cumulatif `discoveries:proposed` avec sa semaine ;
   un titre déjà proposé ne revient jamais, aimé ou non. Douze mois glissants, les plus anciens
   partent à l'écriture. Un titre proposé la semaine où il est construit ne se bloque pas
@@ -78,6 +84,11 @@ RECENT_MIN_ITEMS = 10
 # aimé et écouté une à trois fois.
 LIBRARY_MAX_PLAYS = 3
 LIBRARY_MIN_AGE_DAYS = 14
+
+# L'échelle de popularité : sur les dix premiers titres d'un artiste, viser 1, 4 et 7, décalés par
+# la semaine et l'artiste (jamais avant 1, jamais après 10).
+SCALE_POSITIONS = (1, 4, 7)
+SCALE_SHIFT = 2
 
 # Registre cumulatif des titres déjà proposés : douze mois glissants.
 PROPOSED_DAYS = 365
@@ -344,6 +355,60 @@ def _related(client, seeds: list[dict], artist_keys: set) -> list[dict]:
     return found
 
 
+def _sources(client, seeds: list[dict], artist_keys: set) -> list[dict]:
+    """Les artistes moissonnés : les cinq d'affinité eux-mêmes, puis leurs artistes liés.
+
+    Les artistes d'affinité sont déjà dans la bibliothèque ; leurs `top_tracks` apportent les
+    morceaux d'eux que l'on n'a pas encore aimés (décision du 9 décembre 2026 au soir).
+    """
+    sources: list[dict] = []
+    for seed in seeds:
+        deezer_id = seed.get("deezer_id")
+        if deezer_id:
+            sources.append({"id": deezer_id, "name": seed.get("name")})
+    sources.extend(_related(client, seeds, artist_keys))
+    return sources
+
+
+def _scale_positions(wanted: int, value: str, deezer_id) -> list[int]:
+    """Les positions visées dans le top d'un artiste : 1, 4 et 7, décalées par semaine et artiste."""
+    shift = random.Random(f"{value}:{deezer_id}").randrange(-SCALE_SHIFT, SCALE_SHIFT + 1)
+    positions: list[int] = []
+    for base in SCALE_POSITIONS[:max(0, int(wanted))]:
+        position = min(TOP_LIMIT, max(1, base + shift))
+        if position not in positions:
+            positions.append(position)
+    return positions
+
+
+def _pick_ranked(rows: list[dict], wanted: int, value: str, deezer_id,
+                 pairs: set, isrcs: set, chosen: set) -> list[dict]:
+    """Prend 2 ou 3 titres d'un artiste aux positions de l'échelle, au plus près du disponible.
+
+    La position dans `top_tracks` est le seul signal de popularité. Un rang visé déjà connu ou
+    déjà pris se rabat sur le titre éligible le plus proche ; un artiste court donne ce qu'il a.
+    """
+    eligible: list[tuple[int, dict]] = []
+    for position, track in enumerate(rows, start=1):
+        if not isinstance(track, dict) or not track.get("title"):
+            continue
+        pair = _track_pair(track)
+        if not pair[0] or pair in chosen or _known(track, pairs, isrcs):
+            continue
+        eligible.append((position, track))
+    picked: list[dict] = []
+    used: set[int] = set()
+    for target in _scale_positions(wanted, value, deezer_id):
+        left = [(position, track) for position, track in eligible if position not in used]
+        if not left:
+            break
+        position, track = min(left, key=lambda item: (abs(item[0] - target), item[0]))
+        used.add(position)
+        picked.append(track)
+        chosen.add(_track_pair(track))
+    return picked
+
+
 def _release_year(track: dict) -> int | None:
     raw = track.get("release_date")
     if not isinstance(raw, str) or len(raw) < 4 or not raw[:4].isdigit():
@@ -376,8 +441,7 @@ def build(app, value: str) -> list[dict]:
     old: list[dict] = []
     chosen: set[tuple[str, str]] = set()
     year = _week_year(value)
-    taken = 0
-    for index, artist in enumerate(_related(client, seeds, library["artist_keys"])):
+    for index, artist in enumerate(_sources(client, seeds, library["artist_keys"])):
         deezer_id = artist.get("id")
         if not deezer_id:
             continue
@@ -386,14 +450,7 @@ def build(app, value: str) -> list[dict]:
         except Exception:  # même règle : le catalogue ne casse pas la sélection
             rows = []
         wanted = TRACKS_MIN + index % (TRACKS_MAX - TRACKS_MIN + 1)
-        kept = 0
-        for track in rows:
-            if not isinstance(track, dict) or not track.get("title"):
-                continue
-            pair = _track_pair(track)
-            if not pair[0] or pair in chosen or _known(track, pairs, isrcs):
-                continue
-            chosen.add(pair)
+        for track in _pick_ranked(rows, wanted, value, deezer_id, pairs, isrcs, chosen):
             release = _release_year(track)
             if release is None:
                 unknown.append(track)        # année inconnue : éligible comme avant
@@ -401,12 +458,6 @@ def build(app, value: str) -> list[dict]:
                 recent.append(track)
             else:
                 old.append(track)
-            kept += 1
-            taken += 1
-            if kept >= wanted or taken >= MAX_ITEMS:
-                break
-        if taken >= MAX_ITEMS:
-            break
 
     selected = recent + unknown + rediscoveries
     if len(recent) < RECENT_MIN_ITEMS:
@@ -450,7 +501,7 @@ def ensure(app, value: str | None = None) -> dict:
 def daily_candidates(app, value: str | None = None) -> list[dict]:
     """Les découvertes que le mix quotidien peut tirer (sa part d'un sixième, décision D9).
 
-    Même source que la sélection de la semaine (artistes liés aux artistes d'affinité, titres
+    Même source que la sélection de la semaine (artistes d'affinité, leurs artistes liés, titres
     populaires), mais tout ce qu'elle ne retient pas : la sélection, qui fait le mix « Découverte »,
     est construite d'abord puis écartée, comme la bibliothèque, la semaine précédente et le registre
     des propositions. Sans sélection (réseau coupé, catalogue muet), rien : le mix quotidien ne doit
@@ -478,7 +529,7 @@ def daily_candidates(app, value: str | None = None) -> list[dict]:
 
     items: list[dict] = []
     chosen: set[tuple[str, str]] = set()
-    for artist in _related(client, seeds, library["artist_keys"]):
+    for artist in _sources(client, seeds, library["artist_keys"]):
         deezer_id = artist.get("id")
         if not deezer_id:
             continue

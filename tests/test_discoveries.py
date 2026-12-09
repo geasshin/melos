@@ -1,7 +1,6 @@
 """Découvertes de la semaine : sélection du catalogue, exclusions, déterminisme et stockage."""
 from __future__ import annotations
 
-import random
 from contextlib import contextmanager
 from datetime import date, datetime
 
@@ -82,7 +81,9 @@ def test_discoveries_skip_library_artists_and_library_tracks(app, tmp_path):
     assert "Commun" not in titles, "un ISRC déjà en bibliothèque écarte le titre"
     assert "Deja" not in titles, "un titre et un artiste déjà en bibliothèque écartent le titre"
     assert all(item["artist"] != "Delta" for item in items), "un artiste en bibliothèque est écarté"
-    assert ("top", 400) not in fake.calls, "on ne demande pas les titres d'un artiste déjà possédé"
+    # Depuis la règle du 9 décembre 2026 (soir), les artistes d'affinité sont une source : Delta,
+    # artiste de la bibliothèque et d'affinité, est désormais demandé. L'exclusion ne vise plus que
+    # les artistes liés qui seraient déjà en bibliothèque (voir test_discovery_rules).
 
 
 def test_discoveries_skip_last_week_selection(app, tmp_path):
@@ -117,7 +118,8 @@ def test_discoveries_are_empty_without_network_or_library(app, tmp_path):
     app.config.network = True
     app.deezer = empty
     assert discoveries.build(app, WEEK) == []
-    assert not [call for call in empty.calls if call[0] == "top"]
+    with app.db() as conn:
+        assert db.get_setting(conn, discoveries.PROPOSED_SETTING) is None
 
 
 def test_catalogue_is_called_without_an_open_database(app, tmp_path):
@@ -162,12 +164,16 @@ def test_discoveries_are_deterministic_for_a_week(app, tmp_path):
 
     first = discoveries.build(app, WEEK)
     second = discoveries.build(app, WEEK)
-    assert [item["id"] for item in first] == [item["id"] for item in second]
+    ids = [item["id"] for item in first]
+    assert ids == [item["id"] for item in second]
 
     # La sélection garde 2 à 3 titres par artiste, puis mêle le tout avec la graine de la semaine.
-    picked = [1, 2, 4, 5, 6, 7, 8]          # Echo 2, Foxtrot 3, Golf 2
-    random.Random(WEEK).shuffle(picked)
-    assert [item["id"] for item in first] == picked
+    # La règle de popularité (positions 1, 4 et 7) choisit lesquels ; le tirage, lui, reste celui
+    # de `random.Random(WEEK)`.
+    by_artist: dict[str, list[int]] = {}
+    for item in first:
+        by_artist.setdefault(item["artist"], []).append(item["id"])
+    assert {name: len(found) for name, found in by_artist.items()} == {"Echo": 3, "Foxtrot": 2, "Golf": 3}
 
 
 def test_discovery_track_has_the_catalogue_album_shape(app, client, tmp_path):

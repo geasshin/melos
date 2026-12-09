@@ -1,8 +1,10 @@
-"""Les règles du mix Découverte (D11 et décision du 9 décembre 2026 au soir).
+"""Les règles du mix Découverte (D11 et décisions du 9 décembre 2026 au soir).
 
-Deux familles : un titre de la bibliothèque jamais aimé redevient éligible ; le registre
-`discoveries:proposed` ne rend jamais un titre déjà proposé. Chaque test porte une mutation
-dans le compte rendu du lot : retirer la règle du code doit le faire échouer.
+Cinq familles, une par règle : un titre de la bibliothèque jamais aimé redevient éligible ; le
+registre `discoveries:proposed` ne rend jamais un titre déjà proposé ; une sortie récente passe
+devant une ancienne ; les artistes d'affinité sont une source de leurs propres titres ; l'échelle
+de popularité ne prend pas toujours les mêmes rangs. Chaque test porte une mutation dans le
+compte rendu du lot : retirer la règle du code doit le faire échouer.
 """
 from __future__ import annotations
 
@@ -165,6 +167,21 @@ def test_a_library_track_of_an_artist_outside_the_five_stays_out(app, tmp_path):
         "seuls les cinq artistes d'affinité peuvent rendre un titre de la bibliothèque éligible"
 
 
+def test_a_rediscovery_plays_from_the_mac_in_the_mix(app, tmp_path):
+    from melos import mixes
+
+    library(app, tmp_path, {"Alpha": 100})
+    kept = rediscovery(app, tmp_path, "Rappel", plays=2, added_days=20)
+    _one_related(app)
+
+    found = {mix["kind"]: mix for mix in mixes.generate(app, "2026-12-07", force=True)}
+    detail = mixes.mix_detail(app, found["discovery"]["id"])
+    entry = next(item for item in detail["catalog"] if item["title"] == "Rappel")
+    assert entry["in_library"] == kept and entry["liked"] is False, \
+        "le titre est reconnu dans la bibliothèque, donc il se joue depuis le Mac"
+    assert detail["tracks"] == [], "il garde la forme d'une ligne de catalogue"
+
+
 # ---------------------------------------------------------------- règle 2 : registre cumulatif
 
 def test_an_empty_registry_blocks_nothing(app, tmp_path):
@@ -221,6 +238,16 @@ def test_the_registry_forgets_entries_older_than_twelve_months(app, tmp_path):
     assert "Vieux" not in kept, "une entrée de plus de douze mois part à l'écriture"
     assert {"Limite", "Garde"} <= kept, "les entrées dans les douze mois restent"
     assert "Nouveau" in kept, "la proposition de la semaine entre dans le registre"
+
+
+def test_the_week_cleanup_does_not_erase_the_registry(app, tmp_path):
+    library(app, tmp_path, {"Alpha": 100})
+    _one_related(app)
+    findings = discoveries.get(app, WEEK)            # construit, garde la semaine et fait le ménage
+    assert findings["items"]
+    entries = registry(app)
+    assert entries, "le ménage des semaines ne doit pas emporter discoveries:proposed"
+    assert all(entry["week"] == WEEK for entry in entries)
 
 
 def test_the_registry_stays_put_when_the_selection_is_empty(app, tmp_path):
@@ -284,3 +311,100 @@ def test_a_track_without_a_known_year_stays_eligible(app, tmp_path):
     app.config.network = True
 
     assert "Sans année" in titles(discoveries.build(app, WEEK))
+
+
+# ---------------------------------------------------------------- règle 4 : l'artiste d'affinité est une source
+
+def test_an_affinity_artist_is_a_source_of_its_own_tracks(app, tmp_path):
+    library(app, tmp_path, {"Alpha": 100})
+    fake = CatalogFake(
+        related={100: [artist(500, "Echo")]},
+        top={100: [track(7001, "Titre Alpha", 100, "Alpha"),      # déjà en bibliothèque : écarté
+                   track(7002, "Tube Alpha", 100, "Alpha"),
+                   track(7003, "Autre Alpha", 100, "Alpha")],
+             500: [track(5001, "Nouveau Echo", 500, "Echo")]},
+    )
+    app.deezer = fake
+    app.config.network = True
+
+    found = titles(discoveries.build(app, WEEK))
+    assert "Tube Alpha" in found and "Autre Alpha" in found, \
+        "les titres de l'artiste d'affinité lui-même sont moissonnés"
+    assert "Titre Alpha" not in found, "un titre déjà en bibliothèque reste écarté"
+    assert "Nouveau Echo" in found, "les artistes liés restent une source"
+
+
+def test_a_library_artist_that_is_not_a_seed_stays_a_link_only(app, tmp_path):
+    names = {"Alpha": 100, "Bravo": 101, "Charlie": 102, "Delta": 103, "Echo": 104, "Foxtrot": 105}
+    library(app, tmp_path, names)
+    fake = CatalogFake(
+        related={100: [artist(105, "Foxtrot"), artist(500, "Lié")]},
+        top={105: top_tracks(105, 10, "Foxtrot"), 500: [track(5001, "Nouveau", 500, "Lié")]},
+    )
+    app.deezer = fake
+    app.config.network = True
+
+    assert discoveries.build(app, WEEK)
+    assert ("top", 105) not in fake.calls, \
+        "un artiste de la bibliothèque hors des cinq d'affinité reste exclu des artistes liés"
+
+
+# ---------------------------------------------------------------- règle 5 : l'échelle de popularité
+
+def _ranks_by_artist(items: list[dict]) -> dict[str, set[int]]:
+    """Les positions de popularité prises chez chaque artiste (id = artiste * 100 + rang)."""
+    ranks: dict[str, set[int]] = {}
+    for item in items:
+        if item.get("id") is None:
+            continue
+        ranks.setdefault(item["artist"], set()).add(int(item["id"]) % 100)
+    return ranks
+
+
+def test_the_popularity_scale_does_not_always_take_the_first_rows(app, tmp_path):
+    library(app, tmp_path, {"Alpha": 100})
+    names = ["Echo", "Foxtrot", "Golf", "Hotel", "India"]
+    related = [artist(500 + 100 * index, name) for index, name in enumerate(names)]
+    top = {500 + 100 * index: top_tracks(500 + 100 * index, 10, name)
+           for index, name in enumerate(names)}
+    app.deezer = CatalogFake(related={100: related}, top=top)
+    app.config.network = True
+
+    items = discoveries.build(app, WEEK)
+    ranks = _ranks_by_artist(items)
+    assert set(ranks) == set(names), "chaque artiste lié donne deux ou trois titres"
+    assert all(1 <= rank <= 10 for found in ranks.values() for rank in found), \
+        "aucun rang sous la première place ni au-delà de la dixième"
+    assert any(max(found) >= 5 for found in ranks.values()), \
+        "l'échelle va chercher plus profond que les deux ou trois premiers"
+    groups: dict[int, set[frozenset]] = {}
+    for found in ranks.values():
+        groups.setdefault(len(found), set()).add(frozenset(found))
+    assert all(len(patterns) >= 2 for patterns in groups.values()), \
+        "à nombre de titres égal, deux artistes ne prennent pas les mêmes rangs"
+
+    # La graine de la semaine et de l'artiste fige les rangs : deux tirages rendent les mêmes.
+    again = discoveries.build(app, WEEK)
+    assert _ranks_by_artist(again) == ranks
+
+    # Une autre semaine change les rangs visés (les titres déjà proposés sont écartés).
+    other = _ranks_by_artist(discoveries.build(app, NEXT_WEEK))
+    assert other != ranks
+
+
+def test_the_scale_never_leaves_the_top_ten():
+    for artist_id in range(500, 560):
+        for value in ("2026-W49", "2026-W50", "2026-W51", "2027-W01"):
+            positions = discoveries._scale_positions(3, value, artist_id)
+            assert positions and all(1 <= position <= 10 for position in positions), \
+                "l'échelle ne descend jamais sous la première place ni au-delà de la dixième"
+
+
+def test_a_short_top_list_gives_what_exists(app, tmp_path):
+    library(app, tmp_path, {"Alpha": 100})
+    app.deezer = CatalogFake(related={100: [artist(500, "Echo")]},
+                             top={500: top_tracks(500, 2, "Echo")})
+    app.config.network = True
+
+    found = [item for item in discoveries.build(app, WEEK) if item["artist"] == "Echo"]
+    assert len(found) == 2, "moins de dix titres : on prend ce qui existe, sans erreur"

@@ -18,19 +18,21 @@ Contract (see docs/contrat.md § Mix):
 Rules (décision D9 du 9 décembre 2026, docs/ROADMAP.md):
 - Four mixes in all: « Mix quotidien » (slot 1), « Nouveautés » (slot 4), « En boucle » (slot 6), and
   the weekly « Découverte » mix (slot 7, décision D11).
-- Slot 7 « Découverte » (kind 'discovery'): the week's selection of discoveries.py (related artists of
-  the affinity artists, catalogue tracks the library does not hold, none of last week's), every entry a
-  catalogue entry. Its order is drawn by the ISO week, random.Random(f"{week}:7"), with no artist twice
-  in a row when avoidable: the mix is the same all week and changes the next. No selection (network
-  off and nothing stored, empty catalogue): no slot. A day already drawn without it gets it on the next
-  read as soon as the week's selection is stored, without touching the network.
+- Slot 7 « Découverte » (kind 'discovery'): the week's selection of discoveries.py (the affinity
+  artists themselves and their related artists, catalogue tracks the library does not hold, plus
+  library tracks heard a few times but never liked; nothing proposed in the last twelve months),
+  every entry a catalogue entry. Its order is drawn by the ISO week, random.Random(f"{week}:7"), with
+  no artist twice in a row when avoidable: the mix is the same all week and changes the next. No
+  selection (network off and nothing stored, empty catalogue): no slot. A day already drawn without
+  it gets it on the next read as soon as the week's selection is stored, without touching the network.
 - Slot 1 « Mix quotidien » (kind 'daily'), a single blend of the library, by shares of its size:
     1/3 rotation   tracks played these last 14 days; « En boucle » shares them, by nature;
     1/4 neglected  liked tracks played three times or more, not played for 60 days;
     1/4 explore    tracks started once or twice, and never-played tracks of a liked artist (an artist
                    with a liked track already played) of whom less than half the tracks were played;
-    1/6 discovery  catalogue tracks from discoveries.daily_candidates (related artists), never one of
-                   the week's « Découverte » selection; none without network.
+    1/6 discovery  catalogue tracks from discoveries.daily_candidates (the affinity artists and
+                   their related artists), never one of the week's « Découverte » selection; none
+                   without network.
   Size: two and a half hours at the library's average duration, between 40 and 60 entries. A short
   share is filled by the fallback ladder: first what the other pools did not take, then the best
   remaining library tracks (liked, played, artist affinity). « En boucle » and the daily mix share
