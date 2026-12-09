@@ -668,3 +668,26 @@ de navigateur simulée.
 4. Une fois le choix fait : application, nettoyage de `bandFor` et des encres devenues inutiles,
    régénération des icônes, `DESIGN.md` réécrit, `sw.js` incrémenté, référence de géométrie
    régénérée et expliquée mesure par mesure.
+
+## G8b : le bloc des titres aimés, sans les titres (9 décembre 2026, soir)
+
+Le bloc de droite de la fiche artiste est gardé ; son contenu change. Aurélien ne veut pas lire la liste
+dans l'en-tête : « je n'ai pas besoin que les titres soient cités », et les trois titres suivis d'un
+« … » n'apportent rien.
+
+Ce qui reste : **le nombre, et les pochettes**.
+
+- « 15 titres likés » gagne en présence : c'est le chiffre qui porte le bloc, à la taille où il se lit
+  d'un coup d'œil, cœur plein devant, et la ligne « titres likés › » sous lui si le lien vers la
+  Bibliothèque filtrée devait disparaître avec les titres ;
+- les **mini-pochettes** des albums, singles ou visuels des titres aimés restent (une à quatre, sans
+  doublon, dans l'ordre des derniers aimés), posées sous le chiffre ;
+- **aucun titre cité, aucun « … »** ;
+- le bloc se recompose et se recentre sur la droite de l'en-tête : aujourd'hui il tient une colonne
+  calée sur le bord droit des lignes de titres ; sans les titres, il n'a plus la même hauteur, et c'est
+  cette composition qu'il faut refaire, pas seulement retirer deux lignes ;
+- le cas zéro titre aimé garde sa règle (cœur vide, même hauteur, sans lien), et l'iPhone ne change pas.
+
+Preuves attendues : captures avant et après sur Mac à 1 280, 1 440 et 1 920 px, avec un artiste à quinze
+titres aimés et un à zéro, plus la géométrie de `docs/qa-reference.json` expliquée mesure par mesure.
+Rien n'est appliqué tant qu'Aurélien n'a pas vu les images.
