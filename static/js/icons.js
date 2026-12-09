@@ -8,7 +8,6 @@ const ICONS = {
   home: [F, '<path d="M3.5 10.6 12 3.8l8.5 6.8V20a1 1 0 0 1-1 1h-5v-6.2h-5V21h-5a1 1 0 0 1-1-1z"/>'],
   'home-line': [S, '<path d="M4 10.8 12 4.5l8 6.3V20h-5v-6h-6v6H4z"/>'],
   search: [S, '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>'],
-  library: [S, '<path d="M5 4v16M10 4v16M14.5 5.2l4.6 14.6"/>'],
   radar: [S, '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'],
   play: [F, '<path d="M7.5 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L9 3.94a1 1 0 0 0-1.5.86z"/>'],
   pause: [F, '<rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/>'],

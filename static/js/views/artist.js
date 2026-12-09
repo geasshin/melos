@@ -215,13 +215,38 @@ function openMerge(artist) {
   openSheet('custom', { label: `Fusionner ${artist.name}`, render: () => html`<${MergeSheet} artist=${artist} />` });
 }
 
-// Les titres likés de l’artiste : une ligne qui mène à leur liste, filtrée sur lui dans la bibliothèque.
-function LibraryLink({ artistId }) {
-  const { data } = useApi('/api/tracks' + qs({ artist: artistId, limit: 1 }));
-  const n = data ? data.total : 0;
-  if (!n) return null;
-  return html`<div class="list artist-lib"><a class="li li-link" href=${link('/bibliotheque' + qs({ artiste: artistId }))}>
-    <div class="t"><span class="lib-heart" aria-hidden="true"><${Icon} name="heart-fill" /></span>${plural(n, 'titre liké', 'titres likés')}</div><${Icon} name="chevron-right" /></a></div>`;
+// Les titres likés de l’artiste, dans l’en-tête (G8) : le cœur, leur nombre en grands chiffres, les trois
+// plus écoutés, les pochettes de leurs albums, et l’accès à leur liste (la bibliothèque filtrée sur lui).
+// Le bloc reste à zéro, cœur vide et « 0 titre liké », sans lien : il n’y a rien à ouvrir. Sur Mac il
+// occupe la droite de l’en-tête ; sur iPhone il passe sous les commandes (views-extra.css). Une seule
+// requête, la route de la bibliothèque : les pochettes sont celles des titres rendus, sans doublon, et
+// seulement les vraies : une image qui ne charge pas disparaît, aucune pochette de remplacement ne s’empile.
+const LIKED_NAMES = 3;
+const LIKED_COVERS = 3;
+
+function likedPreview(items) {
+  const names = items.slice(0, LIKED_NAMES).map((t) => t.title);
+  const covers = [...new Set(items.map((t) => t.cover).filter(Boolean))].slice(0, LIKED_COVERS);
+  return { names, covers };
+}
+
+function LikedTitles({ artistId }) {
+  const { data } = useApi('/api/tracks' + qs({ artist: artistId, sort: 'plays', limit: 24 }));
+  if (!data) return html`<div class="artist-likes is-loading" aria-hidden="true"></div>`;
+  const n = data.total || 0;
+  const { names, covers } = likedPreview(data.items || []);
+  const inner = html`
+    <span class="likes-num"><span class="likes-heart" aria-hidden="true"><${Icon} name=${n ? 'heart-fill' : 'heart'} /></span>${new Intl.NumberFormat('fr-FR').format(n)}</span>
+    <span class="likes-row">
+      ${covers.length > 0 && html`<span class="likes-covers" aria-hidden="true">${covers.map((src) => html`<span class="cover" key=${src}><img src=${src} alt="" loading="lazy" decoding="async" onError=${(e) => { e.currentTarget.parentElement.hidden = true; }} /></span>`)}</span>`}
+      <span class="likes-txt">
+        <span class="likes-label">${n > 1 ? 'titres likés' : 'titre liké'}${n > 0 && html`<${Icon} name="chevron-right" />`}</span>
+        ${names.length > 0 && html`<span class="likes-names">${names.join(' · ')}${n > names.length ? ' …' : ''}</span>`}
+      </span>
+    </span>`;
+  return n
+    ? html`<a class="artist-likes" href=${link('/bibliotheque' + qs({ artiste: artistId }))} aria-label=${`${plural(n, 'titre liké', 'titres likés')}, ouvrir leur liste`}>${inner}</a>`
+    : html`<div class="artist-likes is-zero">${inner}</div>`;
 }
 
 export function ArtistView({ params }) {
@@ -246,7 +271,7 @@ export function ArtistView({ params }) {
     setLikeBusy(false);
   };
   return html`
-    <div class="hero artist-hero">
+    <div class="artist-top"><div class="hero artist-hero">
       <${Cover} src=${artist.image || artist.cover} title=${artist.name} round eager />
       <div class="info">
         <h1>${artist.name}</h1>
@@ -262,8 +287,8 @@ export function ArtistView({ params }) {
           ] })}><${Icon} name="more" /></button>
         </div>
       </div>
-    </div>
-    <${LibraryLink} artistId=${artist.id} />
+      <${LikedTitles} artistId=${artist.id} />
+    </div></div>
     ${top.length > 0 && html`<section class="section flush">
       <div class="section-head pad"><h2 class="sec-title">Populaires</h2></div>
       <${TrackList} tracks=${showAll ? top : top.slice(0, 5)} context=${context} />

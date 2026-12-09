@@ -90,7 +90,7 @@ export function HistoryView() {
   if (!items.length) {
     return html`${head}<${Empty} title="Rien d’écouté pour l’instant"
       text="Les titres que tu écoutes s’inscrivent ici.">
-      <a class="btn btn-secondary" href=${link('/bibliotheque')}><${Icon} name="library" />Ouvrir la bibliothèque</a></${Empty}>`;
+      <a class="btn btn-secondary" href=${link('/bibliotheque')}><${Icon} name="heart" />Ouvrir la bibliothèque</a></${Empty}>`;
   }
 
   const tracks = items.map((i) => i.track);
