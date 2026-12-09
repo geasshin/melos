@@ -1,53 +1,59 @@
-"""Daily mixes: at least three, by artist affinity and recency, renewed every day. OWNER: lot « mix et suivi ».
+"""Daily mixes: one blended « Mix quotidien », « Nouveautés » and « En boucle », renewed every day.
 
-Contract (see docs/contrat.md § Mix quotidiens):
+Contract (see docs/contrat.md § Mix):
 
     ensure_today(app) -> list[dict]       # generates today's mixes once (local date), returns summaries
     generate(app, day: str, force=False) -> list[dict]
     list_mixes(app) -> {"day", "items": [MixSummary]}
-    mix_detail(app, mix_id) -> {"mix": MixSummary, "tracks": [Track]}
+    mix_detail(app, mix_id) -> {"mix": MixSummary, "tracks": [Track], "catalog": [CatalogEntry]}
     affinity_artists(app, limit=5) -> [{id, name, name_key, deezer_id, affinity}]  # découvertes
 
     MixSummary = {id, slot, kind, name, subtitle, day, track_count, duration, covers: [≤4 cover urls],
-                  seed_artist_id, hue (0-359, stable per seed artist, for the client's colour)}
+                  seed_artist_id, hue (0-359, for the client's colour)}
+    CatalogEntry = catalogue track of /api/discoveries + {"position"}: its index in the whole mix
+                   (library tracks and catalogue entries together, in playing order).
 
-Rules:
+Rules (décision D9 du 9 décembre 2026, docs/ROADMAP.md):
+- Four mixes in all: « Mix quotidien » (slot 1), « Nouveautés » (slot 4), « En boucle » (slot 6), and
+  the weekly « Découverte » mix built from discoveries.py.
+- Slot 1 « Mix quotidien » (kind 'daily'), a single blend of the library, by shares of its size:
+    1/3 rotation   tracks played these last 14 days, never one that « En boucle » holds;
+    1/4 neglected  liked tracks played three times or more, not played for 60 days;
+    1/4 explore    tracks started once or twice, and never-played tracks of a liked artist (an artist
+                   with a liked track already played) of whom less than half the tracks were played;
+    1/6 discovery  catalogue tracks from discoveries.daily_candidates (related artists), never one of
+                   the week's « Découverte » selection; none without network.
+  Size: two and a half hours at the library's average duration, between 40 and 60 entries. A short
+  share is filled by the fallback ladder: first what the other pools did not take, then the best
+  remaining library tracks (liked, played, artist affinity). Never a track of another mix of the day:
+  the daily mix is planned after the others and excludes their tracks. Fewer than 6 library tracks
+  left: no daily mix. The two first entries are familiar (played these two weeks, or three times
+  or more), two catalogue entries never follow each other, no artist twice in a row when avoidable.
 - Deterministic for a given (library, day): random.Random(f"{day}:{slot}").
 - Artist affinity = Σ plays exp(-age_days/14) + 2·likes + 0.5·tracks added in the last 30 days
   (+ a small base per track so a fresh library still ranks artists).
-- Slots 1..3 "Mix quotidien N": seeded by the top affinity artists (one seed per mix, distinct),
-  each mixing the seed (~40 %), related artists present in the library (Deezer related_artists when
-  the artist has a deezer_id and network is on; otherwise the next affinity artists) and recent likes.
-  20 to 40 tracks, no track twice in one mix, no two tracks of the same artist back to back when avoidable.
-  Name: "Mix quotidien N", subtitle "Seed, Other et plus".
 - Slot 4 "Nouveautés" (kind 'recent'): tracks added in the last 21 days, newest first, if ≥ 5.
-- Slot 5 "Redécouvertes" (kind 'rediscover'): tracks already played, not played for 30 days, if ≥ 8.
 - Slot 6 "En boucle" (kind 'loop'): the most played tracks of the last 14 days, counting a play
   only when it completed or lasted more than 30 s (the rows `plays` already implies, see stats.py),
   ordered by play count, 30 at most, if ≥ 8.
-- A library with fewer than 3 artists still yields three mixes (affinity, recent, random shuffle) as long
-  as it has at least 6 tracks. An empty library yields [].
-- Mixes of previous days are deleted when today's are generated.
+- An empty library yields []. Mixes of previous days are deleted when today's are generated.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import random
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from . import models
 from .db import now_iso
 from .http import HttpError
 from .scheduler import local_day
 
-MIN_TRACKS = 20
-MAX_TRACKS = 40
-SEED_SHARE = 0.40
-RELATED_SHARE = 0.25
-LIKE_SHARE = 0.15
+log = logging.getLogger("melos.mixes")
 
 HALF_LIFE_DAYS = 14.0
 LIKE_WEIGHT = 2.0
@@ -60,18 +66,26 @@ RECENT_MIN = 5
 RECENT_SLOT = 4
 RECENT_HUE = 35
 
-REDISCOVER_DAYS = 30
-REDISCOVER_MIN = 8
-REDISCOVER_SLOT = 5
-REDISCOVER_HUE = 190
-
 LOOP_DAYS = 14
 LOOP_MIN = 8
 LOOP_MAX = 30
 LOOP_SLOT = 6
 LOOP_HUE = 300
 
-DAILY_SLOTS = (1, 2, 3)
+DAILY_SLOT = 1
+DAILY_NAME = "Mix quotidien"
+DAILY_SECONDS = 9000          # deux heures et demie
+DAILY_MIN_SIZE = 40
+DAILY_MAX_SIZE = 60
+DAILY_MIN_LIBRARY = 6         # en dessous, pas de mix quotidien plutôt qu'un mix qui n'en est pas un
+TYPICAL_DURATION = 210.0      # secondes, quand la bibliothèque ne dit rien de ses durées
+ROTATION_DAYS = 14
+NEGLECTED_DAYS = 60
+NEGLECTED_MIN_PLAYS = 3
+STARTED_MAX_PLAYS = 2
+FAMILIAR_MIN_PLAYS = 3
+EXPLORED_MAX_SHARE = 0.5
+LIBRARY_POOLS = ("rotation", "neglected", "explore")
 
 
 # ---------------------------------------------------------------- helpers
@@ -94,13 +108,54 @@ def _artist_hue(name_key: str | None) -> int:
     return int(digest[:12], 16) % 360
 
 
-def _track_ids(row: sqlite3.Row | dict) -> list[int]:
+def _entries(row: sqlite3.Row | dict) -> list:
+    """Les entrées d'un mix dans l'ordre : identifiants de titres et `{"catalog": titre}`."""
     raw = row["track_ids"]
     try:
-        ids = json.loads(raw) if isinstance(raw, str) else list(raw)
+        entries = json.loads(raw) if isinstance(raw, str) else list(raw)
     except (TypeError, ValueError):
         return []
-    return [int(i) for i in ids]
+    return entries if isinstance(entries, list) else []
+
+
+def _is_catalog(entry) -> bool:
+    return isinstance(entry, dict) and isinstance(entry.get("catalog"), dict)
+
+
+def _track_ids(row: sqlite3.Row | dict) -> list[int]:
+    """Les titres de la bibliothèque d'un mix ; les découvertes du catalogue n'y sont pas."""
+    ids: list[int] = []
+    for entry in _entries(row):
+        if isinstance(entry, bool) or not isinstance(entry, (int, str)):
+            continue
+        try:
+            ids.append(int(entry))
+        except ValueError:
+            continue
+    return ids
+
+
+def _contents(conn: sqlite3.Connection, row: sqlite3.Row | dict, music_dir) -> tuple[list[dict], list[dict]]:
+    """(titres de la bibliothèque, découvertes avec leur `position`), dans l'ordre du mix.
+
+    La position compte toutes les entrées montrées : un titre supprimé depuis ne laisse pas de trou.
+    """
+    by_id = {t["id"]: t for t in models.get_tracks(conn, _track_ids(row), music_dir)}
+    tracks: list[dict] = []
+    catalog: list[dict] = []
+    for entry in _entries(row):
+        if _is_catalog(entry):
+            catalog.append({**entry["catalog"], "position": len(tracks) + len(catalog)})
+            continue
+        if isinstance(entry, bool) or not isinstance(entry, (int, str)):
+            continue
+        try:
+            track = by_id.get(int(entry))
+        except ValueError:
+            continue
+        if track is not None:
+            tracks.append(track)
+    return tracks, catalog
 
 
 # ---------------------------------------------------------------- snapshot
@@ -124,13 +179,15 @@ def _snapshot(app, day: str) -> dict:
         # « En boucle » : ce qui tourne ces deux dernières semaines. Une ligne de `plays` n'existe
         # qu'au-delà de 30 s ou à la moitié du titre (voir stats.py) ; `completed` et `seconds` le
         # redonnent sans supposer que le client a toujours respecté la règle.
+        # Le mix quotidien lit la même fenêtre (sa part « ce qui tourne ») : la requête n'est donc pas
+        # bornée à trente, et « En boucle » prend la tête de la même liste.
         loop_cut = _iso(now - timedelta(days=LOOP_DAYS))
         loop_rows = conn.execute(
             """SELECT p.track_id AS track_id, COUNT(*) AS plays, COALESCE(SUM(p.seconds), 0) AS seconds
                FROM plays p JOIN tracks t ON t.id = p.track_id
                WHERE p.played_at >= ? AND (p.completed = 1 OR COALESCE(p.seconds, 0) > 30)
-               GROUP BY p.track_id ORDER BY plays DESC, seconds DESC, p.track_id LIMIT ?""",
-            (loop_cut, LOOP_MAX)).fetchall()
+               GROUP BY p.track_id ORDER BY plays DESC, seconds DESC, p.track_id""",
+            (loop_cut,)).fetchall()
 
     for track in tracks:
         track["liked_at"] = liked_at.get(track["id"])
@@ -162,49 +219,21 @@ def _snapshot(app, day: str) -> dict:
     recent = sorted((t for t in tracks if (t.get("added_at") or "") >= recent_cut),
                     key=lambda t: (t["added_at"], t["id"]), reverse=True)
 
-    rediscover_cut = _iso(now - timedelta(days=REDISCOVER_DAYS))
-    rediscover = [
-        t for t in tracks
-        if t.get("last_played_at") and t["last_played_at"] < rediscover_cut
-    ]
-    rediscover.sort(key=lambda t: (t.get("last_played_at") or "", t["added_at"], t["id"]))
-
     # « En boucle » : l'ordre est celui des écoutes, la fenêtre de quatorze jours est déjà posée.
     by_id = {t["id"]: t for t in tracks}
-    loop = [by_id[row["track_id"]] for row in loop_rows if row["track_id"] in by_id]
+    loop = [by_id[row["track_id"]] for row in loop_rows if row["track_id"] in by_id][:LOOP_MAX]
+    recent_plays = {row["track_id"]: int(row["plays"]) for row in loop_rows if row["track_id"] in by_id}
 
     return {
         "day": day,
+        "now": now,
         "tracks": tracks,
         "ranked": ranked,
-        "by_key": {a["name_key"]: a for a in ranked},
+        "affinity": {a["id"]: a["affinity"] for a in ranked},
         "recent": recent,
-        "rediscover": rediscover,
         "loop": loop,
+        "recent_plays": recent_plays,
     }
-
-
-def _related_artists(app, seeds: list[dict], by_key: dict[str, dict]) -> dict[int, set[int]]:
-    """Deezer related artists that exist in the library. Called outside any open connection."""
-    client = getattr(app, "deezer", None)
-    related: dict[int, set[int]] = {}
-    if client is None:
-        return related
-    for seed in seeds:
-        deezer_id = seed.get("deezer_id")
-        if not deezer_id:
-            continue
-        try:
-            found = client.related_artists(int(deezer_id), limit=10) or []
-        except Exception:  # a broken client must never break a mix
-            found = []
-        ids: set[int] = set()
-        for artist in found:
-            local = by_key.get(models.name_key(artist.get("name")))
-            if local and local["id"] != seed["id"]:
-                ids.add(local["id"])
-        related[seed["id"]] = ids
-    return related
 
 
 # ---------------------------------------------------------------- selection
@@ -253,14 +282,15 @@ def _interleave(tracks: list[dict], rng: random.Random, first_artist: int | None
     return _spread_adjacent(out)
 
 
-def _spread_adjacent(tracks: list[dict]) -> list[dict]:
+def _spread_adjacent(tracks: list[dict], start: int = 1) -> list[dict]:
     """Déplace un titre quand deux morceaux du même artiste se suivent.
 
     Le tourniquet laisse parfois deux restes du même artiste côte à côte en fin de liste, quand un
     artiste pèse plus lourd que les autres. On échange avec le premier titre suivant qui ne crée pas
     de nouveau doublon ; si aucun ne convient, on laisse tel quel plutôt que de tourner en boucle.
+    `start` protège la tête de liste : rien avant cet indice ne bouge.
     """
-    for i in range(1, len(tracks)):
+    for i in range(max(1, start), len(tracks)):
         if tracks[i]["artist_id"] != tracks[i - 1]["artist_id"]:
             continue
         for j in range(i + 1, len(tracks)):
@@ -272,85 +302,156 @@ def _spread_adjacent(tracks: list[dict]) -> list[dict]:
     return tracks
 
 
-def _seeded_tracks(snap: dict, seed: dict, related_ids: set[int], rng: random.Random) -> list[dict]:
+def _weighted_sample(pool: list[dict], count: int, weight, rng: random.Random) -> list[dict]:
+    """Tirage sans remise pondéré (Efraimidis et Spirakis), figé par le générateur du jour.
+
+    Un titre de poids double a deux fois plus de chances de sortir, et tous les titres gardent leur
+    chance : le mix change chaque jour sans perdre ses meilleurs candidats.
+    """
+    if count <= 0 or not pool:
+        return []
+    keyed = [(rng.random() ** (1.0 / max(float(weight(t)), 1e-6)), t) for t in pool]
+    keyed.sort(key=lambda pair: (-pair[0], pair[1]["id"]))
+    return [t for _, t in keyed[:count]]
+
+
+def _daily_size(tracks: list[dict]) -> int:
+    """Deux heures et demie à la durée moyenne de la bibliothèque, entre 40 et 60 entrées."""
+    durations = [float(t["duration"]) for t in tracks if t.get("duration")]
+    average = sum(durations) / len(durations) if durations else TYPICAL_DURATION
+    return max(DAILY_MIN_SIZE, min(DAILY_MAX_SIZE, round(DAILY_SECONDS / max(average, 1.0))))
+
+
+def _daily_quotas(size: int) -> dict[str, int]:
+    """Un tiers, un quart, un quart, un sixième : la somme tombe juste, le reste va à l'exploration."""
+    rotation = round(size / 3)
+    neglected = round(size / 4)
+    discovery = round(size / 6)
+    return {"rotation": rotation, "neglected": neglected, "discovery": discovery,
+            "explore": size - rotation - neglected - discovery}
+
+
+def _daily_pools(snap: dict, excluded: set[int]) -> dict[str, list[dict]]:
+    """Range chaque titre libre dans une seule réserve, dans l'ordre des parts.
+
+    `excluded` porte les titres des autres mix du jour : aucun n'entre dans une réserve, donc aucun
+    ne peut sortir au tirage, ni par l'échelle de repli.
+    """
+    now = snap["now"]
+    neglect_cut = _iso(now - timedelta(days=NEGLECTED_DAYS))
+    recent_plays = snap["recent_plays"]
     tracks = snap["tracks"]
-    target = min(len(tracks), rng.randint(MIN_TRACKS, MAX_TRACKS))
-    picked: list[dict] = []
-    seen: set[int] = set()
 
-    def take(pool: list[dict], count: int) -> None:
-        added = 0
-        for track in pool:
-            if added >= count or len(picked) >= target:
-                return
-            if track["id"] in seen:
-                continue
-            picked.append(track)
-            seen.add(track["id"])
-            added += 1
+    # Un artiste aimé : un de ses titres aimés a déjà été écouté. Le like seul ne suffit pas, puisqu'un
+    # titre qui entre dans la bibliothèque est aimé d'office.
+    liked_artists = {t["artist_id"] for t in tracks if t.get("liked") and (t.get("play_count") or 0) > 0}
+    owned: dict[int, int] = {}
+    played: dict[int, int] = {}
+    for t in tracks:
+        owned[t["artist_id"]] = owned.get(t["artist_id"], 0) + 1
+        if (t.get("play_count") or 0) > 0 or t["id"] in recent_plays:
+            played[t["artist_id"]] = played.get(t["artist_id"], 0) + 1
 
-    seed_pool = [t for t in tracks if t["artist_id"] == seed["id"]]
-    rng.shuffle(seed_pool)
-    take(seed_pool, max(1, round(target * SEED_SHARE)))
-
-    if related_ids:
-        related_pool = [t for t in tracks if t["artist_id"] in related_ids]
-        rng.shuffle(related_pool)
-        take(related_pool, max(1, round(target * RELATED_SHARE)))
-
-    likes = sorted((t for t in tracks if t.get("liked")), key=lambda t: (t.get("liked_at") or "", t["id"]),
-                   reverse=True)
-    # Un tourniquet par artiste : depuis que la bibliothèque et les likes ne font qu'un, une liste
-    # triée par date de like déverserait un seul nom d'affilée et rendrait l'alternance impossible.
-    like_queues: dict[int, list[dict]] = {}
-    for track in likes:
-        if track["artist_id"] != seed["id"]:
-            like_queues.setdefault(track["artist_id"], []).append(track)
-    while any(like_queues.values()):
-        for queue in like_queues.values():
-            if queue:
-                take([queue[0]], 1)
-                queue.pop(0)
-
-    fill: list[dict] = []
-    queues: list[list[dict]] = []
-    for artist in snap["ranked"]:
-        if artist["id"] == seed["id"]:
+    pools: dict[str, list[dict]] = {name: [] for name in LIBRARY_POOLS}
+    for t in tracks:
+        if t["id"] in excluded:
             continue
-        group = [t for t in tracks if t["artist_id"] == artist["id"]]
-        rng.shuffle(group)
-        if group:
-            queues.append(group)
-    # Round-robin across the other artists: draining the top-affinity artist first would
-    # flood the mix with one name and make the "no artist twice in a row" rule impossible.
-    while any(queues):
-        for queue in queues:
-            if queue:
-                fill.append(queue.pop(0))
-    take(fill, target)
-
-    if len(picked) < target:
-        rest = [t for t in tracks if t["id"] not in seen]
-        rng.shuffle(rest)
-        take(rest, target)
-
-    return _interleave(picked, rng, seed["id"])
+        plays = t.get("play_count") or 0
+        if recent_plays.get(t["id"]):
+            pools["rotation"].append(t)
+        elif t.get("liked") and plays >= NEGLECTED_MIN_PLAYS and (t.get("last_played_at") or "") < neglect_cut:
+            pools["neglected"].append(t)
+        elif 1 <= plays <= STARTED_MAX_PLAYS:
+            pools["explore"].append(t)
+        elif (plays == 0 and t["artist_id"] in liked_artists
+              and played.get(t["artist_id"], 0) / owned[t["artist_id"]] < EXPLORED_MAX_SHARE):
+            pools["explore"].append(t)
+    return pools
 
 
-def _recent_tracks(snap: dict, rng: random.Random) -> list[dict]:
-    target = min(len(snap["tracks"]), rng.randint(MIN_TRACKS, MAX_TRACKS))
-    if snap["recent"]:
-        picked = snap["recent"][:target]
-    else:
-        picked = sorted(snap["tracks"], key=lambda t: (t["added_at"], t["id"]), reverse=True)[:target]
-    return _interleave(picked, rng)
+def _familiar(track: dict, recent_plays: dict[int, int]) -> bool:
+    return bool(recent_plays.get(track["id"])) or (track.get("play_count") or 0) >= FAMILIAR_MIN_PLAYS
 
 
-def _shuffled_tracks(snap: dict, rng: random.Random) -> list[dict]:
-    target = min(len(snap["tracks"]), rng.randint(MIN_TRACKS, MAX_TRACKS))
-    pool = list(snap["tracks"])
-    rng.shuffle(pool)
-    return _interleave(pool[:target], rng)
+def _daily_order(library: list[dict], catalog: list[dict], recent_plays: dict[int, int],
+                 rng: random.Random) -> list[dict]:
+    """L'ordre d'écoute : deux titres familiers d'abord, jamais deux découvertes de suite.
+
+    Les titres de la bibliothèque sont mêlés puis alternés par artiste ; les découvertes se glissent
+    ensuite à intervalles réguliers, une au plus entre deux titres connus, jamais dans les deux
+    premières places.
+    """
+    shuffled = list(library)
+    rng.shuffle(shuffled)
+    ordered = _interleave(shuffled, rng)
+    familiar = [t for t in ordered if _familiar(t, recent_plays)]
+    head: list[dict] = []
+    if familiar:
+        head.append(familiar[0])
+        others = [t for t in familiar[1:] if t["artist_id"] != familiar[0]["artist_id"]] or familiar[1:]
+        if others:
+            head.append(others[0])
+    head_ids = {t["id"] for t in head}
+    ordered = _spread_adjacent(head + [t for t in ordered if t["id"] not in head_ids], start=len(head))
+
+    count = min(len(catalog), max(0, len(ordered) - 1))
+    gaps = [1 + int((j + 0.5) * (len(ordered) - 1) / count) for j in range(count)] if count else []
+    out: list[dict] = []
+    pending = list(zip(gaps, catalog[:count]))
+    for index, track in enumerate(ordered):
+        out.append(track)
+        while pending and pending[0][0] == index:
+            out.append({"catalog": pending.pop(0)[1]})
+    return out
+
+
+def _daily_tracks(snap: dict, excluded: set[int], catalog_pool: list[dict]) -> list[dict]:
+    """Le mix quotidien, par parts. Rend une liste d'entrées : titres de la bibliothèque (dict de
+    Track) et découvertes (`{"catalog": titre de catalogue}`), dans l'ordre d'écoute."""
+    rng = random.Random(f"{snap['day']}:{DAILY_SLOT}")
+    recent_plays = snap["recent_plays"]
+    affinity = snap["affinity"]
+    top_affinity = max(affinity.values(), default=0.0) or 1.0
+
+    size = _daily_size(snap["tracks"])
+    quotas = _daily_quotas(size)
+    pools = _daily_pools(snap, excluded)
+
+    weights = {
+        "rotation": lambda t: recent_plays.get(t["id"], 1),
+        "neglected": lambda t: 1.0 + math.log1p(t.get("play_count") or 0),
+        "explore": lambda t: 1.0 + affinity.get(t["artist_id"], 0.0) / top_affinity,
+    }
+
+    def best(t: dict) -> float:
+        return (1.0 + (1.0 if t.get("liked") else 0.0) + math.log1p(t.get("play_count") or 0)
+                + affinity.get(t["artist_id"], 0.0) / top_affinity)
+
+    catalog = list(catalog_pool)
+    rng.shuffle(catalog)
+    catalog = catalog[:quotas["discovery"]]
+    library_target = size - len(catalog)
+
+    picked: list[dict] = []
+    taken: set[int] = set()
+    for name in LIBRARY_POOLS:
+        for track in _weighted_sample(pools[name], quotas[name], weights[name], rng):
+            picked.append(track)
+            taken.add(track["id"])
+
+    # Échelle de repli : ce que les autres réserves n'ont pas pris, puis les meilleurs titres libres.
+    leftovers = [t for name in LIBRARY_POOLS for t in pools[name] if t["id"] not in taken]
+    for track in _weighted_sample(leftovers, library_target - len(picked), best, rng):
+        picked.append(track)
+        taken.add(track["id"])
+    rest = [t for t in snap["tracks"] if t["id"] not in taken and t["id"] not in excluded]
+    for track in _weighted_sample(rest, library_target - len(picked), best, rng):
+        picked.append(track)
+        taken.add(track["id"])
+
+    if len(picked) < DAILY_MIN_LIBRARY:
+        return []
+    return _daily_order(picked, catalog, recent_plays, rng)
 
 
 def _plan_row(slot: int, kind: str, name: str, subtitle: str, seed_artist_id: int | None,
@@ -361,46 +462,42 @@ def _plan_row(slot: int, kind: str, name: str, subtitle: str, seed_artist_id: in
         "name": name,
         "subtitle": subtitle,
         "seed_artist_id": seed_artist_id,
-        "track_ids": [t["id"] for t in tracks],
+        "track_ids": [t if _is_catalog(t) else t["id"] for t in tracks],
     }
 
 
-def _plan(snap: dict, related: dict[int, set[int]]) -> list[dict]:
-    tracks = snap["tracks"]
-    if not tracks:
+def _plan(snap: dict, catalog_pool: list[dict] | None = None) -> list[dict]:
+    """Les mix du jour. Le quotidien se tire en dernier, hors des titres que les autres ont pris."""
+    if not snap["tracks"]:
         return []
-    ranked = snap["ranked"]
-    plans: list[dict] = []
-    for slot in DAILY_SLOTS:
-        rng = random.Random(f"{snap['day']}:{slot}")
-        seed = None
-        if len(ranked) >= 3:
-            seed = ranked[slot - 1]
-            selected = _seeded_tracks(snap, seed, related.get(seed["id"], set()), rng)
-        elif slot == 1 and ranked:
-            seed = ranked[0]
-            selected = _seeded_tracks(snap, seed, related.get(seed["id"], set()), rng)
-        elif slot == 2:
-            selected = _recent_tracks(snap, rng)
-        else:
-            selected = _shuffled_tracks(snap, rng)
-        plans.append(_plan_row(slot, "daily", f"Mix quotidien {slot}", _subtitle(selected),
-                               seed["id"] if seed else None, selected))
-
+    others: list[dict] = []
     if len(snap["recent"]) >= RECENT_MIN:
-        selected = snap["recent"]
-        plans.append(_plan_row(RECENT_SLOT, "recent", "Nouveautés",
-                               "Ajoutés ces vingt et un derniers jours", None, selected))
-
-    if len(snap["rediscover"]) >= REDISCOVER_MIN:
-        selected = snap["rediscover"]
-        plans.append(_plan_row(REDISCOVER_SLOT, "rediscover", "Redécouvertes",
-                               "Pas écoutés depuis trente jours", None, selected))
-
+        others.append(_plan_row(RECENT_SLOT, "recent", "Nouveautés",
+                                "Ajoutés ces vingt et un derniers jours", None, snap["recent"]))
     if len(snap["loop"]) >= LOOP_MIN:
-        plans.append(_plan_row(LOOP_SLOT, "loop", "En boucle",
-                               "Les plus écoutés des quatorze derniers jours", None, snap["loop"]))
-    return plans
+        others.append(_plan_row(LOOP_SLOT, "loop", "En boucle",
+                                "Les plus écoutés des quatorze derniers jours", None, snap["loop"]))
+
+    excluded = {i for plan in others for i in plan["track_ids"] if isinstance(i, int)}
+    daily = _daily_tracks(snap, excluded, catalog_pool or [])
+    if not daily:
+        return others
+    library = [t for t in daily if not _is_catalog(t)]
+    return [_plan_row(DAILY_SLOT, "daily", DAILY_NAME, _subtitle(library), None, daily)] + others
+
+
+def _catalog_pool(app, day: str) -> list[dict]:
+    """Les découvertes candidates du jour, hors de toute connexion SQLite. Jamais d'exception."""
+    from . import discoveries  # discoveries importe ce module
+    try:
+        value = discoveries.week(date.fromisoformat(day))
+    except ValueError:
+        value = discoveries.week()
+    try:
+        return discoveries.daily_candidates(app, value)
+    except Exception as exc:  # le catalogue ne casse jamais un mix
+        log.warning("daily discoveries unavailable (%s): %s", type(exc).__name__, exc)
+        return []
 
 
 # ---------------------------------------------------------------- serialisation
@@ -408,8 +505,6 @@ def _plan(snap: dict, related: dict[int, set[int]]) -> list[dict]:
 def _base_hue(conn: sqlite3.Connection, row: sqlite3.Row | dict) -> int:
     if row["kind"] == "recent":
         return RECENT_HUE
-    if row["kind"] == "rediscover":
-        return REDISCOVER_HUE
     if row["kind"] == "loop":
         return LOOP_HUE
     if row["seed_artist_id"]:
@@ -439,7 +534,8 @@ def _row_hue(conn: sqlite3.Connection, row: sqlite3.Row | dict) -> int:
     return _day_hues(conn, row["day"]).get(row["id"], _base_hue(conn, row))
 
 
-def _summary_from_tracks(conn: sqlite3.Connection, row: sqlite3.Row | dict, tracks: list[dict]) -> dict:
+def _summary_from_tracks(conn: sqlite3.Connection, row: sqlite3.Row | dict, tracks: list[dict],
+                         catalog: list[dict] | tuple = ()) -> dict:
     covers: list[str] = []
     for track in tracks:
         cover = track.get("cover")
@@ -452,8 +548,8 @@ def _summary_from_tracks(conn: sqlite3.Connection, row: sqlite3.Row | dict, trac
         "name": row["name"],
         "subtitle": row["subtitle"],
         "day": row["day"],
-        "track_count": len(tracks),
-        "duration": sum(track.get("duration") or 0 for track in tracks),
+        "track_count": len(tracks) + len(catalog),
+        "duration": sum(track.get("duration") or 0 for track in [*tracks, *catalog]),
         "covers": covers[:4],
         "seed_artist_id": row["seed_artist_id"],
         "hue": _row_hue(conn, row),
@@ -461,7 +557,8 @@ def _summary_from_tracks(conn: sqlite3.Connection, row: sqlite3.Row | dict, trac
 
 
 def _summary(conn: sqlite3.Connection, row: sqlite3.Row | dict, music_dir) -> dict:
-    return _summary_from_tracks(conn, row, models.get_tracks(conn, _track_ids(row), music_dir))
+    tracks, catalog = _contents(conn, row, music_dir)
+    return _summary_from_tracks(conn, row, tracks, catalog)
 
 
 def _summaries(app, day: str) -> list[dict]:
@@ -501,8 +598,8 @@ def generate(app, day: str, force: bool = False) -> list[dict]:
                 return [_summary(conn, row, music_dir) for row in rows]
 
     snap = _snapshot(app, day)
-    related = _related_artists(app, snap["ranked"][:3], snap["by_key"])
-    plans = _plan(snap, related)
+    catalog_pool = _catalog_pool(app, day) if snap["tracks"] else []
+    plans = _plan(snap, catalog_pool)
 
     with app.db() as conn:
         conn.execute("DELETE FROM mixes WHERE day < ?", (day,))
@@ -530,5 +627,5 @@ def mix_detail(app, mix_id: int) -> dict:
         row = conn.execute("SELECT * FROM mixes WHERE id = ?", (int(mix_id),)).fetchone()
         if row is None:
             raise HttpError(404, "Mix introuvable.", "mix_not_found")
-        tracks = models.get_tracks(conn, _track_ids(row), music_dir)
-        return {"mix": _summary_from_tracks(conn, row, tracks), "tracks": tracks}
+        tracks, catalog = _contents(conn, row, music_dir)
+        return {"mix": _summary_from_tracks(conn, row, tracks, catalog), "tracks": tracks, "catalog": catalog}

@@ -235,3 +235,49 @@ def get(app, value: str | None = None) -> dict:
 def ensure(app, value: str | None = None) -> dict:
     """Le planificateur appelle la même construction, une fois par semaine."""
     return get(app, value)
+
+
+def daily_candidates(app, value: str | None = None) -> list[dict]:
+    """Les découvertes que le mix quotidien peut tirer (sa part d'un sixième, décision D9).
+
+    Même source que la sélection de la semaine (artistes liés aux artistes d'affinité, titres
+    populaires), mais tout ce qu'elle ne retient pas : la sélection, qui fait le mix « Découverte »,
+    est construite d'abord puis écartée, comme la bibliothèque et la semaine précédente. Sans
+    sélection (réseau coupé, catalogue muet), rien : le mix quotidien ne doit pas tirer un titre que
+    la sélection prendrait plus tard dans la semaine. Les réponses du catalogue sont en cache
+    (`deezer.py`), donc ces appels répètent ceux de `build` sans repartir sur le réseau.
+    """
+    value = str(value or week())
+    if not getattr(app.config, "network", True):
+        return []
+    client = getattr(app, "deezer", None)
+    if client is None or not getattr(client, "enabled", True):
+        return []
+    selection = get(app, value)["items"]
+    if not selection:
+        return []
+    seeds = mixes.affinity_artists(app, SEED_ARTISTS)
+    library = _library_index(app)
+    old_pairs, old_isrcs = _previous_keys(app, value)
+    pairs = library["pairs"] | old_pairs | {_track_pair(item) for item in selection}
+    isrcs = library["isrcs"] | old_isrcs | {str(item["isrc"]).upper() for item in selection if item.get("isrc")}
+
+    items: list[dict] = []
+    chosen: set[tuple[str, str]] = set()
+    for artist in _related(client, seeds, library["artist_keys"]):
+        deezer_id = artist.get("id")
+        if not deezer_id:
+            continue
+        try:
+            rows = client.top_tracks(int(deezer_id), limit=TOP_LIMIT) or []
+        except Exception:  # même règle que la sélection
+            rows = []
+        for track in rows:
+            if not isinstance(track, dict) or not track.get("title"):
+                continue
+            pair = _track_pair(track)
+            if not pair[0] or pair in chosen or _known(track, pairs, isrcs):
+                continue
+            chosen.add(pair)
+            items.append(catalogue_track(track))
+    return items
