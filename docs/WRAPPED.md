@@ -1,5 +1,10 @@
 # Récapitulatif Melos
 
+> **9 décembre 2026, décision H6** : le bilan de l’année et celui du mois ont quitté l’interface. Le
+> calcul (`melos/stats.py`, `GET /api/stats`) reste servi ; les vues `recap.js` et `month.js` et leur
+> feuille `bilan.css` dorment dans `docs/wrapped/`, ni chargées ni servies, pour le récap de décembre
+> (D12). Les chemins `static/js/views/recap.js` cités plus bas désignent leur ancienne place.
+
 > **État au 6 décembre 2026** : première version construite, arbitrée et mesurée. Éléments retenus par
 > Aurélien : minutes, artiste et titre de l’année, révélation quand elle ne répète pas l’artiste de
 > l’année, habitudes (part de découvertes et série), mois, un artiste par mois, heures, obsessions,

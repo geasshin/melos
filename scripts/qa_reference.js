@@ -14,7 +14,7 @@ async (page) => {
   const ROUTES = [
     '/', '/recherche', '/bibliotheque', '/bibliotheque/albums', '/bibliotheque/artistes',
     '/bibliotheque/playlists', '/album/5', '/artiste/1', '/playlist/1', '/mix/1', '/likes',
-    '/radar', '/telechargements', '/reglages', '/bilan', '/import-spotify', '/file',
+    '/radar', '/telechargements', '/reglages', '/import-spotify', '/file',
     '/historique', '/sauvegarde', '/fichiers',
   ];
   // 402 × 874 : l’iPhone 17 d’Aurélien, en PWA. La référence mobile se prend à sa taille (M-16).
@@ -120,8 +120,8 @@ async (page) => {
       ...(mobile ? { userAgent: UA } : {}),
     });
     const p = await ctx.newPage();
-    // Date figée : certaines pages changent selon le mois (« Ton année » n’existe qu’en décembre). Une
-    // référence capturée en décembre cesserait d’être juste en janvier. On mesure toujours le 12 juin.
+    // Date figée : une page qui dépendrait du mois ou du jour ne doit pas faire bouger la référence
+    // d’une capture à l’autre. On mesure toujours le 12 juin.
     await p.addInitScript(() => {
       const V = Date;
       class Figee extends V {

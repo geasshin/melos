@@ -24,12 +24,10 @@ import { DeezerAlbumView } from './views/deezer-album.js';
 import { PlaylistView } from './views/playlist.js';
 import { MixView } from './views/mix.js';
 import { CustomMixView } from './views/custom-mix.js';
-import { MonthView } from './views/month.js';
 import { RadarView } from './views/radar.js';
 import { DownloadsView } from './views/downloads.js';
 import { SettingsView } from './views/settings.js';
 import { SpotifyView } from './views/spotify.js';
-import { RecapView } from './views/recap.js';
 import { QueueView } from './views/queue.js';
 import { HistoryView } from './views/history.js';
 import { BackupView } from './views/backup.js';
@@ -45,14 +43,14 @@ if (!document.querySelector('link[href="/css/views-extra.css"]')) {
 }
 
 const VIEWS = {
-  home: HomeView, search: SearchView, library: LibraryView, album: AlbumView, deezerAlbum: DeezerAlbumView, artist: ArtistView, recap: RecapView,
-  playlist: PlaylistView, mix: MixView, customMix: CustomMixView, month: MonthView, radar: RadarView, downloads: DownloadsView,
+  home: HomeView, search: SearchView, library: LibraryView, album: AlbumView, deezerAlbum: DeezerAlbumView, artist: ArtistView,
+  playlist: PlaylistView, mix: MixView, customMix: CustomMixView, radar: RadarView, downloads: DownloadsView,
   settings: SettingsView, spotify: SpotifyView, queue: QueueView,
   history: HistoryView, backup: BackupView, files: FilesView, device: DeviceView,
 };
 
 const TABS = [
-  { name: 'home', path: '/', label: 'Accueil', icon: 'home-line', active: ['home', 'mix', 'customMix', 'month', 'radar', 'downloads', 'settings', 'queue', 'history', 'backup', 'files'] },
+  { name: 'home', path: '/', label: 'Accueil', icon: 'home-line', active: ['home', 'mix', 'customMix', 'radar', 'downloads', 'settings', 'queue', 'history', 'backup', 'files'] },
   { name: 'search', path: '/recherche', label: 'Recherche', icon: 'search', active: ['search'] },
   { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'library', active: ['library', 'album', 'deezerAlbum', 'artist', 'playlist', 'spotify', 'device'] },
 ];

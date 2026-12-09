@@ -19,7 +19,6 @@
    "/radar",
    "/telechargements",
    "/reglages",
-   "/bilan",
    "/import-spotify",
    "/file",
    "/historique",
@@ -1529,91 +1528,6 @@
    "actions": [],
    "labels": [
     "Retour"
-   ]
-  },
-  {
-   "route": "/bilan",
-   "size": "402x874",
-   "scroll": {
-    "w": 402,
-    "h": 874,
-    "sw": 402,
-    "sh": 874,
-    "x": 0,
-    "y": 0
-   },
-   "boxes": {
-    ".app": [
-     0,
-     0,
-     402,
-     874
-    ],
-    ".sidebar": [
-     0,
-     0,
-     0,
-     0
-    ],
-    ".tabbar": [
-     0,
-     818,
-     402,
-     56
-    ],
-    ".main": [
-     0,
-     0,
-     402,
-     330.8
-    ],
-    ".view": [
-     0,
-     44,
-     402,
-     198.8
-    ],
-    ".topbar": null,
-    ".page-title": null,
-    ".hero": null,
-    ".section": null,
-    ".section-head": null,
-    ".grid": null,
-    ".tracks": null,
-    ".trow": null,
-    ".list": null,
-    ".rail": null,
-    ".mixes": null,
-    ".mini": null,
-    "footer.bar": [
-     0,
-     0,
-     0,
-     0
-    ]
-   },
-   "counts": {
-    ".section": 0,
-    ".section-head": 0,
-    ".tile": 0,
-    ".mixcard": 0,
-    ".trow": 0,
-    ".li": 0,
-    ".rail": 0,
-    ".grid": 0,
-    ".list": 0,
-    ".icon-btn": 10
-   },
-   "rows": {
-    "total": 0,
-    "visible": 0,
-    "height": null
-   },
-   "titles": [],
-   "actions": [],
-   "labels": [
-    "Retour",
-    "Partager le résumé"
    ]
   },
   {
@@ -3813,103 +3727,6 @@
     "Page précédente",
     "Page suivante",
     "Créer une playlist ou un mix",
-    "Lecture aléatoire",
-    "Précédent",
-    "Lecture",
-    "Suivant",
-    "Minuteur de sommeil",
-    "Répéter la file",
-    "Paroles",
-    "File d’attente",
-    "Lecture en cours",
-    "Couper le son"
-   ]
-  },
-  {
-   "route": "/bilan",
-   "size": "1440x900",
-   "scroll": {
-    "w": 1440,
-    "h": 900,
-    "sw": 1440,
-    "sh": 900,
-    "x": 0,
-    "y": 0
-   },
-   "boxes": {
-    ".app": [
-     0,
-     0,
-     1440,
-     900
-    ],
-    ".sidebar": [
-     0,
-     0,
-     248,
-     816
-    ],
-    ".tabbar": [
-     0,
-     0,
-     0,
-     0
-    ],
-    ".main": [
-     248,
-     0,
-     1192,
-     332.4
-    ],
-    ".view": [
-     248,
-     24,
-     1192,
-     176.4
-    ],
-    ".topbar": null,
-    ".page-title": null,
-    ".hero": null,
-    ".section": null,
-    ".section-head": null,
-    ".grid": null,
-    ".tracks": null,
-    ".trow": null,
-    ".list": null,
-    ".rail": null,
-    ".mixes": null,
-    ".mini": null,
-    "footer.bar": [
-     0,
-     816,
-     1440,
-     84
-    ]
-   },
-   "counts": {
-    ".section": 0,
-    ".section-head": 0,
-    ".tile": 0,
-    ".mixcard": 0,
-    ".trow": 0,
-    ".li": 0,
-    ".rail": 0,
-    ".grid": 0,
-    ".list": 0,
-    ".icon-btn": 11
-   },
-   "rows": {
-    "total": 0,
-    "visible": 0,
-    "height": null
-   },
-   "titles": [],
-   "actions": [],
-   "labels": [
-    "Page précédente",
-    "Page suivante",
-    "Créer une playlist ou un mix",
-    "Partager le résumé",
     "Lecture aléatoire",
     "Précédent",
     "Lecture",

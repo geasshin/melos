@@ -1,3 +1,7 @@
+// VUE DORMANTE. Sortie de static/js/views/ le 9 décembre 2026 (décision H6 : aucune statistique
+// d’écoute dans l’interface) et gardée telle quelle pour le récap de décembre (D12, docs/ROADMAP.md).
+// Rien ne l’importe ni ne la sert : ses imports relatifs (../h.js, ../ui.js…) visent static/js/ et ne
+// se résolvent qu’une fois le fichier remis dans static/js/views/. Sa feuille est docs/wrapped/bilan.css.
 // Ton mois : le bilan d’un mois, jour par jour. Même calcul que l’année (melos/stats.py), mêmes
 // cartes que le bilan (recap.js) ; ce qui change : un sélecteur de mois, la courbe des jours, et le
 // classement des cinq titres à la place du seul « titre de l’année ».
