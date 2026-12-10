@@ -450,7 +450,7 @@ ancien dessin, parce qu’iOS ne rafraîchit jamais l’icône d’une app web i
 l’icône puis la remettre depuis l’adresse du tailnet ; les titres gardés sur le téléphone partent avec
 le stockage du site, et le témoin propose de les remettre (I7).
 
-## La liste « Importés » et le tri par défaut (10 décembre 2026, sur `main`, non publié)
+## La liste « Importés » et le tri par défaut (10 décembre 2026, publié en 0.4.24 le 11 décembre)
 
 Une entrée **« Importés »** ouvre la section Playlists, dans la barre latérale du Mac comme dans
 l’onglet de la Bibliothèque : une liste système (le type `imports`), remplie toute seule par les
@@ -480,7 +480,7 @@ n’était plus dans la base : l’import l’avait bien écrit (`imported: 1`, 
 chemin d’effacement définitif ; (B) on garde deux gestes distincts, et la feuille dit qu’elle ne se
 rattrape pas.
 
-## La page du Radar et sa pochette (11 décembre 2026, sur `main`, non publié)
+## La page du Radar et sa pochette (11 décembre 2026, publié en 0.4.24)
 
 Trois demandes d’Aurélien, faites ensemble. La section « Sorties repérées » part : elle répétait en
 tuiles ce que la liste du Radar montre déjà, et il la trouvait inutile. La liste se lit désormais de
@@ -505,7 +505,7 @@ titre et en a un. Deux options : (A) le cœur reste le suivi, et le geste de sui
 depuis la liste ; (B) aimer un titre aime l’artiste, et le Radar surveille alors tous les artistes de
 la bibliothèque. L’option B élargit le Radar et ses téléchargements à des artistes seulement croisés.
 
-## « Reprendre » : les titres ne mangent plus les cartes (11 décembre 2026, sur `main`, non publié)
+## « Reprendre » : les titres ne mangent plus les cartes (11 décembre 2026, publié en 0.4.24)
 
 Aurélien ne voyait plus « Reprendre » sur son accueil alors qu’il avait écouté des albums la veille.
 Mesuré dans sa base : deux albums écoutés avec contexte le 10 décembre à 18 h 56 et 18 h 06, puis

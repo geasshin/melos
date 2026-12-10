@@ -1089,7 +1089,7 @@ au but visé : l’option A fait déjà disparaître le titre de l’application
 supprimer quoi que ce soit. Elle garde un intérêt, la robustesse quand le dossier d’origine est
 débranché, et se reproposera le jour où Melos devra posséder ses fichiers, pas avant.
 
-**« Importés » et le tri par défaut : faits le 10 décembre 2026 (Prométhée), sur `main`, pas publiés.**
+**« Importés » et le tri par défaut : faits le 10 décembre 2026 (Prométhée), publiés en 0.4.24 le 11 décembre.**
 
 - **La liste « Importés » existe**, comme la décision ci-dessus le demande : une ligne système de la
   table `playlists` (type `imports`), créée avec la base comme le Radar, sans lignes à elle dans
@@ -1418,7 +1418,7 @@ sortis chez les artistes suivis.
 La tuile est **toujours visible, même sans sortie** : Aurélien l’a voulu ainsi après coup, pour voir
 ses artistes suivis même quand rien ne paraît. Elle n’annonce alors aucun compte.
 
-**La page du Radar, resserrée le 11 décembre 2026 (décision d’Aurélien).** Une seule liste, celle des
+**La page du Radar, resserrée le 11 décembre 2026 (décision d’Aurélien), publiée en 0.4.24.** Une seule liste, celle des
 sorties entrées dans le Radar, de la plus récente à la plus ancienne ; la section « Sorties repérées »
 disparaît (elle doublait la liste en tuiles), et la section « Artistes aimés » gagne un bouton
 « Voir la liste » qui ouvre la liste complète dans une feuille, avec le cœur de chaque artiste pour le
