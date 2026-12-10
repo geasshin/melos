@@ -4,7 +4,7 @@ import { html, useState, useEffect } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
 import { toast, toastError, bumpLibrary } from '../store.js';
-import { useApi, TrackRow, Tile, Section, Loader, ErrorNotice, PlayButton, Empty, BusyLabel } from '../ui.js';
+import { useApi, TrackRow, Tile, Section, Loader, ErrorNotice, PlayButton, Empty, BusyLabel, RadarArtwork } from '../ui.js';
 import * as player from '../player.js';
 import { link } from '../router.js';
 import { relDays, fmtDay } from '../fmt.js';
@@ -48,9 +48,7 @@ export function RadarView() {
   };
   return html`
     <div class="hero radar-hero">
-      <div class="cover emblem radar">
-        <svg viewBox="0 0 24 24" width="40%" height="40%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/></svg>
-      </div>
+      <${RadarArtwork} covers=${(data.releases || []).map((x) => x.cover).concat(tracks.map((t) => t.cover))} eager=${true} />
       <div class="info">
         <h1>Radar de sorties</h1>
         ${data.last_check_at && html`<div class="meta">Dernière vérification : ${relDays(data.last_check_at)}</div>`}

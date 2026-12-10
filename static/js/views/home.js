@@ -7,7 +7,7 @@ import { Icon } from '../icons.js';
 import { ui, useStore, openSheet } from '../store.js';
 import { api } from '../api.js';
 import { toast, toastError } from '../store.js';
-import { useApi, Section, MixCard, Tile, Artwork, Loader, ErrorNotice, Empty, Logo } from '../ui.js';
+import { useApi, Section, MixCard, Tile, Artwork, RadarArtwork, Loader, ErrorNotice, Empty, Logo } from '../ui.js';
 import * as player from '../player.js';
 import { link } from '../router.js';
 import { plural } from '../fmt.js';
@@ -66,7 +66,7 @@ function Resume({ entries }) {
 function RadarTile({ radar }) {
   const count = radar.count || 0;
   return html`<${Tile} href=${link('/radar')} title="Radar de sorties"
-    art=${html`<${Artwork} covers=${(radar.tracks || []).map((t) => t.cover)} name="Radar de sorties" />`}
+    art=${html`<${RadarArtwork} covers=${(radar.tracks || []).map((t) => t.cover)} />`}
     subtitle=${count ? plural(count, 'sortie', 'sorties') : null} />`;
 }
 

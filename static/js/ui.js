@@ -401,6 +401,19 @@ export function Artwork({ image, pictures, covers, name, eager = false }) {
   return html`<${Cover} src=${c[0]} title=${name} seed=${name} eager=${eager} />`;
 }
 
+// La pochette du Radar de sorties, une seule forme pour l’accueil et pour sa page (K8) : la mosaïque
+// des pochettes de ses sorties, et la marque du radar posée dessus. À zéro sortie, la marque seule,
+// donc la tuile ne disparaît jamais et ne se lit pas comme une image cassée.
+export function RadarArtwork({ covers = [], name = 'Radar de sorties', eager = false }) {
+  const c = covers.filter(Boolean).slice(0, 4);
+  return html`<div class="radar-art">
+    <${Artwork} covers=${c} name=${name} eager=${eager} />
+    <span class="radar-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/></svg>
+    </span>
+  </div>`;
+}
+
 // Une carte d’album, de playlist ou de mix se glisse vers le panneau (H4) ; le reste (artiste, radar)
 // garde son clic.
 export function Tile({ href, cover, art, title, subtitle, round = false, seed, extra, onPlay, artist = false }) {
