@@ -336,6 +336,11 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
    nom long poussait la carte hors de la grille sans jamais montrer l’ellipse. */
 .tile { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; position: relative; }
 .tile .cover { width: 100%; border-radius: var(--r-md); }
+
+/* WebKit n'amorce le glisser que pour un lien ou une image. Une carte de titre est un bouton, pas un
+   lien : sans cette propriété, elle ne se glisse pas dans l'application macOS, alors qu'une carte
+   d'album, elle, se glisse. */
+[draggable="true"] { -webkit-user-drag: element; }
 .tile .t { font: 600 var(--t-md)/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .s { font-size: var(--t-sm); color: var(--ink-2); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tile .new { font: 800 11px/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--new); }

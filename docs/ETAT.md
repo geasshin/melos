@@ -411,8 +411,14 @@ Preuves :
 
 Limites : la séparation entre titres et contextes vaut à partir de ce lot ; les écoutes d’avant n’ont
 pas de contexte et restent des cartes de titres. Une longue écoute d’un mix du jour remplit Reprendre
-de ses titres, comme avant. Le glisser n’a pas été exercé dans l’app macOS (WKWebView), seulement dans
-WebKit de Playwright.
+de ses titres, comme avant.
+
+**Le glisser d’une carte de titre dans l’app macOS (0.4.18).** Les cartes d’album, de playlist et de mix
+se glissaient dans l’app, pas celles de titre : WebKit n’amorce un glisser que pour un lien ou une
+image, et une carte de titre est un bouton. `[draggable="true"] { -webkit-user-drag: element; }` lève
+la différence. Le glisser d’une carte de titre était vert dans WebKit de Playwright avant ce correctif
+comme après : ce moteur-là n’a pas la règle de WKWebView, donc seule l’application tranche, et le
+correctif est une règle de plateforme documentée, pas une mesure reproduite.
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
