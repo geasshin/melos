@@ -1323,10 +1323,10 @@ des trois compte un jour, il devient un chantier à part entière.
 ## 16. L’accueil : la structure arrêtée le 10 décembre
 
 **Ce lot ne passe plus par Opus.** Le 10 décembre à 19 h 24, le fournisseur a répondu par une limite
-de débit (repli détecté, run arrêté, cooldown 23 615 s). Aurélien a tranché : plus aucun Opus jusqu'à la
-fin de semaine, tout part sur DeepSeek Flash. L'accueil est donc exécuté par un lot rapide, sur une
+de débit (repli détecté, run arrêté, cooldown 23 615 s). Aurélien a tranché : plus aucun Opus jusqu’à la
+fin de semaine, tout part sur DeepSeek Flash. L’accueil est donc exécuté par un lot rapide, sur une
 spécification écrite (structure, composants à réutiliser, mesures à rendre), et sa relecture visuelle
-revient à l'orchestrateur sur les captures des deux tailles avant toute fusion.
+revient à l’orchestrateur sur les captures des deux tailles avant toute fusion.
 
 Ce qu’Aurélien a tranché, après avoir lu les trois formes proposées. Il a retenu la première, en la
 corrigeant sur trois points.
