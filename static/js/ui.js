@@ -10,7 +10,7 @@ import { back as goBack, forward as forwardHistory, link, navigate } from './rou
 import { setLike, setMuted, trackMenu } from './actions.js';
 import { connection } from './api.js';
 import { initOffline, offlineStore, keyOf, progressOf, haltedLeft, haltedLabel, device, supported as offlineSupported } from './offline.js';
-import { useTrackDrag, usePageDrag } from './panel.js';
+import { useTrackDrag, usePageDrag, pageOfHref } from './panel.js';
 
 // ------------------------------------------------------------------ données
 // useApi('/api/albums/3') → { data, error, loading, reload }. Recharge quand la bibliothèque change.
@@ -401,10 +401,11 @@ export function Artwork({ image, pictures, covers, name, eager = false }) {
   return html`<${Cover} src=${c[0]} title=${name} seed=${name} eager=${eager} />`;
 }
 
-// Une carte d’album ou de playlist se glisse vers le panneau (H4) ; le reste (artiste, mix) garde son clic.
+// Une carte d’album, de playlist ou de mix se glisse vers le panneau (H4) ; le reste (artiste, radar)
+// garde son clic.
 export function Tile({ href, cover, art, title, subtitle, round = false, seed, extra, onPlay, artist = false }) {
-  const m = String(href || '').match(/^#\/(album|playlist)\/(\d+)$/);
-  const pageDrag = usePageDrag(m ? m[1] : null, m ? Number(m[2]) : 0);
+  const page = pageOfHref(href);
+  const pageDrag = usePageDrag(page ? page.type : null, page ? page.id : 0);
   return html`<a class=${'tile' + (artist ? ' artist' : '')} href=${href} ...${pageDrag}>
     ${art || html`<${Cover} src=${cover} title=${title} seed=${seed || title} round=${round} />`}
     ${onPlay && html`<button class="play-btn hover-play hide-mobile" aria-label=${`Lire ${title}`} onClick=${(e) => { e.preventDefault(); e.stopPropagation(); onPlay(); }}><${Icon} name="play" /></button>`}
@@ -413,10 +414,11 @@ export function Tile({ href, cover, art, title, subtitle, round = false, seed, e
 }
 
 export function MixCard({ mix }) {
+  const pageDrag = usePageDrag('mix', mix.id);
   const b = bandFor(mix.hue);
   const n = mix.kind === 'daily' || mix.kind === 'affinity' || /quotidien/i.test(mix.name) ? String(mix.slot).padStart(2, '0') : null;
   const label = n ? 'Mix' : mix.name;
-  return html`<a class="mixcard" href=${link('/mix/' + mix.id)} style=${bandStyle(b)}>
+  return html`<a class="mixcard" href=${link('/mix/' + mix.id)} style=${bandStyle(b)} ...${pageDrag}>
     <div class=${'jcard' + (b.light ? ' light' : '')}>
       ${n ? html`<div class="num"><div class="n">${n}</div><div class="k">${label}</div></div>` : html`<div class="k big">${mix.name}</div>`}
       <${MixArt} seed=${mix.id} named=${!n} />

@@ -10,7 +10,7 @@ import { playerStore } from './player.js';
 import * as player from './player.js';
 import * as actions from './actions.js';
 import { navigate } from './router.js';
-import { LyricsBody, showLyrics, panelStore, addToPanelPlaylist } from './panel.js';
+import { LyricsBody, showLyrics, panelStore, addToPanelPlaylist, isWide } from './panel.js';
 import { keepTrackItem } from './offline.js';
 import { arrange, groupOf } from './menu-order.js';
 
@@ -203,7 +203,9 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex, anchor, co
       keepItem,
       track.artist_id && { group: 'go', icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + track.artist_id) },
       track.album_id && !onItsAlbum && { group: 'go', icon: 'disc', label: 'Aller à l’album', onClick: () => navigate('/album/' + track.album_id) },
-      track.id && { group: 'go', icon: 'lyrics', label: 'Paroles', onClick: () => setTimeout(() => showLyrics(track), 0) },
+      // Sur Mac, les paroles s’ouvrent dans le panneau : l’entrée porte le nom du geste commun aux
+      // cartes (accueil du 10 décembre 2026) ; sur iPhone, elles s’ouvrent en feuille.
+      track.id && { group: 'go', icon: 'lyrics', label: isWide() ? 'Ouvrir dans le panneau' : 'Paroles', onClick: () => setTimeout(() => showLyrics(track), 0) },
       track.id && { group: 'edit', icon: 'edit', label: 'Corriger les informations', onClick: () => setTimeout(() => openSheet('edit-track', { track }), 0) },
       track.id && { group: 'edit', icon: track.muted ? 'eye' : 'eye-off', label: track.muted ? 'Ne plus masquer ce titre' : 'Masquer ce titre', onClick: () => actions.setMuted(track, !track.muted) },
       { group: 'edit', icon: track.liked ? 'heart-fill' : 'heart', label: track.liked ? 'Retirer de la bibliothèque' : 'Liker', onClick: () => actions.setLike(track, !track.liked) },

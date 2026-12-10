@@ -11,6 +11,7 @@ import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
 import { link, navigate } from '../router.js';
 import { fmtTotal, plural } from '../fmt.js';
+import { panelMenuItem } from '../panel.js';
 
 // Trois noms au plus : au-delà, la ligne passerait sur trois lignes dans l’en-tête de l’iPhone.
 function ArtistLine({ artists }) {
@@ -52,6 +53,7 @@ export function CustomMixView({ params }) {
   const menu = () => openSheet('menu', { title: mix.name, items: [
     ...(empty ? [] : [{ group: 'play', icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) }]),
     keepMenuItem({ kind: 'custom-mix', id: mix.id, name: mix.name, cover: mix.image || (mix.covers || [])[0] || null, tracks, payload: data, offline: data.offline }),
+    panelMenuItem('custom-mix', mix.id),
     { group: 'edit', icon: 'edit', label: 'Renommer…', onClick: () => setTimeout(() => openSheet('rename-mix', { id: mix.id, name: mix.name }), 0) },
     // Le sélecteur de fichier doit s’ouvrir dans le geste même : pas de setTimeout ici.
     { group: 'edit', icon: 'disc', label: 'Changer l’image…', onClick: () => imageInput.current && imageInput.current.click() },

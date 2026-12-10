@@ -1,4 +1,5 @@
-// Accueil : reprendre, mix du jour, radar, ajouts récents, playlists.
+// Accueil (décision du 10 décembre 2026) : Reprendre, Mix du jour, Tes playlists, Albums écoutés
+// récemment, Mes mix, Radar. « Ajouts récents » est parti : ses titres sont dans le mix Nouveautés.
 import { html } from '../h.js';
 import { Icon } from '../icons.js';
 import { ui, useStore, openSheet } from '../store.js';
@@ -10,6 +11,8 @@ import { playerStore } from '../player.js';
 import { link } from '../router.js';
 import { plural } from '../fmt.js';
 import { offlineStore, device } from '../offline.js';
+import { trackMenu } from '../actions.js';
+import { usePageDrag } from '../panel.js';
 
 // Le Mac se tait : l’accueil montre ce qui se joue sans lui, ce qui est sur l’appareil.
 function OnDevice() {
@@ -62,11 +65,37 @@ function Header() {
   </header>`;
 }
 
-function Quick({ tracks }) {
+// Reprendre : un seul flux, du plus récent au plus ancien, et chaque carte dit ce qu’elle est.
+const KIND_LABEL = { track: 'Titre', album: 'Album', playlist: 'Playlist', mix: 'Mix' };
+
+// Un titre se lance au toucher et démarre la file des titres de Reprendre ; son clic droit ouvre son
+// menu, et il se glisse vers le panneau, qui ouvre ses paroles.
+function TrackCard({ entry, list, index }) {
+  const t = entry.track;
   const nowId = useStore(playerStore, (s) => (s.queue[s.index] || {}).id);
-  return html`<div class="quick">${tracks.slice(0, 6).map((t, i) => html`<button class=${'qitem' + (t.id === nowId ? ' playing' : '')}
-      onClick=${() => player.playList(tracks, i, { type: 'recent', name: 'Écoutés récemment' }, { chosen: true })}>
-    <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} /><span class="t">${t.title}</span></button>`)}</div>`;
+  const drag = usePageDrag('track', t.id, t);
+  const play = () => {
+    // Déjà en cours depuis Reprendre : le toucher met en pause. Joué ailleurs : la file des réécoutés part.
+    const ctx = playerStore.get().context;
+    if (t.id === nowId && ctx && ctx.type === 'recent') { player.toggle(); return; }
+    player.playList(list, index, { type: 'recent', name: 'Écoutés récemment' }, { chosen: true });
+  };
+  return html`<div class=${'tile' + (t.id === nowId ? ' playing' : '')} role="button" tabindex="0" ...${drag}
+      aria-label=${`Écouter ${t.title}, ${entry.subtitle || ''}`}
+      onClick=${play} onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(); } }}
+      onContextMenu=${(e) => { e.preventDefault(); trackMenu(t); }}>
+    <${Cover} src=${entry.cover} title=${t.album || t.title} seed=${t.album || t.artist} />
+    <div><div class="t">${entry.name}</div><div class="s">${entry.subtitle}</div><div class="tile-type">${KIND_LABEL.track}</div></div>
+  </div>`;
+}
+
+function Resume({ entries }) {
+  const tracks = entries.filter((e) => e.kind === 'track').map((e) => e.track);
+  return html`<div class="rail resume">${entries.map((e) => (e.kind === 'track'
+    ? html`<${TrackCard} key=${'track' + e.id} entry=${e} list=${tracks} index=${tracks.indexOf(e.track)} />`
+    : html`<${Tile} key=${e.kind + e.id} href=${link(e.href)} title=${e.name} subtitle=${e.subtitle}
+        art=${e.kind === 'album' ? null : html`<${Artwork} image=${e.cover} pictures=${e.pictures} covers=${e.covers} name=${e.name} />`}
+        cover=${e.cover} seed=${e.name} extra=${html`<div class="tile-type">${KIND_LABEL[e.kind]}</div>`} />`))}</div>`;
 }
 
 export function HomeView() {
@@ -89,20 +118,18 @@ export function HomeView() {
   }
   const radar = d.radar || {};
   return html`<${Header} />
-    ${d.recent && d.recent.length > 0 && html`<${Section} title="Reprendre"><${Quick} tracks=${d.recent} /></${Section}>`}
+    ${d.recent && d.recent.length > 0 && html`<${Section} title="Reprendre" id="reprendre"><${Resume} entries=${d.recent} /></${Section}>`}
     ${d.mixes && d.mixes.length > 0 && html`<${Section} title="Mix du jour">
       <div class="mixes">${d.mixes.map((m) => html`<${MixCard} key=${m.id} mix=${m} />`)}</div></${Section}>`}
+    ${d.playlists && d.playlists.length > 0 && html`<${Section} title="Tes playlists" more="Toutes" href=${link('/bibliotheque/playlists')}>
+      <div class="rail">${d.playlists.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} title=${p.name}
+        art=${html`<${Artwork} image=${p.image} covers=${p.covers} name=${p.name} />`} subtitle=${plural(p.track_count, 'titre', 'titres')} />`)}</div></${Section}>`}
+    ${d.albums && d.albums.length > 0 && html`<${Section} title="Albums écoutés récemment" id="albums-recents" more="Tout" href=${link('/bibliotheque/albums')}>
+      <div class="rail">${d.albums.map((a) => html`<${Tile} key=${a.id} href=${link('/album/' + a.id)} cover=${a.cover}
+        title=${a.name} subtitle=${a.artist} seed=${a.name} />`)}</div></${Section}>`}
     <${MesMix} />
     ${radar.tracks && radar.tracks.length > 0 && html`<${Section} title="Radar" more=${plural(radar.count, 'sortie', 'sorties')} href=${link('/radar')}>
       <div class="rail">${radar.tracks.map((t, i) => html`<${Tile} key=${t.id} href=${link('/radar')} cover=${t.cover} title=${t.title} subtitle=${t.artist}
         seed=${t.album || t.artist} extra=${html`<div class="new">Nouveau</div>`} onPlay=${() => player.playList(radar.tracks, i, { type: 'radar', name: 'Radar' }, { chosen: true })} />`)}</div></${Section}>`}
-    ${d.added && d.added.length > 0 && html`<${Section} title="Ajouts récents" more="Bibliothèque" href=${link('/bibliotheque?sort=added')}>
-      <div class="rail">${d.added.map((t, i) => html`<button key=${t.id} class="tile"
-          onClick=${() => player.playList(d.added, i, { type: 'recent-added', name: 'Ajouts récents' }, { chosen: true })}>
-        <${Cover} src=${t.cover} title=${t.album || t.title} seed=${t.album || t.artist} />
-        <div><div class="t">${t.title}</div><div class="s">${t.artist}</div></div></button>`)}</div></${Section}>`}
-    ${d.playlists && d.playlists.length > 0 && html`<${Section} title="Tes playlists" more="Toutes" href=${link('/bibliotheque/playlists')}>
-      <div class="rail">${d.playlists.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} title=${p.name}
-        art=${html`<${Artwork} image=${p.image} covers=${p.covers} name=${p.name} />`} subtitle=${plural(p.track_count, 'titre', 'titres')} />`)}</div></${Section}>`}
   `;
 }
