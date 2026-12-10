@@ -193,6 +193,12 @@ async (page) => {
 
     // -------------------------- 6. le panneau seul arme le geste : plus aucune playlist dans la barre
     await call('DELETE', `/api/playlists/${P.id}`);
+    // La base d'essai peut en porter d'autres (qa_seed_plays.py en crée une) : le cas veut une barre
+    // vide, donc on vide vraiment, sinon la garde mesure un décor au lieu de la règle.
+    const restantes = (await call('GET', '/api/playlists')).items || [];
+    for (const other of restantes.filter((x) => x.kind !== 'mix')) {
+      await call('DELETE', `/api/playlists/${other.id}`);
+    }
     await openLyricsPanel('#/bibliotheque');
     await p.waitForTimeout(700);
     const sideCount = await p.locator('.sidebar .pl-item').count();
