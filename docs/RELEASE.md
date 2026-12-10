@@ -12,10 +12,10 @@ Une release GitHub se crée en poussant un tag. Cette page dit comment, ce que f
 
 **Quel numéro choisir.** Décidé par Aurélien le 7 décembre 2026, et la session ne le change pas :
 
-- **Le train courant est `0.4.x`** : `0.4.1`, `0.4.2`, `0.4.3`, une release par lot vérifié. C'est
-  `patch`, sans exception, aussi longtemps qu'il ne demande pas autre chose.
+- **Le train courant est `0.4.x`** : `0.4.1`, `0.4.2`, `0.4.3`, une release par lot vérifié. C’est
+  `patch`, sans exception, aussi longtemps qu’il ne demande pas autre chose.
 - **Le passage à `0.5`, puis à la 1.0, est sa décision seule.** Aucun script ne le déclenche, aucun
-  nombre de commits ne l'impose. La 0.4.0 a été coupée à la main le 7 décembre, en même temps que la
+  nombre de commits ne l’impose. La 0.4.0 a été coupée à la main le 7 décembre, en même temps que la
   règle : avant elle, le train était en `0.3.x`.
 
 Sans cette règle, on atteint la 1.0 en une semaine.
@@ -61,8 +61,8 @@ En ligne de commande (hors application), la mise à jour est `git pull` puis `ba
 ## Quand GitHub Actions ne donne pas de machine macOS
 
 Arrivé deux fois le 10 décembre 2026 : le job reste `queued` sans runner, et au bout de trente
-minutes GitHub l'annule lui-même (`timeout-minutes: 30`), ce qui ressemble à un échec du build sans
-en être un. Le statut public de GitHub peut dire « operational » : c'est la capacité macOS de leurs
+minutes GitHub l’annule lui-même (`timeout-minutes: 30`), ce qui ressemble à un échec du build sans
+en être un. Le statut public de GitHub peut dire « operational » : c’est la capacité macOS de leurs
 runners, pas notre configuration.
 
 Trois tentatives suffisent. Ensuite, le paquet se construit ici, avec exactement le script du
@@ -78,7 +78,7 @@ gh release create vX.Y.Z --title "Melos X.Y.Z" --notes-file /tmp/notes.md \
 ```
 
 La note de release dit que le paquet a été construit ici, et pourquoi. `main` a déjà été poussée par
-`release.sh` avant l'échec : le tag existe, il ne reste que les actifs à joindre.
+`release.sh` avant l’échec : le tag existe, il ne reste que les actifs à joindre.
 
 ## Si le job échoue
 
