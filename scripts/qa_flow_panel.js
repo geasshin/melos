@@ -27,6 +27,7 @@ async (page) => {
       kind: panel ? panel.dataset.kind : null,
       name: (document.querySelector('.panel .pp-name') || {}).textContent || null,
       rows: [...document.querySelectorAll('.panel .trow')].length,
+      sub: (document.querySelector('.panel .panel-sub') || {}).textContent || null,
       route: location.hash,
       dropOn: !!document.querySelector('.pp-drop.on'),
       dropOver: !!document.querySelector('.panel.drop-over'),
@@ -164,7 +165,8 @@ async (page) => {
     check('⌥-clic sur le nom d’album d’une ligne : l’album passe dans le panneau, la page centrale ne bouge pas',
       s.kind === 'album' && s.name === albumName && s.route === '#/bibliotheque', JSON.stringify(s));
 
-    // ---- un album dans le panneau (⌥-clic sur sa carte) : rien ne se glisse, rien ne se dépose.
+    // ---- un album dans le panneau (⌥-clic sur sa carte) : une ligne qu’on y dépose ouvre ses paroles
+    // (H5), et n’ajoute à aucune playlist.
     await p.goto(`${BASE}/?dev#/bibliotheque/albums`);
     await p.waitForTimeout(1200);
     await p.locator(`#main a[href="#/album/${album.id}"]`).first().click({ modifiers: ['Alt'] });
@@ -177,13 +179,19 @@ async (page) => {
     s = await state();
     check('album dans le panneau : les lignes se glissent toujours vers la barre latérale', s.draggable > 0, s.draggable);
     const before = (await call('GET', '/api/playlists')).items.map((x) => `${x.id}:${x.track_count}`).join(',');
+    const droppedTitle = (await p.locator('#main .trow .t').first().textContent()).trim();
     const albumBox = await p.locator('.panel').boundingBox({ timeout: 5000 });
     during = await drag('#main .trow', { x: albumBox.x + albumBox.width / 2, y: albumBox.y + albumBox.height / 2 });
-    check('album dans le panneau : ni zone de dépôt ni panneau allumé', !during.dropOn && !during.dropOver, JSON.stringify(during));
+    check('album dans le panneau : ni zone de dépôt de playlist, mais le panneau s’allume pour la page', !during.dropOn && during.dropOver, JSON.stringify(during));
     const after = (await call('GET', '/api/playlists')).items.map((x) => `${x.id}:${x.track_count}`).join(',');
     check('album dans le panneau : aucune playlist n’a changé côté serveur', before === after, `${before} → ${after}`);
     s = await state();
-    check('album dans le panneau : il y est toujours après le geste', s.kind === 'album', JSON.stringify(s));
+    check('album dans le panneau : la ligne déposée ouvre ses paroles', s.kind === 'lyrics' && (s.sub || '').startsWith(droppedTitle), JSON.stringify({ kind: s.kind, sub: s.sub, droppedTitle }));
+    // Le panneau revient sur l’album pour la suite (« Ouvrir la page »).
+    await p.locator('#main .trow .album a').first().click({ modifiers: ['Alt'] });
+    await p.waitForTimeout(900);
+    s = await state();
+    check('⌥-clic sur le nom d’album : l’album revient dans le panneau', s.kind === 'album', JSON.stringify(s));
 
     // ---- « Ouvrir la page » : la page passe au centre, le panneau se ferme.
     await p.locator('.panel .pp-actions button', { hasText: 'Ouvrir la page' }).click();

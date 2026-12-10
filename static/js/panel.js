@@ -2,8 +2,10 @@
 // à partir de 1 100 px, un album, une playlist ou un mix (H3, accueil du 10 décembre 2026). Un seul
 // contenu à la fois, refermable, et l’état survit à la navigation : la page centrale change, le panneau
 // reste. Une playlist tenue par le panneau reçoit les titres qu’on y dépose depuis la page centrale
-// (H2). Une carte glissée vers la droite l’ouvre, même fermé. Sur iPhone, les mêmes entrées ouvrent la
-// feuille des paroles ou la page de la file ; un album, une playlist ou un mix s’ouvrent en page.
+// (H2). Une carte glissée vers la droite l’ouvre, même fermé ; une ligne de titre glissée vers le
+// panneau y ouvre ses paroles, sans cesser de pouvoir se déposer dans une playlist (H5). Sur iPhone,
+// les mêmes entrées ouvrent la feuille des paroles ou la page de la file ; un album, une playlist ou un
+// mix s’ouvrent en page.
 import { html, useState, useEffect, useRef } from './h.js';
 import { Icon } from './icons.js';
 import { ui, useStore, createStore, openSheet, toastError, bumpLibrary } from './store.js';
@@ -197,16 +199,20 @@ function usePageGestures() {
   }, []);
 }
 
-// ------------------------------------------------------------------ glisser un titre (H2, H4)
-// Une ligne de titre se glisse quand une playlist peut la recevoir : celle que le panneau tient, ou
-// n’importe quelle playlist de la barre latérale (H4). Sur iPhone il n’y a ni panneau ni barre
-// latérale, et le glisser HTML ne doit pas toucher au défilement : le geste ne s’arme pas.
+// ------------------------------------------------------------------ glisser un titre (H2, H4, H5)
+// Une ligne de titre se glisse quand une playlist peut la recevoir — celle que le panneau tient, ou
+// n’importe quelle playlist de la barre latérale (H4) — et, à partir de 1 100 px, vers le panneau,
+// qui ouvre alors les paroles du titre (H5). Un seul geste porte les deux types de données : chaque
+// cible lit celui qu’elle attend. Sur iPhone il n’y a ni panneau ni barre latérale, et le glisser
+// HTML ne doit pas toucher au défilement : le geste ne s’arme pas.
 export function useTrackDrag(track, enabled = true) {
   const wide = useWide();
+  const pageWide = usePageWide();
   const target = useStore(panelStore, (s) => !!s.target);
   const sidebar = useStore(ui, (s) => (s.playlists || []).some((p) => p.kind === 'user'));
-  if (!enabled || !wide || (!target && !sidebar) || !track || !track.id) return {};
-  return { draggable: 'true', onDragStart: (e) => dragTrack(e, track), onDragEnd: endDrag };
+  const playlist = wide && (target || sidebar);
+  if (!enabled || !track || !track.id || (!playlist && !pageWide)) return {};
+  return { draggable: 'true', onDragStart: (e) => dragTrack(e, track, { playlist, panel: pageWide }), onDragEnd: endDrag };
 }
 
 let ghost = null;
@@ -223,22 +229,31 @@ function makeGhost(e, label) {
 }
 function clearGhost() { if (ghost) { ghost.remove(); ghost = null; } }
 
-export function dragTrack(e, track) {
+export function dragTrack(e, track, { playlist = true, panel = true } = {}) {
   // Une ligne du panneau ne se dépose pas dans sa propre playlist.
   if (e.currentTarget.closest('.panel')) { e.preventDefault(); return; }
   e.dataTransfer.effectAllowed = 'copy';
+  // Les deux types dans le même geste : le premier pour une playlist (barre latérale, panneau), le
+  // second pour le panneau, qui ouvre les paroles du titre.
   e.dataTransfer.setData(TRACK_TYPE, JSON.stringify({ id: track.id }));
+  if (panel) e.dataTransfer.setData(PAGE_TYPE, JSON.stringify({ type: 'track', id: track.id, track }));
+  // Une playlist du panneau qui peut recevoir ce titre passe avant l’ouverture : le panneau n’allume
+  // alors que sa zone de dépôt, pas sa place de page.
+  const takes = !!panelStore.get().target;
   makeGhost(e, track.title);
   // Le panneau change d’état au tour suivant : modifier la page pendant dragstart peut annuler le geste.
   setTimeout(() => {
     clearGhost();
-    panelStore.set({ drag: { id: track.id }, over: false });
+    panelStore.set({
+      drag: playlist ? { id: track.id } : null, over: false,
+      page: panel && !takes ? { type: 'track', id: track.id } : null, pageOver: false,
+    });
   }, 0);
 }
 
 export function endDrag() {
   clearGhost();
-  panelStore.set({ drag: null, over: false });
+  panelStore.set({ drag: null, over: false, page: null, pageOver: false, pageNear: false });
 }
 
 // ------------------------------------------------------------------ glisser une carte (H4)
@@ -724,36 +739,38 @@ export function Panel() {
     };
   }, [!!drag, !!pageDrag]);
   const page = PAGES.includes(kind);
-  // Le dépôt : une playlist modifiable pour un titre, le panneau entier pour une carte (H4).
+  // Le dépôt : un titre pour une playlist modifiable d’abord (le geste porte aussi le type du
+  // panneau, et la cible la plus précise décide), sinon le panneau entier, qui ouvre les paroles du
+  // titre ou la page de la carte (H4, H5).
   // Un dragenter suffit à dire « je suis au-dessus » : WebKit n’envoie pas toujours de dragover
   // quand le pointeur passe sur un élément lui-même glissable (un lien, une ligne).
   const accept = (e) => {
-    if (pageCarries(e)) {
+    if (target && carries(e)) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
-      if (!panelStore.get().pageOver) panelStore.set({ pageOver: true });
+      if (!panelStore.get().over) panelStore.set({ over: true });
       return;
     }
-    if (!target || !carries(e)) return;
+    if (!pageCarries(e)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
-    if (!panelStore.get().over) panelStore.set({ over: true });
+    if (!panelStore.get().pageOver) panelStore.set({ pageOver: true });
   };
   const drop = (e) => {
-    if (pageCarries(e)) {
+    if (target && carries(e)) {
       e.preventDefault();
-      let p = null;
-      try { p = JSON.parse(e.dataTransfer.getData(PAGE_TYPE)); } catch { /* données illisibles */ }
-      endPageDrag();
-      if (p && (p.type === 'track' || (PAGES.includes(p.type) && p.id > 0))) openInPanel(p);
+      let trackId = null;
+      try { trackId = Number(JSON.parse(e.dataTransfer.getData(TRACK_TYPE)).id); } catch { /* données illisibles */ }
+      endDrag();
+      if (trackId) addToPanelPlaylist(trackId);
       return;
     }
-    if (!target || !carries(e)) return;
+    if (!pageCarries(e)) return;
     e.preventDefault();
-    let trackId = null;
-    try { trackId = Number(JSON.parse(e.dataTransfer.getData(TRACK_TYPE)).id); } catch { /* données illisibles */ }
-    endDrag();
-    if (trackId) addToPanelPlaylist(trackId);
+    let p = null;
+    try { p = JSON.parse(e.dataTransfer.getData(PAGE_TYPE)); } catch { /* données illisibles */ }
+    endPageDrag();
+    if (p && (p.type === 'track' || (PAGES.includes(p.type) && p.id > 0))) openInPanel(p);
   };
   // Fermé, le panneau montre sa place quand la carte glissée approche du bord droit (H4b) : c’est là
   // qu’elle s’ouvrira. Plus loin, rien ne s’allume, la page reste telle quelle.
