@@ -52,10 +52,10 @@ function AlbumRow({ row, present, index, context, current, playing, onPlay, onLi
       </div>
       <div class="end">
         ${track.muted
-          ? html`<button class="icon-btn heart is-muted" aria-pressed="true"
+          ? html`<button class="icon-btn eye is-muted" aria-pressed="true"
               aria-label=${'Ne plus masquer ' + row.title}
               onClick=${(e) => { e.stopPropagation(); setMuted(track, false); }}>
-              <${Icon} name="heart-off" />
+              <${Icon} name="eye-off" />
             </button>`
           : html`<button class=${'icon-btn heart' + (row.liked ? ' liked' : '')}
               aria-label=${row.liked ? 'Retirer de la bibliothèque' : 'Garder dans la bibliothèque'} aria-pressed=${row.liked}
@@ -202,6 +202,9 @@ export function AlbumView({ params }) {
       onConfirm: async () => {
         try {
           const r = await api.del(`/api/albums/${album.id}?delete_file=1`);
+          // L'album part avec ses titres : ils quittent aussi la file, sinon le lecteur rejoue un
+          // morceau dont le fichier n'existe plus.
+          for (const row of present) player.dropTrack(row.id);
           bumpLibrary();
           toast(`${r.deleted} morceau${r.deleted > 1 ? 'x' : ''} supprimé${r.deleted > 1 ? 's' : ''}`);
           navigate('/bibliotheque');

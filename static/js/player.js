@@ -317,7 +317,6 @@ export function move(from, to) {
 
 export function jump(i) { if (i >= 0 && i < st().queue.length) load(i); }
 
-// Met à jour un morceau partout dans la file (like, retrait).
 // Minuteur de sommeil : la lecture s'arrête à l'heure dite, ou à la fin du morceau.
 export function setSleep(minutes) {
   // `minutes` garde le choix fait, pour que la feuille du minuteur montre lequel est en cours.
@@ -336,6 +335,8 @@ function sleepExpired() {
   return sl.mode === 'timer' && sl.endsAt > 0 && Date.now() >= sl.endsAt;
 }
 
+// Met à jour un morceau partout dans la file : like, retrait, métadonnées corrigées. Sans ça, la
+// barre de lecture gardait l'ancien titre jusqu'au morceau suivant.
 export function patchTrack(id, patch) {
   const s = st();
   const fix = (list) => list && list.map((t) => (t.id === id ? { ...t, ...patch } : t));
