@@ -134,6 +134,12 @@ Sofia Sans Extra Condensed est auto-hébergée (`static/fonts/`, sous-ensembles 
 - Le motif des trois bandes, sous quelque forme que ce soit (trait, puce, chargement, en-tête).
 - Une ombre décorative ; un dégradé sur du texte ; un verre dépoli décoratif.
 - Un état de survol non protégé par `(hover: hover) and (pointer: fine)`.
+- **Un sous-texte qui explique le mécanisme sur un écran de contenu** (accueil, listes, lecteur,
+  feuilles) : un libellé oriente. **La règle s’arrête aux Réglages**, tranché par Aurélien le
+  10 décembre 2026 : là, décrire ce que le réglage fait et à quelles conditions est permis, parce
+  qu’une préférence ne se devine pas au geste. Les deux critères qui restent valables partout : on
+  dit ce que ça change pour lui, jamais comment le moteur décide en interne, et une garantie qui pèse
+  sur sa décision (« ta musique importée reste ») s’écrit.
 
 ## Les trois directions
 

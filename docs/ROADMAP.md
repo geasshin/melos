@@ -499,8 +499,8 @@ tactiles à 43 px au pire. Ce qui reste, par gravité.
 | M5 | fragile | Barre de navigation, trois routes | Le titre est rogné de 2 px sur 21 (accents des É touchés) | Une ligne de hauteur en plus |
 | M6 | fragile | Fichiers, « Vérifier à nouveau » | La cible tactile est coupée à 43 × 41 par la barre fixe | Marge basse |
 | M7 | fragile | Fichiers, la case à cocher ; Réglages › Musique, la légende | Contrastes à 1,68:1 et 1,29:1 pour des repères porteurs de sens | Éclaircir le trait |
-| M8 | à décider | Réglages › Avancé | Le nom de l’outil et son numéro, jamais ce que la mise à jour change | Formuler ce qui change |
-| M9 | à décider | Réglages › Lecture | 129 caractères en trois lignes qui énoncent les conditions du balayage de la Corbeille | Décider ce qui reste à l’écran |
+| M8 | **tranché** | Réglages › Avancé | Le nom de l’outil et son numéro, jamais ce que la mise à jour change | **Le numéro disparaît** : le titre dit ce que la ligne fait, le sous-titre dit l’état en français, aucune version à l’écran |
+| M9 | **tranché** | Réglages › Lecture | 129 caractères en trois lignes qui énoncent les conditions du balayage de la Corbeille | **On garde le texte** : dans les Réglages, expliquer le comportement est permis (décision du 10 décembre, inscrite dans `DESIGN.md`) |
 
 **Trois « reste » des tableaux sont périmés, vérifiés dans le code le 10 décembre 2026.** A6 garde son
 sélecteur (`views/files.js` : « Retrouver le fichier » et « Ce dossier a été renommé ») ; A9 a son
