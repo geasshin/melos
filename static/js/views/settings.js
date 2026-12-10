@@ -347,34 +347,11 @@ function YtDlp({ y, reload }) {
   </${Row}>`;
 }
 
-function SpotifyCreds({ sp, onSaved }) {
-  const [id, setId] = useState((sp && sp.client_id) || '');
-  const [secret, setSecret] = useState('');
-  const act = useAction();
-  const save = async (e) => {
-    e.preventDefault();
-    const r = await act.run(() => api.patch('/api/settings', { spotify_client_id: id, spotify_client_secret: secret }));
-    if (r) { setSecret(''); toast('Identifiants Spotify enregistrés'); onSaved(); }
-  };
-  return html`<form class="li col" onSubmit=${save}>
-    <div class="t">Identifiants Spotify</div>
-    <div class="s">Avec eux, un lien de playlist importe tous ses titres, même au-delà de 100.${sp && sp.configured ? ' Enregistrés.' : ''}</div>
-    <div class="set-fields">
-      <input class="input" placeholder="Client ID" value=${id} onInput=${(e) => setId(e.target.value)} autocapitalize="none" autocorrect="off" spellcheck=${false} aria-label="Client ID Spotify" />
-      <input class="input" type="password" placeholder=${sp && sp.configured ? 'Secret enregistré (laisser vide pour le garder)' : 'Client secret'} value=${secret}
-        onInput=${(e) => setSecret(e.target.value)} autocomplete="off" aria-label="Client secret Spotify" />
-      <${Err} text=${act.error} />
-      <div class="form-actions"><button class="btn btn-sm btn-secondary" type="submit" disabled=${act.busy}>Enregistrer</button></div>
-    </div>
-  </form>`;
-}
-
 function AdvancedPage({ s, reload }) {
   const tools = s.tools || {};
   return html`<${Group}>
     <${YtDlp} y=${s.ytdlp || {}} reload=${reload} />
     ${!tools.ffmpeg && !tools.avconvert && html`<${Row} title="Conversion audio introuvable" sub="Les téléchargements peuvent échouer." />`}
-    <${SpotifyCreds} sp=${s.spotify} onSaved=${reload} />
   </${Group}>`;
 }
 

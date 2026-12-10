@@ -680,7 +680,6 @@ Décidée le 7 décembre en même temps que ces corrections, elle s’applique p
 | C-19 | Mac, menu d’un titre | **Fait le 7 décembre, publié** : « Paroles » ouvre le panneau de droite, la page reste lisible ; la feuille centrée a disparu. « Paroles » ouvre une feuille centrée et masque la page | Le panneau de droite (H1) : les paroles s’ouvrent à côté, la page reste lisible | M |
 | C-20 | Barre latérale du Mac | **Fait le 7 décembre, publié** : 0 entrée « Importer de Spotify » dans la barre latérale ; l’import vit dans le menu Créer. « Importer de Spotify » occupe une entrée permanente | L’entrée disparaît ; l’import n’est proposé que là où l’on crée une playlist | S |
 | C-21 | Réglages | **Fait le 7 décembre (0.4.1)** : les réglages sont une page d’entrée et cinq pages (Musique, Lecture, Réseau et appareils, Application, Avancé), aucune ne dépasse un écran ; vérifié par l’orchestrateur (cinq pages chargées à 1440, aucun débordement, aucune erreur JS). Une seule page longue, tout mélangé | Des sections : musique, lecture, réseau et appareils, application, avancé. Chacune a sa page, on y entre et on revient | M |
-| C-22 | Réglages, Spotify | **Rangé le 7 décembre (0.4.1)** : bloc conservé dans Avancé, texte réduit ; sa suppression reste une décision d’Aurélien. Un bloc « Identifiants de l’API Spotify (facultatif) » | Retiré : l’app ne s’en sert pas. L’import passe par le lien public ou un CSV | S |
 | C-23 | Réglages et page Radar | **Fait le 7 décembre (0.4.1)** : le texte vient de `follows.apply_retention`, lu dans le code. « Au-delà, un titre du radar que tu n’as pas liké est supprimé » | Faux : la règle vaut pour **tout titre écouté sans like**, pas seulement le radar. Corriger les deux textes (réglages et en-tête du Radar) | S |
 | C-24 | Réglages | **Fait le 7 décembre (0.4.1)** : les blocs sans réglage ont disparu (Mot de passe, fermer la fenêtre, Données). Des blocs qui ressemblent à des options mais ne se règlent pas : « Mot de passe », « Fermer la fenêtre garde Melos actif » | Ce qui ne se règle pas n’est pas une option : soit une phrase dans la section qui l’explique, soit supprimé | S |
 | C-35 | Barre de lecture, icônes | **Fait le 7 décembre, publié** : l’icône paroles est dans la barre, à côté de la file ; le `⋯` garde les options du morceau. Il faut passer par le `⋯` puis « Paroles », ou quitter la page pour la file d’attente | Une icône **paroles** dans la barre, à côté de la file : un clic ouvre le panneau de droite, un second le referme. Le `⋯` garde les options du morceau (ajouter, aimer, corriger) | M, avec C-19 et H1 |
@@ -915,6 +914,22 @@ tranché les six questions posées après l’audit.
   album ; il se joue seulement si on clique sa ligne, et « Lire ensuite » sur ce seul titre.
 - **Réglages › Réseau garde son texte.** Il nomme Tailscale et donne la consigne d’installation :
   exception assumée à la règle d’interface, comme l’import Spotify. Rien à corriger.
+
+**Trois arbitrages du 10 décembre 2026, au matin.**
+
+- **Le bloc « Identifiants Spotify » quitte les Réglages.** Décidé par Aurélien : « je pense que ça sert
+  pas ». Le bloc disparaît de Réglages › Avancé. Conséquence assumée : la voie par l’API Spotify devient
+  inatteignable depuis l’interface, donc un lien de playlist de plus de cent titres n’importe que les
+  cent premiers. Le fichier CSV reste la voie complète, et la page publique reste la voie sans compte.
+- **La mesure de consommation d’une lecture est abandonnée** (P6). Elle demandait `powermetrics`, donc
+  les droits administrateur, pour un chiffre qui ne change aucune décision. Elle sort de la feuille de
+  route.
+- **La file commune ne se synchronise pas entre deux fenêtres ouvertes, et c’est assumé.** La file est
+  commune au chargement : l’appareil qui ouvre l’app lit l’état partagé, celui qui joue l’écrit. Si la
+  fenêtre du Mac reste ouverte pendant qu’on lance un titre sur l’iPhone, le Mac ne le voit pas, et
+  jouer sur le Mac écrase ensuite l’état du téléphone. Décision d’Aurélien : on vit avec, il ferme la
+  fenêtre quand il utilise le téléphone. Le corriger demanderait une veille permanente de la file sur
+  chaque appareil ouvert.
 
 **Décision du 10 décembre 2026 : un seul état, aimé ou pas. Retirer le like sort le titre de partout.**
 Aurélien a tranché la logique d’ensemble, et elle est plus simple que ce qu’on avait.

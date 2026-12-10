@@ -285,6 +285,12 @@ Preuves : deux tests dans `tests/test_retired.py`, qui échouaient avant la corr
 (clause de rétention, filtre de la fiche artiste, compte des albums) qui font chacune rougir un test ;
 suite complète verte.
 
+## Le bloc Spotify des Réglages est retiré (10 décembre 2026)
+
+Réglages › Avancé ne propose plus d’« Identifiants de l’API Spotify ». Décision d’Aurélien : Melos s’en
+servait pour importer une playlist publique au-delà de cent titres ; sans le bloc, la voie par l’API est
+inatteignable, et un lien de playlist s’arrête à cent titres. Le fichier CSV reste la voie complète.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.
