@@ -446,8 +446,31 @@ abonnement.
 l’histoire ; plusieurs de leurs lignes ont été marquées faites depuis. Ce qui reste vraiment ouvert :
 
 - **D12**, le récap annuel façon Wrapped. Demandé « beaucoup plus loin », pas une priorité.
-- Les vérifications qui ne se font qu’avec Aurélien : la place accordée sur l’iPhone (R7), une
-  installation de version depuis Réglages › Version (R8), un glisser réel depuis le Finder.
+- Les vérifications qui ne se font qu’avec Aurélien : **la place accordée sur l’iPhone (R7), faite le
+  10 décembre** (un album de 50 Mo, lu dans Réglages › Sur cet iPhone, puis effacé), **une installation
+  de version depuis Réglages › Version (R8), faite le même soir** en passant en 0.4.18 puis 0.4.19.
+  Reste **un glisser réel depuis le Finder** : un m4a d’essai de 18 s attend sur le Bureau
+  (`Essai import Melos.m4a`).
+
+### K. Ce que l’essai du 10 décembre au soir sur l’iPhone a relevé
+
+Aurélien a utilisé l’app dehors, en avion, sur son téléphone. Ce qui marche : **le hors ligne est
+confirmé sur l’appareil** (mode avion, un album gardé écouté en entier), **la place accordée se lit**
+dans Réglages › Sur cet iPhone (un album téléchargé, 50 Mo, effacé derrière), et **le glisser marche**
+sur une carte d’album, de titre, de mix du jour, de nouveautés et de playlist.
+
+Ordre de priorité arrêté avec lui. P1 empêche de dire « utilisable à 100 % » ; P2 est du geste et de
+l’organisation ; P3 est de la propreté.
+
+| # | Priorité | Ce qui ne va pas | Ce que ça change |
+|---|---|---|---|
+| K1 | **P1** | **L’icône de la PWA sur l’iPhone est noire, rayée rouge, jaune et bleu.** Diagnostiqué : `static/apple-touch-icon.png` et `static/apple-touch-icon-precomposed.png` sont des restes d’un autre projet ; la vraie icône est dans `static/icons/` (carré vert, barres noires). `index.html` référence les deux, et iOS a pris la mauvaise | Servir la vraie icône aux deux adresses, et retirer les fichiers étrangers. Réinstaller la PWA sur l’iPhone ensuite (le cache d’icône est tenace côté iOS) |
+| K2 | **P1** | **L’avis de mise à jour ne se voit jamais sur le téléphone.** Il vit dans la barre latérale (`static/js/app.js`, `.side-update`), qui n’existe pas sous 900 px. Reste à vérifier au Mac si l’avis apparaît quand une version est publiée (jamais constaté par Aurélien) | Un avis qui existe aussi sans barre latérale, et la preuve qu’il s’affiche. Sur le téléphone, ce qu’il annonce est « le serveur a été mis à jour, recharge pour la nouvelle coquille » |
+| K3 | **P1** | **Un titre d’une liste ne se glisse pas vers le panneau.** La bibliothèque, une playlist, un mix : rien ne s’arme. Seule la carte de Reprendre le fait (`TrackCard`, `usePageDrag` avec le type `track`). Les lignes de liste portent un autre glisser, celui qui dépose dans une playlist, et c’est pour ça qu’il marche | Le même glisser de titre partout, sans casser le dépôt dans une playlist : le glisser pose les deux types de données, la cible lit celui qu’elle attend |
+| K4 | **P2** | **Pas de balayage gauche et droite dans le lecteur plein écran** pour passer au morceau suivant ou précédent, alors que Spotify et les autres l’ont | Le geste, avec la garde qui existe déjà pour le balayage vertical de fermeture (ne fermer que si la vue est en haut) |
+| K5 | **P2** | **L’accueil se relit mal.** Un album et un titre de Reprendre ont le même visuel, donc la même lecture ; « Tes playlists » double la barre latérale ; l’ordre ne met pas les mix du jour devant | Réorganisation et rangement ci-dessous, à trancher |
+| K6 | **P3** | La barre latérale annonce « Playlists » alors que les mix personnels y sont aussi | « Playlists et mix » |
+| K7 | **P3** | La poignée de glisser manque sur les lignes d’album (H2) | Soit on l’ajoute, soit on la raye et on le dit. Personne ne l’a réclamée à l’usage |
 
 **Trois « reste » des tableaux sont périmés, vérifiés dans le code le 10 décembre 2026.** A6 garde son
 sélecteur (`views/files.js` : « Retrouver le fichier » et « Ce dossier a été renommé ») ; A9 a son
@@ -1269,3 +1292,38 @@ Et trois points hors périmètre, à dire une fois pour ne pas les redécouvrir 
 ne sont pas atteignables par une PWA ; **sans le Mac, seule la musique mise sur l’iPhone se joue**
 (§13 : la recherche, les téléchargements et le reste de la bibliothèque attendent le Mac) ; **VoiceOver** fonctionne sur les pages mais n’a jamais été essayé à la voix. Si l’un
 des trois compte un jour, il devient un chantier à part entière.
+
+**Décisions du 10 décembre 2026, au soir, après l’essai sur l’iPhone.**
+
+- **Pas de bouton qui ouvre le panneau sans glisser.** H4b gardait la piste ouverte ; Aurélien la
+  ferme : sur cet écran, le glisser suffit. L’entrée « Ouvrir dans le panneau » des menus reste.
+- **La file commune reste telle quelle, et la conséquence est assumée.** Si la fenêtre du Mac est
+  ouverte pendant qu’un titre part sur le téléphone, le Mac ne le voit pas, et jouer sur le Mac
+  écrase ensuite l’état du téléphone. On vit avec : ce n’est pas un défaut à corriger, c’est le prix
+  d’un état de lecture sans compte. **À relire avant toute tentative de synchronisation entre
+  appareils**, pour ne pas rouvrir la question par inadvertance.
+- **La première section de l’accueil est Mix du jour.** Il veut mettre en avant ce qu’il y a de neuf
+  et de vivant, pas ce qu’il a déjà écouté.
+- **« Tes playlists » quitte l’accueil**, la barre latérale et la Bibliothèque tiennent déjà la liste.
+- **Le bloc de la barre latérale s’appelle « Playlists et mix »**, parce que les mix personnels y
+  figurent.
+- **Rien n’est corrigé tout de suite.** Ces relevés s’inscrivent, se priorisent, et se corrigent par
+  lots, dans l’ordre du tableau K.
+
+## 16. L’accueil : ce qu’il devrait être
+
+Ce qui est décidé : **la première section est Mix du jour**. Ce qui reste à trancher : la suite.
+
+Le problème posé par Aurélien, dans ses mots : dans Reprendre, un album et un titre « ont le même
+visuel, on ne fait pas trop la différence ». Trois façons de le régler, et rien n’est fait avant son
+choix.
+
+| Choix | Ce qu’on verrait | Ce que ça coûte |
+|---|---|---|
+| **A. Séparer par nature** | Reprendre ne garde que les **contextes** (album, playlist, mix personnel), chacun avec sa forme propre : pochette carrée pour un album, mosaïque pour une playlist, tuile colorée pour un mix. Une section **Écoutés récemment** porte les titres seuls. Le type se lit dans la forme, laissant le sous-titre pour l’artiste et la date | Deux sections au lieu d’une, et un retrait du titre de Reprendre. Le plus net, le plus proche de ce qu’il décrit |
+| **B. Garder le flux, changer les formes** | Un seul flux Reprendre, mais l’album gagne un liseré de date, la playlist sa mosaïque, le mix sa tuile, et le titre une pastille de lecture. On reste sur une ligne | Moins de sections, mais la distinction repose sur des détails de carte |
+| **C. Reprendre et albums confondus** | Reprendre absorbe « Albums écoutés récemment » et « Écoutés récemment » disparaît ; en échange le type devient une étiquette appuyée | Une section de moins, mais le mélange qu’il signale reste |
+
+Et deux retraits proposés, quelle que soit la forme retenue : **« Tes playlists » quitte l’accueil**
+(la barre latérale les tient, et la Bibliothèque aussi), et la barre latérale renomme son bloc
+« Playlists et mix ».
