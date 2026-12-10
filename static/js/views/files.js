@@ -162,7 +162,7 @@ function Missing({ items, reload }) {
   return html`<section class="section flush">
     <div class="section-head pad"><h2 class="sec-title">Morceaux introuvables</h2>
       <span class="muted">${plural(items.length, 'morceau', 'morceaux')}</span></div>
-    <p class="hint pad files-hint">Leur fichier n’est plus à l’endroit connu : disque débranché, dossier renommé, fichier déplacé. Si c’est un disque externe, rebranche-le avant d’oublier quoi que ce soit.</p>
+    ${items.length > 0 && html`<p class="hint pad files-hint">Leur fichier n’est plus à l’endroit connu : disque débranché, dossier renommé, fichier déplacé. Si c’est un disque externe, rebranche-le avant d’oublier quoi que ce soit.</p>`}
     ${items.length ? html`
       <div class="files-tools pad">
         <button class="btn btn-sm btn-ghost" onClick=${() => setPicked(all ? [] : items.map((t) => t.id))}>${all ? 'Tout désélectionner' : 'Tout sélectionner'}</button>
@@ -211,7 +211,7 @@ function Orphans({ items, reload }) {
   return html`<section class="section flush">
     <div class="section-head pad"><h2 class="sec-title">Fichiers sans fiche</h2>
       <span class="muted">${plural(items.length, 'fichier', 'fichiers')}</span></div>
-    <p class="hint pad files-hint">Des fichiers audio du dossier musique que la bibliothèque ne connaît pas. Melos n’y touche pas.</p>
+    ${items.length > 0 && html`<p class="hint pad files-hint">Des fichiers audio du dossier musique que la bibliothèque ne connaît pas. Melos n’y touche pas.</p>`}
     ${items.length ? html`
       <div class="files-tools pad">
         <button class="btn btn-sm btn-secondary" onClick=${openImport}><${Icon} name="folder" />Importer</button>

@@ -4,11 +4,14 @@ C-24 : deux blocs qui ressemblaient à des options sans rien régler (« Mot de 
 fenêtre garde Melos actif »). C-32i : l’explication de l’outil de téléchargement. C-23 : la règle de
 conservation écrite comme si elle ne valait que pour le Radar, alors que `follows.apply_retention`
 s’applique à toute écoute sans like ni playlist. C-18 : cinq sous-textes qui documentaient le
-mécanisme (fiche artiste, mix du jour, Bibliothèque vide, import CSV, Sauvegarde). Le test lit tout
-`static/`, pas seulement la vue des réglages : un texte déplacé ailleurs reste un texte faux.
+mécanisme (fiche artiste, mix du jour, Bibliothèque vide, import CSV, Sauvegarde). Audit du 9 décembre
+2026 : l’état vide du Radar parlait encore de « suivre » alors qu’on aime un artiste d’un cœur sur sa
+fiche. Le test lit tout `static/`, pas seulement la vue des réglages : un texte déplacé ailleurs reste
+un texte faux.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -61,3 +64,19 @@ def test_settings_view_names_no_streaming_service():
     text = (STATIC / "js" / "views" / "settings.js").read_text(encoding="utf-8")
     named = [name for name in SERVICES if name in text]
     assert not named, f"settings.js nomme {named}"
+
+
+def test_the_radar_empty_state_matches_the_radar_page():
+    """L’état vide de la playlist Radar décrit le geste réel, comme `#/radar` (audit du 9 décembre).
+
+    L’ancienne phrase, qui parlait de « suivre », est refusée par un motif : elle n’existe nulle part
+    dans les vues, pas même dans ce test, et `grep` ne la retrouve pas.
+    """
+    hits = [str(path.relative_to(STATIC)) for path in _ui_files()
+            if re.search(r"Suis\s+des\s+artistes", path.read_text(encoding="utf-8"))]
+    assert not hits, "l’état vide du Radar parle encore de suivre : " + ", ".join(hits)
+    playlist = (STATIC / "js" / "views" / "playlist.js").read_text(encoding="utf-8")
+    radar = (STATIC / "js" / "views" / "radar.js").read_text(encoding="utf-8")
+    phrase = "Aime un artiste depuis sa page."
+    assert phrase in playlist, "l’état vide de la playlist Radar ne décrit plus le geste réel"
+    assert phrase in radar, "les deux écrans du Radar ne disent plus la même chose"
