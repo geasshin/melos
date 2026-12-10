@@ -1,7 +1,9 @@
 """Les icônes de Melos, depuis une seule géométrie : le logo « égaliseur » (G7, choisi par Aurélien le
 9 décembre 2026), cinq barres posées sur une ligne dont les sommets dessinent un M, noir sur une couleur vive.
 
-Écrit les sources SVG dans `static/icons/` ; `scripts/render_icons.js` (playwright-cli) les rend en PNG.
+Écrit les sources SVG dans `static/icons/` ; `scripts/render_icons.js` (playwright-cli) les rend en PNG,
+y compris les deux icônes Apple de la racine (`static/apple-touch-icon.png` et
+`static/apple-touch-icon-precomposed.png`), qu’iOS demande à ces adresses.
 Bibliothèque standard seulement.
 
     python3 scripts/make_icons.py

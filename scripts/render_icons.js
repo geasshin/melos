@@ -8,6 +8,9 @@ async (page) => {
   const ROOT = '/Users/aurelientrouble/Documents/Hermes/melos';
   const jobs = [
     ['src/square.svg', 'apple-touch-icon.png', 180, false],
+    // Les deux adresses qu’iOS demande à la racine de `static/`.
+    ['src/square.svg', '../apple-touch-icon.png', 180, false],
+    ['src/square.svg', '../apple-touch-icon-precomposed.png', 180, false],
     ['src/square.svg', 'icon-192.png', 192, false],
     ['src/square.svg', 'icon-512.png', 512, false],
     ['src/square.svg', 'icon-1024.png', 1024, false],
@@ -16,10 +19,11 @@ async (page) => {
   ];
   const done = [];
   for (const [src, out, size, transparent] of jobs) {
+    const dest = out.startsWith('../') ? `${ROOT}/static/${out.slice(3)}` : `${ROOT}/static/icons/${out}`;
     await page.setViewportSize({ width: size, height: size });
     // Un SVG sans largeur ni hauteur remplit la fenêtre : la fenêtre a la taille de l’icône.
     await page.goto(`file://${ROOT}/static/icons/${src}`);
-    await page.screenshot({ path: `${ROOT}/static/icons/${out}`, omitBackground: transparent });
+    await page.screenshot({ path: dest, omitBackground: transparent });
     done.push(`${out} ${size}`);
   }
   return done.join(', ');
