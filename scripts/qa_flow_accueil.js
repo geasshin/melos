@@ -1,9 +1,8 @@
 // Parcours réel de l’accueil par type (décision du 10 décembre 2026), à la vraie souris de Playwright.
-// Depuis la structure arrêtée le 10 décembre au soir, l’accueil a quatre sections : Mix du jour,
-// Reprendre (albums, playlists, mix personnels), Écoutés récemment (les titres seuls) et
-// « Mes mix et mes playlists ». Ce parcours garde les gestes qu’il prouvait ; le glisser d’une ligne de
-// titre vers le panneau n’y est plus : la carte de titre de Reprendre a disparu, et c’est le lot du
-// glisser (K3) qui étend ce geste aux lignes. Le clic droit d’une ligne ouvre toujours le panneau.
+// Depuis la structure resserrée du 10 décembre au soir, l’accueil a trois sections : Mix du jour,
+// Reprendre (albums, playlists, mix personnels) et « Mes mix et mes playlists ». Aucun titre sur la
+// page : la section « Écoutés récemment » est retirée, et le menu d’une ligne de titre se vérifie dans
+// `qa_flow_menus.js`, qui la droite en album, en playlist et panneau ouvert.
 //
 // 1. 1 280 × 800 puis 402 × 874 : les quatre sections dans l’ordre, chaque carte de Reprendre porte son
 //    type et mène au bon endroit, les albums suivent l’ordre du serveur, les titres sont dans leur section.
@@ -20,7 +19,7 @@
 async (page) => {
   const BASE = 'http://127.0.0.1:8882';
   const OUT = '/Users/aurelientrouble/.hermes/profiles/promethee/cache/scratch/accueil/shots';
-  const SECTIONS = ['Mix du jour', 'Reprendre', 'Écoutés récemment', 'Mes mix et mes playlists'];
+  const SECTIONS = ['Mix du jour', 'Reprendre', 'Mes mix et mes playlists'];
   const KINDS = { album: 'Album', playlist: 'Playlist', mix: 'Mix' };
   const checks = [];
   const check = (name, ok, detail = '') => { checks.push({ name, ok: !!ok, detail: ok ? '' : String(detail) }); return !!ok; };
@@ -94,9 +93,9 @@ async (page) => {
     check(`${tag} : Reprendre ne porte aucun titre`, !layout.cards.some((c) => c.kind === 'Titre'), JSON.stringify(layout.cards.map((c) => c.kind)));
     check(`${tag} : les cartes d’album, de playlist et de mix mènent à leur page`,
       layout.cards.every((c, i) => c.href === '#' + resumed[i].href), JSON.stringify(layout.cards));
-    check(`${tag} : Écoutés récemment ne porte que les titres du serveur, dans l’ordre`,
-      JSON.stringify(layout.rows) === JSON.stringify(listened.map((e) => e.name)), JSON.stringify(layout.rows));
-    check(`${tag} : aucune carte de titre dans Écoutés récemment`, (await p.locator('#ecoutes .tile').count()) === 0);
+    check(`${tag} : aucun titre sur l’accueil, et la section « Écoutés récemment » a disparu`,
+      layout.rows.length === 0 && (await p.locator('#ecoutes').count()) === 0,
+      JSON.stringify({ lignes: layout.rows, sections: SECTIONS }));
     check(`${tag} : aucun débordement horizontal`, layout.overflow <= 0, layout.overflow);
     await p.screenshot({ path: `${OUT}/home-${size.w}.png` });
 
@@ -108,17 +107,6 @@ async (page) => {
       const route = await p.evaluate(() => location.hash);
       check(`${tag} : la carte « ${KINDS[kind]} » ouvre ${resumed[i].href}`, route === '#' + resumed[i].href, route);
     }
-    await home(p);
-    await p.locator('#ecoutes .trow').first().click();
-    await p.waitForTimeout(900);
-    const playing = await p.evaluate(async () => (await import('/js/player.js')).playerStore.get());
-    const trackIds = listened.map((e) => e.id);
-    check(`${tag} : un titre d’Écoutés récemment lance la file des réécoutés`,
-      playing.queue[playing.index] && playing.queue[playing.index].id === listened[0].id
-      && playing.context && playing.context.type === 'recent'
-      && JSON.stringify(playing.queue.map((t) => t.id).sort()) === JSON.stringify(trackIds.slice().sort()),
-      JSON.stringify({ q: playing.queue.map((t) => t.id), i: playing.index, c: playing.context }));
-    await p.evaluate(async () => (await import('/js/player.js')).pause());
     await home(p);
     await p.locator('#reprendre .tile').nth(albumIndex).click();
     await p.waitForTimeout(600);
@@ -224,7 +212,6 @@ async (page) => {
         (x) => x.kind === 'playlist' && x.name === resumed[plIndex].name],
       ['carte de mix du jour', '.mixes .mixcard >> nth=0', (x) => x.kind === 'mix' && x.name === api.mixes[0].name],
       ['carte de mix personnel', `#reprendre .tile >> nth=${mixIndex}`, (x) => x.kind === 'custom-mix' && x.name === resumed[mixIndex].name],
-      ['ligne de titre', '#ecoutes .trow >> nth=0', (x) => x.kind === 'lyrics' && (x.sub || '').startsWith(listened[0].name)],
     ];
     for (const [label, sel, good] of cases) {
       await closePanel();

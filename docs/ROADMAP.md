@@ -471,6 +471,7 @@ l’organisation ; P3 est de la propreté.
 | K5 | **P2 · fait** | **L’accueil se relit mal.** Un album et un titre de Reprendre ont le même visuel, donc la même lecture ; « Tes playlists » double la barre latérale ; l’ordre ne met pas les mix du jour devant | Réorganisation et rangement ci-dessous, à trancher |
 | K6 | **P3** | La barre latérale annonce « Playlists » alors que les mix personnels y sont aussi | « Playlists et mix » |
 | K7 | **P3** | La poignée de glisser manque sur les lignes d’album (H2) | Soit on l’ajoute, soit on la raye et on le dit. Personne ne l’a réclamée à l’usage |
+| K8 | **P2** | **La pochette du Radar de sorties n’est pas la même sur la page d’accueil et sur la page Radar, et elle n’est pas belle.** Sur l’accueil c’est une mosaïque de pochettes de titres ; sur `#/radar`, la même idée mais dessinée autrement, avec un cadre et un fond différents. Aurélien l’a relevé le 10 décembre au soir : « il faut uniformiser tout ça et la rendre plus belle » | Une seule forme, définie une fois (un composant, un jeu de pochettes, un cadre), et servie aux deux endroits ; elle doit tenir à zéro sortie comme avec trois pochettes. Le dessin se juge sur captures aux deux tailles, à côté des autres tuiles de la rangée | M |
 
 **Fait le 10 décembre au soir, en cinq lots parallèles, fusionnés dans `main`.** K1 : les deux fichiers
 de la racine sont la vraie icône (même SHA-256 que `/icons/apple-touch-icon.png`, coins `rgb(30, 215, 96)`),
@@ -1366,7 +1367,11 @@ corrigeant sur trois points.
    ton radar a quelque chose à dire.
 2. **Reprendre**, « un peu de tout » : albums, playlists et mix personnels, du plus récent au plus
    ancien, chacun avec sa forme propre (pochette carrée, mosaïque, tuile colorée).
-3. **Écoutés récemment**, les **titres seuls**, avec le contexte écrit dessous.
+3. **Écoutés récemment**, les **titres seuls**, avec le contexte écrit dessous. **Retirée le
+   10 décembre au soir, à la demande d’Aurélien** : il n’en veut pas. Reprendre porte donc tout ce qui
+   a été écouté sauf les morceaux, et **aucun titre ne figure sur la page d’accueil** (`home.js` : la
+   vue `RecentTracks` est supprimée, avec son import). Preuve : `qa_flow_home_v2.js` 61 contrôles et
+   `qa_flow_accueil.js` 47, verts aux deux tailles, dont « aucun titre sur l’accueil ».
 4. **Mes mix et mes playlists ensemble**, dans une seule section en bas.
 
 Ce qui part : **Tes playlists** (la barre latérale les tient), **Albums écoutés récemment** (les

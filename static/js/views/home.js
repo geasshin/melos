@@ -1,14 +1,13 @@
-// Accueil : la structure arrêtée le 10 décembre 2026. « Mix du jour » en tête, avec le Radar de sorties
-// pour cinquième tuile ; « Reprendre » pour les albums, les playlists et les mix personnels ; « Écoutés
-// récemment » pour les titres seuls ; « Mes mix et mes playlists » ensemble en bas. « Tes playlists »,
-// « Albums écoutés récemment » et la rangée Radar sont partis : la barre latérale tient les playlists,
-// et un album repris garde sa pochette carrée dans Reprendre.
+// Accueil : la structure arrêtée le 10 décembre 2026, resserrée le soir même. « Mix du jour » en tête,
+// avec le Radar de sorties pour cinquième tuile ; « Reprendre » pour tout ce qui a été écouté, albums,
+// playlists et mix personnels ; « Mes mix et mes playlists » ensemble en bas. Aucun titre sur la page :
+// la section « Écoutés récemment » est partie, les morceaux vivent dans la Bibliothèque et les listes.
 import { html } from '../h.js';
 import { Icon } from '../icons.js';
 import { ui, useStore, openSheet } from '../store.js';
 import { api } from '../api.js';
 import { toast, toastError } from '../store.js';
-import { useApi, Section, MixCard, Tile, Artwork, TrackRow, Loader, ErrorNotice, Empty, Logo } from '../ui.js';
+import { useApi, Section, MixCard, Tile, Artwork, Loader, ErrorNotice, Empty, Logo } from '../ui.js';
 import * as player from '../player.js';
 import { link } from '../router.js';
 import { plural } from '../fmt.js';
@@ -60,15 +59,6 @@ function Resume({ entries }) {
     title=${e.name} subtitle=${e.subtitle}
     art=${e.kind === 'album' ? null : html`<${Artwork} image=${e.cover} pictures=${e.pictures} covers=${e.covers} name=${e.name} />`}
     cover=${e.cover} seed=${e.name} extra=${html`<div class="tile-type">${KIND_LABEL[e.kind]}</div>`} />`)}</div>`;
-}
-
-// Écoutés récemment : les titres seuls, leur contexte écrit dessous. Toucher un titre lance la file des
-// réécoutés ; déjà en cours depuis ici, il met en pause.
-function RecentTracks({ entries }) {
-  const tracks = entries.map((e) => e.track);
-  const context = { type: 'recent', name: 'Écoutés récemment' };
-  return html`<div class="tracks">${entries.map((e, i) => html`<${TrackRow} key=${e.id} track=${e.track}
-    list=${tracks} index=${i} context=${context} showAlbum=${false} note=${e.track.album || null} />`)}</div>`;
 }
 
 // Le Radar a sa tuile dans « Mix du jour », et elle y reste même quand il n’a rien à montrer : c’est la
@@ -123,14 +113,12 @@ export function HomeView() {
   }
   const recent = d.recent || [];
   const resumed = recent.filter((e) => e.kind !== 'track');
-  const listened = recent.filter((e) => e.kind === 'track');
   const playlists = d.playlists || [];
   return html`<${Header} />
     <${Section} title="Mix du jour" id="mix-du-jour">
       <div class="mixes">${(d.mixes || []).map((m) => html`<${MixCard} key=${m.id} mix=${m} />`)}
         <${RadarTile} radar=${d.radar || {}} /></div></${Section}>
     ${resumed.length > 0 && html`<${Section} title="Reprendre" id="reprendre"><${Resume} entries=${resumed} /></${Section}>`}
-    ${listened.length > 0 && html`<${Section} title="Écoutés récemment" id="ecoutes"><${RecentTracks} entries=${listened} /></${Section}>`}
     <${Mine} playlists=${playlists} />
   `;
 }

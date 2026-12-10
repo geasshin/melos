@@ -1,14 +1,13 @@
 // Parcours de l’accueil réorganisé (structure arrêtée le 10 décembre 2026), à la vraie souris de Playwright.
 //
-// 1. 1 280 × 800 puis 402 × 718 : les quatre sections dans l’ordre (Mix du jour, Reprendre, Écoutés
-//    récemment, Mes mix et mes playlists) ; « Tes playlists », « Albums écoutés récemment » et la rangée
-//    « Radar » ont quitté le DOM ; Mix du jour porte cinq tuiles, la cinquième est « Radar de sorties »
+// 1. 1 280 × 800 puis 402 × 718 : les trois sections dans l’ordre (Mix du jour, Reprendre, Mes mix et
+//    mes playlists) ; « Tes playlists », « Albums écoutés récemment », la rangée « Radar » et « Écoutés
+//    récemment » ont quitté le DOM ; Mix du jour porte cinq tuiles, la cinquième est « Radar de sorties »
 //    et mène à #/radar.
-// 2. Reprendre ne contient plus de titre (albums, playlists, mix personnels, dans l’ordre du serveur) et
-//    Écoutés récemment ne contient qu’eux : un album de Reprendre et un titre d’Écoutés récemment n’ont
-//    ni la même classe ni la même géométrie, et les valeurs lues sont rendues dans le rapport.
-// 3. Chaque porte mène à sa page : tuile Radar, carte d’album, de playlist, de mix ; un titre lance la
-//    file des réécoutés (contexte « recent »).
+// 2. Reprendre porte tout ce qui a été écouté sauf les titres (albums, playlists, mix personnels, dans
+//    l’ordre du serveur), et **aucun titre ne figure sur la page** : le 10 décembre au soir, la section
+//    « Écoutés récemment » a été retirée à la demande d’Aurélien. Une carte garde sa forme de carte.
+// 3. Chaque porte mène à sa page : tuile Radar, carte d’album, de playlist, de mix.
 // 4. Radar vide : /api/radar et le bloc radar de /api/home sont vidés par interception, la tuile
 //    « Radar de sorties » est toujours là, à la même place, sans compte.
 // 5. À 402 px : mêmes sections, aucun débordement, aucun titre qui s’arme au glisser.
@@ -20,7 +19,7 @@
 // puis run-code --filename=scripts/qa_flow_home_v2.js
 async (page) => {
   const BASE = 'http://127.0.0.1:8874';
-  const SECTIONS = ['Mix du jour', 'Reprendre', 'Écoutés récemment', 'Mes mix et mes playlists'];
+  const SECTIONS = ['Mix du jour', 'Reprendre', 'Mes mix et mes playlists'];
   // Les quatre mix du jour, dans l’ordre voulu. « Découverte » n’existe qu’avec une sélection de la
   // semaine : le parcours vérifie l’ordre relatif, pas la présence des quatre.
   const MIX_ORDER = ['Mix quotidien', 'Nouveautés', 'En boucle', 'Découverte'];
@@ -146,20 +145,15 @@ async (page) => {
     check(`${tag} : Reprendre ne porte aucun titre`, !L.resume.some((c) => c.kind === 'Titre'), JSON.stringify(L.resume.map((c) => c.kind)));
     check(`${tag} : les cartes de Reprendre mènent à leur page`,
       L.resume.every((c, i) => c.href === '#' + resumed[i].href), JSON.stringify(L.resume.map((c) => c.href)));
-    check(`${tag} : Écoutés récemment ne porte que des titres, dans l’ordre du serveur`,
-      JSON.stringify(L.rows.map((r) => r.t)) === JSON.stringify(listened.map((e) => e.name)), JSON.stringify(L.rows.map((r) => r.t)));
-    check(`${tag} : chaque titre écrit son contexte dessous (l’album d’où il vient)`,
-      L.rows.every((r, i) => r.note === (listened[i].track.album || null)), JSON.stringify(L.rows.map((r) => r.note)));
-    check(`${tag} : aucun titre de cette section n’a la forme d’une carte`, L.ecoutesTiles === 0, L.ecoutesTiles);
+    check(`${tag} : aucun titre sur l’accueil, et pas de section « Écoutés récemment »`,
+      L.rows.length === 0 && L.ecoutesTiles === 0 && !L.titles.includes('Écoutés récemment'),
+      JSON.stringify({ lignes: L.rows.length, tuiles: L.ecoutesTiles, sections: L.titles }));
     const albumForm = await form(p, '#reprendre .tile', albumAt);
-    const rowForm = await form(p, '#ecoutes .trow');
-    measured[tag] = { album: albumForm, titre: rowForm };
-    check(`${tag} : un album de Reprendre et un titre d’Écoutés récemment n’ont pas la même forme`,
-      albumAt >= 0 && rowForm !== null && albumForm.tag === 'A' && albumForm.cls === 'tile'
-      && rowForm.tag === 'DIV' && /\btrow\b/.test(rowForm.cls || '')
-      && rowForm.box.w > albumForm.box.w && rowForm.box.h < albumForm.box.h
-      && rowForm.rowArt.w < albumForm.image.w,
-      JSON.stringify({ album: albumForm, titre: rowForm }));
+    measured[tag] = { album: albumForm };
+    check(`${tag} : une carte de Reprendre est une carte, pas une ligne`,
+      albumAt >= 0 && albumForm !== null && albumForm.tag === 'A' && albumForm.cls === 'tile'
+      && albumForm.image.w > 0,
+      JSON.stringify({ album: albumForm }));
 
     // ------------------------------------------------------------ 3. Mes mix et mes playlists
     check(`${tag} : « Mes mix et mes playlists » réunit les mix personnels et les playlists`,
@@ -188,15 +182,6 @@ async (page) => {
     check(`${tag} : une carte de « Mes mix et mes playlists » ouvre sa page`,
       (await goto('#mes-mix .tile >> nth=0')) === '#/mes-mix/' + (mixes.items[0] || {}).id);
     await home(p);
-    await p.locator('#ecoutes .trow').first().click();
-    await p.waitForTimeout(900);
-    const playing = await p.evaluate(async () => (await import('/js/player.js')).playerStore.get());
-    check(`${tag} : un titre d’Écoutés récemment lance la file des réécoutés`,
-      playing.queue[playing.index] && playing.queue[playing.index].id === listened[0].id
-      && playing.context && playing.context.type === 'recent'
-      && JSON.stringify(playing.queue.map((t) => t.id).sort()) === JSON.stringify(listened.map((e) => e.id).sort()),
-      JSON.stringify({ q: playing.queue.map((t) => t.id), i: playing.index, c: playing.context }));
-    await p.evaluate(async () => (await import('/js/player.js')).pause());
 
     if (mobile) {
       // ------------------------------------------------------------ 5. iPhone : rien qui s’arme
