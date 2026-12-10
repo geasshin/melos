@@ -129,7 +129,7 @@ COUPLES: list[dict] = [
     dict(key="ink-3/bg", fg="ink-3", bg="bg", min=4.5, where=".tab, .lyr-line (melos.css:113, 736)"),
     dict(key="ink/bg-2", fg="ink", bg="bg-2", min=4.5, where=".bar .now .t (melos.css:585)"),
     dict(key="ink-2/bg-2", fg="ink-2", bg="bg-2", min=4.5, where=".nav-item, .bar .now .s (melos.css:561, 587)"),
-    dict(key="ink/surface", fg="ink", bg="surface", min=4.5, where=".li .t, .dz-row .t, .trow:hover (melos.css:499, 852, 270)"),
+    dict(key="ink/surface", fg="ink", bg="surface", min=4.5, where=".li .t, .trow:hover (melos.css:499, 270)"),
     dict(key="ink-2/surface", fg="ink-2", bg="surface", min=4.5, where=".li .s, .best .s, .chip-btn (melos.css:500, 304, 200)"),
     dict(key="ink-3/surface", fg="ink-3", bg="surface", min=4.5, where=".trow.missing .idx, .trow .end .heart (melos.css:838, 840)"),
     dict(key="ink/raised", fg="ink", bg="raised", min=4.5, where=".btn-ghost, .sheet, .menu button (melos.css:151, 462, 480)"),

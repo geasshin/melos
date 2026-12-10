@@ -5,107 +5,15 @@ import { html, useState, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { bumpLibrary, openSheet, toast, toastError } from '../store.js';
 import { api } from '../api.js';
-import { useApi, Cover, Tile, Section, Loader, ErrorNotice, PlayButton, Ring, CoverHeart, KeptMark } from '../ui.js';
+import { useApi, Cover, Tile, Section, Loader, ErrorNotice, PlayButton, CoverHeart, KeptMark, AlbumRow } from '../ui.js';
 import { keepMenuItem, localAlbum } from '../offline.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
 import { link, navigate } from '../router.js';
-import { albumFacts, fmtTime, fmtTotal, plural } from '../fmt.js';
-import { setLike, setMuted, trackMenu } from '../actions.js';
+import { albumFacts, fmtTotal, plural } from '../fmt.js';
 import { keepTrack, likeAlbum, listenAlbum, waitForJob } from './deezer-album.js';
 import { panelMenuItem } from '../panel.js';
-
-// Une ligne : possédée, elle se joue et s’aime ; manquante, le clic l’écoute et le cœur la garde.
-function AlbumRow({ row, present, index, context, current, playing, onPlay, onLike, onPlayTrack }) {
-  const [busy, setBusy] = useState(false);
-  const [kept, setKept] = useState(false);
-  // Sans le Mac, un titre qui n’est pas sur l’appareil se grise et ne propose rien.
-  if (row.away) {
-    return html`<div class="trow no-cover missing unavailable away" key=${'a' + row.position + row.title}>
-      <span class="idx">${row.position}</span>
-      <div class="txt">
-        <div class="t">${row.title}</div>
-        <div class="s"><span class="ellipsis">${row.artist || ''}</span></div>
-      </div>
-      <div class="end">
-        <span class="heart-slot"></span>
-        <span class="dur">${row.duration ? fmtTime(row.duration) : ''}</span>
-        <span class="more-slot"></span>
-      </div>
-    </div>`;
-  }
-  if (row.track) {
-    const track = row.track;
-    const isCurrent = current && current.id === track.id;
-    return html`<div class=${'trow no-cover' + (isCurrent ? ' playing' : '') + (track.muted ? ' is-muted' : '')} role="button" tabindex="0"
-        key=${'t' + track.id}
-        onClick=${() => (isCurrent ? player.toggle() : onPlayTrack(track))}
-        onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context }); }}>
-      <span class="idx">
-        ${isCurrent ? html`<${Icon} name=${playing ? 'pause' : 'play'} />` : html`<span class="n">${row.position}</span>`}
-        <span class="hover-play" aria-hidden="true"><${Icon} name=${isCurrent && playing ? 'pause' : 'play'} /></span>
-      </span>
-      <div class="txt">
-        <div class="t">${row.title}</div>
-        <div class="s"><span class="ellipsis">${row.artist || ''}</span></div>
-      </div>
-      <div class="end">
-        ${track.muted
-          ? html`<button class="icon-btn eye is-muted" aria-pressed="true"
-              aria-label=${'Ne plus masquer ' + row.title}
-              onClick=${(e) => { e.stopPropagation(); setMuted(track, false); }}>
-              <${Icon} name="eye-off" />
-            </button>`
-          : html`<button class=${'icon-btn heart' + (row.liked ? ' liked' : '')}
-              aria-label=${row.liked ? 'Retirer de la bibliothèque' : 'Garder dans la bibliothèque'} aria-pressed=${row.liked}
-              onClick=${(e) => { e.stopPropagation(); setLike(track, !row.liked); }}>
-              <${Icon} name=${row.liked ? 'heart-fill' : 'heart'} />
-            </button>`}
-        <span class="dur">${fmtTime(row.duration || track.duration)}</span>
-        <button aria-haspopup="menu" class="icon-btn more" aria-label=${'Options pour ' + row.title}
-          onClick=${(e) => { e.stopPropagation(); trackMenu(track, { context }); }}><${Icon} name="more" /></button>
-      </div>
-    </div>`;
-  }
-  // Un titre absent se lance comme les autres : le clic le télécharge puis le joue.
-  const run = async () => { if (busy) return; setBusy(true); await onPlay(row); setBusy(false); };
-  // Constaté introuvable : la ligne se grise et ne propose plus rien.
-  if (row.available === false) {
-    return html`<div class="trow no-cover missing unavailable" key=${'u' + row.position + row.title}>
-      <span class="idx">${row.position}</span>
-      <div class="txt">
-        <div class="t">${row.title}</div>
-        <div class="s"><span class="ellipsis">Indisponible</span></div>
-      </div>
-      <div class="end">
-        <span class="heart-slot"></span>
-        <span class="dur">${row.duration ? fmtTime(row.duration) : ''}</span>
-        <span class="more-slot"></span>
-      </div>
-    </div>`;
-  }
-  return html`<div class="trow no-cover missing" role="button" tabindex="0" key=${'m' + row.position + row.title}
-      onClick=${run} onKeyDown=${(e) => { if (e.key === 'Enter') run(); }}>
-    <span class="idx">
-      ${busy ? html`<${Ring} size=${15} indeterminate />` : html`<span class="n">${row.position}</span>`}
-      <span class="hover-play" aria-hidden="true"><${Icon} name="play" /></span>
-    </span>
-    <div class="txt">
-      <div class="t">${row.title}</div>
-      <div class="s"><span class="ellipsis">${busy || kept ? 'En téléchargement' : 'Absent de ta bibliothèque'}</span></div>
-    </div>
-    <div class="end">
-      <button class=${'icon-btn heart' + (kept ? ' liked' : '')} aria-pressed=${kept ? 'true' : 'false'}
-        aria-label=${kept ? row.title + ' arrive dans ta bibliothèque' : 'Aimer ' + row.title + ' et le garder'}
-        disabled=${busy || kept} onClick=${(e) => { e.stopPropagation(); setKept(true); onLike(row).then((ok) => { if (!ok) setKept(false); }); }}>
-        <${Icon} name=${kept ? 'heart-fill' : 'heart'} />
-      </button>
-      <span class="dur">${row.duration ? fmtTime(row.duration) : ''}</span>
-      <span class="more-slot"></span>
-    </div>
-  </div>`;
-}
 
 export function AlbumView({ params }) {
   const { data, error, loading, reload } = useApi(`/api/albums/${params.id}/tracklist`, { offline: () => localAlbum(params.id) });

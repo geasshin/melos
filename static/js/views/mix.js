@@ -131,20 +131,22 @@ async function playEntries(list, context, owned, report, chosen = false) {
 }
 
 // L’album n’apparaît que s’il dit autre chose que le titre : un single porte souvent le même nom.
+// Sans album à montrer, la ligne n’a pas de colonne album et son titre en prend la largeur (pas de case
+// vide à lire comme une donnée manquante). « Brouillard » pour « Brouillard sur la Garonne » reste.
 function albumOf(it) {
   const a = nameKey(it.album);
-  const t = nameKey(it.title);
-  return a && a !== t && !t.startsWith(a) && !a.startsWith(t) ? it.album : null;
+  return a && a !== nameKey(it.title) ? it.album : null;
 }
 
-// Une découverte prend la forme d’un titre de la bibliothèque ; son cœur tient la place du ⋯, pour que
-// l’album et la durée restent alignés dans un mix qui mêle les deux.
+// Une découverte prend la forme d’une ligne de la page d’album : la place du cœur, la durée, puis la case
+// du ⋯ (vide : une découverte n’a pas encore de menu). Dans un mix qui mêle les deux, un titre de la
+// bibliothèque garde une case vide à la place du cœur, pour que la durée et le ⋯ restent alignés.
 function CatalogRow({ item, state, local, kept, onListen, onKeep }) {
   const now = useStore(playerStore, (s) => ({ id: (s.queue[s.index] || {}).id, playing: s.playing }));
   const busy = state && ACTIVE.includes(state.status);
   const current = !!local && now.id === local;
   const album = albumOf(item);
-  return html`<div class=${'trow has-album catalog' + (current ? ' playing' : '') + (busy ? ' busy' : '') + (item.muted ? ' muted' : '')} role="button" tabindex="0"
+  return html`<div class=${'trow catalog' + (album ? ' has-album' : '') + (current ? ' playing' : '') + (busy ? ' busy' : '') + (item.muted ? ' is-muted' : '')} role="button" tabindex="0"
       aria-label=${`Écouter ${item.title}, ${item.artist}`} onClick=${() => onListen(item)} onKeyDown=${(e) => { if (e.key === 'Enter') onListen(item); }}>
     <span class="art">
       <${Cover} src=${proxied(item.cover)} title=${item.album || item.title} seed=${item.album || item.artist} />
@@ -155,12 +157,13 @@ function CatalogRow({ item, state, local, kept, onListen, onKeep }) {
       <div class="t">${item.title}</div>
       <div class="s"><span class="ellipsis">${item.artist}${album ? html`<span class="hide-desktop"> · ${album}</span>` : ''}</span></div>
     </div>
-    <div class="album hide-mobile">${album || ''}</div>
+    ${album && html`<div class="album hide-mobile">${album}</div>`}
     <div class="end">
-      <span class="dur">${fmtTime(item.duration)}</span>
       <button class=${'icon-btn heart' + (kept ? ' liked' : '')} aria-pressed=${kept ? 'true' : 'false'}
         aria-label=${kept ? `${item.title} est dans ta bibliothèque` : `Aimer ${item.title} et le garder`}
         onClick=${(e) => { e.stopPropagation(); onKeep(item); }}><${Icon} name=${kept ? 'heart-fill' : 'heart'} /></button>
+      <span class="dur">${fmtTime(item.duration)}</span>
+      <span class="more-slot"></span>
     </div>
   </div>`;
 }
@@ -250,7 +253,8 @@ export function MixView({ params }) {
     </div>
     ${hasCatalog ? html`<div class="tracks">${entries.map((e, i) => (e.track
       ? html`<${TrackRow} key=${'t' + e.track.id + ':' + i} track=${e.track} list=${tracks} index=${Math.max(0, tracks.indexOf(e.track))}
-          context=${context} onPlay=${(t) => (nowId() === t.id ? player.toggle() : playFrom(i, true))} />`
+          context=${context} showAlbum=${!!albumOf(e.track)} trailing=${html`<span class="heart-slot"></span>`}
+          onPlay=${(t) => (nowId() === t.id ? player.toggle() : playFrom(i, true))} />`
       : html`<${CatalogRow} key=${'c' + keyOf(e.item)} item=${e.item} state=${states[keyOf(e.item)]}
           local=${owned[keyOf(e.item)] || e.item.in_library} kept=${isKept(e.item)} onListen=${listen} onKeep=${keep} />`))}</div>`
       : html`<${TrackList} tracks=${data.tracks} context=${context} />`}
