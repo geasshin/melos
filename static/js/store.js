@@ -1,6 +1,7 @@
 // Petit magasin d’état observable + hook. Un magasin pour l’app (route, feuilles, toasts,
 // téléchargements), un autre pour le lecteur (player.js).
 import { useEffect, useReducer, useRef } from './h.js';
+import { OFFLINE_MESSAGE } from './api.js';
 
 export function createStore(initial) {
   let state = initial;
@@ -81,6 +82,9 @@ export function updateToast(id, patch, duration) {
 }
 export function toastError(err) {
   const text = (err && err.message) || 'Une erreur est survenue.';
+  // Le bandeau du haut dit déjà que le Mac ne répond pas : le répéter en bas n'apprend rien. Un
+  // échec d'écriture garde sa phrase (« rien n'a été enregistré »), elle est différente et compte.
+  if (err && err.code === 'offline' && text === OFFLINE_MESSAGE) return;
   // Un refus expliqué (« Version introuvable : l’original dure 3 min 08… ») se lit, il ne clignote pas.
   return toast(text, { kind: 'error', duration: text.length > 80 ? 9000 : 5000 });
 }
