@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 from datetime import datetime, timedelta
@@ -254,6 +255,89 @@ def test_update_route_shape(client):
     assert body["repo"] == "geasshin/melos"
 
 
+def _stale_cache(app, minutes: float) -> tuple[Path, float]:
+    """Écrit un cache de mise à jour vieux de `minutes` ; rend le fichier et son horodatage."""
+    path = Path(app.config.data_dir) / "update.json"
+    old = time.time() - minutes * 60
+    path.write_text(json.dumps({"latest": "v9.9.9", "checked_at": "2026-12-06T10:00:00Z",
+                                "checked_at_ts": old}), encoding="utf-8")
+    return path, old
+
+
+def test_get_update_starts_a_stale_check_without_waiting(app, client, monkeypatch):
+    """Cache de 45 minutes : la route répond tout de suite, et le contrôle part en tâche de fond.
+
+    Le faux réseau dort une seconde : si le contrôle tournait dans le fil de la requête, la
+    réponse mettrait plus d'une demi-seconde. La preuve du déclenchement est la date du cache,
+    réécrite par le contrôle (en échec hors réseau, ce qui est permis ici).
+    """
+    app.config.network = True
+    state_file, old = _stale_cache(app, 45)
+
+    started = threading.Event()
+
+    def slow_offline(url, timeout=8, headers=None):
+        started.set()
+        time.sleep(1.0)
+        raise updates.UpdateError("GitHub ne répond pas. Vérifie la connexion et réessaie.")
+
+    monkeypatch.setattr(updates, "_http", slow_offline)
+
+    began = time.monotonic()
+    status, body = client.get("/api/update")
+    elapsed = time.monotonic() - began
+
+    assert status == 200 and body["available"] is True
+    assert elapsed < 0.7, f"la route a attendu le contrôle ({elapsed:.2f} s)"
+    assert started.wait(2.0), "aucun contrôle de fond n'a démarré"
+
+    deadline = time.monotonic() + 3.0
+    fresh = {}
+    while time.monotonic() < deadline:
+        try:
+            fresh = json.loads(state_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            fresh = {}
+        if float(fresh.get("checked_at_ts") or 0) > old:
+            break
+        time.sleep(0.02)
+    assert float(fresh.get("checked_at_ts") or 0) > old, "le contrôle de fond n'a pas réécrit le cache"
+    assert "GitHub" in (fresh.get("error") or "")
+
+
+def test_get_update_leaves_a_fresh_cache_alone(app, client, monkeypatch):
+    """Cache de moins de trente minutes : aucun contrôle ne part (la règle des 30 minutes)."""
+    app.config.network = True
+    path = Path(app.config.data_dir) / "update.json"
+    path.write_text(json.dumps({"latest": "v9.9.9", "checked_at_ts": time.time()}), encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(updates, "_http", lambda *a, **k: calls.append(a))
+
+    status, _ = client.get("/api/update")
+    time.sleep(0.4)
+
+    assert status == 200
+    assert calls == [], "un cache frais ne doit pas déclencher de contrôle"
+
+
+def test_get_update_does_not_stack_on_a_running_check(app, client, monkeypatch):
+    """Un contrôle déjà en cours (planificateur, POST /check) : la route n'en lance pas un second."""
+    app.config.network = True
+    _stale_cache(app, 45)
+    calls = []
+    monkeypatch.setattr(updates, "_http", lambda *a, **k: calls.append(a))
+
+    assert updates.LOCK.acquire(timeout=1)
+    try:
+        status, _ = client.get("/api/update")
+        time.sleep(0.3)
+        assert status == 200
+        assert calls == [], "aucun second contrôle ne doit partir"
+        assert updates._refresh_lock.locked() is False, "aucun fil de rafraîchissement ne doit tourner"
+    finally:
+        updates.LOCK.release()
+
+
 def test_install_route_refuses_outside_the_bundle(client):
     status, body = client.post("/api/update/install", {})
     assert status == 422
@@ -280,8 +364,8 @@ def _stamps(app) -> tuple:
                 db.get_setting(conn, scheduler.UPDATE_OK_SETTING))
 
 
-def test_check_due_once_then_twenty_hours(app, monkeypatch):
-    """Vrai au premier passage, faux pendant vingt heures, vrai le lendemain à 11 h."""
+def test_check_due_repeats_every_four_hours(app, monkeypatch):
+    """Vrai au premier passage, faux pendant quatre heures, vrai à la quatrième heure du même jour."""
     app.config.network = True
     calls = []
     monkeypatch.setattr(updates, "check", _fake_check(calls))
@@ -293,12 +377,29 @@ def test_check_due_once_then_twenty_hours(app, monkeypatch):
     assert app.jobs.get("update") is None  # un téléchargement ne démarre jamais seul
 
     assert scheduler.check_due(app, now=CHECK_TIME) is False
-    assert scheduler.check_due(app, now=CHECK_TIME + timedelta(hours=19)) is False
-    # 20 h après, il est 7 h : le contrôle attend le créneau de 11 h.
+    assert scheduler.check_due(app, now=CHECK_TIME + timedelta(hours=1)) is False
+    assert scheduler.check_due(app, now=CHECK_TIME + timedelta(hours=3, minutes=59)) is False
+    # Quatre heures plus tard, le même jour : le second contrôle est permis.
+    assert scheduler.check_due(app, now=CHECK_TIME + timedelta(hours=4)) is True
+    assert scheduler.run_update_check(app, now=CHECK_TIME + timedelta(hours=4)) is True
+    assert calls == [True, True]
+    # Le lendemain tôt, la garde de 11 h tient toujours.
     assert scheduler.check_due(app, now=datetime(2026, 12, 7, 7, 5)) is False
     assert scheduler.check_due(app, now=datetime(2026, 12, 7, 11, 5)) is True
 
     assert scheduler.run_update_check(app, now=CHECK_TIME) is False
+    assert len(calls) == 2
+
+
+def test_two_checks_in_the_same_hour_are_refused(app, monkeypatch):
+    """Même créneau : 11 h 05 puis 11 h 35 ne donne pas deux contrôles, la garde des 4 h décide."""
+    app.config.network = True
+    calls = []
+    monkeypatch.setattr(updates, "check", _fake_check(calls))
+
+    assert scheduler.run_update_check(app, now=CHECK_TIME) is True
+    assert scheduler.check_due(app, now=CHECK_TIME + timedelta(minutes=30)) is False
+    assert scheduler.run_update_check(app, now=CHECK_TIME + timedelta(minutes=30)) is False
     assert len(calls) == 1
 
 

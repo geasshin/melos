@@ -1,6 +1,7 @@
 """OWNER: mises à jour de l’application.
 
-GET  /api/update           → updates.state(app)      dernier état connu, sans réseau
+GET  /api/update           → updates.state(app)      dernier état connu ; réveille un contrôle
+                                                      en fond si le cache a plus de 30 minutes
 POST /api/update/check     → updates.check(app, force=True)
 POST /api/update/install   → updates.install(app)    démarre le remplacement, 409 si refusé
 
@@ -15,7 +16,11 @@ from ..http import HttpError, route
 
 @route("GET", "/api/update")
 def get(req):
-    return updates.state(req.app)
+    # L'avis ne peut pas attendre le contrôle de 11 h : la lecture réveille un contrôle de fond
+    # quand le cache a plus de trente minutes, et répond avec ce qu'elle savait déjà.
+    known = updates.state(req.app)
+    updates.refresh_if_stale(req.app)
+    return known
 
 
 @route("POST", "/api/update/check")
