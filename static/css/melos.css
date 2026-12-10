@@ -402,7 +402,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .radar-art {
   --radar-ink: #04170C; --radar-hi: #6BFFB2; --radar-mid: #0FE86B; --radar-lo: #04713A;
   position: relative; display: block; width: 100%; aspect-ratio: 1 / 1.16;
-  border-radius: var(--r-2); overflow: hidden; background: var(--radar-lo); container-type: inline-size;
+  border-radius: var(--r-md); overflow: hidden; background: var(--radar-lo); container-type: inline-size;
 }
 .radar-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .radar-art .covers { position: absolute; left: 8%; bottom: 8%; display: flex; }
