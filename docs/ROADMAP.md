@@ -912,16 +912,30 @@ tranché les six questions posées après l’audit.
 - **Réglages › Réseau garde son texte.** Il nomme Tailscale et donne la consigne d’installation :
   exception assumée à la règle d’interface, comme l’import Spotify. Rien à corriger.
 
-**Décision du 10 décembre 2026 : retirer de la bibliothèque sort le titre des propositions (option A).**
-« Retirer de la bibliothèque » veut dire la même chose que pour un titre téléchargé : le titre quitte
-la bibliothèque et cesse d’être proposé, dans les quatre mix comme dans la découverte et les mix
-d’artistes. Il redevient visible si on l’aime à nouveau. Le fichier importé reste où il est, sur le
-disque d’Aurélien, et Melos n’y touche pas : l’invariant tient.
+**Décision du 10 décembre 2026 : retirer le like supprime le titre de Melos, le fichier reste.**
+C’est plus fort que l’option A d’hier, qui le laissait en base en cessant de le proposer. Aurélien veut
+« comme si le titre était supprimé de Melos » : ni bibliothèque, ni mix, ni découverte, ni recherche,
+ni historique, ni playlist. Le fichier importé reste sur son disque, intact, et Melos n’y touche pas.
 
-Ce qu’il faut ajouter pour ça : la base ne sait pas distinguer un titre **retiré** d’un titre **jamais
-aimé**, et les deux valent aujourd’hui `liked = 0`. Or les écoutes de passage, jamais aimées, doivent
-continuer d’alimenter les mix. D’où une colonne `dismissed_at`, posée par le geste de retrait, effacée
-par un like, et lue par les mix : migration de schéma 18, petite et réversible.
+Ce que le geste fait désormais, pour un titre importé :
+- la ligne du titre disparaît de la base, avec son historique d’écoute (`plays`) et ses places dans les
+  playlists (`playlist_tracks` tombe en cascade) ;
+- un album ou un artiste qui n’a plus aucun titre s’efface (`prune_orphans`), sauf s’il est aimé ;
+- le lecteur retire le titre de sa file sur chaque appareil, pour ne pas laisser une entrée morte ;
+- le fichier, lui, ne bouge pas d’un octet.
+
+Pour un titre téléchargé, Melos possède le fichier : le retrait le confie à la corbeille du Mac, comme
+la rétention le fait déjà, puis efface la ligne. Rien n’est détruit sans retour possible.
+
+**Le garde-fou : une annulation de huit secondes.** Un cœur se clique vite, sur un iPhone surtout, et
+le retrait est immédiat. Le toast qui suit porte « Annuler » et rend le titre avec son historique
+d’écoute et ses playlists. Le toast sait déjà porter une action (`store.toast(text, {action})`) : le
+client garde la ligne supprimée et les identifiants de playlists, et une route de restauration la
+remet. Sans cette annulation, un clic malheureux ne se rattrape qu’en réimportant le dossier.
+
+**Ce que la base doit porter.** Le retrait n’a plus besoin de colonne : la ligne part pour de vrai. Le
+`liked_at` gardé au unlike, qui distinguait « retiré » de « jamais aimé », sert encore au Radar et à la
+rétention, mais les mix n’ont plus à le lire.
 
 **Copier les fichiers importés dans le dossier de Melos : écarté, et pourquoi.** Aurélien a proposé de
 copier chaque fichier importé dans `~/Music/Melos`, pour que le retrait supprime une copie que Melos
