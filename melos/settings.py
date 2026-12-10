@@ -51,6 +51,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import tempfile
 import threading
 import urllib.error
@@ -549,10 +550,59 @@ def _address_label(interface: str, address: ipaddress.IPv4Address) -> str:
     return f"Réseau local ({interface})"
 
 
-def addresses(app, lan_open: bool = True) -> list[dict[str, str]]:
-    """Adresses affichées dans les réglages. Le Wi-Fi local disparaît quand l'accès est fermé."""
+# L'adresse HTTPS du tailnet, seule adresse qui permet à l'iPhone de garder de la musique hors ligne.
+# Tailscale la publie lui-même (`tailscale serve`) : on la lit, on ne l'invente pas. Une panne ou une
+# absence de Tailscale rend None, et l'écran le dit. Le résultat est gardé une minute, pour que
+# l'ouverture des réglages ne lance pas deux commandes à chaque fois.
+_TAILSCALE_CACHE: dict[str, Any] = {"at": 0.0, "url": None}
+TAILSCALE_TTL = 60.0
+
+
+def _tailscale_json(*args: str) -> dict:
+    result = subprocess.run(["tailscale", *args], capture_output=True, text=True, timeout=3)
+    if result.returncode != 0:
+        return {}
+    try:
+        return json.loads(result.stdout or "{}")
+    except ValueError:
+        return {}
+
+
+def _tailscale_https(port: int) -> str | None:
+    """`https://<machine>.<tailnet>.ts.net` quand Tailscale tourne et publie ce port, sinon None."""
+    now = time.monotonic()
+    cached = _TAILSCALE_CACHE
+    if cached["url"] is not None and now - float(cached["at"]) < TAILSCALE_TTL:
+        return str(cached["url"])
+    url: str | None = None
+    try:
+        name = str(((_tailscale_json("status", "--json").get("Self") or {})).get("DNSName") or "").rstrip(".")
+        serve = _tailscale_json("serve", "status", "--json")
+        published = json.dumps(serve) if serve else ""
+        if name and f"127.0.0.1:{port}" in published:
+            url = f"https://{name}"
+    except Exception:  # noqa: BLE001 - pas de tailscale, pas d'adresse : ce n'est pas une erreur
+        url = None
+    cached.update(at=now, url=url)
+    return url
+
+
+def addresses(app, lan_open: bool = True) -> list[dict[str, Any]]:
+    """Les adresses à ouvrir, celle du téléphone en tête quand elle existe.
+
+    Chacune dit ce qu'elle permet : l'adresse HTTPS du tailnet est la seule qui installe l'application
+    sur le téléphone et qui garde sa musique hors ligne ; celle du Wi-Fi local ouvre Melos quand
+    Tailscale est coupé, sans rien garder ; 127.0.0.1 ne quitte pas ce Mac.
+    """
     port = app.config.port
-    result = [{"label": "Ce Mac", "url": f"http://127.0.0.1:{port}"}]
+    result: list[dict[str, Any]] = []
+    tailnet = _tailscale_https(port)
+    if tailnet:
+        result.append({"label": "Tailscale, en HTTPS", "url": tailnet, "secure": True,
+                       "note": "Avec Tailscale allumé, chez toi comme dehors. C'est celle-ci qui installe "
+                               "l'app sur le téléphone et qui garde sa musique."})
+    result.append({"label": "Ce Mac", "url": f"http://127.0.0.1:{port}", "secure": False,
+                   "note": "Sur ce Mac seulement."})
     try:
         output = _ifconfig()
     except Exception:  # noqa: BLE001 - no ifconfig means no LAN address to show
@@ -569,7 +619,12 @@ def addresses(app, lan_open: bool = True) -> list[dict[str, str]]:
             continue
         seen.add(raw)
         label = _address_label(interface, address)
-        if not lan_open and not label.startswith("Tailscale"):
+        if label.startswith("Tailscale"):
+            # Tailscale est joignable sans le Wi-Fi de la maison : sa forme utile est l'adresse HTTPS
+            # ci-dessus. Celle en clair ne sert à rien qu'on ne sache déjà, on ne la montre pas.
             continue
-        result.append({"label": label, "url": f"http://{raw}:{port}"})
+        if not lan_open:
+            continue
+        result.append({"label": label, "url": f"http://{raw}:{port}", "secure": False,
+                       "note": "Même Wi-Fi, Tailscale coupé. Ouvre Melos, mais ne garde pas la musique."})
     return result

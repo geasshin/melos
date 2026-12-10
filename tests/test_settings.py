@@ -65,7 +65,8 @@ def test_get_settings_shape(app):
     assert state["ytdlp"]["job"] is None and state["ytdlp"]["last_update_at"] is None
     assert set(state["tools"]) == {"ffmpeg", "avconvert", "js_runtime"}
     assert state["spotify"] == {"configured": False, "client_id": None}
-    assert state["addresses"][0] == {"label": "Ce Mac", "url": f"http://127.0.0.1:{app.config.port}"}
+    assert state["addresses"][0] == {"label": "Ce Mac", "url": f"http://127.0.0.1:{app.config.port}",
+                                     "secure": False, "note": "Sur ce Mac seulement."}
 
 
 def test_disk_usage_counts_library_and_managed(app, tmp_path):
@@ -346,12 +347,30 @@ def test_auto_update_is_silent_and_never_raises(app, monkeypatch):
 def test_addresses_from_ifconfig(app, monkeypatch):
     app.config.port = 8643
     monkeypatch.setattr(settings, "_ifconfig", lambda: IFCONFIG)
+    monkeypatch.setattr(settings, "_tailscale_https", lambda port: None)
     assert settings.addresses(app) == [
-        {"label": "Ce Mac", "url": "http://127.0.0.1:8643"},
-        {"label": "Wi-Fi", "url": "http://192.168.1.42:8643"},
-        {"label": "Tailscale", "url": "http://100.101.102.103:8643"},
-        {"label": "Réseau local (en7)", "url": "http://10.0.0.9:8643"},
+        {"label": "Ce Mac", "url": "http://127.0.0.1:8643", "secure": False,
+         "note": "Sur ce Mac seulement."},
+        {"label": "Wi-Fi", "url": "http://192.168.1.42:8643", "secure": False,
+         "note": "Même Wi-Fi, Tailscale coupé. Ouvre Melos, mais ne garde pas la musique."},
+        {"label": "Réseau local (en7)", "url": "http://10.0.0.9:8643", "secure": False,
+         "note": "Même Wi-Fi, Tailscale coupé. Ouvre Melos, mais ne garde pas la musique."},
     ]
+
+
+def test_the_tailnet_address_comes_first_and_is_the_only_secure_one(app, monkeypatch):
+    """L'adresse HTTPS du tailnet est celle qu'on scanne : elle seule installe l'app sur le téléphone
+    et garde sa musique. Les autres ouvrent Melos sans rien garder."""
+    app.config.port = 8643
+    monkeypatch.setattr(settings, "_ifconfig", lambda: IFCONFIG)
+    monkeypatch.setattr(settings, "_tailscale_https", lambda port: "https://mac.tail9cb260.ts.net")
+
+    first = settings.addresses(app)[0]
+    assert first == {"label": "Tailscale, en HTTPS", "url": "https://mac.tail9cb260.ts.net",
+                     "secure": True,
+                     "note": "Avec Tailscale allumé, chez toi comme dehors. C'est celle-ci qui installe "
+                             "l'app sur le téléphone et qui garde sa musique."}
+    assert [a["secure"] for a in settings.addresses(app)].count(True) == 1
 
 
 def test_addresses_without_ifconfig(app, monkeypatch):
@@ -359,11 +378,23 @@ def test_addresses_without_ifconfig(app, monkeypatch):
         raise OSError("ifconfig missing")
 
     monkeypatch.setattr(settings, "_ifconfig", boom)
+    monkeypatch.setattr(settings, "_tailscale_https", lambda port: None)
     assert settings.addresses(app) == [
-        {"label": "Ce Mac", "url": f"http://127.0.0.1:{app.config.port}"}]
+        {"label": "Ce Mac", "url": f"http://127.0.0.1:{app.config.port}", "secure": False,
+         "note": "Sur ce Mac seulement."}]
 
     monkeypatch.setattr(settings, "_ifconfig", lambda: "")
     assert len(settings.addresses(app)) == 1
+
+
+def test_a_closed_lan_hides_the_wifi_address_but_not_the_tailnet(app, monkeypatch):
+    app.config.port = 8643
+    monkeypatch.setattr(settings, "_ifconfig", lambda: IFCONFIG)
+    monkeypatch.setattr(settings, "_tailscale_https", lambda port: "https://mac.tail9cb260.ts.net")
+
+    labels = [a["label"] for a in settings.addresses(app, lan_open=False)]
+
+    assert labels == ["Tailscale, en HTTPS", "Ce Mac"]
 
 
 # ---------------------------------------------------------------- routes

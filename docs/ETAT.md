@@ -291,6 +291,28 @@ Réglages › Avancé ne propose plus d’« Identifiants de l’API Spotify ».
 servait pour importer une playlist publique au-delà de cent titres ; sans le bloc, la voie par l’API est
 inatteignable, et un lien de playlist s’arrête à cent titres. Le fichier CSV reste la voie complète.
 
+## Réglages : la bonne adresse pour le téléphone (10 décembre 2026)
+
+Réglages › Réseau et appareils listait toutes les adresses en `http://`, celle du tailnet comprise.
+Or iOS n’accorde le stockage hors ligne qu’à une page servie en HTTPS : installée depuis l’adresse en
+clair, l’application fonctionne mais ne peut rien garder, et l’entrée « Mettre sur l’iPhone » disparaît
+sans un mot. C’est ce qui est arrivé à Aurélien, qui avait réinstallé l’app un jour où Tailscale était
+coupé.
+
+L’écran sert maintenant :
+
+- **Tailscale, en HTTPS**, en tête, avec le QR dessus : `https://<machine>.<tailnet>.ts.net`, lue auprès
+  de `tailscale serve`, la seule adresse qui installe l’app et garde la musique. Elle disparaît quand
+  Tailscale est coupé, et l’écran le dit alors.
+- **Wi-Fi local** : `http://<ip>:<port>`, seulement quand l’accès au Wi-Fi local est ouvert, avec la
+  phrase qui dit qu’elle ouvre Melos sans rien garder.
+- **Ce Mac** : `http://127.0.0.1:<port>`.
+
+Chaque adresse porte une phrase qui dit ce qu’elle permet. Preuves : quatre tests sur `addresses`
+(l’adresse du tailnet en tête et seule marquée sûre, le Wi-Fi caché quand l’accès local est fermé,
+sans `ifconfig`), rendu lu dans le navigateur à la taille d’un iPhone avec deux adresses (QR sur
+l’adresse HTTPS, aucun débordement, aucune erreur), suite à **1 454 tests**.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.

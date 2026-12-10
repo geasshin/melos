@@ -173,7 +173,9 @@ POST /api/backup/restore  restaure une archive (`{name}`) après contrôle d’i
 ### Réglages, service et mises à jour
 
 ```text
-GET /api/settings                réglages du serveur
+GET /api/settings                réglages du serveur. `addresses` : une entrée par adresse à ouvrir, `{label, url, secure, note}`.
+                                 `secure` vrai pour la seule adresse HTTPS du tailnet, celle qui installe
+                                 l’app sur le téléphone et garde sa musique ; `note` dit ce qu’elle permet.
 PATCH /api/settings              change des réglages (réseau local, nivellement du volume, sauvegarde automatique, …)
 POST /api/settings/restart       redémarre le serveur
 POST /api/settings/ytdlp/update  met à jour yt-dlp maintenant
@@ -428,13 +430,13 @@ compte dans `already_queued`. Un titre seul d’un album Deezer part en lot d’
 Un candidat dont la vidéo ne ressemble pas au morceau demandé (titre, artiste ou durée) ne part plus
 tout seul au téléchargement : la recherche le marque `unsure` et impose le choix manuel.
 
-La file de lecture se répète : à la fin d'une playlist, d'un album ou d'un artiste, la lecture
+La file de lecture se répète : à la fin d’une playlist, d’un album ou d’un artiste, la lecture
 reprend au début de la même liste (`repeat = "all"` par défaut). Plus de radio automatique.
 
-Supprimer un titre ne supprime plus sa trace d'écoute : `plays.track_id` passe à NULL et la ligne
-garde le titre, l'artiste et la durée du moment. L'historique et le bilan annuel s'appuient dessus.
+Supprimer un titre ne supprime plus sa trace d’écoute : `plays.track_id` passe à NULL et la ligne
+garde le titre, l’artiste et la durée du moment. L’historique et le bilan annuel s’appuient dessus.
 
-Un morceau qui entre dans la bibliothèque est aimé d'office (`liked = 1`) : le like ne sert plus à
+Un morceau qui entre dans la bibliothèque est aimé d’office (`liked = 1`) : le like ne sert plus à
 ajouter un titre, seulement à retirer de la lecture sans effacer le fichier. Exception : le radar,
 qui reste une boîte de suggestions (`liked = 0` tant que rien n’est aimé). Le mix « Redécouvertes »,
 retiré par D9, se fondait sur l’écoute et non sur le like.

@@ -194,9 +194,8 @@ function PlaybackPage({ s, reload }) {
 function NetworkPage({ s, reload }) {
   const all = s.addresses || [];
   const remote = all.filter((a) => !/127\.0\.0\.1|localhost/.test(a.url));
-  const shown = remote.length ? remote : all;
-  const tailnet = all.some((a) => /Tailscale/i.test(a.label));
-  const phoneUrl = (remote.find((a) => /Tailscale/i.test(a.label)) || remote[0] || {}).url;
+  const secure = all.find((a) => a.secure);
+  const phoneUrl = (secure || remote[0] || {}).url;
   return html`
     <${Group}>
       <${SwitchRow} title="Accès depuis le Wi-Fi local" on=${s.lan_access}
@@ -205,12 +204,18 @@ function NetworkPage({ s, reload }) {
     </${Group}>
     <${Group} title="Sur l’iPhone">
       <div class="li col">
-        <div class="s set-lead">${shown.length > 1 ? 'Ouvre une de ces adresses' : 'Ouvre cette adresse'} dans Safari, puis Partager › Sur l’écran d’accueil.</div>
+        ${secure
+          ? html`<div class="s set-lead">Ouvre l’adresse en HTTPS dans Safari, puis Partager › Sur l’écran d’accueil. C’est la seule qui garde la musique sur le téléphone.</div>`
+          : html`<div class="s set-lead">Tailscale est coupé sur ce Mac, donc il n’y a pas d’adresse HTTPS en ce moment : le téléphone peut ouvrir Melos, mais pas garder de musique.</div>`}
         <div class="set-phone">
           ${phoneUrl && html`<${QR} text=${phoneUrl} />`}
           <div class="set-addr">
-            ${shown.map((a) => html`<div><div class="s">${a.label}</div><div class="set-url">${a.url}</div></div>`)}
-            ${!tailnet && html`<p class="hint">Hors de chez toi, installe Tailscale sur le Mac et l’iPhone : son adresse apparaîtra ici.</p>`}
+            ${remote.map((a) => html`<div class="set-one">
+              <div class="s">${a.label}</div>
+              <div class="set-url">${a.url}</div>
+              ${a.note && html`<div class="s">${a.note}</div>`}
+            </div>`)}
+            ${!remote.length && html`<p class="hint">Aucune adresse réseau pour l’instant : ce Mac n’est ni sur un Wi-Fi ni sur Tailscale.</p>`}
           </div>
         </div>
       </div>

@@ -915,6 +915,14 @@ tranché les six questions posées après l’audit.
 - **Réglages › Réseau garde son texte.** Il nomme Tailscale et donne la consigne d’installation :
   exception assumée à la règle d’interface, comme l’import Spotify. Rien à corriger.
 
+**Réglages › Réseau : une seule adresse installe le téléphone, et l’écran le dit (10 décembre 2026).**
+L’écran proposait toutes les adresses en clair, QR compris. Une application installée depuis une adresse
+en clair ne peut rien garder hors ligne, par règle du navigateur : la fonction existe alors sans se voir,
+et c’est ce qui a fait croire qu’elle n’existait pas. Décision : l’adresse HTTPS du tailnet passe en
+tête avec le QR, chaque adresse porte une phrase qui dit ce qu’elle permet, et l’absence d’adresse sûre
+se dit au lieu de disparaître. Conséquence pour l’installation : l’app se réinstalle depuis
+`https://<machine>.<tailnet>.ts.net`, Tailscale allumé.
+
 **Trois arbitrages du 10 décembre 2026, au matin.**
 
 - **Le bloc « Identifiants Spotify » quitte les Réglages.** Décidé par Aurélien : « je pense que ça sert
