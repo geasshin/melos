@@ -466,7 +466,8 @@ function updatePositionState() {
 const HANDOFF = 0.45;
 let handingOver = false;
 function handOverTheEnd() {
-  if (handingOver || audio.paused || primed) return;
+  if (handingOver || primed) return;
+  if (audio.paused && !audio.ended) return;
   const left = (audio.duration || 0) - audio.currentTime;
   if (!Number.isFinite(left) || left > HANDOFF || left < 0) return;
   const s = st();
@@ -515,6 +516,13 @@ audio.addEventListener('timeupdate', () => {
     recordPlay({ track_id: t.id, seconds: audio.currentTime, completed: false });
   }
   persistSoon();
+});
+// Le bouton d'avance d'iOS borne le saut à la fin du morceau : avec moins de dix secondes restantes,
+// il colle à la dernière image, la lecture s'arrête, et iOS refuse alors de démarrer le suivant. On
+// repère donc le saut qui tombe dans la fenêtre du passage et on donne la main tout de suite.
+audio.addEventListener('seeking', () => {
+  if (primed || handingOver || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+  if (audio.duration - audio.currentTime <= HANDOFF + 0.05) handOverTheEnd();
 });
 audio.addEventListener('progress', () => {
   if (primed || !audio.buffered.length || !audio.duration) return;

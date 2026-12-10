@@ -324,8 +324,12 @@ encore (`handOverTheEnd` dans `static/js/player.js`). La fin du morceau, ces 0,4
 c’est le prix du seul mécanisme que Safari autorise. Le passage est sauté quand le minuteur de fin de
 morceau est armé, en répétition d’un titre, et quand le Mac coupe la file.
 
+Le saut d’avance d’iOS colle à la dernière image quand il reste moins de dix secondes, et la lecture
+s’arrête là : ce saut est donc repéré (`seeking`) et la main passe immédiatement au suivant.
+
 Preuve : dans WebKit à la taille d’un iPhone, un titre lancé puis avancé à 0,2 s de sa fin passe au
-suivant sans l’événement `ended` (source audio 1 → 2).
+suivant sans l’événement `ended` (source audio 1 → 2) ; un saut collé à la toute fin passe aussi au
+suivant et continue de jouer (source 1 → 2, 2,5 s de lecture, aucune erreur).
 
 Sur l’écran verrouillé, les boutons de saut de ±10 s sont ceux d’iOS, pas les nôtres : Melos déclare
 précédent, suivant, lecture, pause et arrêt, et iOS n’affiche que lecture, pause et les sauts. Précédent
