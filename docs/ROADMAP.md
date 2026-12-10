@@ -1322,6 +1322,12 @@ des trois compte un jour, il devient un chantier à part entière.
 
 ## 16. L’accueil : la structure arrêtée le 10 décembre
 
+**Ce lot attend le quota Opus.** Tenté le 10 décembre à 19 h 24 : le fournisseur a répondu par une
+limite de débit (repli vers DeepSeek détecté et run arrêté, cooldown 23 615 s, retour vers 2 h). Le
+reste de la vague tourne sur DeepSeek Flash ; ce lot-ci reprend quand le quota revient, et l’icône
+d’avis de mise à jour du haut de page a été confiée au lot `avis` entre-temps pour que le P1 se
+termine sans attendre.
+
 Ce qu’Aurélien a tranché, après avoir lu les trois formes proposées. Il a retenu la première, en la
 corrigeant sur trois points.
 
