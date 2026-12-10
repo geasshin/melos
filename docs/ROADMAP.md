@@ -927,11 +927,25 @@ Ce que le geste fait désormais, pour un titre importé :
 Pour un titre téléchargé, Melos possède le fichier : le retrait le confie à la corbeille du Mac, comme
 la rétention le fait déjà, puis efface la ligne. Rien n’est détruit sans retour possible.
 
-**Le garde-fou : une annulation de huit secondes.** Un cœur se clique vite, sur un iPhone surtout, et
-le retrait est immédiat. Le toast qui suit porte « Annuler » et rend le titre avec son historique
-d’écoute et ses playlists. Le toast sait déjà porter une action (`store.toast(text, {action})`) : le
-client garde la ligne supprimée et les identifiants de playlists, et une route de restauration la
-remet. Sans cette annulation, un clic malheureux ne se rattrape qu’en réimportant le dossier.
+**Pas d’annulation, et le retrait vaut pour les deux origines, tout de suite.** Aurélien a écarté le
+toast d’annulation : le réflexe naturel, après un retrait par erreur, serait de re-cliquer le cœur.
+Sauf qu’une fois la ligne supprimée il n’y a plus de cœur à cliquer, et l’hypothèse ne tient pas. Le
+retrait est donc franc et identique partout, et la seule marche arrière est de réimporter le fichier
+depuis le Mac, ou de le sortir de la corbeille macOS pour un titre que Melos possédait.
+
+Conséquence à assumer : dans la page album, le cœur d’une ligne efface le titre de la page. Le geste
+ne se rattrape pas sur l’iPhone.
+
+**Ce qui est déjà destructif aujourd’hui, et ce qui ne l’est pas.** Pour un titre téléchargé, retirer
+le like le sort de la bibliothèque sur-le-champ, mais la ligne reste : les mix continuent de le
+proposer, et la rétention ne l’emporte qu’au bout de trente jours, et seulement s’il n’est dans
+aucune playlist à soi et que son album n’est pas aimé. Une playlist le protège donc indéfiniment.
+Pour un titre importé, il ne se passait rien, jamais.
+
+**L’historique d’écoute survit, détaché, et c’est un défaut.** `plays.track_id` est déclaré
+`ON DELETE SET NULL` : quand une ligne part, ses écoutes restent en base, orphelines, sans titre. Elles
+ne comptent plus dans les statistiques, mais elles traînent. Le retrait doit les effacer avec la ligne,
+sinon « aucune trace » est faux.
 
 **Ce que la base doit porter.** Le retrait n’a plus besoin de colonne : la ligne part pour de vrai. Le
 `liked_at` gardé au unlike, qui distinguait « retiré » de « jamais aimé », sert encore au Radar et à la
