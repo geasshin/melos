@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from urllib.parse import quote
 
 import pytest
 
 from conftest import add_track
-from melos import dlqueue, search
+from melos import dlqueue, scoring, search
 from melos.covers import bigger_thumbnail
 from melos.models import image_proxy_url
 from melos.ytmusic import CatalogUnavailable, YTMusicClient, parse_song
@@ -177,6 +178,117 @@ def test_catalog_survives_a_broken_deezer(app, client):
     assert status == 200
     assert body["reference"] is None
     assert body["best"]["video_id"] == "vid-1"
+
+
+# ------------------------------------------------------- relevance floor: no shared word, no result
+
+UNRELATED = [
+    raw_song(video_id="mariah", title="All I Want for Christmas Is You", artists=["Mariah Carey"],
+             artist="Mariah Carey", album="Merry Christmas", duration=241),
+    raw_song(video_id="arijit", title="Tum Hi Ho", artists=["Arijit Singh"],
+             artist="Arijit Singh", album="Aashiqui 2", duration=261),
+    raw_song(video_id="weeknd", title="Blinding Lights", artists=["The Weeknd"],
+             artist="The Weeknd", album="After Hours", duration=200),
+]
+
+
+def test_a_query_with_no_shared_word_returns_an_empty_catalogue(app, client):
+    """Measured: « zzzqqq » used to show Mariah Carey and Arijit Singh as versions to choose from."""
+    app.ytm = FakeYT(UNRELATED)
+    app.deezer = FakeDeezer([])
+
+    status, body = client.get("/api/search/catalog?q=zzzqqq")
+
+    assert status == 200
+    assert body["candidates"] == []
+    assert body["best"] is None
+    assert body["needs_choice"] is False
+
+
+def test_only_the_songs_that_share_a_word_survive(app, client):
+    app.ytm = FakeYT(UNRELATED + [raw_song(video_id="lisiere", title="Lisière",
+                                           artists=["Hélène Marais"], artist="Hélène Marais",
+                                           album="Verre trempé", duration=201)])
+    app.deezer = FakeDeezer([])
+
+    status, body = client.get("/api/search/catalog?q=Lisi%C3%A8re")
+
+    assert status == 200
+    assert [candidate["video_id"] for candidate in body["candidates"]] == ["lisiere"]
+
+
+def test_an_album_name_still_finds_its_tracks(app, client):
+    """Chercher « Homework » ne nomme ni titre ni artiste : les titres de l'album restent.
+
+    Le plancher lit aussi l'album du candidat, sans quoi une recherche par album, qui marchait,
+    revenait vide.
+    """
+    app.ytm = FakeYT([
+        raw_song(video_id="hw1", title="Daftendirekt", artists=["Daft Punk"], artist="Daft Punk",
+                 album="Homework", duration=170),
+        raw_song(video_id="hw2", title="Around the World", artists=["Daft Punk"], artist="Daft Punk",
+                 album="Homework", duration=429),
+        raw_song(video_id="other", title="Blinding Lights", artists=["The Weeknd"],
+                 artist="The Weeknd", album="After Hours", duration=200),
+    ])
+    app.deezer = FakeDeezer([])
+
+    status, body = client.get("/api/search/catalog?q=Homework")
+
+    assert status == 200
+    assert {candidate["video_id"] for candidate in body["candidates"]} == {"hw1", "hw2"}
+
+
+def test_an_accented_title_is_found_with_or_without_its_accent(app, client):
+    """The floor uses the score's normalize(): « lisiere » and « lisière » are the same word."""
+    app.ytm = FakeYT([raw_song(video_id="lisiere", title="Lisière", artists=["Hélène Marais"],
+                               artist="Hélène Marais", album="Verre trempé", duration=201)])
+    app.deezer = FakeDeezer([])
+
+    for query in ("lisière", "lisiere", "LISIÈRE"):
+        status, body = client.get("/api/search/catalog?q=" + quote(query))
+        assert status == 200, query
+        assert [candidate["title"] for candidate in body["candidates"]] == ["Lisière"], query
+
+
+def test_an_artist_name_alone_keeps_its_titles(app, client):
+    """« brume » names no title but names Brume Électrique: the floor is lexical, not a score threshold.
+
+    Such a candidate scores 34 (artist +7, album +4, official channel +8, base 15), below any
+    numeric floor that would drop the 27-point neighbours of « zzzqqq ».
+    """
+    app.ytm = FakeYT([
+        raw_song(video_id="atlas", title="Atlas", artists=["Brume Électrique"],
+                 artist="Brume Électrique", album="Atlas", duration=214),
+        raw_song(video_id="meridien", title="Méridien", artists=["Brume Électrique"],
+                 artist="Brume Électrique", album="Atlas", duration=198),
+        raw_song(video_id="mariah", title="All I Want for Christmas Is You", artists=["Mariah Carey"],
+                 artist="Mariah Carey", album="Merry Christmas", duration=241),
+    ])
+    app.deezer = FakeDeezer([])
+
+    status, body = client.get("/api/search/catalog?q=brume")
+
+    assert status == 200
+    assert {candidate["title"] for candidate in body["candidates"]} == {"Atlas", "Méridien"}
+    assert all(candidate["score"] < scoring.CHOICE_THRESHOLD for candidate in body["candidates"])
+
+
+def test_a_typo_shares_no_word_so_the_floor_drops_it(app, client):
+    """« atllas » does not contain « atlas »: the score gives a typo no lexical point (27, a neighbour).
+
+    Keeping it would need a fuzzy signal inside the score itself; the floor cannot invent one
+    without letting near-words such as « brûle » through for « brume ».
+    """
+    app.ytm = FakeYT([raw_song(video_id="atlas", title="Atlas", artists=["Brume Électrique"],
+                               artist="Brume Électrique", album="Atlas", duration=214)])
+    app.deezer = FakeDeezer([])
+
+    status, body = client.get("/api/search/catalog?q=atllas")
+
+    assert status == 200
+    assert body["candidates"] == []
+    assert body["best"] is None
 
 
 # --------------------------------------------------------------------- artists in the catalogue

@@ -15,6 +15,8 @@
             the search, and the cached answer carries them too.
         Raises HttpError(503) with a French message when the catalogue is unavailable.
         A result served by the ten-minute cache carries "cached": True.
+        A candidate whose title and artists share no word with the query is dropped: a query with
+        no lexical match answers with an empty candidates list, never with the catalogue's neighbours.
 
     resolve_track(app, title: str, artist: str | None, album: str | None = None,
                   duration: float | None = None, isrc: str | None = None) -> dict
@@ -89,6 +91,37 @@ def _names_the_query(title: str | None, query: str) -> bool:
     wanted = set(scoring.normalize(query).split())
     found = set(scoring.normalize(title).split())
     return not wanted or bool(found & wanted)
+
+
+# Plancher de pertinence : le score ne récompense une correspondance que par les mots du titre
+# (jusqu’à +30) et de l’artiste (+20 ou +7), calculés sur normalize() ; sans aucun mot commun, un
+# candidat ne garde que les signaux génériques (socle 15, album 4, chaîne 8, durée 12 au plus),
+# 27 points sans référence Deezer et 37 au plus avec, quand une vraie correspondance d’artiste seule
+# en vaut 34 : aucun seuil numérique ne sépare les deux, et le plancher se pose sur le partage d’au
+# moins un mot, la condition même où le score peut marquer une identité. Une faute de frappe
+# (« atllas » pour « Atlas ») ne partage aucun mot et tombe avec les voisins ; la tolérer
+# demanderait un signal flou dans le score, qui n’en a pas.
+def _words(text: str | None) -> set[str]:
+    """Les mots du score : normalize() puis ses mots vides, comme `_title_target`."""
+    return {word for word in scoring.normalize(text).split()
+            if word and word not in scoring.STOPWORDS}
+
+
+def _shares_a_word(candidate: dict, query: str) -> bool:
+    """Le titre, l’artiste ou l’album du candidat porte-t-il un mot de la requête ?
+
+    L’album compte : chercher « Homework » doit rendre les titres de « Homework », alors que la
+    requête ne nomme aucun titre ni aucun artiste. Une requête sans mot commun avec rien (« zzzqqq »)
+    ne rend rien, quels que soient les voisins que le catalogue propose.
+    """
+    wanted = _words(query)
+    if not wanted:
+        return True
+    found = _words(candidate.get("title")) | _words(candidate.get("artist"))
+    found |= _words(candidate.get("album"))
+    for name in candidate.get("artists") or []:
+        found |= _words(name.get("name") if isinstance(name, dict) else name)
+    return bool(wanted & found)
 
 
 def _reference(app, query: str) -> tuple[dict | None, str | None, str | None, str | None, float | None]:
@@ -221,6 +254,8 @@ def search_catalog(app, query: str, limit: int = 10, country: str | None = None)
         raise HttpError(503, CATALOG_ERROR, "catalog_unavailable") from exc
     artists = _matching_artists(app, query)
     candidates = scoring.rank(raw, query, ref_title, ref_artist, ref_duration, ref_album=ref_album)
+    # Le plancher de pertinence : un voisin qui ne partage aucun mot avec la requête ne sort pas.
+    candidates = [candidate for candidate in candidates if _shares_a_word(candidate, query)]
     if candidates:
         # Never cache an error or an empty answer: an outage can look like "no result", and
         # re-running a genuinely empty query is cheap.

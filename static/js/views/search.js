@@ -264,6 +264,9 @@ export function SearchView({ query }) {
   const lyricHits = q.trim().length >= LYRICS_MIN ? (lyr && lyr.items || []).filter((it) => !shown.has(it.track.id)).slice(0, SHOWN) : [];
   const lyricTracks = lyricHits.map((it) => it.track);
   const data = cat.data;
+  // Une réponse ne vaut que pour la requête qui l’a demandée : pendant la frappe, les lignes de la
+  // requête précédente restent affichées, mais ni l’avertissement ni l’état vide ne parlent pour elle.
+  const settled = !!data && data.query === remote;
   const best = data && data.best && !data.needs_choice ? data.best : null;
   const others = data ? data.candidates.filter((c) => !best || c.video_id !== best.video_id) : [];
 
@@ -301,11 +304,11 @@ export function SearchView({ query }) {
         ${cat.loading && html`<span class="more">recherche…</span>`}</div>
       ${cat.error && html`<${ErrorNotice} error=${cat.error} />`}
       ${!data && cat.loading && html`<${Loader} text="Le Mac interroge le catalogue…" />`}
-      ${data && data.needs_choice && html`<div class="notice warn"><${Icon} name="info" /><div>Plusieurs versions se ressemblent. Choisis la bonne : un appui la joue.</div><span></span></div>`}
+      ${settled && data.needs_choice && data.candidates.length > 1 && html`<div class="notice warn"><${Icon} name="info" /><div>Plusieurs versions se ressemblent. Choisis la bonne : un appui la joue.</div><span></span></div>`}
       ${data && html`<${ArtistRail} artists=${data.artists} onOpen=${openArtist} />`}
       ${best && html`<div class="best-row"><${BestCard} c=${best} state=${states[best.video_id]} liked=${likedIds.has(best.video_id)} onPick=${pick} onLike=${like} reference=${data.reference} /></div>`}
       ${others.map((c) => html`<${CatalogRow} key=${c.video_id} c=${c} state=${states[c.video_id]} liked=${likedIds.has(c.video_id)} onPick=${pick} onLike=${like} />`)}
-      ${data && !data.candidates.length && html`<p class="muted pad">Aucun résultat dans le catalogue pour « ${remote} ».</p>`}
+      ${settled && !data.candidates.length && html`<p class="muted pad">Aucun résultat dans le catalogue pour « ${remote} ».</p>`}
     </section>`}
   </div>`;
 }
