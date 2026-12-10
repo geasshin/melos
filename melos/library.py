@@ -1118,7 +1118,7 @@ def album_detail(app, album_id: int) -> dict:
         if row is None:
             raise HttpError(404, "Album introuvable.", "album_not_found")
         tracks = models.query_tracks(
-            conn, "t.album_id = ?", [int(album_id)],
+            conn, "t.album_id = ? AND t.removed_at IS NULL", [int(album_id)],
             "COALESCE(t.disc_no, 0) ASC, COALESCE(t.track_no, 0) ASC, melos_key(t.title) ASC, t.id ASC",
             music_dir=app.music_dir())
         return {"album": models.album_json(row), "tracks": tracks}
@@ -1350,7 +1350,7 @@ def artist_detail(app, artist_id: int) -> dict:
             raise HttpError(404, "Artiste introuvable.", "artist_not_found")
         track_count = int(row["track_count"] or 0)
         top_tracks = models.query_tracks(
-            conn, "t.artist_id = ?", [artist_id],
+            conn, "t.artist_id = ? AND t.removed_at IS NULL", [artist_id],
             "t.play_count DESC, t.liked DESC, t.added_at DESC, t.id DESC", limit=10,
             music_dir=app.music_dir())
         album_rows = conn.execute(
@@ -1358,7 +1358,7 @@ def artist_detail(app, artist_id: int) -> dict:
             "ORDER BY (al.year IS NULL) ASC, al.year DESC, al.title_key ASC",
             (artist_id,)).fetchall()
         singles = models.query_tracks(
-            conn, "t.artist_id = ? AND t.album_id IS NULL", [artist_id],
+            conn, "t.artist_id = ? AND t.album_id IS NULL AND t.removed_at IS NULL", [artist_id],
             "t.added_at DESC, t.id DESC", music_dir=app.music_dir())
         return {
             "artist": models.artist_json(row),

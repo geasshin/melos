@@ -302,7 +302,8 @@ def query_tracks(conn: sqlite3.Connection, where: str = "", params: Iterable[Any
 ALBUM_SELECT = """
 SELECT al.id, al.title, al.artist_id, ar.name AS artist, al.year, al.cover, al.created_at,
        al.liked, al.liked_at,
-       COUNT(t.id) AS track_count, COALESCE(SUM(t.duration), 0) AS duration,
+       COUNT(CASE WHEN t.removed_at IS NULL THEN t.id END) AS track_count,
+       COALESCE(SUM(CASE WHEN t.removed_at IS NULL THEN t.duration END), 0) AS duration,
        MAX(t.added_at) AS last_added_at
 FROM albums al
 JOIN artists ar ON ar.id = al.artist_id
@@ -332,7 +333,8 @@ def album_json(r: sqlite3.Row | dict) -> dict[str, Any]:
 
 ARTIST_SELECT = """
 SELECT ar.id, ar.name, ar.image_url, ar.deezer_id,
-       COUNT(t.id) AS track_count, COUNT(DISTINCT t.album_id) AS album_count,
+       COUNT(CASE WHEN t.removed_at IS NULL THEN t.id END) AS track_count,
+       COUNT(DISTINCT CASE WHEN t.removed_at IS NULL THEN t.album_id END) AS album_count,
        (SELECT COALESCE(al2.cover, t2.cover) FROM tracks t2 LEFT JOIN albums al2 ON al2.id = t2.album_id
          WHERE t2.artist_id = ar.id AND COALESCE(al2.cover, t2.cover) IS NOT NULL
          ORDER BY t2.added_at DESC LIMIT 1) AS cover,

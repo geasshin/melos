@@ -193,6 +193,50 @@ def test_the_sweep_leaves_a_track_inside_its_thirty_days(client, app, tmp_path):
     assert _row(app, track_id)["removed_at"]
 
 
+def test_the_retention_leaves_a_downloaded_track_its_thirty_days(client, app, tmp_path, monkeypatch):
+    """Un titre téléchargé, aimé il y a trois mois puis retiré aujourd'hui, ressemble trait pour trait à
+    une écoute de passage expirée (ni aimé, ni importé, rien de récent). La rétention ne doit pas le
+    prendre : c'est la Corbeille qui décide, au bout de ses trente jours."""
+    from melos import follows
+    path = tmp_path / f"dl-{next(_COUNTER)}.m4a"
+    path.write_bytes(b"\x00" * 32)
+    track_id = add_track(app, path, "Aube", "Brume", "Atlas", source="youtube", managed=1,
+                         added_at=_ago(90))
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET liked = 1, liked_at = ? WHERE id = ?", (_ago(90), track_id))
+    _retire(client, track_id)
+    assert _row(app, track_id)["removed_at"], "le retrait a bien eu lieu"
+    monkeypatch.setattr("melos.models.trash.move_to_trash", lambda p: None)
+
+    follows.apply_retention(app)
+
+    assert _row(app, track_id).get("removed_at"), "le titre doit rester dans la Corbeille"
+
+
+def test_a_removed_track_leaves_the_artist_and_album_pages(client, app, tmp_path):
+    """« Plus aucune trace » : la fiche de l'artiste (populaires, singles) et le détail de l'album
+    (sa liste et son compte de titres) ne montrent plus le titre retiré."""
+    kept = _track(app, tmp_path, "Aube")
+    gone = _track(app, tmp_path, "Crépuscule")
+    path = tmp_path / f"single-{next(_COUNTER)}.m4a"
+    path.write_bytes(b"\x00" * 32)
+    single = add_track(app, path, "Seul", "Brume", None, added_at=_ago(3))
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET liked = 1, liked_at = ?", (_ago(2),))
+    _retire(client, gone)
+    _retire(client, single)
+    artist_id = _row(app, kept)["artist_id"]
+    album_id = _row(app, kept)["album_id"]
+
+    _, artist = client.get(f"/api/artists/{artist_id}")
+    _, album = client.get(f"/api/albums/{album_id}")
+
+    assert [t["id"] for t in artist["top_tracks"]] == [kept]
+    assert artist["singles"] == []
+    assert [t["id"] for t in album["tracks"]] == [kept]
+    assert album["album"]["track_count"] == 1
+
+
 def test_empty_the_trash_now(client, app, tmp_path):
     track_id = _track(app, tmp_path)
     _retire(client, track_id)

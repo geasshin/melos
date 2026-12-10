@@ -74,7 +74,10 @@ USER_PLAYLIST_SQL = ("SELECT pt.track_id FROM playlist_tracks pt "
 # Ce que la rétention finira par prendre si rien ne le rafraîchit : une écoute de passage, ni aimée,
 # ni importée, ni rangée dans une playlist à soi, ni dans un album aimé (ce n'est plus une écoute de
 # passage). La rétention et le délai affiché par le Radar lisent cette seule règle.
-EXPIRING_SQL = ("COALESCE(t.liked, 0) = 0 AND t.source <> 'import' "
+# Un titre retiré n'en fait pas partie : il attend dans la Corbeille, qui a sa propre horloge de
+# trente jours (`retired.purge`). Sans cette clause, un titre téléchargé aimé de longue date puis
+# retiré serait effacé au balayage suivant, le jour même du retrait.
+EXPIRING_SQL = ("COALESCE(t.liked, 0) = 0 AND t.removed_at IS NULL AND t.source <> 'import' "
                 f"AND t.id NOT IN ({USER_PLAYLIST_SQL}) "
                 "AND COALESCE((SELECT liked FROM albums WHERE id = t.album_id), 0) = 0")
 

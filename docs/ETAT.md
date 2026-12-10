@@ -267,6 +267,24 @@ Reste ouvert, et assumé : dans le panneau du Mac, la place du cœur laisse 149 
 193, et « Absent de ta bibliothèque » s’y coupe. La Bibliothèque, les playlists et la recherche n’ont
 pas de colonne cœur, seulement durée et ⋯ : leur en ajouter une serait une décision produit.
 
+## Relecture du 10 décembre : la Corbeille tenait mal pour les titres téléchargés (corrigé)
+
+La nuit du 9 au 10 décembre a tourné en grande partie sur un modèle de repli, après une coupure de
+quota. La relecture du 10 décembre au matin a trouvé deux défauts dans le retrait d’un titre, tous deux
+absents des tests parce que ceux-ci n’utilisaient que des fichiers importés :
+
+- **La rétention effaçait un titre retiré le jour même.** Un titre téléchargé, aimé il y a plus d’un
+  mois puis retiré, ressemblait à une écoute de passage expirée : le balayage quotidien effaçait sa
+  ligne et envoyait son fichier à la corbeille macOS, au lieu de lui laisser ses trente jours. La règle
+  de rétention ignore désormais les titres de la Corbeille (`EXPIRING_SQL`, `melos/follows.py`).
+- **La fiche d’un artiste montrait encore les titres retirés**, dans ses populaires et ses singles, et
+  les comptes de titres d’un album ou d’un artiste les incluaient. Le détail d’un album, la fiche
+  artiste et les comptes les écartent.
+
+Preuves : deux tests dans `tests/test_retired.py`, qui échouaient avant la correction ; trois mutations
+(clause de rétention, filtre de la fiche artiste, compte des albums) qui font chacune rougir un test ;
+suite complète verte.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.
