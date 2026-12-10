@@ -50,10 +50,14 @@ API_BASE = "https://api.github.com"
 OWNER_AGENT = "Melos (personal music library; mise à jour)"
 STATE_FILE = "update.json"
 CACHE_SECONDS = 6 * 3600
+# Le cache de `check` vaut six heures ; l'avis, lui, se rafraîchit dès que le dernier contrôle a
+# trente minutes, sinon une version publiée en journée resterait inconnue jusqu'au lendemain.
+REFRESH_AFTER = 30 * 60
 MAX_ZIP_BYTES = 200 * 1024 * 1024
 JOB = "update"
 BUNDLE_ID = "fr.aurelientrouble.melos"
 LOCK = threading.Lock()
+_refresh_lock = threading.Lock()
 
 
 class UpdateError(Exception):
@@ -182,6 +186,51 @@ def state(app) -> dict[str, Any]:
         "repo": REPO,
         "job": app.jobs.get(JOB),
     }
+
+
+def cache_is_stale(app) -> bool:
+    """Vrai quand le dernier contrôle a plus de trente minutes, ou n'a jamais eu lieu."""
+    cached = _read_state(app)
+    try:
+        checked = float(cached.get("checked_at_ts") or 0)
+    except (TypeError, ValueError):
+        checked = 0
+    return not checked or time.time() - checked >= REFRESH_AFTER
+
+
+def _refresh_check(app) -> None:
+    """Fil de fond : un contrôle complet, puis le verrou de rafraîchissement est rendu."""
+    try:
+        check(app, force=True)
+    except Exception:  # noqa: BLE001 - un fil de fond ne lève jamais dans le serveur
+        log.exception("background update check failed")
+    finally:
+        _refresh_lock.release()
+
+
+def refresh_if_stale(app) -> bool:
+    """Déclenche un contrôle en tâche de fond quand le cache est périmé ; ne bloque jamais.
+
+    `check` garde son verrou et son cache : ce n'est qu'un démarreur. Un seul contrôle de fond
+    à la fois (`_refresh_lock`), et rien si `check` en tient déjà un (le planificateur ou un
+    `POST /api/update/check`). La requête lit l'état connu et rend la main tout de suite ;
+    GitHub est joint par un fil démon, jamais dans le fil de la requête.
+    """
+    if not getattr(app.config, "network", True):
+        return False
+    if not _refresh_lock.acquire(blocking=False):
+        return False
+    try:
+        if LOCK.locked() or not cache_is_stale(app):
+            _refresh_lock.release()
+            return False
+        threading.Thread(target=_refresh_check, args=(app,), name="melos-update-refresh",
+                         daemon=True).start()
+        return True
+    except Exception:  # noqa: BLE001 - un avis ne casse jamais la lecture de l'état
+        _refresh_lock.release()
+        log.exception("background update check not started")
+        return False
 
 
 def check(app, force: bool = False) -> dict[str, Any]:

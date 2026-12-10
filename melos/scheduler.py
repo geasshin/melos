@@ -19,8 +19,8 @@ TICK_SECONDS = 60
 RADAR_EVERY = timedelta(hours=20)
 RADAR_EARLIEST_HOUR = 3  # local time: the "nightly" check
 YTDLP_EVERY = timedelta(days=7)
-UPDATE_EVERY = timedelta(hours=20)
-UPDATE_EARLIEST_HOUR = 11  # local time: the daily version check
+UPDATE_EVERY = timedelta(hours=4)
+UPDATE_EARLIEST_HOUR = 11  # local time: the version check starts, then repeats through the day
 UPDATE_CHECK_SETTING = "sched:update_check_at"      # last attempt, successful or not
 UPDATE_OK_SETTING = "sched:update_check_ok_at"      # last attempt that came back clean
 # One archive a week, five kept (backup.DEFAULT_KEEP). A failed archive waits six hours before
@@ -69,13 +69,14 @@ def _local_time(now: datetime | None = None) -> datetime:
 
 
 def check_due(app, now: datetime | None = None) -> bool:
-    """Should the daily version check run now?
+    """Should the version check run now?
 
-    Network on, then `auto_update_check` on, then at most one check per day: the first one
-    runs at the next tick (a fresh install learns about releases at once), later ones wait
-    for 11 h local and 20 h since the last attempt. A failed attempt counts as an attempt,
-    so an offline Mac is not polled every minute. `now` is a local time, injected by tests;
-    the recorded timestamps stay UTC.
+    Network on, then `auto_update_check` on, then at most one check every four hours, from
+    11 h local: the first one runs at the next tick (a fresh install learns about releases at
+    once), later ones wait for the earliest hour and four hours since the last attempt, so a
+    release published during the day is seen the same day. A failed attempt counts as an
+    attempt, so an offline Mac is not polled every minute. `now` is a local time, injected by
+    tests; the recorded timestamps stay UTC.
     """
     if not getattr(app.config, "network", True):
         return False
@@ -102,7 +103,7 @@ def _remember_check(app, at: datetime, ok: bool) -> None:
 
 
 def run_update_check(app, now: datetime | None = None) -> bool:
-    """Daily task body: ask GitHub once when due, never install, never raise.
+    """Version task body: ask GitHub when due (four-hourly from 11 h), never install, never raise.
 
     Returns True when a check was attempted. A network error is logged at INFO and recorded
     as an attempt only: `sched:update_check_ok_at` never moves on a failure, so an offline
@@ -308,7 +309,7 @@ class Scheduler(threading.Thread):
         self._set("sched:ytdlp_check_at", db.now_iso())
 
     def _update_check(self) -> None:
-        """Daily version check: notice a release, never install it (see run_update_check)."""
+        """Four-hourly version check: notice a release, never install it (see run_update_check)."""
         run_update_check(self.app)
 
 

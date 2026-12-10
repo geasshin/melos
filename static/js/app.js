@@ -77,6 +77,22 @@ function UpdateNotice() {
   const upd = useApi('/api/update');
   const [seen, setSeen] = useState(() => { try { return localStorage.getItem('updateSeen') || ''; } catch { return ''; } });
   const [busy, setBusy] = useState(false);
+  // L'avis ne doit pas attendre un rechargement : au retour sur l'app et toutes les trente
+  // minutes, il redemande l'état. `useApi` garde les données précédentes pendant la requête,
+  // donc rien ne clignote.
+  const reload = upd.reload;
+  useEffect(() => {
+    const refresh = () => reload();
+    const timer = setInterval(refresh, 30 * 60 * 1000);
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [reload]);
   const data = upd.data || {};
   const latest = data.latest || '';
   if (!data.available || !latest || seen === latest) return null;
@@ -151,10 +167,9 @@ function Sidebar({ route }) {
       <${NavItem} path="/" icon="home-line" label="Accueil" current=${is('home', 'mix')} />
       <${NavItem} path="/recherche" icon="search" label="Recherche" current=${is('search')} />
       <${NavItem} path="/bibliotheque" icon="heart" iconOn="heart-fill" label="Bibliothèque" current=${is('library', 'album', 'deezerAlbum', 'artist')} />
-      <${NavItem} path="/radar" icon="radar" label="Radar" current=${is('radar')} />
     </nav>
     <div class="lists">
-      <h3>Playlists <button class="icon-btn side-add" aria-label="Créer une playlist ou un mix" aria-haspopup="menu" onClick=${openCreate}><${Icon} name="plus" /></button></h3>
+      <h3>Playlists et mix <button class="icon-btn side-add" aria-label="Créer une playlist ou un mix" aria-haspopup="menu" onClick=${openCreate}><${Icon} name="plus" /></button></h3>
       ${playlists.filter((p) => p.kind === 'user').map((p) => html`<a class=${'pl-item' + (ctx && ctx.type === 'playlist' && ctx.id === p.id ? ' playing' : '') + (overId === p.id ? ' drop-over' : '')} href=${link('/playlist/' + p.id)}
           aria-current=${route.name === 'playlist' && String(route.params.id) === String(p.id) ? 'page' : undefined}
           onDragEnter=${(e) => over(e, p)} onDragOver=${(e) => over(e, p)} onDragLeave=${(e) => leave(e, p)} onDrop=${(e) => drop(e, p)}>

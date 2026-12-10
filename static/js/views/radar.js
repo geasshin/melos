@@ -52,7 +52,7 @@ export function RadarView() {
         <svg viewBox="0 0 24 24" width="40%" height="40%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/></svg>
       </div>
       <div class="info">
-        <h1>Radar</h1>
+        <h1>Radar de sorties</h1>
         ${data.last_check_at && html`<div class="meta">Dernière vérification : ${relDays(data.last_check_at)}</div>`}
         <div class="actions">
           <${PlayButton} label="Lire le radar" onClick=${() => player.playList(tracks, 0, context)} />

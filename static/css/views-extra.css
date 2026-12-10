@@ -370,3 +370,5 @@ button.cover-action:active { transform: scale(.92); }
 .kept-mark svg { width: var(--t-md); height: var(--t-md); }
 .hero .meta .kept-mark.halted, .kept-mark.halted svg { color: var(--danger-soft); }
 .trow.away { cursor: default; }
+/* Avis de version dans la barre du haut (mobile) : l'icône seule, en encre d'accent. */
+.topbar-acts .icon-update { color: var(--soleil); }
