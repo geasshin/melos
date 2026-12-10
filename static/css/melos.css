@@ -23,6 +23,7 @@
   --raised-2: #27282d;
   --line: #2a2b30;
   --line-2: #393a40;
+  --line-3: #66666d;    /* filets et repères porteurs de sens : 3,34:1 sur --bg */
   /* Texte */
   --ink: #f1f0ec;
   --ink-2: #a6a7ae;
@@ -219,7 +220,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 10px; background: var(--ink); transition: transform var(--d-base) var(--ease); }
 .switch[aria-checked="true"] { background: var(--menthe); }
 .switch[aria-checked="true"]::after { transform: translateX(18px); }
-.check { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--line-2); display: inline-grid; place-items: center; flex: none; color: var(--ink-inv); transition: background var(--d-fast), border-color var(--d-fast); }
+.check { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--line-3); display: inline-grid; place-items: center; flex: none; color: var(--ink-inv); transition: background var(--d-fast), border-color var(--d-fast); }
 .check svg { width: 14px; height: 14px; opacity: 0; }
 .check[aria-checked="true"] { background: var(--ink); border-color: var(--ink); }
 .check[aria-checked="true"] svg { opacity: 1; }
@@ -604,8 +605,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .meter i { display: block; height: 100%; }
 /* Les parts du disque et la progression d’une mise à jour : mêmes teintes que la légende. */
 .meter i.music, .legend i.music { background: var(--soleil); }
-.meter i.rest, .legend i.rest { background: var(--line-2); }
-.legend i.free { background: var(--raised-2); }
+.meter i.rest, .legend i.rest { background: var(--line-3); }
+.legend i.free { background: var(--raised-2); border: 1px solid var(--line-3); }
 .update-box { margin-top: 10px; padding: 14px; border-radius: var(--r-md); background: var(--raised); border: 1px solid var(--line); width: 100%; }
 .update-box .t { font-family: var(--ui); font-weight: 650; font-size: 15px; }
 .update-box a { color: var(--soleil); text-decoration: none; }
@@ -801,7 +802,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
    sur la pochette ; floutée dès qu’on défile, et le titre de la page s’y loge quand il passe dessous. */
 .navbar { position: sticky; top: 0; z-index: 25; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center;
   height: calc(var(--safe-t) + 52px); padding: var(--safe-t) calc(var(--gutter) - 4px) 0;
-  margin: calc(-1 * (var(--safe-t) + var(--s-4))) 0 calc(var(--s-4) * -1);
+  margin: calc(-1 * (var(--safe-t) + var(--s-4))) 0 calc(var(--s-2) * -1);
   transition: background-color var(--d-base) var(--ease), box-shadow var(--d-base) var(--ease); }
 .navbar.stuck { background-color: color-mix(in srgb, var(--bg) 84%, transparent);
   -webkit-backdrop-filter: saturate(1.6) blur(20px); backdrop-filter: saturate(1.6) blur(20px); box-shadow: 0 1px 0 var(--line); }
