@@ -58,6 +58,28 @@ Le contrôle se fait aussi une fois par ouverture des réglages, au plus une foi
 
 En ligne de commande (hors application), la mise à jour est `git pull` puis `bash desktop/build.sh`. L’app le dit à la place du bouton.
 
+## Quand GitHub Actions ne donne pas de machine macOS
+
+Arrivé deux fois le 10 décembre 2026 : le job reste `queued` sans runner, et au bout de trente
+minutes GitHub l'annule lui-même (`timeout-minutes: 30`), ce qui ressemble à un échec du build sans
+en être un. Le statut public de GitHub peut dire « operational » : c'est la capacité macOS de leurs
+runners, pas notre configuration.
+
+Trois tentatives suffisent. Ensuite, le paquet se construit ici, avec exactement le script du
+workflow :
+
+```bash
+bash desktop/build.sh                        # dist/ : .app, .dmg, .zip, SHA256SUMS
+cd dist && shasum -a 256 -c SHA256SUMS       # les deux fichiers doivent répondre OK
+defaults read "$PWD/Melos.app/Contents/Info.plist" CFBundleShortVersionString   # doit dire la version du tag
+gh run cancel <id du run en file>            # sinon il publiera après coup et échouera
+gh release create vX.Y.Z --title "Melos X.Y.Z" --notes-file /tmp/notes.md \
+  dist/Melos-X.Y.Z.dmg dist/Melos-X.Y.Z-macos.zip dist/SHA256SUMS
+```
+
+La note de release dit que le paquet a été construit ici, et pourquoi. `main` a déjà été poussée par
+`release.sh` avant l'échec : le tag existe, il ne reste que les actifs à joindre.
+
 ## Si le job échoue
 
 - **« Le tag ne correspond pas à __version__ »** : le tag a été posé à la main sans changer la version. `git tag -d vX.Y.Z`, corriger, recommencer avec le script.
