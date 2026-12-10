@@ -224,11 +224,12 @@ async (page) => {
         name: (last.querySelector('.t') || {}).textContent,
         sub: (last.querySelector('.s') || {}).textContent || null,
         href: last.getAttribute('href'),
-        art: (last.querySelector('.cover') || {}).className || null,
+        art: (last.querySelector('.radar-art') || {}).className || null,
+        mark: (last.querySelector('.radar-art svg') || {}).tagName || null,
         titles: [...document.querySelectorAll('#main .sec-title')].map((e) => e.textContent.trim()),
         overflow: document.documentElement.scrollWidth - innerWidth,
         mixHs: [...document.querySelectorAll('#mix-du-jour .mixcard .jcard')].map((n) => Math.round(n.getBoundingClientRect().height)),
-        radarH: Math.round((last.querySelector('.cover') || { getBoundingClientRect: () => ({ height: -2 }) }).getBoundingClientRect().height),
+        radarH: Math.round((last.querySelector('.radar-art') || { getBoundingClientRect: () => ({ height: -2 }) }).getBoundingClientRect().height),
         mixTextYs: [...document.querySelectorAll('#mix-du-jour .mixcard .t')].map((n) => Math.round(n.getBoundingClientRect().y)),
         radarTextY: Math.round((last.querySelector('.t') || { getBoundingClientRect: () => ({ y: -2 }) }).getBoundingClientRect().y),
       };
@@ -238,7 +239,7 @@ async (page) => {
     check('radar vide : elle mène toujours à /radar', empty.href === '#/radar', empty.href);
     check('radar vide : elle n’annonce aucun compte', empty.sub === null, empty.sub);
     check('radar vide : les quatre sections ne bougent pas', JSON.stringify(empty.titles) === JSON.stringify(SECTIONS), JSON.stringify(empty.titles));
-    check('radar vide : la pochette de remplacement prend la place de la mosaïque', /ph-box/.test(empty.art || ''), empty.art);
+    check('radar vide : la pochette reste la même, dessinée, sans lettre de remplacement', /radar-art/.test(empty.art || '') && empty.mark === 'svg', JSON.stringify({ art: empty.art, dessin: empty.mark }));
     check('radar vide : la page ne déborde pas', empty.overflow <= 0, empty.overflow);
     check('radar vide : l’accueil ne demande jamais /api/radar, c’est /api/home qui porte le compte', radarCalls === 0, radarCalls);
     // Les mix ne s'alignent pas tous entre eux (relevé : deux textes à 391, un à 383) : comparer le

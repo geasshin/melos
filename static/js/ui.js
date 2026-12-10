@@ -401,16 +401,28 @@ export function Artwork({ image, pictures, covers, name, eager = false }) {
   return html`<${Cover} src=${c[0]} title=${name} seed=${name} eager=${eager} />`;
 }
 
-// La pochette du Radar de sorties, une seule forme pour l’accueil et pour sa page (K8) : la mosaïque
-// des pochettes de ses sorties, et la marque du radar posée dessus. À zéro sortie, la marque seule,
-// donc la tuile ne disparaît jamais et ne se lit pas comme une image cassée.
+// La pochette du Radar de sorties, une seule forme pour l’accueil et pour sa page (K8) : la famille des
+// pochettes de mix, un fond vert franc, la cible au trait, et les pochettes de ses sorties en pastilles
+// dans le coin. Aucune lettre, aucune initiale : à zéro sortie elle reste la même image.
 export function RadarArtwork({ covers = [], name = 'Radar de sorties', eager = false }) {
-  const c = covers.filter(Boolean).slice(0, 4);
-  return html`<div class="radar-art">
-    <${Artwork} covers=${c} name=${name} eager=${eager} />
-    <span class="radar-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/></svg>
-    </span>
+  const c = covers.filter(Boolean).slice(0, 3);
+  const dots = [];
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) dots.push([16 + i * 6.2, 19 + j * 6.2]);
+  return html`<div class="radar-art" role="img" aria-label=${name}>
+    <svg class="radar-svg" viewBox="0 0 100 116" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="100" height="116" fill="var(--radar-lo)" />
+      <circle cx="74" cy="34" r="64" fill="var(--radar-mid)" />
+      <circle cx="16" cy="112" r="54" fill="var(--radar-hi)" opacity=".13" />
+      <g fill="none" stroke="var(--radar-ink)" stroke-linecap="round">
+        <circle cx="64" cy="66" r="31" stroke-width="3.4" opacity=".45" />
+        <circle cx="64" cy="66" r="19.5" stroke-width="3.8" opacity=".68" />
+        <circle cx="64" cy="66" r="8.5" stroke-width="4.4" opacity=".9" />
+      </g>
+      <path d="M64 66 L95 66 A31 31 0 0 0 89.4 48.9 Z" fill="var(--radar-ink)" opacity=".22" />
+      <circle cx="64" cy="66" r="3.4" fill="var(--radar-ink)" opacity=".95" />
+      <g fill="var(--radar-ink)" opacity=".3">${dots.map(([x, y]) => html`<circle cx=${x} cy=${y} r="1.7" />`)}</g>
+    </svg>
+    ${c.length > 0 && html`<div class="covers">${c.map((src) => html`<${Cover} src=${src} eager=${eager} />`)}</div>`}
   </div>`;
 }
 

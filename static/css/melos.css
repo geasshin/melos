@@ -396,24 +396,21 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .hero .cover.round { border-radius: 50%; }
 /* Pochette d’une collection sans image : l’aplat de son encre, et son signe au centre. */
 .hero .cover.emblem { width: min(62vw, 232px); display: grid; place-items: center; color: var(--ink-inv); }
-/* La pochette du Radar, une seule forme (K8) : mosaïque sur le fond du système, et la marque du radar
-   dans un coin. Elle sert la tuile de l’accueil et l’en-tête de la page, à la même taille qu’une
-   pochette carrée. */
-.radar-art { position: relative; display: block; width: 100%; height: 100%; border-radius: var(--r-2); overflow: hidden; }
+/* La pochette du Radar, une seule forme (K8) : la famille des pochettes de mix, un vert franc, la
+   cible au trait, et les pochettes des sorties en pastilles. Elle sert la tuile de l’accueil et
+   l’en-tête de sa page. */
+.radar-art {
+  --radar-ink: #04170C; --radar-hi: #6BFFB2; --radar-mid: #0FE86B; --radar-lo: #04713A;
+  position: relative; display: block; width: 100%; aspect-ratio: 1 / 1.16;
+  border-radius: var(--r-2); overflow: hidden; background: var(--radar-lo); container-type: inline-size;
+}
+.radar-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.radar-art .covers { position: absolute; left: 8%; bottom: 8%; display: flex; }
+.radar-art .covers .cover { width: 12cqw; max-width: 34px; border-radius: 3px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--radar-ink) 45%, transparent); }
+.radar-art .covers .cover + .cover { margin-left: -2cqw; }
 /* Dans l’en-tête d’une page, elle prend la place d’une pochette carrée, jamais la largeur de la grille. */
 .hero .radar-art { width: min(62vw, 260px); aspect-ratio: 1; justify-self: center; }
 @media (min-width: 900px) { .hero .radar-art { width: 232px; justify-self: start; } }
-.radar-art .cover, .radar-art > .cover.mosaic { width: 100%; height: 100%; border-radius: 0; }
-.radar-art .radar-mark {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: 32%; max-width: 84px; aspect-ratio: 1;
-  display: grid; place-items: center; border-radius: 50%; color: var(--new);
-  background: color-mix(in srgb, var(--bg) 72%, transparent);
-  border: 1px solid color-mix(in srgb, var(--new) 55%, transparent);
-  backdrop-filter: blur(8px);
-}
-.radar-art .radar-mark svg { width: 62%; height: 62%; }
-@media (prefers-reduced-transparency: reduce) { .radar-art .radar-mark { background: var(--bg); } }
 
 .hero .info { display: grid; gap: var(--s-4); min-width: 0; }
 .hero h1 { font: 800 clamp(34px, 10vw, 64px)/.9 var(--cond); text-transform: uppercase; overflow-wrap: anywhere; letter-spacing: .005em; text-wrap: balance; }
