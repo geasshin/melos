@@ -936,6 +936,41 @@ pas les aimés (`loop` prenait tous les titres écoutés), et la part « ce qui 
 plus (`pools["rotation"]` prend tout titre écouté récemment). Un titre non aimé pouvait donc être
 proposé, ce qui contredit la règle. « Nouveautés » et les mix d’artistes filtraient déjà.
 
+**Ce qui reste visible d’un titre retiré, et pourquoi.** Aurélien a relevé trois endroits où la ligne ne
+disparaît pas aujourd’hui, et il a raison : la page album, où la tracklist est celle de l’album
+(`library.album_tracklist` lit `t.album_id = ?` sans filtre de like), et la barre de lecture, qui garde
+l’objet du titre en mémoire. S’y ajoute le lecteur plein écran. Dans ces trois endroits, le cœur reste
+cliquable, et un retrait par erreur se répare d’un clic. La règle retenue : **retiré veut dire hors de
+la bibliothèque, des mix, de la recherche et des playlists, mais la page de l’album continue de montrer
+le titre, comme « absent de ta bibliothèque », avec un cœur vide qui le ramène.** Ce n’est pas une
+trace dans la bibliothèque, c’est la vue catalogue qui fait son travail.
+
+**Une Corbeille, dans la barre latérale (décision du 10 décembre 2026).** Plutôt qu’une ligne en bas de
+la Bibliothèque, Aurélien veut une Corbeille, comme sur un ordinateur. Elle contient les titres dont le
+like a été retiré, quel que soit leur origine, et elle permet de les réhabiliter ou de vider la
+corbeille. C’est le seul endroit où un titre retiré se retrouve hors de son album.
+
+- **Ce qu’elle contient** : les titres dont `removed_at` est posé, du plus récent au plus ancien, avec
+  leur pochette, leur album, et le geste « Remettre » qui les rallume avec leur historique d’écoute et
+  leurs places en playlist.
+- **Trente jours, puis balayage** : au-delà, la ligne part avec ses `plays`. Pour un titre importé, le
+  fichier reste où il est. Pour un titre téléchargé par Melos, le fichier part à la corbeille macOS, où
+  il reste récupérable depuis le Finder.
+- **Le fichier ne bouge plus au retrait.** Il reste en place pendant les trente jours, ce qui rend la
+  réhabilitation instantanée et complète pour les deux origines. C’est la purge, à trente jours ou par
+  « Vider la corbeille », qui décide du sort du fichier.
+- **Vider la corbeille** efface tout de suite les lignes et leurs écoutes. Rien ne revient par un
+  réimport, sauf à re-télécharger le titre.
+
+Ce que la Corbeille ne montre pas : les fichiers déjà confiés à la corbeille macOS par une purge
+précédente. Ils sont hors de portée de Melos, c’est le Finder qui les rend.
+
+**Une playlist « Importés » (décision du 10 décembre 2026).** Aurélien ne veut pas de filtre dans la
+Bibliothèque, il veut une entrée à part, comme le fait Spotify pour ses listes système. Une entrée
+« Importés » dans la section Playlists de la barre latérale, alimentée toute seule par les titres venus d’un import,
+en lecture seule : on n’y ajoute et on n’y retire rien à la main. Elle ne liste
+pas les titres retirés.
+
 **Ce qu’il faut construire.** Une colonne `removed_at` sur `tracks` (migration 18), posée au retrait
 du like et effacée par un like ou par un réimport du même chemin. Tout ce qui liste ou propose filtre
 `removed_at IS NULL`. Le balayage des trente jours efface les lignes et leurs `plays`. Aucune route de
