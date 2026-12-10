@@ -178,7 +178,7 @@ def test_explicit_invalidation_empties_the_cache(app, client):
     app.ytm, app.deezer = fake, FakeDeezer([])
 
     client.get("/api/search/catalog?q=Daft")
-    client.get("/api/search/catalog?q=Homework")
+    client.get("/api/search/catalog?q=One%20More%20Time")   # deux requêtes que le plancher garde
     assert search.cache_stats(app)["size"] == 2
 
     search.invalidate_cache(app)
