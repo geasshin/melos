@@ -8,7 +8,7 @@ import { ui, useStore, toast, toastError, bumpLibrary, openSheet } from '../stor
 import { useApi, Cover, Loader, ErrorNotice, Empty, PlayButton, Ring, CoverHeart } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
-import { trackMenu } from '../actions.js';
+import { setMuted, trackMenu } from '../actions.js';
 import { back, link, navigate } from '../router.js';
 import { albumFacts, fmtTime, fmtTotal, plural } from '../fmt.js';
 
@@ -222,43 +222,49 @@ function itemFor(row, album) {
   };
 }
 
+// La ligne de la page d’album (ui.js, AlbumRow), avec ses cases dans le même ordre : index, titre et
+// sous-titre (l’artiste, ou « Absent de ta bibliothèque »), la place du cœur, la durée, le ⋯. Une case
+// vide prend la taille du bouton qu’elle remplace : une ligne absente a la hauteur et la gouttière
+// d’une ligne possédée. Pendant un téléchargement, l’anneau tient la place du cœur.
 function Row({ row, index, numbered, context, onPlay, onFetch, onLike, busy }) {
   const now = useStore(playerStore, (s) => ({ id: (s.queue[s.index] || {}).id, playing: s.playing }));
   const t = row.dz;
-  const isCurrent = row.own && now.id === row.own.id;
+  const own = row.present ? row.own : null;
+  const isCurrent = !!own && now.id === own.id;
   const n = t.track_position || index + 1;
   // Au survol, le numéro laisse la place au bouton lecture ; sur un titre absent, ce clic le
   // télécharge puis le joue, au lieu d’imposer une flèche de téléchargement.
   const lead = isCurrent
-    ? html`<span class=${'eq' + (now.playing ? '' : ' paused')} aria-hidden="true"><i></i><i></i><i></i></span>`
-    : html`<span class="n">${n}</span><span class="hover-play" aria-hidden="true"><${Icon} name="play" /></span>`;
-  const play = () => { if (row.own) onPlay(row.own); else onFetch(row); };
-  // Un titre présent est téléchargé, rien de plus : aimer est un geste à part, l'album aussi.
-  const sub = row.present
-    ? (row.own && row.own.liked
-        ? html`<span class="ok"><${Icon} name="check" /></span><span class="ellipsis">Dans tes titres aimés</span>`
-        : html`<span class="ellipsis">Téléchargé</span>`)
-    : html`<span class="ellipsis">${row.job ? (row.job.status === 'choice' ? 'À choisir dans Téléchargements' : 'En téléchargement') : row.artist}</span>`;
+    ? html`<${Icon} name=${now.playing ? 'pause' : 'play'} />`
+    : html`<span class="n">${n}</span>`;
+  const play = () => { if (own) onPlay(own); else onFetch(row); };
+  const sub = own ? row.artist
+    : row.job ? (row.job.status === 'choice' ? 'À choisir dans Téléchargements' : 'En téléchargement')
+    : busy ? 'En téléchargement' : 'Absent de ta bibliothèque';
+  const heart = own
+    ? (own.muted
+        ? html`<button class="icon-btn heart is-muted" aria-pressed="true" aria-label=${'Ne plus masquer ' + t.title}
+            onClick=${(e) => { e.stopPropagation(); setMuted(own, false); }}><${Icon} name="heart-off" /></button>`
+        : html`<button class=${'icon-btn heart' + (own.liked ? ' liked' : '')} aria-pressed=${own.liked ? 'true' : 'false'}
+            aria-label=${own.liked ? `Retirer ${t.title} de tes titres aimés` : `Aimer ${t.title}`}
+            onClick=${(e) => { e.stopPropagation(); onLike(row); }}><${Icon} name=${own.liked ? 'heart-fill' : 'heart'} /></button>`)
+    : row.present ? html`<span class="heart-slot"></span>`
+    : row.job || busy ? html`<span class="heart-slot ring-slot" role="status" aria-label=${`${t.title} en téléchargement`}><${Ring} size=${22} value=${row.job ? row.job.progress || 0 : 0} indeterminate=${!row.job || row.job.status !== 'downloading'} /></span>`
+    : html`<button class="icon-btn heart" aria-label=${`Aimer ${t.title} et le garder`} onClick=${(e) => { e.stopPropagation(); onLike(row); }}><${Icon} name="heart" /></button>`;
   const attrs = {
     role: 'button', tabindex: 0, onClick: play,
     onKeyDown: (e) => { if (e.key === 'Enter') play(); },
-    ...(row.own ? { onContextMenu: (e) => { e.preventDefault(); trackMenu(row.own, { context }); } } : {}),
+    ...(own ? { onContextMenu: (e) => { e.preventDefault(); trackMenu(own, { context }); } } : {}),
   };
-  return html`<div class=${`trow no-cover dz-row ${numbered ? '' : 'no-idx'} ${row.present ? 'own' : 'absent'} ${isCurrent ? 'playing' : ''}`} ...${attrs}>
-    ${numbered && html`<span class="idx">${lead}</span>`}
-    <div class="txt"><div class="t">${t.title}</div><div class="s">${sub}</div></div>
+  const cls = ['trow no-cover', numbered ? '' : 'no-idx', own ? '' : 'missing', isCurrent ? 'playing' : '', own && own.muted ? 'is-muted' : ''];
+  return html`<div class=${cls.filter(Boolean).join(' ')} ...${attrs}>
+    ${numbered && html`<span class="idx">${lead}<span class="hover-play" aria-hidden="true"><${Icon} name=${isCurrent && now.playing ? 'pause' : 'play'} /></span></span>`}
+    <div class="txt"><div class="t">${t.title}</div><div class="s"><span class="ellipsis">${sub}</span></div></div>
     <div class="end">
+      ${heart}
       <span class="dur">${fmtTime(t.duration)}</span>
-      ${row.present && row.own
-        ? [
-            html`<button class=${'icon-btn heart' + (row.own.liked ? ' liked' : '')} aria-pressed=${row.own.liked ? 'true' : 'false'}
-              aria-label=${row.own.liked ? `Retirer ${t.title} de tes titres aimés` : `Aimer ${t.title}`}
-              onClick=${(e) => { e.stopPropagation(); onLike(row); }}><${Icon} name=${row.own.liked ? 'heart-fill' : 'heart'} /></button>`,
-            html`<button aria-haspopup="menu" class="icon-btn more" aria-label=${`Options pour ${t.title}`} onClick=${(e) => { e.stopPropagation(); trackMenu(row.own, { context }); }}><${Icon} name="more" /></button>`,
-          ]
-        : row.present ? html`<span class="dz-slot"></span>`
-        : row.job || busy ? html`<span class="dz-slot" role="status" aria-label=${`${t.title} en téléchargement`}><${Ring} size=${22} value=${row.job ? row.job.progress || 0 : 0} indeterminate=${!row.job || row.job.status !== 'downloading'} /></span>`
-        : html`<button class="icon-btn heart" aria-label=${`Aimer ${t.title} et le garder`} onClick=${(e) => { e.stopPropagation(); onLike(row); }}><${Icon} name="heart" /></button>`}
+      ${own ? html`<button aria-haspopup="menu" class="icon-btn more" aria-label=${`Options pour ${t.title}`} onClick=${(e) => { e.stopPropagation(); trackMenu(own, { context }); }}><${Icon} name="more" /></button>`
+        : html`<span class="more-slot"></span>`}
     </div>
   </div>`;
 }

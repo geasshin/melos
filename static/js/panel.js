@@ -5,10 +5,11 @@
 // feuille des paroles ou la page de la file ; un album ou une playlist s’ouvrent en page.
 import { html, useState, useEffect, useRef } from './h.js';
 import { Icon } from './icons.js';
-import { ui, useStore, createStore, openSheet, toastError } from './store.js';
+import { ui, useStore, createStore, openSheet, toastError, bumpLibrary } from './store.js';
 import { playerStore } from './player.js';
 import * as player from './player.js';
-import { useApi, Cover, Artwork, ErrorNotice, RowArt, Loader, TrackRow, PlayButton, Ring } from './ui.js';
+import { useApi, Cover, Artwork, ErrorNotice, RowArt, Loader, TrackRow, PlayButton, AlbumRow } from './ui.js';
+import { keepTrack, waitForJob } from './views/deezer-album.js';
 import { link, navigate } from './router.js';
 import { fmtTime, fmtTotal, plural } from './fmt.js';
 import { addToPlaylist, trackMenu } from './actions.js';
@@ -550,35 +551,21 @@ function PlaylistPane({ id }) {
       <${Icon} name="plus" /><span>Déposer pour ajouter</span></div>`}`;
 }
 
-// Une ligne absente de la bibliothèque, dans le panneau : le clic la télécharge et la joue, comme sur
-// la page de l’album. Constatée introuvable, elle se grise et ne propose plus rien.
-function MissingRow({ row, onPlay }) {
-  const [busy, setBusy] = useState(false);
-  if (row.available === false) {
-    return html`<div class="trow no-cover missing unavailable">
-      <span class="idx">${row.position}</span>
-      <div class="txt"><div class="t">${row.title}</div><div class="s"><span class="ellipsis">Indisponible</span></div></div>
-      <div class="end"><span class="dur">${row.duration ? fmtTime(row.duration) : ''}</span><span class="more-slot"></span></div>
-    </div>`;
-  }
-  const run = async () => { if (busy) return; setBusy(true); await onPlay(row); setBusy(false); };
-  return html`<div class="trow no-cover missing" role="button" tabindex="0" onClick=${run} onKeyDown=${(e) => { if (e.key === 'Enter') run(); }}>
-    <span class="idx">${busy ? html`<${Ring} size=${15} indeterminate />` : html`<span class="n">${row.position}</span>`}
-      <span class="hover-play" aria-hidden="true"><${Icon} name="play" /></span></span>
-    <div class="txt"><div class="t">${row.title}</div><div class="s"><span class="ellipsis">${busy ? 'En téléchargement' : 'Absent de ta bibliothèque'}</span></div></div>
-    <div class="end"><span class="dur">${row.duration ? fmtTime(row.duration) : ''}</span><span class="more-slot"></span></div>
-  </div>`;
-}
-
+// L’album dans le panneau reprend la ligne de la page d’album (ui.js, AlbumRow) : mêmes cases, même
+// sous-titre, même hauteur. Une piste absente se joue d’un appui (téléchargée puis jouée) ou se garde
+// d’un cœur ; constatée introuvable, elle se grise.
 function AlbumPane({ id }) {
   const { data, error, loading, reload } = useApi(`/api/albums/${id}/tracklist`);
-  const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing }));
+  const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing, current: s.queue[s.index] || null }));
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${PaneError} error=${error} reload=${reload} what="Cet album" />`;
   const { album, rows } = data;
-  const present = rows.filter((r) => r.track).map((r) => r.track);
+  const present = rows.filter((r) => r.track && !r.away).map((r) => r.track);
   const context = { type: 'album', id: album.id, name: album.title };
   const isThis = ctx.c && ctx.c.type === 'album' && ctx.c.id === album.id;
+  const playTrack = (track) => {
+    player.playList(present, Math.max(0, present.findIndex((t) => t.id === track.id)), context, { chosen: true });
+  };
   const playMissing = async (row) => {
     try {
       await player.downloadAndPlay({
@@ -592,19 +579,23 @@ function AlbumPane({ id }) {
       if (/Version introuvable/.test(err.message || '')) reload();
     }
   };
-  let seen = -1;
+  const likeMissing = async (row) => {
+    try {
+      const job = await keepTrack({ title: row.title, artist: album.artist, album: album.title, duration: row.duration,
+        isrc: row.isrc || null, thumbnail_raw: album.cover_raw || null });
+      waitForJob(job.id).then(() => { bumpLibrary(); reload(); });
+      return true;
+    } catch (err) { toastError(err); return false; }
+  };
   return html`<div class="panel-scroll panel-page">
     <${PageHead} type="album" id=${album.id} name=${album.title}
       art=${html`<${Cover} src=${album.cover} title=${album.title} seed=${album.title} />`}
       meta=${[album.artist, album.year, plural(rows.length, 'titre', 'titres')].filter(Boolean).join(' · ')}
       playing=${isThis && ctx.playing} playLabel="Lire l’album"
       onPlay=${() => (isThis ? player.toggle() : present.length && player.playList(present, 0, context))} />
-    <div class="tracks">${rows.map((row) => {
-      if (!row.track) return html`<${MissingRow} key=${'m' + row.position + row.title} row=${row} onPlay=${playMissing} />`;
-      seen += 1;
-      return html`<${TrackRow} key=${'t' + row.track.id} track=${{ ...row.track, track_no: row.position }} list=${present} index=${seen}
-        context=${context} numbered showCover=${false} showAlbum=${false} noDrag=${true} />`;
-    })}</div>
+    <div class="tracks">${rows.map((row) => html`<${AlbumRow} key=${row.track ? 't' + row.track.id : 'm' + row.position + row.title}
+      row=${{ ...row, artist: album.artist }} context=${context} current=${ctx.current} playing=${isThis && ctx.playing}
+      onPlay=${playMissing} onPlayTrack=${playTrack} onLike=${likeMissing} />`)}</div>
   </div>`;
 }
 

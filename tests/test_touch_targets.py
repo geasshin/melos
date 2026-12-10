@@ -36,6 +36,8 @@ def zone_rule(text: str) -> tuple[list[str], str]:
 
 def test_every_button_gets_a_44px_touch_zone():
     selectors, body = zone_rule(CSS.read_text(encoding="utf-8"))
-    for needed in (".btn::before", ".icon-btn::before", ".nav-back::before", ".switch::before"):
+    # `.seg button` : les onglets de la Bibliothèque, 38 px de bouton dans une pilule de 44 (audit du
+    # 9 décembre 2026, constat 12 : les sondes à ±21 px tombaient sur la pilule).
+    for needed in (".btn::before", ".icon-btn::before", ".nav-back::before", ".switch::before", ".seg button::before"):
         assert needed in selectors, f"{needed} manque à la zone tactile de 44 px : {selectors}"
     assert re.search(r"width:\s*max\(100%,\s*44px\)", body) and re.search(r"height:\s*max\(100%,\s*44px\)", body), body
