@@ -240,8 +240,28 @@ def _metadata_version(path: Path) -> str | None:
     return None
 
 
+def _release_parts(version: str) -> tuple[int, ...] | None:
+    """Les nombres d’une version datée (« 2026.12.06 » → (2026, 12, 6)), ou None si ce n’en est pas une."""
+    match = re.fullmatch(r"v?(\d+(?:\.\d+)*)", str(version).strip())
+    if not match:
+        return None
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
+def _same_release(one: str | None, other: str | None) -> bool:
+    """Deux écritures de la même version sont la même version : PyPI écrit « 2026.12.6 » ce que le
+    paquet installé appelle « 2026.12.06 ». Comparer les chaînes faisait télécharger deux fois la
+    même release et réclamait une relance pour rien."""
+    if not one or not other:
+        return False
+    left, right = _release_parts(one), _release_parts(other)
+    if left is not None and right is not None:
+        return left == right
+    return str(one).strip() == str(other).strip()
+
+
 def _restart_required(installed: str | None, loaded: str | None) -> bool:
-    return bool(installed and installed != loaded)
+    return bool(installed and loaded and not _same_release(installed, loaded))
 
 
 # ---------------------------------------------------------------- yt-dlp update
@@ -273,9 +293,9 @@ def _run_update(app, state: dict[str, Any]) -> dict[str, Any]:
         version, url, digest = _pypi_release("yt-dlp")
         state["to_version"] = version
         current = state.get("from_version")
-        if current == version:
+        if _same_release(current, version):
             _update_companion(app)
-            return _finish(app, state, "done", f"yt-dlp est à jour ({version}).")
+            return _finish(app, state, "done", f"yt-dlp est à jour ({current}).")
         body = _wheel_bytes(url, digest)
         _install_wheel(app, "yt-dlp", body)
         note = _update_companion(app)

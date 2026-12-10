@@ -325,6 +325,40 @@ def test_ytdlp_update_already_current(app, monkeypatch):
     assert settings.get_settings(app)["ytdlp"]["restart_required"] is False
 
 
+def test_ytdlp_same_release_in_two_spellings_is_already_current(app, monkeypatch):
+    """Le cas mesuré : PyPI écrit « 2026.12.6 », le paquet déjà posé s'appelle « 2026.12.06 ».
+
+    Comparées comme des chaînes, ces deux écritures passaient pour deux versions : « Mettre à jour »
+    retéléchargeait 3 Mo et réécrivait pylib, puis le message du travail réclamait une relance pour
+    une release que le serveur exécutait déjà.
+    """
+    _seed_pylib(app, "2026.12.06")
+    wheel = _make_wheel("2026.12.06")
+    ejs_wheel = _make_wheel("1.0.0", "yt-dlp-ejs")
+    fake, served = _serve({"yt-dlp": ("2026.12.6", wheel),
+                           "yt-dlp-ejs": ("1.0.0", ejs_wheel)})
+    monkeypatch.setattr(settings, "_http", fake)
+    monkeypatch.setattr(settings, "ytdlp_version", lambda: "2026.12.06")
+
+    settings.start_ytdlp_update(app)
+    job = _wait_job(app)
+
+    assert job["status"] == "done"
+    assert job["message"] == "yt-dlp est à jour (2026.12.06)."
+    assert _wheel_url("yt-dlp", "2026.12.6") not in served
+    assert settings.installed_ytdlp_version(app) == "2026.12.06"
+    assert settings.get_settings(app)["ytdlp"]["restart_required"] is False
+
+
+def test_restart_required_compares_releases_not_strings():
+    """« 2026.12.6 » et « 2026.12.06 » sont la même release : pas de relance pour un zéro."""
+    assert settings._restart_required("2026.12.6", "2026.12.06") is False
+    assert settings._restart_required("2027.1.1", "2026.12.06") is True
+    assert settings._restart_required(None, "2026.12.06") is False
+    assert settings._restart_required("nightly", "nightly") is False
+    assert settings._restart_required("nightly", "2026.12.06") is True
+
+
 def test_auto_update_is_silent_and_never_raises(app, monkeypatch):
     app.config.network = False
     settings.auto_update_ytdlp(app)

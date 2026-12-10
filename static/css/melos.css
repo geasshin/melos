@@ -1061,4 +1061,35 @@ button.lyr-line { cursor: pointer; }
    Radar de sorties se retrouvait sous les quatre mix au lieu de les fermer. */
 @media (min-width: 900px) {
   .mixes { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+
+/* Corbeille à 402 px : l’échéance et le bouton passent sous le titre. Le texte garde la largeur
+   de la rangée (les deux colonnes fixes et la colonne du bouton ne le rognent plus), l’échéance
+   et « Récupérer » restent lisibles et leur cible tactile garde ses 44 × 44. Le bureau, large,
+   garde la rangée sur une ligne. */
+@media (max-width: 899px) {
+  .trash-row {
+    grid-template-columns: 48px 48px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "idx art txt txt"
+      ".   .   left recover";
+    row-gap: var(--s-3);
+  }
+  .trash-row .idx { grid-area: idx; }
+  .trash-row .art { grid-area: art; }
+  .trash-row .txt { grid-area: txt; }
+  .trash-row .trash-left { grid-area: left; align-self: center; }
+  .trash-row .trash-recover { grid-area: recover; justify-self: end; }
+}
+
+/* Choix d’une version : le nom tient sur deux lignes au lieu d’être coupé. La hauteur est bornée
+   à deux lignes, l’ellipse ne prend que ce qui dépasse encore. */
+.choice .txt { min-width: 0; }
+.choice .txt .t {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }

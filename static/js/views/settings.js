@@ -330,10 +330,48 @@ function ApplicationPage({ s, reload }) {
 }
 
 // ------------------------------------------------------------------ Avancé
+// La ligne yt-dlp : le titre dit ce que l’outil fait pour toi, le sous-titre dit l’état, et aucun
+// numéro de version ne s’écrit à l’écran (décision d’Aurélien, 10 décembre 2026 : la même version
+// s’affichait « 2026.12.06 » au titre et « 2026.12.6 » dans le message du travail terminé). La
+// relance ne se lit que dans `restart_required` : le message d’un travail terminé est un souvenir,
+// pas un ordre. Testé par tests/test_settings_ytdlp_line.py ; les marqueurs délimitent la fonction
+// que le test charge dans Node.
+// >8> ytdlp-line
+export function ytdlpLine(y = {}, verified = '', updated = '') {
+  const job = y.job || null;
+  const running = !!(job && job.status === 'running');
+  const title = 'Moteur de téléchargement';
+  const when = (rel) => (/^\d/.test(rel) ? `le ${rel}` : rel);
+  if (running) {
+    return { title, sub: 'Mise à jour en cours…', action: 'En cours…', restart: false, running: true };
+  }
+  if (y.restart_required) {
+    return { title, sub: 'Mise à jour installée, relance Melos pour l’utiliser.', action: 'Relancer Melos',
+      restart: true, running: false };
+  }
+  if (job && job.status === 'error' && job.message) {
+    return { title, sub: job.message, action: 'Mettre à jour', restart: false, running: false };
+  }
+  if (job && job.status === 'interrupted') {
+    return { title, sub: 'Mise à jour interrompue.', action: 'Mettre à jour', restart: false, running: false };
+  }
+  if (verified) {
+    return { title, sub: `À jour, vérifié ${when(verified)}.`, action: 'Mettre à jour', restart: false,
+      running: false };
+  }
+  if (updated) {
+    return { title, sub: `Mis à jour ${when(updated)}.`, action: 'Mettre à jour', restart: false, running: false };
+  }
+  return { title, sub: '', action: 'Mettre à jour', restart: false, running: false };
+}
+// <8< ytdlp-line
+
 function YtDlp({ y, reload }) {
   const act = useAction();
   const job = y.job;
-  const running = job && job.status === 'running';
+  const line = ytdlpLine(y, job && job.finished_at ? relDays(job.finished_at) : '',
+    y.last_update_at ? relDays(y.last_update_at) : '');
+  const running = line.running;
   useEffect(() => {
     if (!running) return undefined;
     const t = setInterval(reload, 1500);
@@ -341,14 +379,10 @@ function YtDlp({ y, reload }) {
   }, [running]);
   const update = () => act.run(async () => { await api.post('/api/settings/ytdlp/update'); reload(); });
   const restart = () => act.run(async () => { await api.post('/api/settings/restart'); toast('Melos redémarre…'); setTimeout(() => location.reload(), 4000); });
-  const sub = running ? 'Mise à jour en cours…'
-    : job && job.message ? job.message
-    : y.last_update_at ? `Mis à jour ${/^\d/.test(relDays(y.last_update_at)) ? 'le ' : ''}${relDays(y.last_update_at)}.`
-    : '';
-  return html`<${Row} title=${`yt-dlp ${y.version || ''}`} sub=${sub} error=${act.error}>
-    ${y.restart_required
-      ? html`<button class="btn btn-sm btn-primary" disabled=${act.busy} onClick=${restart}><${Icon} name="refresh" />Relancer Melos</button>`
-      : html`<button class="btn btn-sm btn-secondary" disabled=${act.busy || running} onClick=${update}><${BusyLabel} busy=${act.busy || running} idle="Mettre à jour" active="En cours…" /></button>`}
+  return html`<${Row} stack title=${line.title} sub=${line.sub} error=${act.error}>
+    ${line.restart
+      ? html`<button class="btn btn-sm btn-primary" disabled=${act.busy} onClick=${restart}><${Icon} name="refresh" />${line.action}</button>`
+      : html`<button class="btn btn-sm btn-secondary" disabled=${act.busy || running} onClick=${update}><${BusyLabel} busy=${act.busy || running} idle=${line.action} active="En cours…" /></button>`}
   </${Row}>`;
 }
 
@@ -371,7 +405,7 @@ function Index({ s }) {
     lecture: `Écoutes de passage gardées ${s.radar_days} jours`,
     reseau: s.lan_access ? 'Wi-Fi local ouvert' : 'Wi-Fi local fermé',
     application: html`Melos ${s.version}${upd && upd.available ? html` · <span class="set-new">${upd.latest} disponible</span>` : ''}`,
-    avance: `yt-dlp ${y.version || ''}${y.restart_required ? ' · relance nécessaire' : ''}`,
+    avance: y.restart_required ? 'Mise à jour installée, relance nécessaire' : 'Moteur de téléchargement',
   };
   return html`<${Group}>
     ${SECTIONS.map((sec) => html`<${LinkRow} key=${sec.key} href=${link('/reglages?s=' + sec.key)} title=${sec.title} sub=${summary[sec.key]} />`)}
