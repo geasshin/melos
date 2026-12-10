@@ -946,7 +946,8 @@ le titre, comme « absent de ta bibliothèque », avec un cœur vide qui le ram�
 trace dans la bibliothèque, c’est la vue catalogue qui fait son travail.
 
 **Une Corbeille, dans la barre latérale (décision du 10 décembre 2026).** Plutôt qu’une ligne en bas de
-la Bibliothèque, Aurélien veut une Corbeille, comme sur un ordinateur. Elle contient les titres dont le
+la Bibliothèque, Aurélien veut une Corbeille, comme sur un ordinateur, **placée entre Téléchargements
+et Réglages dans la barre latérale** (tranché le 10 décembre). Elle contient les titres dont le
 like a été retiré, quel que soit leur origine, et elle permet de les réhabiliter ou de vider la
 corbeille. C’est le seul endroit où un titre retiré se retrouve hors de son album.
 
