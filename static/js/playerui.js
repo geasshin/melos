@@ -284,6 +284,17 @@ function useCoverTone(src, seed, enabled) {
 //   sur la même grille, chacune sous une commande : paroles, file d’attente, cœur (sous le play),
 //   options, minuteur ; fond teinté par la pochette. Le volume n’existe que hors iPhone et iPad
 //   (fenêtre étroite d’un ordinateur) : il prend alors sa propre ligne, sous les actions.
+
+// ------------------------------------------------------------------ geste : changer de morceau
+// Le doigt posé sur la pochette ou le titre change de morceau : à gauche le suivant, à droite le
+// précédent, au relâchement seulement (rien ne bouge pendant le geste). L’axe le plus long tranche
+// entre ce balayage et la fermeture, vers le bas ; parti du curseur de la piste, le doigt ne fait
+// que déplacer la lecture, et posé sur une poignée de la file il ne fait rien. Les deux actions
+// sont celles des boutons Précédent et Suivant.
+const SWIPE_ZONE = '.np-art, .np-meta';
+const SWIPE_X = 60;
+const CLOSE_Y = 120;
+
 export function PlayerSheet() {
   const open = useStore(ui, (st) => st.playerOpen);
   const s = useStore(playerStore, sel);
@@ -293,6 +304,7 @@ export function PlayerSheet() {
   const phone = !wide;
   const tone = useCoverTone(t ? t.cover : null, t ? (t.album || t.artist) : null, open && phone && !!t);
   const startY = useRef(null);
+  const grab = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') ui.set({ playerOpen: false }); };
@@ -301,12 +313,35 @@ export function PlayerSheet() {
   }, [open]);
   const close = () => ui.set({ playerOpen: false });
   const goto = (path) => { close(); navigate(path); };
+  // Le geste se lit au relâchement : posé, on note d’où part le doigt ; levé, on tranche.
+  const touchStart = (e) => {
+    const t0 = e.touches[0];
+    const onGrip = e.target.closest('.grip');
+    startY.current = onGrip ? null : t0.clientY;
+    grab.current = !onGrip && e.target.closest(SWIPE_ZONE) ? { x: t0.clientX, y: t0.clientY } : null;
+  };
+  const touchEnd = (e) => {
+    const t0 = e.changedTouches[0];
+    const y0 = startY.current;
+    const g = grab.current;
+    startY.current = null;
+    grab.current = null;
+    if (g) {
+      const dx = t0.clientX - g.x;
+      const dy = t0.clientY - g.y;
+      if (Math.abs(dx) > SWIPE_X && Math.abs(dx) > Math.abs(dy)) {
+        if (dx < 0) player.next();
+        else player.prev();
+        return;
+      }
+    }
+    if (y0 !== null && t0.clientY - y0 > CLOSE_Y && e.currentTarget.scrollTop <= 0) close();
+  };
   const style = phone && tone ? { '--lead': lead || 'var(--ink)', '--np-tone': tone } : { '--lead': lead || 'var(--ink)' };
   const ctxName = s.context && s.context.name;
   const more = t && html`<button aria-haspopup="menu" class="icon-btn" onClick=${() => actions.trackMenu(t)} aria-label="Options du morceau"><${Icon} name="more" /></button>`;
   return html`<div class=${'sheet-player' + (open ? ' open' : '')} style=${style} aria-hidden=${open ? 'false' : 'true'}
-      onTouchStart=${(e) => { startY.current = e.target.closest('.grip') ? null : e.touches[0].clientY; }}
-      onTouchEnd=${(e) => { if (startY.current !== null && e.changedTouches[0].clientY - startY.current > 120 && e.currentTarget.scrollTop <= 0) close(); startY.current = null; }}>
+      onTouchStart=${touchStart} onTouchEnd=${touchEnd}>
     <div class="tint"></div>
     ${open && t && html`<div class="np">
       <div class="np-top">

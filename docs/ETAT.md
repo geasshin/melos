@@ -171,7 +171,7 @@ Chaque ligne a sa preuve ; « vérifié par l’orchestrateur » veut dire que l
 | G8b | Le bloc des titres aimés ne cite plus de titres (publié en 0.4.7) | Chiffre plus grand, quatre pochettes et « titres likés › » alignés sur le bouton de lecture ; mesuré à 1 280, 1 440 et 1 920 px, iPhone sans la ligne de titres |
 | D11c | La Découverte donne 70 % aux artistes inconnus (publié en 0.4.7) | Deux titres au plus par inconnu ; 30 % d’artistes connus (tous les aimés, pas les cinq d’affinité), trois à cinq titres à tour de rôle ; rangs tirés ; sept mutations vues rouges |
 
-## Le retrait d’un titre et sa Corbeille (10 décembre 2026, branche `lot/serveur`, non publié)
+## Le retrait d’un titre et sa Corbeille (10 décembre 2026, fusionné)
 
 **Un seul état : aimé ou pas.** Retirer le like sort le titre de la bibliothèque, des quatre mix, de la
 recherche et des playlists. Il ne perd ni sa ligne, ni son fichier, ni ses écoutes : il part dans une
@@ -350,7 +350,7 @@ Preuves : dans le navigateur, un Mac simulé affiche « 0.4.17 · disponible · 
 iPhone simulé « 0.4.17 · t’attend sur le Mac · Plus tard » ; « Plus tard » fait disparaître l’avis et il
 ne revient pas après rechargement ; aucune erreur JavaScript. La capture de la barre est lue.
 
-## L’accueil par type, et le panneau qu’on ouvre en glissant (10 décembre 2026, branche `lot/accueil`, non fusionné)
+## L’accueil par type, et le panneau qu’on ouvre en glissant (10 décembre 2026, fusionné et publié en 0.4.17)
 
 Ce qui a changé à l’écran :
 
@@ -444,6 +444,27 @@ déclaration par taille (180 et 512) vers la vraie icône, et `scripts/render_ic
 les autres. Preuves : SHA-256 égaux entre `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png`
 et `/icons/apple-touch-icon.png` ; coins au vert du logo `rgb(30, 215, 96)` ; suite complète verte.
 
+## Le balayage du lecteur plein écran (10 décembre 2026)
+
+Dans la feuille du lecteur, un doigt posé sur la pochette ou sur le titre passe au morceau suivant
+s’il part vers la gauche, au précédent s’il part vers la droite : plus de 60 px, et l’action tombe
+au relâchement, jamais pendant le geste. Le balayage appelle `player.next()` et `player.prev()`, les
+mêmes fonctions que les boutons, qui n’ont pas bougé ; vers la droite, le bouton Précédent relance
+donc le titre au delà de 3 s, comme avant. L’axe le plus long tranche entre les deux gestes : un
+mouvement surtout vertical ferme toujours la feuille (plus de 120 px vers le bas, vue en haut), et un
+geste parti du curseur de la piste ne déplace que la lecture, la piste gardant son `touch-action: none`.
+Rien ne s’affiche pour l’annoncer.
+
+Mesuré par `scripts/qa_flow_swipe.js` (CDP `Input.dispatchTouchEvent`, `touchStart`, douze
+`touchMove`, `touchEnd`, contexte 390 × 844 `hasTouch` et `isMobile`) sur la bibliothèque de
+`scripts/qa_library.py`, album 1 : Atlas → Méridien à gauche, titre inchangé pendant le geste, flux
+`/api/stream/2`, feuille restée ouverte, adresse `#/album/1` inchangée ; Méridien → Atlas à droite ;
+44 px sans effet ; glissé de 0,2 à 0,8 sur le curseur, la lecture passe à 26,9 s pour 26,4 s
+attendues, même titre ; 180 px vers le bas, la feuille se ferme. Deux mutations vues rouges :
+l’appel à `player.next()` retiré (le titre ne change plus), et l’action déplacée dans `touchMove`
+(le titre changeait pendant le geste). Restent non observés : le doigt sur l’iPhone lui-même, et le
+balayage parti du bord gauche de l’écran, que Safari garde pour son propre retour.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.
@@ -518,7 +539,7 @@ Preuves : `tests/test_header_surtitle.py` et `tests/test_touch_targets.py` (une 
 
 Pas appliqué : les pages larges (G6) attendent un choix entre trois directions montrées en planches (`docs/captures/r5/g6/`). À voir sur l’iPhone réel : la cible de 44 px des boutons se mesure ici par `elementFromPoint` dans WebKit émulé, pas au doigt.
 
-## Une ligne de titre se glisse vers le panneau, depuis toutes les listes (10 décembre 2026, branche `lot/glisser`, non fusionné)
+## Une ligne de titre se glisse vers le panneau, depuis toutes les listes (10 décembre 2026, fusionné)
 
 Le glisser d’une ligne de titre porte désormais deux types de données dans le même geste :
 `application/x-melos-track` (dépôt dans une playlist, inchangé) et `application/x-melos-page` (le
