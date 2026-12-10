@@ -1032,3 +1032,17 @@ button.lyr-line { cursor: pointer; }
   .seg button { height: 38px; }
   .sort-btn { height: 44px; min-width: 44px; justify-content: center; }
 }
+
+/* La Corbeille : une rangée de titre sans lecture, son échéance, et le cœur qui le ramène. */
+.trash-row { grid-template-columns: 48px 48px minmax(0, 1fr) auto auto; }
+.trash-row .idx { display: grid; place-items: center; color: var(--ink-2); }
+.trash-row .idx svg { width: 16px; height: 16px; }
+.trash-row .art { display: block; }
+.trash-row .art img { width: 48px; height: 48px; object-fit: cover; border-radius: var(--r-sm); }
+.trash-row .art-ph { display: grid; place-items: center; width: 48px; height: 48px;
+  border-radius: var(--r-sm); background: var(--bg-2); color: var(--ink-2); }
+.trash-row .art-ph svg { width: 18px; height: 18px; }
+.trash-left { font: var(--t-sm)/1 var(--ui); white-space: nowrap; }
+.trash-recover { display: inline-flex; align-items: center; gap: var(--s-1); white-space: nowrap; }
+.trash-recover svg { width: 15px; height: 15px; }
+.trash-foot { display: flex; justify-content: flex-end; padding-top: var(--s-3); }

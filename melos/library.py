@@ -1146,6 +1146,12 @@ def album_tracklist(app, album_id: int) -> dict[str, Any]:
             conn, "t.album_id = ? AND t.removed_at IS NULL", [int(album_id)],
             "COALESCE(t.disc_no, 0) ASC, COALESCE(t.track_no, 0) ASC, melos_key(t.title) ASC, t.id ASC",
             music_dir=app.music_dir())
+        # Les pistes retirées de cet album : sans la fiche publiée, c'est tout ce qui reste pour les
+        # montrer « absentes de ta bibliothèque » plutôt que de faire rétrécir l'album en silence.
+        removed = models.query_tracks(
+            conn, "t.album_id = ? AND t.removed_at IS NOT NULL", [int(album_id)],
+            "COALESCE(t.disc_no, 0) ASC, COALESCE(t.track_no, 0) ASC, melos_key(t.title) ASC, t.id ASC",
+            music_dir=app.music_dir())
 
     data = None
     client = getattr(app, "deezer", None)
@@ -1214,6 +1220,14 @@ def album_tracklist(app, album_id: int) -> dict[str, Any]:
                          "title": track["title"], "duration": track.get("duration"),
                          "deezer_id": track.get("deezer_id"), "isrc": track.get("isrc"),
                          "track": track, "liked": bool(track.get("liked"))})
+        for track in removed:
+            rows.append({"position": track.get("track_no") or (len(rows) + 1),
+                         "disc": track.get("disc_no") or 1,
+                         "title": track["title"], "duration": track.get("duration"),
+                         "deezer_id": track.get("deezer_id"), "isrc": track.get("isrc"),
+                         "track": None, "liked": False, "removed": True,
+                         "artist": track.get("artist"), "cover": track.get("cover")})
+        rows.sort(key=lambda r: (r["disc"] or 1, r["position"] or 0))
 
     with app.db() as conn:
         for row in rows:

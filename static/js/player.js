@@ -341,6 +341,19 @@ export function patchTrack(id, patch) {
   const fix = (list) => list && list.map((t) => (t.id === id ? { ...t, ...patch } : t));
   set({ queue: fix(s.queue), original: fix(s.original) });
 }
+// Un titre qui vient d'être retiré de la bibliothèque sort de la file, mais s'il est en cours de
+// lecture il finit son morceau : la file ne doit pas le rejouer ensuite. Le prochain titre prend sa
+// place sans que l'index se décale.
+export function forgetFromQueue(id) {
+  const s = st();
+  const cur = current();
+  const strip = (list) => list && list.filter((t) => t.id !== id);
+  if (cur && cur.id === id) { set({ original: strip(s.original) }); return; }
+  const idx = s.queue.findIndex((t) => t.id === id);
+  if (idx < 0) { set({ original: strip(s.original) }); return; }
+  const queue = s.queue.filter((t) => t.id !== id);
+  set({ queue, original: strip(s.original), index: idx < s.index ? s.index - 1 : s.index });
+}
 export function dropTrack(id) {
   const s = st();
   const cur = current();

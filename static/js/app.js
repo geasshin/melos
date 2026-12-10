@@ -1,7 +1,7 @@
 // Coque de l’app : navigation (barre latérale sur Mac, onglets sur iPhone), vues, lecteur, feuilles, toasts.
 import { html, render, useState, useEffect } from './h.js';
 import { Icon } from './icons.js';
-import { HistoryArrows, NavBar } from './ui.js';
+import { HistoryArrows, NavBar, useApi } from './ui.js';
 import { api, connection, OFFLINE_MESSAGE } from './api.js';
 import { ui, useStore, bumpLibrary, toast, dismissToast } from './store.js';
 import { isJobNotice, showJobNotice } from './jobs.js';
@@ -33,6 +33,7 @@ import { HistoryView } from './views/history.js';
 import { BackupView } from './views/backup.js';
 import { FilesView } from './views/files.js';
 import { DeviceView } from './views/device.js';
+import { TrashView } from './views/trash.js';
 
 // Feuille des écrans ajoutés au cinquième lot, chargée ici pour laisser index.html et melos.css intacts.
 if (!document.querySelector('link[href="/css/views-extra.css"]')) {
@@ -46,7 +47,7 @@ const VIEWS = {
   home: HomeView, search: SearchView, library: LibraryView, album: AlbumView, deezerAlbum: DeezerAlbumView, artist: ArtistView,
   playlist: PlaylistView, mix: MixView, customMix: CustomMixView, radar: RadarView, downloads: DownloadsView,
   settings: SettingsView, spotify: SpotifyView, queue: QueueView,
-  history: HistoryView, backup: BackupView, files: FilesView, device: DeviceView,
+  history: HistoryView, backup: BackupView, files: FilesView, device: DeviceView, trash: TrashView,
 };
 
 const TABS = [
@@ -70,6 +71,8 @@ function NavItem({ path, icon, iconOn, label, current, count }) {
 }
 
 function Sidebar({ route }) {
+  // Le compte de la Corbeille : une requête légère, relue quand la bibliothèque change.
+  const trash = useApi('/api/trash');
   const playlists = useStore(ui, (s) => s.playlists);
   const dl = useStore(ui, (s) => s.downloads);
   const ctx = useStore(playerStore, (s) => s.context);
@@ -126,6 +129,7 @@ function Sidebar({ route }) {
     </div>
     <div class="foot">
       <${NavItem} path="/telechargements" icon="inbox" label="Téléchargements" current=${is('downloads')} count=${(dl.active || 0) + (dl.choice || 0)} />
+      <${NavItem} path="/corbeille" icon="trash" label="Corbeille" current=${is('trash')} count=${(trash.data && trash.data.count) || 0} />
       <${NavItem} path="/reglages" icon="settings" label="Réglages" current=${is('settings', 'backup', 'files')} />
     </div>
   </aside>`;
