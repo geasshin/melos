@@ -996,18 +996,16 @@ page album a été refaite. Elle garde le sous-titre « Dans tes titres aimés �
 colonnes inverse et ses rangées qui sautent de 44 px. Elle s’aligne sur la page album : même ordre,
 même sous-titre, et les éléments d’un autre temps disparaissent.
 
-**Restant de l’audit, sans décision, à corriger ensemble** (mesuré, non corrigé) : la file commune qui
-n’est pas commune quand la fenêtre du Mac reste ouverte ; un album ou une playlist mis sur l’iPhone qui
-ne suit pas ses changements ; la ligne de `#/disque` et la liste d’album du panneau, qui n’ont pas le
-gabarit de la page album ; « Corriger les informations » qui ne met pas la barre de lecture à jour ;
-supprimer l’album en cours qui laisse ses titres dans la file ; le bouton « Lire » d’une fiche artiste
-qui ne devient pas « Pause » ; la recherche sans résultat qui affiche dix tubes sans rapport ; l’état
-vide du Radar dans une playlist qui parle encore de « suivre » ; les conseils préventifs de Réglages ›
-État des fichiers affichés alors que rien ne manque ; le message hors ligne écrit deux fois ; le titre
-« Téléchargements » coupé au milieu d’un mot sur iPhone ; les onglets de la Bibliothèque à 38 px au
-lieu des 44 promis ; les entrées de menu « Aller à l’album » sur la page de cet album ; le menu d’un
-titre qui propose deux fois le même cœur ; la colonne album du mix Découverte sur Mac ; et `DESIGN.md`
-qui décrit encore trois onglets et un import en barre latérale.
+**Fait le 10 décembre 2026, sur `main`, pas publié** (commit `64e53c5`, fusion `e98c435`) : la ligne
+d’album est devenue `AlbumRow` dans `ui.js`, et la page album, la fiche catalogue et l’album du panneau
+du Mac la partagent. Mesuré : page album et fiche catalogue identiques (iPhone 60 px de haut, cœur
+264–304, durée 308–342, ⋯ 346–386 ; Mac 56 px), panneau aligné sur ses sept lignes, zéro écart de
+géométrie sur la page album, 58 captures sans débordement, 1 450 tests. Le reste de l’audit a suivi
+dans la même nuit, `docs/ETAT.md` porte les preuves.
+
+**Restant de l’audit, sans décision, à corriger ensemble** : la file commune qui n’est pas commune
+quand la fenêtre du Mac reste ouverte ; et un album ou une playlist mis sur l’iPhone qui ne suit pas
+ses changements. Les deux demandent deux appareils réels et attendent leur fenêtre.
 
 
 **Décision du 9 décembre 2026 : masquer un titre, depuis son album seulement.** Aurélien voulait

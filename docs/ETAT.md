@@ -238,6 +238,35 @@ masqué, Lire puis Pause puis Lire, file vidée après suppression de l’album,
 bandeau seul serveur coupé) ; 58 captures sans débordement ni erreur JavaScript ; suite à
 **1 447 tests**.
 
+## Une seule grammaire de liste de titres (10 décembre 2026, sur `main`, non publié)
+
+La ligne d’album est devenue `AlbumRow` dans `ui.js`, et **trois écrans la partagent** : la page d’un
+album, la fiche catalogue d’un album qu’on ne possède pas (`#/disque`), et l’album ouvert dans le
+panneau du Mac. Même ordre (cœur, durée, ⋯), même sous-titre, mêmes cases vides qui gardent la largeur
+du bouton qu’elles remplacent.
+
+- La fiche catalogue perd « Dans tes titres aimés » et sa coche : le cœur plein dit déjà que le titre
+  est dans la bibliothèque. Un titre absent dit « Absent de ta bibliothèque ».
+- Le panneau du Mac affiche un titre masqué comme masqué, au lieu de l’ignorer.
+- **Mix avec découvertes** : le cœur d’une découverte passe avant la durée et sa case ⋯ reste vide ;
+  les titres de la bibliothèque ont une case vide à la place du cœur, pour que tout s’aligne. La
+  colonne album ne répète plus le titre quand l’album porte son nom.
+- **« Brouillard » réapparaît** pour « Brouillard sur la Garonne », que l’ancienne règle de troncature
+  masquait entièrement.
+- **Téléchargements sur iPhone** : le titre tient sur une ligne (370 px au lieu de 206) et « Effacer
+  les terminés » passe dessous ; la taille du titre ne change pas, le Mac est identique.
+- **Onglets de la Bibliothèque** : le dessin ne bouge pas, mais chaque onglet répond au doigt sur
+  44 px de haut (pilule de 44, boutons de 38, zone invisible sur toute la hauteur).
+
+Mesures relevées dans la page : iPhone, rangées de 60 px, cœur de 264 à 304, durée de 308 à 342, ⋯ de
+346 à 386 ; Mac, rangées de 56 px, cœur à 1286, durée à 1330, ⋯ à 1368. Page album identique au pixel
+avant et après ; 58 captures sans débordement ni erreur JavaScript ; **1 450 tests**, dont
+`tests/test_row_grammar.py` qui vérifie l’ordre cœur, durée, ⋯ dans tout le client.
+
+Reste ouvert, et assumé : dans le panneau du Mac, la place du cœur laisse 149 px au texte au lieu de
+193, et « Absent de ta bibliothèque » s’y coupe. La Bibliothèque, les playlists et la recherche n’ont
+pas de colonne cœur, seulement durée et ⋯ : leur en ajouter une serait une décision produit.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.
