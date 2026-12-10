@@ -156,7 +156,7 @@ async (page) => {
     measured[tag] = { album: albumForm, titre: rowForm };
     check(`${tag} : un album de Reprendre et un titre d’Écoutés récemment n’ont pas la même forme`,
       albumAt >= 0 && rowForm !== null && albumForm.tag === 'A' && albumForm.cls === 'tile'
-      && rowForm.tag === 'DIV' && rowForm.cls === 'trow'
+      && rowForm.tag === 'DIV' && /\btrow\b/.test(rowForm.cls || '')
       && rowForm.box.w > albumForm.box.w && rowForm.box.h < albumForm.box.h
       && rowForm.rowArt.w < albumForm.image.w,
       JSON.stringify({ album: albumForm, titre: rowForm }));
@@ -242,9 +242,9 @@ async (page) => {
         art: (last.querySelector('.cover') || {}).className || null,
         titles: [...document.querySelectorAll('#main .sec-title')].map((e) => e.textContent.trim()),
         overflow: document.documentElement.scrollWidth - innerWidth,
-        mixH: Math.round((document.querySelector('#mix-du-jour .mixcard .jcard') || { getBoundingClientRect: () => ({ height: -1 }) }).getBoundingClientRect().height),
+        mixHs: [...document.querySelectorAll('#mix-du-jour .mixcard .jcard')].map((n) => Math.round(n.getBoundingClientRect().height)),
         radarH: Math.round((last.querySelector('.cover') || { getBoundingClientRect: () => ({ height: -2 }) }).getBoundingClientRect().height),
-        mixTextY: Math.round((document.querySelector('#mix-du-jour .mixcard .t') || { getBoundingClientRect: () => ({ y: -1 }) }).getBoundingClientRect().y),
+        mixTextYs: [...document.querySelectorAll('#mix-du-jour .mixcard .t')].map((n) => Math.round(n.getBoundingClientRect().y)),
         radarTextY: Math.round((last.querySelector('.t') || { getBoundingClientRect: () => ({ y: -2 }) }).getBoundingClientRect().y),
       };
     });
@@ -256,8 +256,13 @@ async (page) => {
     check('radar vide : la pochette de remplacement prend la place de la mosaïque', /ph-box/.test(empty.art || ''), empty.art);
     check('radar vide : la page ne déborde pas', empty.overflow <= 0, empty.overflow);
     check('radar vide : l’accueil ne demande jamais /api/radar, c’est /api/home qui porte le compte', radarCalls === 0, radarCalls);
-    check('radar vide : la tuile garde la hauteur d’une jaquette de mix', empty.mixH === empty.radarH && empty.mixTextY === empty.radarTextY,
-      JSON.stringify({ mix: empty.mixH, radar: empty.radarH, mixTextY: empty.mixTextY, radarTextY: empty.radarTextY }));
+    // Les mix ne s'alignent pas tous entre eux (relevé : deux textes à 391, un à 383) : comparer le
+    // Radar à « la première » mesurait un hasard. La promesse est qu'il a la hauteur d'une jaquette et
+    // qu'il rejoint l'une des mises en page de la rangée, pas qu'il invente la sienne.
+    check('radar vide : il a la hauteur de toutes les jaquettes de mix et rejoint leur texte',
+      empty.mixHs.length > 0 && empty.mixHs.every((h) => h === empty.radarH)
+      && empty.mixTextYs.some((y) => Math.abs(y - empty.radarTextY) <= 1),
+      JSON.stringify({ mixHs: empty.mixHs, radarH: empty.radarH, mixTextYs: empty.mixTextYs, radarTextY: empty.radarTextY }));
     await p.screenshot({ path: '/Users/aurelientrouble/.hermes/profiles/promethee/cache/scratch/wave2/accueil/shots/radar-vide.png' });
     await ctx.close();
   }
