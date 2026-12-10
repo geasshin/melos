@@ -1,3 +1,17 @@
+/* Avis de version dans la barre latérale : une ligne, deux gestes, rien d'autre. */
+.side-update { display: grid; gap: var(--s-2); margin: 0 0 var(--s-4); padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-2); }
+.side-update-text { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.side-update-version { color: var(--ink); font: 600 var(--t-sm)/1.2 var(--ui); }
+.side-update-what { color: var(--ink-3); font: var(--t-sm)/1.2 var(--ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-update-acts { display: flex; gap: var(--s-3); align-items: center; }
+.side-update-go { height: 30px; padding: 0 10px; border-radius: var(--r-2); border: 0; cursor: pointer;
+  background: var(--ink); color: var(--bg); font: 600 var(--t-sm)/1 var(--ui); }
+.side-update-go[disabled] { opacity: .6; cursor: default; }
+.side-update-later { height: 30px; padding: 0 6px; border: 0; background: none; cursor: pointer;
+  color: var(--ink-3); font: var(--t-sm)/1 var(--ui); }
+.side-update-later:hover { color: var(--ink); }
+
 /* Melos · écrans du cinquième lot : historique, sauvegarde, état des fichiers.
    Chargée par app.js après melos.css. Aucune valeur propre : tout vient des jetons (DESIGN.md). */
 

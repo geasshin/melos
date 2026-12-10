@@ -335,6 +335,21 @@ Sur l’écran verrouillé, les boutons de saut de ±10 s sont ceux d’iOS, pas
 précédent, suivant, lecture, pause et arrêt, et iOS n’affiche que lecture, pause et les sauts. Précédent
 et suivant n’existent pas pour une application web, quelle que soit la PWA.
 
+## Un avis de version dans la barre latérale (commité le 10 décembre, pas encore publié)
+
+Le contrôle des mises à jour existait, mais rien ne le disait hors de Réglages › Version. La barre
+latérale porte maintenant, au-dessus de Téléchargements, un avis d’une ligne quand une version est
+publiée : le numéro, « Installer » sur le Mac et « Plus tard » partout. Sur le téléphone, l’avis informe
+seulement (« t’attend sur le Mac ») : la mise à jour est celle du Mac, et un bouton sans effet ne s’y
+affiche pas. « Plus tard » retient la version écartée, elle ne revient pas à chaque écran.
+
+Le contrôle tourne une fois par jour par le planificateur quand `auto_update_check` est ouvert, donc
+l’avis apparaît dans la journée qui suit une publication, sans geste.
+
+Preuves : dans le navigateur, un Mac simulé affiche « 0.4.17 · disponible · Installer · Plus tard » et un
+iPhone simulé « 0.4.17 · t’attend sur le Mac · Plus tard » ; « Plus tard » fait disparaître l’avis et il
+ne revient pas après rechargement ; aucune erreur JavaScript. La capture de la barre est lue.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.

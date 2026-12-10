@@ -70,6 +70,40 @@ function NavItem({ path, icon, iconOn, label, current, count }) {
     <${Icon} name=${current && iconOn ? iconOn : icon} /><span>${label}</span>${count ? html`<span class="count">${count}</span>` : html`<span></span>`}</a>`;
 }
 
+// Une version plus récente est publiée : on le dit une fois, discrètement, dans la barre latérale.
+// Sur le Mac, le bouton installe ; sur le téléphone, la mise à jour est celle du Mac, alors l'avis
+// informe seulement. « Plus tard » le range pour cette version, sans le faire revenir à chaque écran.
+function UpdateNotice() {
+  const upd = useApi('/api/update');
+  const [seen, setSeen] = useState(() => { try { return localStorage.getItem('updateSeen') || ''; } catch { return ''; } });
+  const [busy, setBusy] = useState(false);
+  const data = upd.data || {};
+  const latest = data.latest || '';
+  if (!data.available || !latest || seen === latest) return null;
+  const installable = !!window.melosNative;
+  const later = () => { setSeen(latest); try { localStorage.setItem('updateSeen', latest); } catch { /* stockage plein */ } };
+  const install = async () => {
+    setBusy(true);
+    try {
+      await api.post('/api/update/install');
+      toast('Mise à jour installée, relance Melos');
+      later();
+    } catch (err) {
+      toast(err && err.message ? err.message : 'Mise à jour impossible', { kind: 'error' });
+    } finally { setBusy(false); }
+  };
+  return html`<div class="side-update">
+    <div class="side-update-text">
+      <span class="side-update-version">${latest}</span>
+      <span class="side-update-what">${installable ? 'disponible' : 't’attend sur le Mac'}</span>
+    </div>
+    <div class="side-update-acts">
+      ${installable && html`<button class="side-update-go" disabled=${busy} onClick=${install}>${busy ? 'Installation…' : 'Installer'}</button>`}
+      <button class="side-update-later" onClick=${later}>Plus tard</button>
+    </div>
+  </div>`;
+}
+
 function Sidebar({ route }) {
   // Le compte de la Corbeille : une requête légère, relue quand la bibliothèque change.
   const trash = useApi('/api/trash');
@@ -128,6 +162,7 @@ function Sidebar({ route }) {
       ${!playlists.some((p) => p.kind === 'user') && html`<p class="muted side-empty">Aucune playlist pour l’instant.</p>`}
     </div>
     <div class="foot">
+      <${UpdateNotice} />
       <${NavItem} path="/telechargements" icon="inbox" label="Téléchargements" current=${is('downloads')} count=${(dl.active || 0) + (dl.choice || 0)} />
       <${NavItem} path="/corbeille" icon="trash" label="Corbeille" current=${is('trash')} count=${(trash.data && trash.data.count) || 0} />
       <${NavItem} path="/reglages" icon="settings" label="Réglages" current=${is('settings', 'backup', 'files')} />
