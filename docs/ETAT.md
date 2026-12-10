@@ -201,6 +201,24 @@ fichier importé, réimport, réserves des mix, repli du quotidien, et le retrai
 sans débordement ni erreur JavaScript ; parcours dans le navigateur : retirer, retrouver dans la
 Corbeille, récupérer, vérifier le retour dans la bibliothèque.
 
+## Les textes et la recherche de catalogue (10 décembre 2026, sur `main`, non publié)
+
+- **L’état vide du Radar** dit le geste réel, « Aime un artiste depuis sa page. », la même phrase que
+  `#/radar` : il parlait encore de « suivre », un bouton qui n’existe plus depuis le 9 décembre. Le
+  test refuse l’ancienne phrase par un motif.
+- **Réglages › État des fichiers** ne montre plus ses deux conseils quand il n’y a rien à signaler.
+- `DESIGN.md` décrit les quatre onglets et la barre latérale réelle.
+- **La recherche de catalogue ne rend plus de voisins sans rapport.** Un candidat qui ne partage aucun
+  mot avec la requête, son titre, son artiste ou son album, ne sort pas : « zzzqqq » ne renvoie plus
+  Mariah Carey, « brume » trouve Brume Électrique, « lisiere » trouve « Lisière », « Homework » trouve
+  les titres de l’album.
+
+Deux limites écrites : une faute de frappe (« atllas ») ne partage aucun mot et ne trouve donc rien,
+la tolérer demanderait un signal flou dans le score ; et « zzzqqq » sur le vrai catalogue rend deux
+envois qui portent littéralement ce nom, pas zéro.
+
+Preuves : test du plancher et test de l’album, deux mutations vues rouges, suite à **1 447 tests**.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.
