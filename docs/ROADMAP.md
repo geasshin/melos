@@ -449,6 +449,14 @@ l’histoire ; plusieurs de leurs lignes ont été marquées faites depuis. Ce q
 - Les vérifications qui ne se font qu’avec Aurélien : la place accordée sur l’iPhone (R7), une
   installation de version depuis Réglages › Version (R8), un glisser réel depuis le Finder.
 
+**Trois « reste » des tableaux sont périmés, vérifiés dans le code le 10 décembre 2026.** A6 garde son
+sélecteur (`views/files.js` : « Retrouver le fichier » et « Ce dossier a été renommé ») ; A9 a son
+bouton dans Réglages (`views/settings.js` : « Réparer le serveur ») ; A12 a sa feuille au niveau de
+l’album (`sheets.js`, entrée du menu d’un album) ; A13 est écrit dans Réglages › Lecture (« Ta file
+d’attente est la même sur tous tes appareils »). Restent vrais : la poignée de glisser absente des
+lignes d’album (H2), le bouton qui ouvrirait le panneau sans glisser (H4b), et la note de fin de
+téléchargement refusée hors `/Applications` (E2).
+
 Le §5 garde le détail de chaque point ; cette section dit ce qui est fait, ce qui reste, et dans quel
 ordre. Taille : **S** une séance courte, **M** une grosse séance, **L** un chantier à découper.
 
