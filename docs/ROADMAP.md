@@ -442,10 +442,9 @@ abonnement.
 
 ## 9. Ce qui reste, état au 7 décembre 2026 (0.3.15)
 
-**État au 10 décembre 2026, version 0.4.16.** Les tableaux ci-dessous datent du 7 décembre et gardent
+**État au 10 décembre 2026, après l’accueil par type (0.4.17).** Les tableaux ci-dessous datent du 7 décembre et gardent
 l’histoire ; plusieurs de leurs lignes ont été marquées faites depuis. Ce qui reste vraiment ouvert :
 
-- **H4b**, le panneau de droite qui s’ouvre au glisser d’une carte (Mac). Rien de fait.
 - **D12**, le récap annuel façon Wrapped. Demandé « beaucoup plus loin », pas une priorité.
 - Les vérifications qui ne se font qu’avec Aurélien : la place accordée sur l’iPhone (R7), une
   installation de version depuis Réglages › Version (R8), un glisser réel depuis le Finder.
