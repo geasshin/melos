@@ -206,9 +206,12 @@ async (page) => {
     const rightClick = async (sel) => {
       await home(p);
       await p.locator(sel).first().scrollIntoViewIfNeeded();
+      // Le défilement de la page est doux : sans cette pause, la boîte est mesurée pendant qu'elle
+      // bouge et le clic tombe à côté. Et le centre se prend en hauteur comme en largeur.
+      await p.waitForTimeout(350);
       const box = await p.locator(sel).first().boundingBox({ timeout: 5000 });
-      await p.mouse.click(box.x + box.width / 2, box.y + box.width / 2, { button: 'right' });
-      await p.waitForTimeout(400);
+      await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
+      await p.waitForTimeout(450);
       const items = await p.evaluate(() => [...document.querySelectorAll(':is(.pop, .sheet) .menu :is(button, a)')].map((b) => b.textContent.trim()));
       return items;
     };
