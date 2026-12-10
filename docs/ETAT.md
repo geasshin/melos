@@ -567,3 +567,22 @@ Limites : les lignes de la file d’attente (`.queue-list`) gardent leur réordo
 ne se glissent pas vers le panneau ; les lignes d’une tracklist d’album (`AlbumRow`) ne sont pas des
 `TrackRow` et ne portent pas le geste. Rien mesuré sur l’iPhone réel : à 402 px aucune ligne ne
 s’arme, ce qui était déjà le cas.
+
+## L’accueil en quatre sections (10 décembre 2026, fusionné)
+
+« Mix du jour » en tête, avec **cinq tuiles** : Quotidien, Nouveautés, En boucle, Découverte et
+**Radar de sorties**, à droite, présent même quand le radar n’a rien (il n’annonce alors aucun compte
+et garde sa pochette de remplacement). Puis « Reprendre » avec les seuls contextes (album, playlist,
+mix), « Écoutés récemment » avec les titres seuls et l’album où ils vivent écrit dessous, et « Mes mix
+et mes playlists » en une section. « Tes playlists », « Albums écoutés récemment » et l’ancienne
+rangée Radar ont quitté la page.
+
+Mesures : à 1 280 px, une tuile de Reprendre fait 176 × 230,8 avec un visuel carré de 176, une ligne
+d’Écoutés récemment 916 × 63,9 avec une vignette de 40 ; à 402 px, 136 × 190,8 (visuel 136) contre
+370 × 68,5 (vignette 48). La tuile du Radar a la hauteur de toutes les jaquettes de mix (263 × 227,
+bas à 375 px) et rejoint leur texte.
+
+Reste connu : les mix ne s’alignent pas tous entre eux dans la rangée (deux textes à 391 px, un à
+383) ; le contexte d’un titre est l’album où il vit, pas la playlist d’où il a été lancé, parce que
+`/api/home` ne transporte pas ce champ ; un titre lâché sur le panneau qui tenait un album remplace la
+vue par ses paroles.

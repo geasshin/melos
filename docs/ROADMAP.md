@@ -464,13 +464,43 @@ l’organisation ; P3 est de la propreté.
 
 | # | Priorité | Ce qui ne va pas | Ce que ça change |
 |---|---|---|---|
-| K1 | **P1** | **L’icône de la PWA sur l’iPhone est noire, rayée rouge, jaune et bleu.** Diagnostiqué : `static/apple-touch-icon.png` et `static/apple-touch-icon-precomposed.png` sont des restes d’un autre projet ; la vraie icône est dans `static/icons/` (carré vert, barres noires). `index.html` référence les deux, et iOS a pris la mauvaise | Servir la vraie icône aux deux adresses, et retirer les fichiers étrangers. Réinstaller la PWA sur l’iPhone ensuite (le cache d’icône est tenace côté iOS) |
-| K2 | **P1** | **L’avis de mise à jour ne s’est jamais affiché, ni sur le Mac ni sur le téléphone.** Cause mesurée le 10 décembre : la version est contrôlée **une fois par jour, à 11 h** (`scheduler.UPDATE_EARLIEST_HOUR`), et `GET /api/update` ne fait que lire le cache (`updates.state`) ; le client, lui, l’interroge **une seule fois au montage** (`useApi`). Une version publiée à 13 h 49 reste donc inconnue jusqu’au lendemain 11 h, sauf en ouvrant Réglages, qui force le contrôle. Constaté sur cette machine : `sched:update_check_at` à 11 h 00, `checked_at` du cache à 18 h 06 (le passage par Réglages) | Trois choses : le serveur contrôle quand on lui demande (cache périmé, contrôle en tâche de fond), le client redemande au retour sur l’app et toutes les heures, et l’avis existe aux deux endroits. Sur le Mac, l’avis de la barre latérale. **Sur le téléphone, une icône dans la barre du haut de l’accueil, à gauche de Téléchargements**, en couleur d’accent, présente seulement quand une version attend |
-| K3 | **P1** | **Un titre d’une liste ne se glisse pas vers le panneau.** La bibliothèque, une playlist, un mix : rien ne s’arme. Seule la carte de Reprendre le fait (`TrackCard`, `usePageDrag` avec le type `track`). Les lignes de liste portent un autre glisser, celui qui dépose dans une playlist, et c’est pour ça qu’il marche. **Décidé le 10 décembre : on l’étend à toutes les listes** (bibliothèque, playlist, mix, album, file, historique, recherche) | Le même glisser de titre partout, sans casser le dépôt dans une playlist : le glisser pose les deux types de données, la cible lit celui qu’elle attend |
-| K4 | **P2** | **Pas de balayage gauche et droite dans le lecteur plein écran** pour passer au morceau suivant ou précédent, alors que Spotify et les autres l’ont | Le geste, avec la garde qui existe déjà pour le balayage vertical de fermeture (ne fermer que si la vue est en haut) |
-| K5 | **P2** | **L’accueil se relit mal.** Un album et un titre de Reprendre ont le même visuel, donc la même lecture ; « Tes playlists » double la barre latérale ; l’ordre ne met pas les mix du jour devant | Réorganisation et rangement ci-dessous, à trancher |
+| K1 | **P1 · fait** | **L’icône de la PWA sur l’iPhone est noire, rayée rouge, jaune et bleu.** Diagnostiqué : `static/apple-touch-icon.png` et `static/apple-touch-icon-precomposed.png` sont des restes d’un autre projet ; la vraie icône est dans `static/icons/` (carré vert, barres noires). `index.html` référence les deux, et iOS a pris la mauvaise | Servir la vraie icône aux deux adresses, et retirer les fichiers étrangers. Réinstaller la PWA sur l’iPhone ensuite (le cache d’icône est tenace côté iOS) |
+| K2 | **P1 · fait** | **L’avis de mise à jour ne s’est jamais affiché, ni sur le Mac ni sur le téléphone.** Cause mesurée le 10 décembre : la version est contrôlée **une fois par jour, à 11 h** (`scheduler.UPDATE_EARLIEST_HOUR`), et `GET /api/update` ne fait que lire le cache (`updates.state`) ; le client, lui, l’interroge **une seule fois au montage** (`useApi`). Une version publiée à 13 h 49 reste donc inconnue jusqu’au lendemain 11 h, sauf en ouvrant Réglages, qui force le contrôle. Constaté sur cette machine : `sched:update_check_at` à 11 h 00, `checked_at` du cache à 18 h 06 (le passage par Réglages) | Trois choses : le serveur contrôle quand on lui demande (cache périmé, contrôle en tâche de fond), le client redemande au retour sur l’app et toutes les heures, et l’avis existe aux deux endroits. Sur le Mac, l’avis de la barre latérale. **Sur le téléphone, une icône dans la barre du haut de l’accueil, à gauche de Téléchargements**, en couleur d’accent, présente seulement quand une version attend |
+| K3 | **P1 · fait** | **Un titre d’une liste ne se glisse pas vers le panneau.** La bibliothèque, une playlist, un mix : rien ne s’arme. Seule la carte de Reprendre le fait (`TrackCard`, `usePageDrag` avec le type `track`). Les lignes de liste portent un autre glisser, celui qui dépose dans une playlist, et c’est pour ça qu’il marche. **Décidé le 10 décembre : on l’étend à toutes les listes** (bibliothèque, playlist, mix, album, file, historique, recherche) | Le même glisser de titre partout, sans casser le dépôt dans une playlist : le glisser pose les deux types de données, la cible lit celui qu’elle attend |
+| K4 | **P2 · fait** | **Pas de balayage gauche et droite dans le lecteur plein écran** pour passer au morceau suivant ou précédent, alors que Spotify et les autres l’ont | Le geste, avec la garde qui existe déjà pour le balayage vertical de fermeture (ne fermer que si la vue est en haut) |
+| K5 | **P2 · fait** | **L’accueil se relit mal.** Un album et un titre de Reprendre ont le même visuel, donc la même lecture ; « Tes playlists » double la barre latérale ; l’ordre ne met pas les mix du jour devant | Réorganisation et rangement ci-dessous, à trancher |
 | K6 | **P3** | La barre latérale annonce « Playlists » alors que les mix personnels y sont aussi | « Playlists et mix » |
 | K7 | **P3** | La poignée de glisser manque sur les lignes d’album (H2) | Soit on l’ajoute, soit on la raye et on le dit. Personne ne l’a réclamée à l’usage |
+
+**Fait le 10 décembre au soir, en cinq lots parallèles, fusionnés dans `main`.** K1 : les deux fichiers
+de la racine sont la vraie icône (même SHA-256 que `/icons/apple-touch-icon.png`, coins `rgb(30, 215, 96)`),
+`index.html` ne déclare plus qu’une adresse par taille. K2 : `GET /api/update` réveille un contrôle de
+fond quand le cache a plus de trente minutes, le planificateur repasse toutes les quatre heures, le
+client redemande au retour sur l’app et toutes les trente minutes, l’avis de la barre latérale est
+mesuré visible (223 × 62 px) et l’icône du haut de page sur téléphone apparaît en `rgb(255, 200, 61)`
+à 40 × 40, à gauche de Téléchargements, seulement quand une version attend. K3 : un seul glisser porte
+les deux types, 31 contrôles sur 31 sur trois listes, 21 sur 31 avec la mutation. K4 : le balayage du
+lecteur, 18 contrôles sur 18, geste tactile réel, deux mutations. K5 : l’accueil en quatre sections,
+67 et 53 contrôles verts.
+
+## 17. Audit de tenue à 402 px, 10 décembre 2026
+
+Un agent en lecture seule a mesuré treize routes à 402 × 718 (Réglages et ses cinq sections,
+Bibliothèque et ses quatre onglets, Téléchargements, Corbeille, Fichiers), sur une base garnie
+exprès. Aucun débordement horizontal, aucune erreur JavaScript, contraste minimum 5,26:1, cibles
+tactiles à 43 px au pire. Ce qui reste, par gravité.
+
+| # | Gravité | Endroit | Ce qui est mesuré | À faire |
+|---|---|---|---|---|
+| M1 | **perte** | Corbeille, une rangée | La ligne fixe 247 à 268 px sur 370, il reste 73 px au titre (« Sous la pluie fine » caché à 39,7 %, 88,2 % au dernier jour) et 73 px au sous-titre | Donner la place au texte : l’échéance et le bouton passent sur une seconde ligne, ou la pochette rétrécit |
+| M2 | **perte** | Téléchargements, le choix d’une version | « Pigalle 2h — reprise au piano par un inconnu très bavard » : 44 % caché, dans le bloc qui sert justement à distinguer les versions | Deux lignes autorisées pour ce titre |
+| M3 | **faux** | Réglages › Avancé | « yt-dlp 2026.12.06 » et « Relance Melos pour utiliser yt-dlp 2026.12.6 » : deux écritures de la même version, et la phrase demande une relance alors que le bouton proposé est « Mettre à jour » (`restart_required` faux) | Une seule écriture, et la phrase qui suit l’état réel |
+| M4 | fragile | Bibliothèque, une ligne de titre | Un titre de 62 caractères perd 46,7 % sur une seule ligne, sans repli | À décider : deux lignes, ou rien |
+| M5 | fragile | Barre de navigation, trois routes | Le titre est rogné de 2 px sur 21 (accents des É touchés) | Une ligne de hauteur en plus |
+| M6 | fragile | Fichiers, « Vérifier à nouveau » | La cible tactile est coupée à 43 × 41 par la barre fixe | Marge basse |
+| M7 | fragile | Fichiers, la case à cocher ; Réglages › Musique, la légende | Contrastes à 1,68:1 et 1,29:1 pour des repères porteurs de sens | Éclaircir le trait |
+| M8 | à décider | Réglages › Avancé | Le nom de l’outil et son numéro, jamais ce que la mise à jour change | Formuler ce qui change |
+| M9 | à décider | Réglages › Lecture | 129 caractères en trois lignes qui énoncent les conditions du balayage de la Corbeille | Décider ce qui reste à l’écran |
 
 **Trois « reste » des tableaux sont périmés, vérifiés dans le code le 10 décembre 2026.** A6 garde son
 sélecteur (`views/files.js` : « Retrouver le fichier » et « Ce dossier a été renommé ») ; A9 a son
@@ -1355,6 +1385,6 @@ playlists. Le Radar quitte donc la navigation, garde sa route et sa page de dét
 sa tuile. Il se nomme **« Radar de sorties »** partout, ce qui dit ce qu’il contient : des disques
 sortis chez les artistes suivis.
 
-La tuile n’apparaît que si le radar a des sorties à montrer : un radar vide n’est pas un mix qu’on
-lance, et une tuile qui annonce « rien » est du bruit.
+La tuile est **toujours visible, même sans sortie** : Aurélien l’a voulu ainsi après coup, pour voir
+ses artistes suivis même quand rien ne paraît. Elle n’annonce alors aucun compte.
 
