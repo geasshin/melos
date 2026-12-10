@@ -915,6 +915,13 @@ tranché les six questions posées après l’audit.
 - **Réglages › Réseau garde son texte.** Il nomme Tailscale et donne la consigne d’installation :
   exception assumée à la règle d’interface, comme l’import Spotify. Rien à corriger.
 
+**Le hors ligne reste un geste du téléphone, et son vocabulaire ne bouge pas (10 décembre 2026).**
+Aurélien a écarté la préparation depuis le Mac : elle demanderait une liste d’envies côté serveur et un
+transfert repris à la prochaine ouverture de l’app, pour un confort qu’il ne veut pas. Le geste vit donc
+uniquement sur le téléphone, et son nom est validé tel quel : « Mettre sur l’iPhone » dans le menu,
+« Sur cet iPhone » pour l’écran, le nom de l’appareil s’adaptant de lui-même. Aucun renommage, aucune
+entrée nouvelle côté Mac.
+
 **Réglages › Réseau : une seule adresse installe le téléphone, et l’écran le dit (10 décembre 2026).**
 L’écran proposait toutes les adresses en clair, QR compris. Une application installée depuis une adresse
 en clair ne peut rien garder hors ligne, par règle du navigateur : la fonction existe alors sans se voir,
