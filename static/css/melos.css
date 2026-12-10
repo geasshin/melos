@@ -1047,3 +1047,18 @@ button.lyr-line { cursor: pointer; }
 .trash-recover { display: inline-flex; align-items: center; gap: var(--s-1); white-space: nowrap; }
 .trash-recover svg { width: 15px; height: 15px; }
 .trash-foot { display: flex; justify-content: flex-end; padding-top: var(--s-3); }
+
+/* La tuile du « Radar de sorties » ferme la rangée de « Mix du jour » : son visuel prend la hauteur d’une
+   jaquette de mix (1 / 1,16), sinon son titre et son sous-titre remontent de 28 px sous ceux des quatre
+   mix à côté ; et ses deux lignes ne se partagent pas la hauteur de la carte, sinon le texte descend de
+   8 px. Le Radar n’a pas de jaquette : c’est la mosaïque de ses pochettes, ou la pochette de
+   remplacement quand il n’a rien. */
+.mixes > .tile { align-content: start; }
+.mixes > .tile .cover { aspect-ratio: 1 / 1.16; }
+
+/* Cinq tuiles dans « Mix du jour » : une seule rangée de colonnes égales. `repeat(auto-fill, …)` laissait
+   la dernière passer seule à la ligne dès que la fenêtre perdait 12 px (la barre de défilement), et le
+   Radar de sorties se retrouvait sous les quatre mix au lieu de les fermer. */
+@media (min-width: 900px) {
+  .mixes { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+}

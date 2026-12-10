@@ -1,18 +1,18 @@
-// Accueil (décision du 10 décembre 2026) : Reprendre, Mix du jour, Tes playlists, Albums écoutés
-// récemment, Mes mix, Radar. « Ajouts récents » est parti : ses titres sont dans le mix Nouveautés.
+// Accueil : la structure arrêtée le 10 décembre 2026. « Mix du jour » en tête, avec le Radar de sorties
+// pour cinquième tuile ; « Reprendre » pour les albums, les playlists et les mix personnels ; « Écoutés
+// récemment » pour les titres seuls ; « Mes mix et mes playlists » ensemble en bas. « Tes playlists »,
+// « Albums écoutés récemment » et la rangée Radar sont partis : la barre latérale tient les playlists,
+// et un album repris garde sa pochette carrée dans Reprendre.
 import { html } from '../h.js';
 import { Icon } from '../icons.js';
 import { ui, useStore, openSheet } from '../store.js';
 import { api } from '../api.js';
 import { toast, toastError } from '../store.js';
-import { useApi, Section, MixCard, Tile, Cover, Artwork, Loader, ErrorNotice, Empty, Logo } from '../ui.js';
+import { useApi, Section, MixCard, Tile, Artwork, TrackRow, Loader, ErrorNotice, Empty, Logo } from '../ui.js';
 import * as player from '../player.js';
-import { playerStore } from '../player.js';
 import { link } from '../router.js';
 import { plural } from '../fmt.js';
 import { offlineStore, device } from '../offline.js';
-import { trackMenu } from '../actions.js';
-import { usePageDrag } from '../panel.js';
 
 // Le Mac se tait : l’accueil montre ce qui se joue sans lui, ce qui est sur l’appareil.
 function OnDevice() {
@@ -35,22 +35,6 @@ async function playCustomMix(m) {
   } catch (err) { toastError(err); }
 }
 
-function MesMix() {
-  const { data } = useApi('/api/custom-mixes');
-  const items = (data && data.items) || [];
-  return html`<div class="section">
-    <div class="section-head">
-      <h2 class="sec-title">Mes mix</h2>
-      <button class="icon-btn" aria-label="Nouveau mix" onClick=${() => openSheet('new-custom-mix', {})}><${Icon} name="plus" /></button>
-    </div>
-    ${items.length ? html`<div class="rail">${items.map((m) => html`<${Tile} key=${m.id} href=${link('/mes-mix/' + m.id)} title=${m.name}
-        art=${html`<${Artwork} image=${m.image} pictures=${m.pictures} covers=${m.covers} name=${m.name} />`}
-        subtitle=${(m.artists || []).map((a) => a.name).join(', ') || plural(m.track_count || 0, 'titre', 'titres')}
-        onPlay=${m.track_count ? () => playCustomMix(m) : null} />`)}</div>`
-      : html`<p class="muted section-empty">Aucun mix pour l’instant.</p>`}
-  </div>`;
-}
-
 function Header() {
   const dl = useStore(ui, (s) => s.downloads);
   const pending = (dl.active || 0) + (dl.choice || 0);
@@ -65,37 +49,56 @@ function Header() {
   </header>`;
 }
 
-// Reprendre : un seul flux, du plus récent au plus ancien, et chaque carte dit ce qu’elle est.
-const KIND_LABEL = { track: 'Titre', album: 'Album', playlist: 'Playlist', mix: 'Mix' };
-
-// Un titre se lance au toucher et démarre la file des titres de Reprendre ; son clic droit ouvre son
-// menu, et il se glisse vers le panneau, qui ouvre ses paroles.
-function TrackCard({ entry, list, index }) {
-  const t = entry.track;
-  const nowId = useStore(playerStore, (s) => (s.queue[s.index] || {}).id);
-  const drag = usePageDrag('track', t.id, t);
-  const play = () => {
-    // Déjà en cours depuis Reprendre : le toucher met en pause. Joué ailleurs : la file des réécoutés part.
-    const ctx = playerStore.get().context;
-    if (t.id === nowId && ctx && ctx.type === 'recent') { player.toggle(); return; }
-    player.playList(list, index, { type: 'recent', name: 'Écoutés récemment' }, { chosen: true });
-  };
-  return html`<div class=${'tile' + (t.id === nowId ? ' playing' : '')} role="button" tabindex="0" ...${drag}
-      aria-label=${`Écouter ${t.title}, ${entry.subtitle || ''}`}
-      onClick=${play} onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(); } }}
-      onContextMenu=${(e) => { e.preventDefault(); trackMenu(t); }}>
-    <${Cover} src=${entry.cover} title=${t.album || t.title} seed=${t.album || t.artist} />
-    <div><div class="t">${entry.name}</div><div class="s">${entry.subtitle}</div><div class="tile-type">${KIND_LABEL.track}</div></div>
-  </div>`;
-}
+// Reprendre : un seul flux, du plus récent au plus ancien, et chaque carte dit ce qu’elle est. Les
+// titres n’y sont plus : ils ont leur section, où un titre se lit comme un titre.
+const KIND_LABEL = { album: 'Album', playlist: 'Playlist', mix: 'Mix' };
 
 function Resume({ entries }) {
-  const tracks = entries.filter((e) => e.kind === 'track').map((e) => e.track);
-  return html`<div class="rail resume">${entries.map((e) => (e.kind === 'track'
-    ? html`<${TrackCard} key=${'track' + e.id} entry=${e} list=${tracks} index=${tracks.indexOf(e.track)} />`
-    : html`<${Tile} key=${e.kind + e.id} href=${link(e.href)} title=${e.name} subtitle=${e.subtitle}
-        art=${e.kind === 'album' ? null : html`<${Artwork} image=${e.cover} pictures=${e.pictures} covers=${e.covers} name=${e.name} />`}
-        cover=${e.cover} seed=${e.name} extra=${html`<div class="tile-type">${KIND_LABEL[e.kind]}</div>`} />`))}</div>`;
+  return html`<div class="rail resume">${entries.map((e) => html`<${Tile} key=${e.kind + e.id} href=${link(e.href)}
+    title=${e.name} subtitle=${e.subtitle}
+    art=${e.kind === 'album' ? null : html`<${Artwork} image=${e.cover} pictures=${e.pictures} covers=${e.covers} name=${e.name} />`}
+    cover=${e.cover} seed=${e.name} extra=${html`<div class="tile-type">${KIND_LABEL[e.kind]}</div>`} />`)}</div>`;
+}
+
+// Écoutés récemment : les titres seuls, leur contexte écrit dessous. Toucher un titre lance la file des
+// réécoutés ; déjà en cours depuis ici, il met en pause.
+function RecentTracks({ entries }) {
+  const tracks = entries.map((e) => e.track);
+  const context = { type: 'recent', name: 'Écoutés récemment' };
+  return html`<div class="tracks">${entries.map((e, i) => html`<${TrackRow} key=${e.id} track=${e.track}
+    list=${tracks} index=${i} context=${context} showAlbum=${false} note=${e.track.album || null} />`)}</div>`;
+}
+
+// Le Radar a sa tuile dans « Mix du jour », et elle y reste même quand il n’a rien à montrer : c’est la
+// porte de sa page. La mosaïque de ses pochettes, sinon la pochette de remplacement, comme une playlist.
+function RadarTile({ radar }) {
+  const count = radar.count || 0;
+  return html`<${Tile} href=${link('/radar')} title="Radar de sorties"
+    art=${html`<${Artwork} covers=${(radar.tracks || []).map((t) => t.cover)} name="Radar de sorties" />`}
+    subtitle=${count ? plural(count, 'sortie', 'sorties') : null} />`;
+}
+
+// Mes mix et mes playlists, une seule section : les mix personnels d’abord, puis les playlists à soi.
+function Mine({ playlists }) {
+  const { data } = useApi('/api/custom-mixes');
+  const mixes = (data && data.items) || [];
+  return html`<div class="section" id="mes-mix">
+    <div class="section-head">
+      <h2 class="sec-title">Mes mix et mes playlists</h2>
+      <button class="icon-btn" aria-label="Nouveau mix" onClick=${() => openSheet('new-custom-mix', {})}><${Icon} name="plus" /></button>
+    </div>
+    ${mixes.length || playlists.length
+      ? html`<div class="rail">
+          ${mixes.map((m) => html`<${Tile} key=${'mix' + m.id} href=${link('/mes-mix/' + m.id)} title=${m.name}
+            art=${html`<${Artwork} image=${m.image} pictures=${m.pictures} covers=${m.covers} name=${m.name} />`}
+            subtitle=${(m.artists || []).map((a) => a.name).join(', ') || plural(m.track_count || 0, 'titre', 'titres')}
+            onPlay=${m.track_count ? () => playCustomMix(m) : null} />`)}
+          ${playlists.map((p) => html`<${Tile} key=${'playlist' + p.id} href=${link('/playlist/' + p.id)} title=${p.name}
+            art=${html`<${Artwork} image=${p.image} covers=${p.covers} name=${p.name} />`}
+            subtitle=${plural(p.track_count, 'titre', 'titres')} />`)}
+        </div>`
+      : html`<p class="muted section-empty">Aucun mix ni playlist pour l’instant.</p>`}
+  </div>`;
 }
 
 export function HomeView() {
@@ -116,20 +119,16 @@ export function HomeView() {
         <a class="btn btn-secondary" href=${link('/import-spotify')}><${Icon} name="spotify" />Importer de Spotify</a>
       </${Empty}>`;
   }
-  const radar = d.radar || {};
+  const recent = d.recent || [];
+  const resumed = recent.filter((e) => e.kind !== 'track');
+  const listened = recent.filter((e) => e.kind === 'track');
+  const playlists = d.playlists || [];
   return html`<${Header} />
-    ${d.recent && d.recent.length > 0 && html`<${Section} title="Reprendre" id="reprendre"><${Resume} entries=${d.recent} /></${Section}>`}
-    ${d.mixes && d.mixes.length > 0 && html`<${Section} title="Mix du jour">
-      <div class="mixes">${d.mixes.map((m) => html`<${MixCard} key=${m.id} mix=${m} />`)}</div></${Section}>`}
-    ${d.playlists && d.playlists.length > 0 && html`<${Section} title="Tes playlists" more="Toutes" href=${link('/bibliotheque/playlists')}>
-      <div class="rail">${d.playlists.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} title=${p.name}
-        art=${html`<${Artwork} image=${p.image} covers=${p.covers} name=${p.name} />`} subtitle=${plural(p.track_count, 'titre', 'titres')} />`)}</div></${Section}>`}
-    ${d.albums && d.albums.length > 0 && html`<${Section} title="Albums écoutés récemment" id="albums-recents" more="Tout" href=${link('/bibliotheque/albums')}>
-      <div class="rail">${d.albums.map((a) => html`<${Tile} key=${a.id} href=${link('/album/' + a.id)} cover=${a.cover}
-        title=${a.name} subtitle=${a.artist} seed=${a.name} />`)}</div></${Section}>`}
-    <${MesMix} />
-    ${radar.tracks && radar.tracks.length > 0 && html`<${Section} title="Radar" more=${plural(radar.count, 'sortie', 'sorties')} href=${link('/radar')}>
-      <div class="rail">${radar.tracks.map((t, i) => html`<${Tile} key=${t.id} href=${link('/radar')} cover=${t.cover} title=${t.title} subtitle=${t.artist}
-        seed=${t.album || t.artist} extra=${html`<div class="new">Nouveau</div>`} onPlay=${() => player.playList(radar.tracks, i, { type: 'radar', name: 'Radar' }, { chosen: true })} />`)}</div></${Section}>`}
+    <${Section} title="Mix du jour" id="mix-du-jour">
+      <div class="mixes">${(d.mixes || []).map((m) => html`<${MixCard} key=${m.id} mix=${m} />`)}
+        <${RadarTile} radar=${d.radar || {}} /></div></${Section}>
+    ${resumed.length > 0 && html`<${Section} title="Reprendre" id="reprendre"><${Resume} entries=${resumed} /></${Section}>`}
+    ${listened.length > 0 && html`<${Section} title="Écoutés récemment" id="ecoutes"><${RecentTracks} entries=${listened} /></${Section}>`}
+    <${Mine} playlists=${playlists} />
   `;
 }

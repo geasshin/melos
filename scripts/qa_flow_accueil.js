@@ -1,12 +1,16 @@
 // Parcours réel de l’accueil par type (décision du 10 décembre 2026), à la vraie souris de Playwright.
+// Depuis la structure arrêtée le 10 décembre au soir, l’accueil a quatre sections : Mix du jour,
+// Reprendre (albums, playlists, mix personnels), Écoutés récemment (les titres seuls) et
+// « Mes mix et mes playlists ». Ce parcours garde les gestes qu’il prouvait ; le glisser d’une ligne de
+// titre vers le panneau n’y est plus : la carte de titre de Reprendre a disparu, et c’est le lot du
+// glisser (K3) qui étend ce geste aux lignes. Le clic droit d’une ligne ouvre toujours le panneau.
 //
-// 1. 1 280 × 800 puis 402 × 874 : les six sections dans l’ordre (Reprendre, Mix du jour, Tes playlists,
-//    Albums écoutés récemment, Mes mix, Radar), « Ajouts récents » absente du DOM, chaque carte de
-//    Reprendre porte son type et mène au bon endroit, les albums suivent l’ordre du serveur.
+// 1. 1 280 × 800 puis 402 × 874 : les quatre sections dans l’ordre, chaque carte de Reprendre porte son
+//    type et mène au bon endroit, les albums suivent l’ordre du serveur, les titres sont dans leur section.
 // 2. Glisser réel, panneau fermé : une carte d’album prise, déplacée vers la droite et lâchée dans la
-//    place du panneau ; le panneau s’ouvre sur cet album. Même geste pour une carte de mix et de titre.
-// 3. Clic droit réel sur une carte d’album, de playlist, de mix (du jour et personnel) et de titre :
-//    « Ouvrir dans le panneau » est là, et le panneau s’ouvre sur le bon contenu (paroles pour un titre).
+//    place du panneau ; le panneau s’ouvre sur cet album. Même geste pour une carte de mix et de mix du jour.
+// 3. Clic droit réel sur une carte d’album, de playlist, de mix (du jour et personnel) et de titre : « Ouvrir
+//    dans le panneau » est là, et le panneau s’ouvre sur le bon contenu (paroles pour un titre).
 // 4. À 402 px : aucune carte ne s’arme au glisser, le menu d’une carte ne propose pas le panneau.
 //
 // Serveur de QA sur 8882, bibliothèque de scripts/qa_library.py importée, puis
@@ -16,8 +20,8 @@
 async (page) => {
   const BASE = 'http://127.0.0.1:8882';
   const OUT = '/Users/aurelientrouble/.hermes/profiles/promethee/cache/scratch/accueil/shots';
-  const SECTIONS = ['Reprendre', 'Mix du jour', 'Tes playlists', 'Albums écoutés récemment', 'Mes mix', 'Radar'];
-  const KINDS = { track: 'Titre', album: 'Album', playlist: 'Playlist', mix: 'Mix' };
+  const SECTIONS = ['Mix du jour', 'Reprendre', 'Écoutés récemment', 'Mes mix et mes playlists'];
+  const KINDS = { album: 'Album', playlist: 'Playlist', mix: 'Mix' };
   const checks = [];
   const check = (name, ok, detail = '') => { checks.push({ name, ok: !!ok, detail: ok ? '' : String(detail) }); return !!ok; };
   const browser = page.context().browser();
@@ -51,6 +55,12 @@ async (page) => {
   await page.evaluate(async (b) => fetch(`${b}/api/player`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ queue: [], index: 0, position: 0, playing: false }) }), BASE);
   const api = await page.evaluate(async (u) => (await fetch(u)).json(), `${BASE}/api/home`);
+  // Reprendre ne garde que les albums, les playlists et les mix personnels ; les titres ont leur section.
+  const resumed = api.recent.filter((e) => e.kind !== 'track');
+  const listened = api.recent.filter((e) => e.kind === 'track');
+  const albumIndex = resumed.findIndex((e) => e.kind === 'album');
+  const plIndex = resumed.findIndex((e) => e.kind === 'playlist');
+  const mixIndex = resumed.findIndex((e) => e.kind === 'mix');
 
   for (const size of [{ w: 1280, h: 800 }, { w: 402, h: 874 }]) {
     const mobile = size.w < 900;
@@ -71,51 +81,48 @@ async (page) => {
       cards: [...document.querySelectorAll('#reprendre .tile')].map((e) => ({
         name: (e.querySelector('.t') || {}).textContent, kind: (e.querySelector('.tile-type') || {}).textContent,
         href: e.getAttribute('href') })),
-      albums: [...document.querySelectorAll('#albums-recents .tile')].map((e) => ({
-        name: (e.querySelector('.t') || {}).textContent, href: e.getAttribute('href') })),
+      rows: [...document.querySelectorAll('#ecoutes .trow')].map((e) => (e.querySelector('.t') || {}).textContent),
       overflow: document.documentElement.scrollWidth - innerWidth,
     }));
-    check(`${tag} : six sections dans l’ordre`, JSON.stringify(layout.titles) === JSON.stringify(SECTIONS), JSON.stringify(layout.titles));
+    check(`${tag} : quatre sections dans l’ordre`, JSON.stringify(layout.titles) === JSON.stringify(SECTIONS), JSON.stringify(layout.titles));
     check(`${tag} : « Ajouts récents » absente`, !layout.added && !(await p.locator('text=Ajouts récents').count()));
     check(`${tag} : Reprendre suit le serveur, du plus récent au plus ancien`,
-      JSON.stringify(layout.cards.map((c) => c.name)) === JSON.stringify(api.recent.map((e) => e.name)), JSON.stringify(layout.cards));
+      JSON.stringify(layout.cards.map((c) => c.name)) === JSON.stringify(resumed.map((e) => e.name)), JSON.stringify(layout.cards));
     check(`${tag} : chaque carte de Reprendre porte son type`,
-      layout.cards.every((c, i) => c.kind === KINDS[api.recent[i].kind]), JSON.stringify(layout.cards));
-    check(`${tag} : les quatre types sont là`, new Set(api.recent.map((e) => e.kind)).size === 4, JSON.stringify(api.recent.map((e) => e.kind)));
+      layout.cards.every((c, i) => c.kind === KINDS[resumed[i].kind]), JSON.stringify(layout.cards));
+    check(`${tag} : les trois types de Reprendre sont là`, new Set(resumed.map((e) => e.kind)).size === 3, JSON.stringify(resumed.map((e) => e.kind)));
+    check(`${tag} : Reprendre ne porte aucun titre`, !layout.cards.some((c) => c.kind === 'Titre'), JSON.stringify(layout.cards.map((c) => c.kind)));
     check(`${tag} : les cartes d’album, de playlist et de mix mènent à leur page`,
-      layout.cards.every((c, i) => api.recent[i].kind === 'track' ? c.href === null : c.href === '#' + api.recent[i].href), JSON.stringify(layout.cards));
-    check(`${tag} : albums écoutés récemment, du plus récent au plus ancien`,
-      JSON.stringify(layout.albums.map((a) => a.name)) === JSON.stringify(api.albums.map((a) => a.name))
-      && api.albums.every((a, i) => !i || api.albums[i - 1].at >= a.at), JSON.stringify(layout.albums));
+      layout.cards.every((c, i) => c.href === '#' + resumed[i].href), JSON.stringify(layout.cards));
+    check(`${tag} : Écoutés récemment ne porte que les titres du serveur, dans l’ordre`,
+      JSON.stringify(layout.rows) === JSON.stringify(listened.map((e) => e.name)), JSON.stringify(layout.rows));
+    check(`${tag} : aucune carte de titre dans Écoutés récemment`, (await p.locator('#ecoutes .tile').count()) === 0);
     check(`${tag} : aucun débordement horizontal`, layout.overflow <= 0, layout.overflow);
     await p.screenshot({ path: `${OUT}/home-${size.w}.png` });
 
     // Un toucher sur chaque type de carte mène au bon endroit.
-    for (const kind of ['album', 'playlist', 'mix']) {
-      const i = api.recent.findIndex((e) => e.kind === kind);
+    for (const [kind, i] of [['album', albumIndex], ['playlist', plIndex], ['mix', mixIndex]]) {
       await home(p);
       await p.locator('#reprendre .tile').nth(i).click();
       await p.waitForTimeout(600);
       const route = await p.evaluate(() => location.hash);
-      check(`${tag} : la carte « ${KINDS[kind]} » ouvre ${api.recent[i].href}`, route === '#' + api.recent[i].href, route);
+      check(`${tag} : la carte « ${KINDS[kind]} » ouvre ${resumed[i].href}`, route === '#' + resumed[i].href, route);
     }
     await home(p);
-    const ti = api.recent.findIndex((e) => e.kind === 'track');
-    await p.locator('#reprendre .tile').nth(ti).click();
+    await p.locator('#ecoutes .trow').first().click();
     await p.waitForTimeout(900);
     const playing = await p.evaluate(async () => (await import('/js/player.js')).playerStore.get());
-    const trackIds = api.recent.filter((e) => e.kind === 'track').map((e) => e.id);
-    check(`${tag} : la carte « Titre » lance le titre et la file des réécoutés`,
-      playing.queue[playing.index] && playing.queue[playing.index].id === api.recent[ti].id
+    const trackIds = listened.map((e) => e.id);
+    check(`${tag} : un titre d’Écoutés récemment lance la file des réécoutés`,
+      playing.queue[playing.index] && playing.queue[playing.index].id === listened[0].id
       && playing.context && playing.context.type === 'recent'
       && JSON.stringify(playing.queue.map((t) => t.id).sort()) === JSON.stringify(trackIds.slice().sort()),
       JSON.stringify({ q: playing.queue.map((t) => t.id), i: playing.index, c: playing.context }));
     await p.evaluate(async () => (await import('/js/player.js')).pause());
     await home(p);
-    const ai = 0;
-    await p.locator('#albums-recents .tile').nth(ai).click();
+    await p.locator('#reprendre .tile').nth(albumIndex).click();
     await p.waitForTimeout(600);
-    check(`${tag} : une carte d’album récent ouvre l’album`, (await p.evaluate(() => location.hash)) === `#/album/${api.albums[ai].id}`);
+    check(`${tag} : une carte d’album de Reprendre ouvre l’album`, (await p.evaluate(() => location.hash)) === `#/album/${resumed[albumIndex].id}`);
 
     if (mobile) {
       // ------------------------------------------------------------ 4. iPhone : rien de nouveau
@@ -159,8 +166,8 @@ async (page) => {
 
     await home(p);
     check(`${tag} : panneau fermé au départ`, (await panel(p)) === null, JSON.stringify(await panel(p)));
-    const albumCard = '#albums-recents .tile >> nth=1';
-    const albumName = api.albums[1].name;
+    const albumCard = `#reprendre .tile >> nth=${albumIndex}`;
+    const albumName = resumed[albumIndex].name;
     let during = await realDrag(albumCard, 'drag-album-during');
     check(`${tag} : loin du bord droit, la place du panneau reste éteinte`, during && during.early === null, JSON.stringify(during));
     check(`${tag} : près du bord droit, la place du panneau s’allume`, during && during.zone && during.over, JSON.stringify(during));
@@ -169,23 +176,16 @@ async (page) => {
     await p.screenshot({ path: `${OUT}/drag-album-after.png` });
     await closePanel();
 
-    const mixIndex = api.recent.findIndex((e) => e.kind === 'mix');
     during = await realDrag(`#reprendre .tile >> nth=${mixIndex}`);
     s = await panel(p);
     check(`${tag} : une carte de mix personnel glissée ouvre le mix dans le panneau`,
-      s && s.kind === 'custom-mix' && s.name === api.recent[mixIndex].name, JSON.stringify(s));
+      s && s.kind === 'custom-mix' && s.name === resumed[mixIndex].name, JSON.stringify(s));
     await closePanel();
 
     during = await realDrag('.mixes .mixcard >> nth=0');
     s = await panel(p);
     check(`${tag} : une carte de mix du jour glissée ouvre le mix dans le panneau`,
       s && s.kind === 'mix' && s.name === api.mixes[0].name, JSON.stringify(s));
-    await closePanel();
-
-    during = await realDrag(`#reprendre .tile >> nth=${ti}`);
-    s = await panel(p);
-    check(`${tag} : une carte de titre glissée ouvre ses paroles`,
-      s && s.kind === 'lyrics' && (s.sub || '').startsWith(api.recent[ti].name), JSON.stringify(s));
     await closePanel();
 
     // Lâchée ailleurs que dans la place du panneau : rien ne s’ouvre, la place s’éteint.
@@ -205,10 +205,11 @@ async (page) => {
     // ------------------------------------------------------------ 3. clic droit réel
     const rightClick = async (sel) => {
       await home(p);
-      await p.locator(sel).first().scrollIntoViewIfNeeded();
-      // Le défilement de la page est doux : sans cette pause, la boîte est mesurée pendant qu'elle
-      // bouge et le clic tombe à côté. Et le centre se prend en hauteur comme en largeur.
-      await p.waitForTimeout(350);
+      // La ligne est amenée au milieu de la fenêtre : au bas de l’écran, elle passe sous la barre de
+      // lecture, et le clic tomberait sur la barre. Le défilement est doux : sans cette pause, la
+      // boîte est mesurée pendant qu’elle bouge et le clic tombe à côté.
+      await p.locator(sel).first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await p.waitForTimeout(450);
       const box = await p.locator(sel).first().boundingBox({ timeout: 5000 });
       await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
       await p.waitForTimeout(450);
@@ -217,26 +218,26 @@ async (page) => {
     };
     const cases = [
       ['carte d’album', albumCard, (x) => x.kind === 'album' && x.name === albumName],
-      ['carte de playlist (Tes playlists)', '#main .section:has(.sec-title:text-is("Tes playlists")) .tile >> nth=0',
+      ['carte de playlist (Mes mix et mes playlists)', '#mes-mix .tile[href^="#/playlist/"] >> nth=0',
         (x) => x.kind === 'playlist' && x.name === api.playlists[0].name],
-      ['carte de playlist (Reprendre)', `#reprendre .tile >> nth=${api.recent.findIndex((e) => e.kind === 'playlist')}`,
-        (x) => x.kind === 'playlist' && x.name === api.recent.find((e) => e.kind === 'playlist').name],
+      ['carte de playlist (Reprendre)', `#reprendre .tile >> nth=${plIndex}`,
+        (x) => x.kind === 'playlist' && x.name === resumed[plIndex].name],
       ['carte de mix du jour', '.mixes .mixcard >> nth=0', (x) => x.kind === 'mix' && x.name === api.mixes[0].name],
-      ['carte de mix personnel', `#reprendre .tile >> nth=${mixIndex}`, (x) => x.kind === 'custom-mix' && x.name === api.recent[mixIndex].name],
-      ['carte de titre', `#reprendre .tile >> nth=${ti}`, (x) => x.kind === 'lyrics' && (x.sub || '').startsWith(api.recent[ti].name)],
+      ['carte de mix personnel', `#reprendre .tile >> nth=${mixIndex}`, (x) => x.kind === 'custom-mix' && x.name === resumed[mixIndex].name],
+      ['ligne de titre', '#ecoutes .trow >> nth=0', (x) => x.kind === 'lyrics' && (x.sub || '').startsWith(listened[0].name)],
     ];
     for (const [label, sel, good] of cases) {
       await closePanel();
       const items = await rightClick(sel);
       const has = items.includes('Ouvrir dans le panneau');
       check(`${tag} : clic droit sur une ${label} propose « Ouvrir dans le panneau »`, has, JSON.stringify(items));
-      if (label === 'carte de titre') await p.screenshot({ path: `${OUT}/menu-track.png` });
+      if (label === 'ligne de titre') await p.screenshot({ path: `${OUT}/menu-track.png` });
       if (!has) continue;
       await p.locator(':is(.pop, .sheet) .menu :is(button, a)', { hasText: 'Ouvrir dans le panneau' }).click();
       await p.waitForTimeout(1000);
       s = await panel(p);
       check(`${tag} : … et le panneau s’ouvre sur le bon contenu (${label})`, s && good(s), JSON.stringify(s));
-      if (label === 'carte de titre') await p.screenshot({ path: `${OUT}/panel-lyrics.png` });
+      if (label === 'ligne de titre') await p.screenshot({ path: `${OUT}/panel-lyrics.png` });
     }
     // Une ligne de titre ailleurs (son menu ⋯ habituel) propose aussi le panneau, qui ouvre ses paroles.
     await closePanel();
