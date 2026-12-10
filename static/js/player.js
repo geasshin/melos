@@ -102,6 +102,7 @@ function load(index, { autoplay = true, position = 0, unattended = false } = {})
   held = null;
   primed = false;
   counted = false;
+  handingOver = false;
   dropBlob();
   set({ index, position, duration: track.duration || 0, buffered: 0, buffering: autoplay });
   pendingSeek = position > 0 ? position : null;
@@ -458,6 +459,30 @@ function updatePositionState() {
   try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(audio.currentTime, d), playbackRate: audio.playbackRate || 1 }); } catch { /* transient */ }
 }
 
+// iOS laisse une page finir le média qu’elle joue, mais lui refuse d’en démarrer un nouveau quand elle
+// passe en arrière-plan : à la fin d’un titre, l’écran verrouillé affiche le suivant sans jamais le
+// jouer. On donne donc la main au titre suivant juste avant la fin, tant que l’élément joue encore.
+// Le prix : la fin du morceau, quelques dixièmes de seconde, n’est pas entendue.
+const HANDOFF = 0.45;
+let handingOver = false;
+function handOverTheEnd() {
+  if (handingOver || audio.paused || primed) return;
+  const left = (audio.duration || 0) - audio.currentTime;
+  if (!Number.isFinite(left) || left > HANDOFF || left < 0) return;
+  const s = st();
+  if (s.sleep.mode === 'track' || s.repeat === 'one') return;
+  if (held) return;
+  const i = step(s.index, 1, s.repeat === 'all');
+  if (i < 0) return;
+  handingOver = true;
+  const t = current();
+  if (t && !counted) {
+    counted = true;
+    recordPlay({ track_id: t.id, seconds: audio.currentTime, completed: false });
+  }
+  load(i, { unattended: true });
+}
+
 // ------------------------------------------------------------------ événements de l’élément audio
 audio.addEventListener('playing', () => {
   if (primed) return;
@@ -483,6 +508,7 @@ audio.addEventListener('timeupdate', () => {
   }
   set({ position: audio.currentTime });
   updatePositionState();
+  handOverTheEnd();
   const t = current();
   if (t && !counted && audio.currentTime >= Math.min(30, (audio.duration || 60) * 0.5)) {
     counted = true;

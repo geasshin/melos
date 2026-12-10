@@ -313,6 +313,24 @@ Chaque adresse porte une phrase qui dit ce qu’elle permet. Preuves : quatre te
 sans `ifconfig`), rendu lu dans le navigateur à la taille d’un iPhone avec deux adresses (QR sur
 l’adresse HTTPS, aucun débordement, aucune erreur), suite à **1 454 tests**.
 
+## Écran verrouillé : le titre suivant part avant la fin (10 décembre 2026)
+
+Sur iPhone écran verrouillé, la fin d’un morceau laissait le suivant affiché mais muet, la barre figée sur
+la fin de l’ancien. Écran allumé, l’enchaînement marchait : c’est donc la règle d’iOS, qui laisse une page
+en arrière-plan finir le média qu’elle joue mais lui refuse d’en démarrer un autre.
+
+Le lecteur passe maintenant la main au titre suivant 0,45 s avant la fin, pendant que l’élément joue
+encore (`handOverTheEnd` dans `static/js/player.js`). La fin du morceau, ces 0,45 s, n’est pas entendue :
+c’est le prix du seul mécanisme que Safari autorise. Le passage est sauté quand le minuteur de fin de
+morceau est armé, en répétition d’un titre, et quand le Mac coupe la file.
+
+Preuve : dans WebKit à la taille d’un iPhone, un titre lancé puis avancé à 0,2 s de sa fin passe au
+suivant sans l’événement `ended` (source audio 1 → 2).
+
+Sur l’écran verrouillé, les boutons de saut de ±10 s sont ceux d’iOS, pas les nôtres : Melos déclare
+précédent, suivant, lecture, pause et arrêt, et iOS n’affiche que lecture, pause et les sauts. Précédent
+et suivant n’existent pas pour une application web, quelle que soit la PWA.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.
