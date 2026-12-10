@@ -433,6 +433,27 @@ claire comme sur une sombre. Vérifié par les styles calculés au Mac (piste `r
 `display: block`) et sur la capture du lecteur du bas, où la piste apparaît enfin. La feuille du
 téléphone n’a pas pu être capturée hors de l’appareil : la confirmation est celle d’Aurélien.
 
+## Le balayage du lecteur plein écran (10 décembre 2026, branche `lot/balayage`, non fusionné)
+
+Dans la feuille du lecteur, un doigt posé sur la pochette ou sur le titre passe au morceau suivant
+s’il part vers la gauche, au précédent s’il part vers la droite : plus de 60 px, et l’action tombe
+au relâchement, jamais pendant le geste. Le balayage appelle `player.next()` et `player.prev()`, les
+mêmes fonctions que les boutons, qui n’ont pas bougé ; vers la droite, le bouton Précédent relance
+donc le titre au delà de 3 s, comme avant. L’axe le plus long tranche entre les deux gestes : un
+mouvement surtout vertical ferme toujours la feuille (plus de 120 px vers le bas, vue en haut), et un
+geste parti du curseur de la piste ne déplace que la lecture, la piste gardant son `touch-action: none`.
+Rien ne s’affiche pour l’annoncer.
+
+Mesuré par `scripts/qa_flow_swipe.js` (CDP `Input.dispatchTouchEvent`, `touchStart`, douze
+`touchMove`, `touchEnd`, contexte 390 × 844 `hasTouch` et `isMobile`) sur la bibliothèque de
+`scripts/qa_library.py`, album 1 : Atlas → Méridien à gauche, titre inchangé pendant le geste, flux
+`/api/stream/2`, feuille restée ouverte, adresse `#/album/1` inchangée ; Méridien → Atlas à droite ;
+44 px sans effet ; glissé de 0,2 à 0,8 sur le curseur, la lecture passe à 26,9 s pour 26,4 s
+attendues, même titre ; 180 px vers le bas, la feuille se ferme. Deux mutations vues rouges :
+l’appel à `player.next()` retiré (le titre ne change plus), et l’action déplacée dans `touchMove`
+(le titre changeait pendant le geste). Restent non observés : le doigt sur l’iPhone lui-même, et le
+balayage parti du bord gauche de l’écran, que Safari garde pour son propre retour.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.
