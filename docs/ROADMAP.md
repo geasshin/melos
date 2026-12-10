@@ -465,8 +465,8 @@ l’organisation ; P3 est de la propreté.
 | # | Priorité | Ce qui ne va pas | Ce que ça change |
 |---|---|---|---|
 | K1 | **P1** | **L’icône de la PWA sur l’iPhone est noire, rayée rouge, jaune et bleu.** Diagnostiqué : `static/apple-touch-icon.png` et `static/apple-touch-icon-precomposed.png` sont des restes d’un autre projet ; la vraie icône est dans `static/icons/` (carré vert, barres noires). `index.html` référence les deux, et iOS a pris la mauvaise | Servir la vraie icône aux deux adresses, et retirer les fichiers étrangers. Réinstaller la PWA sur l’iPhone ensuite (le cache d’icône est tenace côté iOS) |
-| K2 | **P1** | **L’avis de mise à jour ne se voit jamais sur le téléphone.** Il vit dans la barre latérale (`static/js/app.js`, `.side-update`), qui n’existe pas sous 900 px. Reste à vérifier au Mac si l’avis apparaît quand une version est publiée (jamais constaté par Aurélien) | Un avis qui existe aussi sans barre latérale, et la preuve qu’il s’affiche. Sur le téléphone, ce qu’il annonce est « le serveur a été mis à jour, recharge pour la nouvelle coquille » |
-| K3 | **P1** | **Un titre d’une liste ne se glisse pas vers le panneau.** La bibliothèque, une playlist, un mix : rien ne s’arme. Seule la carte de Reprendre le fait (`TrackCard`, `usePageDrag` avec le type `track`). Les lignes de liste portent un autre glisser, celui qui dépose dans une playlist, et c’est pour ça qu’il marche | Le même glisser de titre partout, sans casser le dépôt dans une playlist : le glisser pose les deux types de données, la cible lit celui qu’elle attend |
+| K2 | **P1** | **L’avis de mise à jour ne s’est jamais affiché, ni sur le Mac ni sur le téléphone.** Cause mesurée le 10 décembre : la version est contrôlée **une fois par jour, à 11 h** (`scheduler.UPDATE_EARLIEST_HOUR`), et `GET /api/update` ne fait que lire le cache (`updates.state`) ; le client, lui, l’interroge **une seule fois au montage** (`useApi`). Une version publiée à 13 h 49 reste donc inconnue jusqu’au lendemain 11 h, sauf en ouvrant Réglages, qui force le contrôle. Constaté sur cette machine : `sched:update_check_at` à 11 h 00, `checked_at` du cache à 18 h 06 (le passage par Réglages) | Trois choses : le serveur contrôle quand on lui demande (cache périmé, contrôle en tâche de fond), le client redemande au retour sur l’app et toutes les heures, et l’avis existe aux deux endroits. Sur le Mac, l’avis de la barre latérale. **Sur le téléphone, une icône dans la barre du haut de l’accueil, à gauche de Téléchargements**, en couleur d’accent, présente seulement quand une version attend |
+| K3 | **P1** | **Un titre d’une liste ne se glisse pas vers le panneau.** La bibliothèque, une playlist, un mix : rien ne s’arme. Seule la carte de Reprendre le fait (`TrackCard`, `usePageDrag` avec le type `track`). Les lignes de liste portent un autre glisser, celui qui dépose dans une playlist, et c’est pour ça qu’il marche. **Décidé le 10 décembre : on l’étend à toutes les listes** (bibliothèque, playlist, mix, album, file, historique, recherche) | Le même glisser de titre partout, sans casser le dépôt dans une playlist : le glisser pose les deux types de données, la cible lit celui qu’elle attend |
 | K4 | **P2** | **Pas de balayage gauche et droite dans le lecteur plein écran** pour passer au morceau suivant ou précédent, alors que Spotify et les autres l’ont | Le geste, avec la garde qui existe déjà pour le balayage vertical de fermeture (ne fermer que si la vue est en haut) |
 | K5 | **P2** | **L’accueil se relit mal.** Un album et un titre de Reprendre ont le même visuel, donc la même lecture ; « Tes playlists » double la barre latérale ; l’ordre ne met pas les mix du jour devant | Réorganisation et rangement ci-dessous, à trancher |
 | K6 | **P3** | La barre latérale annonce « Playlists » alors que les mix personnels y sont aussi | « Playlists et mix » |
@@ -1307,23 +1307,48 @@ des trois compte un jour, il devient un chantier à part entière.
 - **« Tes playlists » quitte l’accueil**, la barre latérale et la Bibliothèque tiennent déjà la liste.
 - **Le bloc de la barre latérale s’appelle « Playlists et mix »**, parce que les mix personnels y
   figurent.
+- **L’avis de mise à jour doit exister sur les deux écrans, et se rafraîchir.** Sur le Mac, l’avis de
+  la barre latérale. Sur le téléphone, une icône dans la barre du haut de l’accueil, à gauche de
+  Téléchargements, en couleur d’accent, et rien du tout quand il n’y a rien. Le contrôle ne reste plus
+  une fois par jour : le serveur vérifie quand on le lui demande et le client redemande.
+- **Le glisser d’un titre s’étend à toutes les listes**, pas seulement à la carte de Reprendre.
+- **L’accueil suit la structure du §16** : Mix du jour en tête avec le Radar à droite de Découverte,
+  Reprendre avec un peu de tout, Écoutés récemment pour les titres seuls, Mes mix et mes playlists
+  ensemble en bas.
+- **Le Radar quitte la barre latérale** et devient une tuile de Mix du jour, sous le nom « Radar de
+  sorties ». Il garde sa route et sa page. La tuile n’apparaît que s’il y a des sorties.
 - **Rien n’est corrigé tout de suite.** Ces relevés s’inscrivent, se priorisent, et se corrigent par
   lots, dans l’ordre du tableau K.
 
-## 16. L’accueil : ce qu’il devrait être
+## 16. L’accueil : la structure arrêtée le 10 décembre
 
-Ce qui est décidé : **la première section est Mix du jour**. Ce qui reste à trancher : la suite.
+Ce qu’Aurélien a tranché, après avoir lu les trois formes proposées. Il a retenu la première, en la
+corrigeant sur trois points.
 
-Le problème posé par Aurélien, dans ses mots : dans Reprendre, un album et un titre « ont le même
-visuel, on ne fait pas trop la différence ». Trois façons de le régler, et rien n’est fait avant son
-choix.
+1. **Mix du jour**, en tête. C’est ce qu’il y a de vivant, il veut le voir d’abord. **Cinq tuiles** :
+   Quotidien, Nouveautés, En boucle, Découverte, et **Radar de sorties** à droite, qui apparaît quand
+   ton radar a quelque chose à dire.
+2. **Reprendre**, « un peu de tout » : albums, playlists et mix personnels, du plus récent au plus
+   ancien, chacun avec sa forme propre (pochette carrée, mosaïque, tuile colorée).
+3. **Écoutés récemment**, les **titres seuls**, avec le contexte écrit dessous.
+4. **Mes mix et mes playlists ensemble**, dans une seule section en bas.
 
-| Choix | Ce qu’on verrait | Ce que ça coûte |
-|---|---|---|
-| **A. Séparer par nature** | Reprendre ne garde que les **contextes** (album, playlist, mix personnel), chacun avec sa forme propre : pochette carrée pour un album, mosaïque pour une playlist, tuile colorée pour un mix. Une section **Écoutés récemment** porte les titres seuls. Le type se lit dans la forme, laissant le sous-titre pour l’artiste et la date | Deux sections au lieu d’une, et un retrait du titre de Reprendre. Le plus net, le plus proche de ce qu’il décrit |
-| **B. Garder le flux, changer les formes** | Un seul flux Reprendre, mais l’album gagne un liseré de date, la playlist sa mosaïque, le mix sa tuile, et le titre une pastille de lecture. On reste sur une ligne | Moins de sections, mais la distinction repose sur des détails de carte |
-| **C. Reprendre et albums confondus** | Reprendre absorbe « Albums écoutés récemment » et « Écoutés récemment » disparaît ; en échange le type devient une étiquette appuyée | Une section de moins, mais le mélange qu’il signale reste |
+Ce qui part : **Tes playlists** (la barre latérale les tient), **Albums écoutés récemment** (les
+albums sont dans Reprendre avec leur vraie forme), et **la section Radar telle qu’elle est
+aujourd’hui**, remplacée par la tuile de Mix du jour.
 
-Et deux retraits proposés, quelle que soit la forme retenue : **« Tes playlists » quitte l’accueil**
-(la barre latérale les tient, et la Bibliothèque aussi), et la barre latérale renomme son bloc
-« Playlists et mix ».
+Écarté, et pourquoi : garder une seule rangée en différenciant par des détails de carte. Moins net,
+et cela laissait l’album et le titre dans la même lecture, ce qu’il reprochait justement.
+
+### Le Radar
+
+Aurélien demande s’il faut encore une entrée « Radar » dans la barre latérale, puisque c’est un mix
+comme les autres. **Non, et le raisonnement est le sien** : si le Radar devient une tuile de l’accueil,
+l’entrée de la barre latérale le double, exactement comme « Tes playlists » doublait la liste des
+playlists. Le Radar quitte donc la navigation, garde sa route et sa page de détail, et se rejoint par
+sa tuile. Il se nomme **« Radar de sorties »** partout, ce qui dit ce qu’il contient : des disques
+sortis chez les artistes suivis.
+
+La tuile n’apparaît que si le radar a des sorties à montrer : un radar vide n’est pas un mix qu’on
+lance, et une tuile qui annonce « rien » est du bruit.
+
