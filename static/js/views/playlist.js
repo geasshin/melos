@@ -217,7 +217,7 @@ export function PlaylistView({ params }) {
       </div>
     </div>
     ${empty && html`<${Empty} title=${radar ? 'Rien de neuf pour l’instant' : 'Playlist vide'}
-      text=${radar ? 'Suis des artistes depuis leur page : leurs nouvelles sorties arriveront ici.' : 'Pioche dans ta bibliothèque, ou cherche de nouveaux titres.'}>
+      text=${radar ? 'Aime un artiste depuis sa page.' : 'Pioche dans ta bibliothèque, ou cherche de nouveaux titres.'}>
       ${canAdd && html`<a class="btn btn-primary hide-desktop" href=${link('/bibliotheque?ajouter=' + playlist.id)}><${Icon} name="plus" />Ajouter des titres</a>`}
       ${canAdd && html`<button aria-haspopup="menu" class="icon-btn hide-desktop" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>`}
       <a class=${'btn btn-secondary' + (canAdd ? ' hide-mobile' : '')} href=${link('/recherche')}><${Icon} name="search" />Chercher</a></${Empty}>`}
