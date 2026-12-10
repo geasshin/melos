@@ -300,7 +300,7 @@ def test_a_refused_trash_does_not_stop_the_retention(app, fake_track_file, monke
     kept_id = add_track(app, kept, "Garde", "Artiste Radar", source="radar", added_at=old)
     monkeypatch.setattr(trash, "move_to_trash", _boom_trash([]))
 
-    assert follows.apply_retention(app) == {"deleted": 0, "kept_liked": 0}
+    assert follows.apply_retention(app) == {"deleted": 0, "kept_liked": 0, "trash_deleted": 0}
     assert track_exists(app, kept_id) and kept.exists()
 
 

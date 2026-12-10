@@ -51,7 +51,7 @@ import logging
 import threading
 from datetime import datetime, timedelta, timezone
 
-from . import db, dlqueue, models, playlists, trash
+from . import db, dlqueue, models, playlists, retired, trash
 from .http import HttpError
 from .scheduler import local_day
 
@@ -439,7 +439,10 @@ def apply_retention(app, days: int | None = None) -> dict:
                 continue
             if result.get("deleted"):
                 deleted += 1
-    return {"deleted": deleted, "kept_liked": len(liked_rows)}
+    # La Corbeille trente jours se vide dans le même passage, une fois la première connexion fermée :
+    # une seule horloge pour tout ce qui expire, plutôt qu'un second planificateur à tenir à jour.
+    swept = retired.purge(app)
+    return {"deleted": deleted, "kept_liked": len(liked_rows), "trash_deleted": swept["deleted"]}
 
 
 def radar_view(app) -> dict:

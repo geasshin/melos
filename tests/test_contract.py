@@ -27,6 +27,8 @@ modules appelés peuvent rendre, pas seulement ceux documentés.
     DELETE /api/custom-mixes/<id>/image   —                         404 custom_mix_not_found
     GET    /api/deezer/albums/<id>        —                         404 album_not_found
     GET    /api/discoveries               —                         —
+    GET    /api/trash                     —                         —
+    POST   /api/trash/purge               {days?}                   —
     POST   /api/downloads                 {video_id|query, ...}     422 video_required, invalid_like, playlist_invalid,
                                                                    404 playlist_not_found
     POST   /api/downloads/batch           {source, items, ...}      422 source_invalid, items_invalid, items_empty,
@@ -474,6 +476,9 @@ def _routes() -> list[Route]:
         Route("GET", "/api/deezer/albums/{album}",
               {"album": dict, "tracks": list, "missing": int}, prepare=_with_deezer),
         Route("GET", "/api/discoveries", {"week": str, "items": list}),
+        # La Corbeille : les titres retirés, et leur sort (décision du 10 décembre 2026).
+        Route("GET", "/api/trash", {"items": list, "count": int, "days": int}),
+        Route("POST", "/api/trash/purge", {"deleted": int, "file_trashed": int}),
 
         # ------------------------------------------------------------ downloads
         Route("POST", "/api/downloads", {"download": dict},

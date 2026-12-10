@@ -118,22 +118,23 @@ def test_daily_mix_shape(app, tmp_path):
 
     detail = mixes.mix_detail(app, daily[0]["id"])
     ids = [t["id"] for t in detail["tracks"]]
-    assert 40 <= len(ids) <= 60, "deux heures et demie, entre 40 et 60 entrées"
+    assert len(ids) == 30, "trente titres, toujours (décision du 10 décembre 2026)"
     assert len(ids) == len(set(ids))
     assert detail["catalog"] == [], "sans réseau, aucune découverte"
     artists = [t["artist_id"] for t in detail["tracks"]]
     assert all(a != b for a, b in zip(artists, artists[1:])), "two tracks of the same artist back to back"
 
 
-def test_daily_mix_size_follows_two_and_a_half_hours(app, tmp_path):
+def test_daily_mix_is_thirty_titles_whatever_the_duration(app, tmp_path):
+    """La taille ne se calcule plus sur la durée moyenne (décision du 10 décembre 2026) : un mix de
+    trois minutes ou de six minutes fait trente titres."""
     _library(app, tmp_path, {"Alpha": 40, "Bravo": 40}, added_at=_iso_days_ago(60))
     with app.db() as conn:
         conn.execute("UPDATE tracks SET duration = 200")
-    daily = mixes.generate(app, "2026-12-06", force=True)[0]
-    assert daily["track_count"] == 45           # 9 000 s / 200 s
+    assert mixes.generate(app, "2026-12-06", force=True)[0]["track_count"] == 30
     with app.db() as conn:
         conn.execute("UPDATE tracks SET duration = 100")
-    assert mixes.generate(app, "2026-12-07", force=True)[0]["track_count"] == 60   # plafond
+    assert mixes.generate(app, "2026-12-07", force=True)[0]["track_count"] == 30
 
 
 def test_hue_is_stable_for_the_daily_mix(app, tmp_path):
@@ -184,29 +185,30 @@ def test_recent_mix_needs_five_tracks(app, tmp_path):
     assert _ids(app, recent[0]) == list(reversed(new_ids))
 
 
-def test_recent_mix_survives_a_library_untouched_for_forty_days(app, tmp_path):
-    """D10 : sans ajout depuis 40 jours, les trente derniers ajouts gardent le mix « Nouveautés »."""
+def test_recent_mix_holds_thirty_liked_titles_however_old(app, tmp_path):
+    """« Nouveautés » ne regarde plus la date d'ajout (décision du 10 décembre 2026) : les trente
+    derniers titres aimés, même ajoutés il y a quarante jours."""
     ids = [_add(app, tmp_path, ("Alpha", "Bravo", "Charlie")[i % 3], f"Titre {i}",
                 added_at=_iso_days_ago(40 + i)) for i in range(45)]
     recent = _recent(mixes.generate(app, "2026-12-06", force=True))
     assert len(recent) == 1
     assert recent[0]["track_count"] == 30
-    assert _ids(app, recent[0]) == ids[:30]          # du plus récent (40 jours) au plus ancien retenu
+    assert set(_ids(app, recent[0])) <= set(ids)
 
 
-def test_recent_mix_keeps_every_addition_of_the_month_newest_first(app, tmp_path):
-    """Quarante ajouts dans le mois : le mois l'emporte sur les trente derniers, tous y sont."""
+def test_recent_mix_takes_the_thirty_most_recent_likes(app, tmp_path):
+    """Quarante titres aimés : les trente derniers likes, pas les quarante du mois."""
     _library(app, tmp_path, {"Ancien": 10}, added_at=_iso_days_ago(90))
     ids = [_add(app, tmp_path, ("Alpha", "Bravo")[i % 2], f"Neuf {i}",
                 added_at=_iso_days_ago(29 - i * 0.5)) for i in range(40)]
     recent = _recent(mixes.generate(app, "2026-12-06", force=True))
     assert len(recent) == 1
-    assert recent[0]["track_count"] == 40
-    assert _ids(app, recent[0]) == list(reversed(ids))
+    assert recent[0]["track_count"] == 30
+    assert _ids(app, recent[0]) == list(reversed(ids[-30:]))
 
 
 def test_recent_mix_takes_the_larger_set_when_the_month_is_short(app, tmp_path):
-    """Trois ajouts dans le mois et vingt plus anciens : les trente derniers (ici 23) l'emportent."""
+    """Trois titres aimés récemment et vingt plus anciens : les vingt-trois sont là, ils tiennent."""
     old = [_add(app, tmp_path, "Ancien", f"Vieux {i}", added_at=_iso_days_ago(200 - i)) for i in range(20)]
     new = [_add(app, tmp_path, "Alpha", f"Neuf {i}", added_at=_iso_days_ago(3 - i)) for i in range(3)]
     recent = _recent(mixes.generate(app, "2026-12-06", force=True))

@@ -135,6 +135,10 @@ def save_track(conn: sqlite3.Connection, fields: dict[str, Any]) -> tuple[int, b
                 f"UPDATE tracks SET {', '.join(f'{c} = ?' for c in cols)} WHERE id = ?",
                 [data[c] for c in cols] + [track_id],
             )
+        # Réimporter un fichier retiré le rallume : la ligne garde ses écoutes et ses playlists.
+        conn.execute("UPDATE tracks SET removed_at = NULL, liked = 1, "
+                     "liked_at = COALESCE(liked_at, ?) WHERE id = ? AND removed_at IS NOT NULL",
+                     (now_iso(), track_id))
         if _file_changed(existing, data):
             # Un fichier remplacé (re-téléchargé, ré-encodé) n’a plus le niveau sonore de l’ancien :
             # la mesure repart, sinon le gain resterait celui du fichier d’avant.
@@ -222,6 +226,7 @@ TRACK_SELECT = """
 SELECT t.id, t.title, t.artist_id, ar.name AS artist, t.artist_credit, t.album_id, al.title AS album,
        t.track_no, t.disc_no, COALESCE(t.year, al.year) AS year, t.duration, t.path, t.size, t.mime,
        """ + TRACK_COVER_SQL + """ AS cover, t.source, t.managed, t.yt_id, t.isrc, t.liked, t.liked_at, t.muted,
+       t.removed_at,
        t.play_count, t.last_played_at, t.added_at, t.loudness
 FROM tracks t
 JOIN artists ar ON ar.id = t.artist_id
@@ -247,6 +252,7 @@ def track_json(r: sqlite3.Row | dict, music_dir: Path | str | None = None) -> di
         "cover": cover_url(d.get("cover")),
         "liked": bool(d.get("liked")),
         "muted": bool(d.get("muted")),
+        "removed_at": d.get("removed_at"),
         "source": d.get("source"),
         "yt_id": d.get("yt_id"),
         "play_count": d.get("play_count") or 0,

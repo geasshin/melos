@@ -15,8 +15,8 @@ from melos.models import name_key
 
 DAY = "2026-12-08"          # même semaine ISO que le lendemain : la sélection Découverte ne bouge pas
 NEXT_DAY = "2026-12-09"
-DURATION = 200              # 9 000 s / 200 s : un mix de 45 entrées
-SIZE = 45
+DURATION = 200
+SIZE = 30                  # trente titres, toujours (décision du 10 décembre 2026)
 
 _COUNTER = itertools.count()
 
@@ -150,12 +150,10 @@ def test_daily_mix_respects_its_shares(app, tmp_path):
         "rotation": sum(1 for i in library if i in groups["rotation"] or i in groups["loop"]),
         "neglected": sum(1 for i in library if i in groups["neglected"]),
         "explore": sum(1 for i in library if i in groups["started"] or i in groups["unplayed"]),
-        "discovery": len(catalog),
     }
-    expected = {"rotation": 1 / 3, "neglected": 1 / 4, "explore": 1 / 4, "discovery": 1 / 6}
-    for name, share in expected.items():
-        measured = counts[name] / SIZE
-        assert abs(measured - share) <= 0.05, f"{name} : {measured:.1%} au lieu de {share:.1%}"
+    # Décision du 10 décembre 2026 : plus de part découverte dans le quotidien, un tiers / un quart /
+    # le reste en exploration, sur trente titres.
+    assert counts == {"rotation": 10, "neglected": 8, "explore": 12}, counts
     assert sum(counts.values()) == SIZE, "chaque entrée relève d'une part, rien ne vient de l'échelle de repli"
 
 
@@ -178,15 +176,35 @@ def test_daily_mix_shares_en_boucle_but_not_nouveautes_nor_the_weeks_discoveries
     assert not catalog & {_pair(item) for item in selection}, "une découverte de la semaine reprise"
 
 
-def test_daily_mix_order_starts_familiar_and_spaces_discoveries(app, tmp_path):
+def test_un_liked_track_enters_no_mix(app, tmp_path):
+    """Décision d'Aurélien du 10 décembre 2026 : les quatre mix ne jouent que des titres aimés. Une
+    écoute de passage écoutée hier, plus récente que tout, n'entre ni dans le quotidien ni dans
+    « En boucle »."""
+    liked = [_add(app, tmp_path, f"Art {i % 3}", f"Aimé {i}", added_days=60) for i in range(8)]
+    for track_id in liked:
+        _plays(app, track_id, 2, days_ago=2)
+    passant = _add(app, tmp_path, "Passage", "Écouté sans être gardé", added_days=1)
+    _plays(app, passant, 5, days_ago=0)
+    with app.db() as conn:
+        conn.execute("UPDATE tracks SET liked = 0, liked_at = NULL WHERE id = ?", (passant,))
+
+    found = _mixes(app)
+    entries = _entries(app, found["daily"])
+    assert passant not in entries, "il entre dans le mix quotidien"
+    assert passant not in _entries(app, found["loop"]), "il entre dans En boucle"
+    # Huit titres aimés : le mix se remplit de ce qu'il a et ne complète pas avec le passage.
+    assert len(entries) == len(liked)
+
+
+def test_daily_mix_starts_with_two_familiar_titles(app, tmp_path):
     groups = _fixture(app, tmp_path)
     familiar = set(groups["loop"]) | set(groups["rotation"]) | set(groups["neglected"])
-    # Sept jours : un titre familier en tête par hasard ne suffit pas à passer (26 sur 37 le sont).
+    # Sept jours : un titre familier en tête par hasard ne suffit pas à passer.
     for day in range(1, 8):
         entries = _entries(app, _mixes(app, f"2026-12-{day:02d}")["daily"])
         assert entries[0] in familiar and entries[1] in familiar, f"le {day} : deux titres familiers d'abord"
-        kinds = [isinstance(e, dict) for e in entries]
-        assert any(kinds) and not any(a and b for a, b in zip(kinds, kinds[1:])), "deux découvertes de suite"
+        # Et aucune découverte : le catalogue a son propre mix depuis le 10 décembre.
+        assert not [e for e in entries if isinstance(e, dict)]
 
 
 # ---------------------------------------------------------------- tirage figé par la date
@@ -205,7 +223,7 @@ def test_daily_mix_is_fixed_for_the_day_and_changes_the_next(app, tmp_path):
 
 # ---------------------------------------------------------------- repli
 
-def test_without_network_the_library_fills_the_discovery_share(app, tmp_path):
+def test_without_network_the_daily_mix_has_no_catalogue_track(app, tmp_path):
     groups = _fixture(app, tmp_path, network=False)
     found = _mixes(app)
     entries = _entries(app, found["daily"])
@@ -227,10 +245,9 @@ def test_small_library_takes_what_there_is_and_borrows_nothing(app, tmp_path):
     assert sorted(_entries(app, daily)) == sorted(loop + rest), "le mix prend toute la bibliothèque"
 
 
-def test_a_small_connected_library_keeps_discoveries_to_a_sixth(app, tmp_path):
-    """Audit du 9 décembre, constat 13 : vingt titres, tous écoutés, réseau ouvert. Le quotidien
-    reprend les vingt, et les découvertes restent un sixième du mix tiré (4 sur 24), pas le sixième
-    de la taille visée (8 sur 28, 29 %)."""
+def test_a_small_connected_library_fills_the_daily_mix_without_the_catalogue(app, tmp_path):
+    """Décision du 10 décembre 2026 : le quotidien ne prend que des titres aimés. Il se remplit de ce
+    qu'il a, s'arrête à vingt quand la bibliothèque en compte vingt, et ne tire rien du catalogue."""
     ids = [_add(app, tmp_path, f"Art {i % 4}", f"Petit {i}", added_days=90) for i in range(20)]
     for i, track_id in enumerate(ids):
         _plays(app, track_id, 1 + i % 3, days_ago=5)
@@ -244,17 +261,7 @@ def test_a_small_connected_library_keeps_discoveries_to_a_sixth(app, tmp_path):
 
     detail = mixes.mix_detail(app, _mixes(app)["daily"]["id"])
     assert sorted(t["id"] for t in detail["tracks"]) == sorted(ids)
-    assert len(detail["catalog"]) == 4
-    positions = [e["position"] for e in detail["catalog"]]
-    assert all(b - a > 1 for a, b in zip(positions, positions[1:])), "deux découvertes ne se suivent pas"
-
-
-def test_discovery_count_is_a_sixth_of_the_mix_drawn():
-    assert mixes._discovery_count(37, 8) == 8      # taille visée remplie (45) : le quota entier
-    assert mixes._discovery_count(50, 10) == 10    # 60 entrées
-    assert mixes._discovery_count(20, 8) == 4      # 4 sur 24
-    assert mixes._discovery_count(6, 8) == 1       # 1 sur 7
-    assert mixes._discovery_count(20, 0) == 0      # sans réseau, aucune
+    assert detail["catalog"] == [], "une découverte dans le quotidien"
 
 
 def test_a_brand_new_library_still_has_a_daily_mix(app, tmp_path):
