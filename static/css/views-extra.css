@@ -370,3 +370,14 @@ button.cover-action:active { transform: scale(.92); }
 .kept-mark svg { width: var(--t-md); height: var(--t-md); }
 .hero .meta .kept-mark.halted, .kept-mark.halted svg { color: var(--danger-soft); }
 .trow.away { cursor: default; }
+
+/* ------------------------------------------------------------------ textes à 402 px (lot fines) */
+/* Un titre de ligne s’autorise deux lignes : l’ellipsis d’une seule perdait la fin des titres longs
+   (mesuré : 46,2 % caché sur 62 caractères à 402 px). Le sous-titre et la durée gardent leur place ;
+   la hauteur de la ligne suit, la pochette reste centrée (align-items de la ligne). */
+.trow .txt .t { white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* Le titre de la barre de navigation loge ses accents : 19 px de boîte pour 21 px de contenu
+   rognaient le haut des É. L’interligne suit la hauteur de la police condensée. */
+.navbar .nav-title { line-height: 1.2; }
