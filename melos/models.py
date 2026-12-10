@@ -198,6 +198,10 @@ def absorb_album(conn: sqlite3.Connection, source_id: int, target_id: int) -> No
     dst = conn.execute(_ALBUM_CHOICES, (int(target_id),)).fetchone()
     if src is None or dst is None:
         return
+    # Les écoutes faites dans l’album qui s’efface restent des écoutes de l’album qui le reçoit
+    # (« Reprendre », schéma 19) : sans ça, le déclencheur de suppression les détacherait.
+    conn.execute("UPDATE plays SET context_id = ? WHERE context_kind = 'album' AND context_id = ?",
+                 (int(target_id), int(source_id)))
     values: dict[str, Any] = {}
     if src["liked"] and not dst["liked"]:
         values["liked"] = 1

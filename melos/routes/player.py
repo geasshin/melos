@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from ..db import now_iso
 from ..http import HttpError, route
 from ..models import get_tracks
+from ..recent import play_context
 
 REPEAT_MODES = ("off", "all", "one")
 MAX_QUEUE = 2000
@@ -224,7 +225,8 @@ def record_play(req):
 
     `played_at` (ISO 8601 with a zone) is when the device counted the listening, `play_id` the
     identifier it gave it: a listening already received answers `duplicate: true` and counts
-    nothing, so the device can send it again until the Mac confirms.
+    nothing, so the device can send it again until the Mac confirms. `context` (`{type, id}`) is
+    what the track was played in; only an album, a user playlist or a personal mix is kept.
     """
     data = req.json()
     try:
@@ -243,13 +245,17 @@ def record_play(req):
     with req.app.db() as conn:
         if conn.execute("SELECT 1 FROM tracks WHERE id = ?", (track_id,)).fetchone() is None:
             raise HttpError(404, "Morceau introuvable.", "track_not_found")
+        # Dans quoi on écoutait (album, playlist, mix personnel) : « Reprendre » en fait une carte.
+        # Un contexte illisible ou disparu ne fait jamais refuser l’écoute.
+        context_kind, context_id = play_context(conn, data.get("context"))
         # OR IGNORE sur l’index unique de client_id : deux envois simultanés de la même écoute
         # (la requête d’avant la coupure et son renvoi) n’en écrivent qu’une, sans course.
         cur = conn.execute("""INSERT OR IGNORE INTO plays
-                                  (track_id, played_at, seconds, completed, title, artist, duration, client_id)
-                              SELECT ?, ?, ?, ?, t.title, ar.name, t.duration, ? FROM tracks t
+                                  (track_id, played_at, seconds, completed, title, artist, duration, client_id,
+                                   context_kind, context_id)
+                              SELECT ?, ?, ?, ?, t.title, ar.name, t.duration, ?, ?, ? FROM tracks t
                               LEFT JOIN artists ar ON ar.id = t.artist_id WHERE t.id = ?""",
-                           (track_id, ts, seconds, completed, play_id, track_id))
+                           (track_id, ts, seconds, completed, play_id, context_kind, context_id, track_id))
         if cur.rowcount == 0:
             return {"ok": True, "duplicate": True}
         # Une écoute arrivée en retard ne recule pas la dernière écoute du titre.

@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -122,6 +122,9 @@ CREATE TABLE IF NOT EXISTS plays (
     duration    REAL
     -- client_id TEXT (identifiant posé par l’appareil, unique) : ajouté par la migration 15, qui
     -- tourne aussi sur une base neuve ; l’index unique ne peut vivre qu’après elle.
+    -- context_kind TEXT, context_id INTEGER (l’album, la playlist ou le mix personnel dans lequel on
+    -- écoutait) : ajoutés par la migration 19, avec les déclencheurs qui les effacent quand l’objet
+    -- disparaît.
 );
 CREATE INDEX IF NOT EXISTS plays_track ON plays(track_id);
 CREATE INDEX IF NOT EXISTS plays_at ON plays(played_at);
@@ -408,6 +411,10 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
             LEFT JOIN tracks t ON t.id = p.track_id
             LEFT JOIN artists ar ON ar.id = t.artist_id""")
         conn.execute("DROP TABLE plays")
+        # Une base rejouée depuis la version 0 peut porter déjà les déclencheurs du schéma 19, qui
+        # nomment `plays` : SQLite refuserait le renommage. La migration 19 les repose ensuite.
+        for name in PLAY_CONTEXT_TRIGGERS:
+            conn.execute(f"DROP TRIGGER IF EXISTS {name}")
         conn.execute("ALTER TABLE plays_new RENAME TO plays")
         conn.execute("CREATE INDEX IF NOT EXISTS plays_track ON plays(track_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS plays_at ON plays(played_at)")
@@ -543,6 +550,40 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
         track_cols = {r[1] for r in conn.execute("PRAGMA table_info(tracks)").fetchall()}
         if "removed_at" not in track_cols:
             conn.execute("ALTER TABLE tracks ADD COLUMN removed_at TEXT")
+    if version < 19:
+        _migrate_play_context(conn)
+
+
+# Ce qui porte le contexte d’une écoute (schéma 19), et le déclencheur qui l’efface quand il disparaît.
+_PLAY_CONTEXT_OWNERS = (("albums", "album"), ("playlists", "playlist"), ("custom_mixes", "custom-mix"))
+PLAY_CONTEXT_TRIGGERS = tuple("plays_context_" + table for table, _ in _PLAY_CONTEXT_OWNERS)
+
+
+def _migrate_play_context(conn: sqlite3.Connection) -> None:
+    """Schéma 19 : l’écoute retient dans quoi on écoutait (accueil du 10 décembre 2026).
+
+    « Reprendre » montre un album, une playlist ou un mix personnel écoutés, pas seulement des titres.
+    `plays` ne connaissait que le titre : deux colonnes additives, `context_kind` (`album`,
+    `playlist`, `custom-mix`) et `context_id`, NULL pour les écoutes d’avant et pour toute écoute
+    faite hors de ces trois contextes. Aucune écoute n’est réécrite.
+
+    La rétention suit l’objet : quand l’album, la playlist ou le mix disparaissent, par quelque
+    chemin que ce soit (suppression, fusion, ménage des albums vides), leurs écoutes perdent le
+    contexte et redeviennent des écoutes de titres. Sans ça, un identifiant réutilisé par SQLite
+    ferait passer une playlist neuve pour une playlist écoutée hier. Les déclencheurs vivent ici et
+    pas dans le bloc SCHEMA : ils lisent des colonnes que cette migration ajoute.
+    """
+    play_cols = {r[1] for r in conn.execute("PRAGMA table_info(plays)").fetchall()}
+    if "context_kind" not in play_cols:
+        conn.execute("ALTER TABLE plays ADD COLUMN context_kind TEXT")
+    if "context_id" not in play_cols:
+        conn.execute("ALTER TABLE plays ADD COLUMN context_id INTEGER")
+    conn.execute("CREATE INDEX IF NOT EXISTS plays_context ON plays(context_kind, context_id)")
+    for (table, kind), name in zip(_PLAY_CONTEXT_OWNERS, PLAY_CONTEXT_TRIGGERS):
+        conn.execute(
+            f"CREATE TRIGGER IF NOT EXISTS {name} AFTER DELETE ON {table} BEGIN "
+            f"UPDATE plays SET context_kind = NULL, context_id = NULL "
+            f"WHERE context_kind = '{kind}' AND context_id = old.id; END")
 
 
 # Les sorties du Radar, rattachées à l’artiste aimé et non plus à un abonnement (schéma 16).
