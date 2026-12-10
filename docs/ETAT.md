@@ -433,6 +433,17 @@ claire comme sur une sombre. Vérifié par les styles calculés au Mac (piste `r
 `display: block`) et sur la capture du lecteur du bas, où la piste apparaît enfin. La feuille du
 téléphone n’a pas pu être capturée hors de l’appareil : la confirmation est celle d’Aurélien.
 
+## L’icône de l’iPhone redevient celle de Melos (10 décembre 2026)
+
+L’icône posée sur l’écran d’accueil était un carré noir à rayures rouge, jaune et bleu, resté d’un
+autre projet : `static/apple-touch-icon.png` et `static/apple-touch-icon-precomposed.png` ne venaient
+pas de Melos, et `static/index.html` déclarait deux fois la taille 180 × 180, dont une vers le fichier
+de la racine. Les deux fichiers de la racine sont maintenant des copies octet pour octet de
+`static/icons/apple-touch-icon.png` (180 × 180, RGB sans transparence), `index.html` ne garde qu’une
+déclaration par taille (180 et 512) vers la vraie icône, et `scripts/render_icons.js` les rend avec
+les autres. Preuves : SHA-256 égaux entre `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png`
+et `/icons/apple-touch-icon.png` ; coins au vert du logo `rgb(30, 215, 96)` ; suite complète verte.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.
