@@ -506,3 +506,32 @@ Limites et à voir sur l’iPhone réel : un refus de `play()` sans geste par Sa
 Preuves : `tests/test_header_surtitle.py` et `tests/test_touch_targets.py` (une mutation chacun, vue rouge puis verte) ; `scripts/qa_capture.js` sur 36 routes × 2 tailles sans débordement ni erreur JavaScript (seul le 503 du catalogue coupé, attendu hors ligne) ; référence de géométrie : seuls écarts le mix du jour (date) et `/bilan` (−21 px, G5), réenregistrée puis reconfirmée sans écart. Détail et captures avant/après : `docs/design-pass.md` § « Lecture à l’œil des routes », `docs/captures/r5/`.
 
 Pas appliqué : les pages larges (G6) attendent un choix entre trois directions montrées en planches (`docs/captures/r5/g6/`). À voir sur l’iPhone réel : la cible de 44 px des boutons se mesure ici par `elementFromPoint` dans WebKit émulé, pas au doigt.
+
+## Une ligne de titre se glisse vers le panneau, depuis toutes les listes (10 décembre 2026, branche `lot/glisser`, non fusionné)
+
+Le glisser d’une ligne de titre porte désormais deux types de données dans le même geste :
+`application/x-melos-track` (dépôt dans une playlist, inchangé) et `application/x-melos-page` (le
+panneau, qui ouvre les paroles du titre). Les deux sont posés une seule fois, dans `useTrackDrag`
+(`static/js/panel.js`) : la Bibliothèque, une playlist, un mix, un artiste, la recherche, l’historique
+et le Radar en héritent, aucune vue n’a changé. Le geste s’arme à partir de 1 100 px, la largeur où le
+panneau tient une page ; sous 900 px il ne s’arme pas du tout, et entre les deux seul le dépôt dans une
+playlist reste armé. Au dépôt, la playlist modifiable que le panneau tient passe avant l’ouverture :
+un titre lâché sur ce panneau s’y ajoute comme avant ; lâché sur tout autre panneau (paroles, file,
+album, mix), il ouvre ses paroles.
+
+Preuves : `scripts/qa_flow_drag_panel.js`, 31 contrôles verts en Chromium à 1 440 × 900 sur la
+bibliothèque fictive. Mesures relevées : `dragstart` d’une ligne de bibliothèque
+`["application/x-melos-track", "application/x-melos-page"]`, panneau `page-drop-ready drop-over`
+pendant le survol, puis `.panel-sub` = « Après minuit · Lune Basse », le titre de la ligne glissée ;
+idem depuis une ligne de playlist et une ligne de mix, et avec la barre latérale vidée de toute
+playlist (le panneau suffit à armer le geste). Le dépôt dans une playlist de la barre latérale et dans
+celle que le panneau tient ajoute toujours côté serveur (`GET /api/playlists/<id>`), sans ouvrir de
+paroles. À 860 px, aucune ligne ne s’arme. Mutation : `setData(PAGE_TYPE)` retiré de `dragTrack`,
+10 contrôles rouges sur 31, remis, 31 verts. `scripts/qa_flow_panel.js` (35 contrôles, dont un qui
+figeait l’ancien « rien ne s’ouvre » sur un album, et le geste vers la barre latérale vérifié à
+1 000 px) et `scripts/qa_flow_h4.js` (33) verts ; suite 1 468 tests, 1 ignoré.
+
+Limites : les lignes de la file d’attente (`.queue-list`) gardent leur réordonnancement au pointeur et
+ne se glissent pas vers le panneau ; les lignes d’une tracklist d’album (`AlbumRow`) ne sont pas des
+`TrackRow` et ne portent pas le geste. Rien mesuré sur l’iPhone réel : à 402 px aucune ligne ne
+s’arme, ce qui était déjà le cas.
