@@ -18,6 +18,7 @@ Scène d’usage qui a décidé le sombre : l’iPhone, le soir, souvent écran 
 | `--raised` | `#1F2024` | feuilles, boutons fantômes, champs actifs |
 | `--raised-2` | `#27282D` | survol sur une surface élevée |
 | `--line` / `--line-2` | `#2A2B30` / `#393A40` | filets, contours de boutons secondaires |
+| `--line-3` | `#66666D` | filets et repères **porteurs de sens** : 3,34:1 sur `--bg`, seuil tenu là où le repère doit se voir (case à cocher, pastilles de légende) |
 | `--ink` | `#F1F0EC` | texte principal, bouton principal (craie) |
 | `--ink-2` | `#A6A7AE` | texte secondaire (contraste 7,7:1 sur le fond) |
 | `--ink-3` | `#85868E` | onglets inactifs, indices |
