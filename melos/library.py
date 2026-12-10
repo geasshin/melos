@@ -1140,8 +1140,16 @@ def album_tracklist(app, album_id: int) -> dict[str, Any]:
         album = models.album_json(row)
         known = conn.execute("SELECT deezer_id FROM albums WHERE id = ?", (int(album_id),)).fetchone()
         deezer_id = known["deezer_id"] if known else None
+        # Un titre retiré ne compte plus comme possédé : la piste reste dans la tracklist (elle est
+        # publiée), mais elle s'affiche « absente de ta bibliothèque » avec un cœur pour la reprendre.
         local = models.query_tracks(
-            conn, "t.album_id = ?", [int(album_id)],
+            conn, "t.album_id = ? AND t.removed_at IS NULL", [int(album_id)],
+            "COALESCE(t.disc_no, 0) ASC, COALESCE(t.track_no, 0) ASC, melos_key(t.title) ASC, t.id ASC",
+            music_dir=app.music_dir())
+        # Les pistes retirées de cet album : sans la fiche publiée, c'est tout ce qui reste pour les
+        # montrer « absentes de ta bibliothèque » plutôt que de faire rétrécir l'album en silence.
+        removed = models.query_tracks(
+            conn, "t.album_id = ? AND t.removed_at IS NOT NULL", [int(album_id)],
             "COALESCE(t.disc_no, 0) ASC, COALESCE(t.track_no, 0) ASC, melos_key(t.title) ASC, t.id ASC",
             music_dir=app.music_dir())
 
@@ -1212,6 +1220,14 @@ def album_tracklist(app, album_id: int) -> dict[str, Any]:
                          "title": track["title"], "duration": track.get("duration"),
                          "deezer_id": track.get("deezer_id"), "isrc": track.get("isrc"),
                          "track": track, "liked": bool(track.get("liked"))})
+        for track in removed:
+            rows.append({"position": track.get("track_no") or (len(rows) + 1),
+                         "disc": track.get("disc_no") or 1,
+                         "title": track["title"], "duration": track.get("duration"),
+                         "deezer_id": track.get("deezer_id"), "isrc": track.get("isrc"),
+                         "track": None, "liked": False, "removed": True,
+                         "artist": track.get("artist"), "cover": track.get("cover")})
+        rows.sort(key=lambda r: (r["disc"] or 1, r["position"] or 0))
 
     with app.db() as conn:
         for row in rows:
@@ -1431,11 +1447,17 @@ def set_like(app, track_id: int, liked: bool) -> dict:
         if row is None:
             raise HttpError(404, "Morceau introuvable.", "track_not_found")
         if liked:
-            conn.execute("UPDATE tracks SET liked = 1, liked_at = ? WHERE id = ?",
+            # Récupérer un titre le rallume : il revient avec ses écoutes et ses places en playlist.
+            conn.execute("UPDATE tracks SET liked = 1, liked_at = ?, removed_at = NULL WHERE id = ?",
                          (now_iso(), int(track_id)))
         else:
             # liked_at is kept: the radar uses the last positive signal for retention.
-            conn.execute("UPDATE tracks SET liked = 0 WHERE id = ?", (int(track_id),))
+            # Un titre qui était dans la bibliothèque part dans la Corbeille (trente jours). Une
+            # écoute de passage n'a rien à retirer : sans like passé, elle expire par la rétention.
+            conn.execute(
+                "UPDATE tracks SET liked = 0, "
+                "removed_at = CASE WHEN liked = 1 OR liked_at IS NOT NULL THEN ? ELSE removed_at END "
+                "WHERE id = ?", (now_iso(), int(track_id)))
         track = models.get_track(conn, int(track_id), music_dir)
         return {"track": track, "can_delete_file": models.can_delete_file(dict(row), music_dir)}
 

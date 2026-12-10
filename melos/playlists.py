@@ -30,12 +30,13 @@ def playlist_json(conn: sqlite3.Connection, r: sqlite3.Row | dict) -> dict[str, 
         f"""SELECT {TRACK_COVER_SQL} AS cover
            FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
            LEFT JOIN albums al ON al.id = t.album_id
-           WHERE pt.playlist_id = ? AND {TRACK_COVER_SQL} IS NOT NULL
+           WHERE pt.playlist_id = ? AND t.removed_at IS NULL AND {TRACK_COVER_SQL} IS NOT NULL
            GROUP BY {TRACK_COVER_SQL}
            ORDER BY MIN(pt.added_at), MIN(pt.position) LIMIT 4""", (d["id"],)).fetchall()]
     stats = conn.execute(
         """SELECT COUNT(*), COALESCE(SUM(t.duration), 0) FROM playlist_tracks pt
-           JOIN tracks t ON t.id = pt.track_id WHERE pt.playlist_id = ?""", (d["id"],)).fetchone()
+           JOIN tracks t ON t.id = pt.track_id
+           WHERE pt.playlist_id = ? AND t.removed_at IS NULL""", (d["id"],)).fetchone()
     return {
         "id": d["id"],
         "name": d["name"],
@@ -146,8 +147,14 @@ def _renumber(conn: sqlite3.Connection, playlist_id: int) -> None:
 
 
 def track_ids(conn: sqlite3.Connection, playlist_id: int) -> list[int]:
+    """Les morceaux visibles de la playlist, dans l'ordre.
+
+    Un titre retiré garde sa place en base mais sort de la liste : la Corbeille le rend, et il
+    revient à son rang. Le compte et la mosaïque de `playlist_json` suivent la même règle.
+    """
     return [r[0] for r in conn.execute(
-        "SELECT track_id FROM playlist_tracks WHERE playlist_id = ? ORDER BY position", (playlist_id,)).fetchall()]
+        "SELECT pt.track_id FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id "
+        "WHERE pt.playlist_id = ? AND t.removed_at IS NULL ORDER BY pt.position", (playlist_id,)).fetchall()]
 
 
 def detail(conn: sqlite3.Connection, playlist_id: int, music_dir) -> dict:

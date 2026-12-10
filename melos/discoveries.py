@@ -76,7 +76,7 @@ SEED_ARTISTS = 5
 RELATED_LIMIT = 10
 RELATED_MAX = 16
 TOP_LIMIT = 10
-MAX_ITEMS = 25
+MAX_ITEMS = 20
 
 # Les deux familles (D11c) : la part des artistes connus, le reste aux inconnus.
 KNOWN_SHARE = 0.3
@@ -98,7 +98,6 @@ LIBRARY_MAX_PLAYS = 3
 LIBRARY_MIN_AGE_DAYS = 14
 
 # Registre cumulatif des titres déjà proposés : douze mois glissants.
-PROPOSED_DAYS = 365
 
 _build_lock = threading.Lock()
 
@@ -185,9 +184,8 @@ def _proposed_keys(app, value: str) -> tuple[set, set]:
 
 
 def _proposed_cutoff(value: str) -> str:
-    """La semaine d'il y a douze mois : tout ce qui est plus ancien part à l'écriture."""
-    monday = _monday(value)
-    return week(monday - timedelta(days=PROPOSED_DAYS)) if monday else ""
+    """Aucune purge : une découverte proposée une fois ne revient jamais."""
+    return ""
 
 
 def _register(app, value: str, items: list[dict]) -> None:

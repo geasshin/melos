@@ -98,11 +98,10 @@ DISCOVERY_HUE = 140
 
 DAILY_SLOT = 1
 DAILY_NAME = "Mix quotidien"
-DAILY_SECONDS = 9000          # deux heures et demie
-DAILY_MIN_SIZE = 40
-DAILY_MAX_SIZE = 60
+# Trente titres, toujours (décision d'Aurélien, 10 décembre 2026) : la taille ne dépend plus de la
+# durée moyenne de la bibliothèque, un mix qu'on connaît vaut mieux qu'un mix qui change de longueur.
+DAILY_SIZE = 30
 DAILY_MIN_LIBRARY = 6         # en dessous, pas de mix quotidien plutôt qu'un mix qui n'en est pas un
-TYPICAL_DURATION = 210.0      # secondes, quand la bibliothèque ne dit rien de ses durées
 ROTATION_DAYS = 14
 NEGLECTED_DAYS = 60
 NEGLECTED_MIN_PLAYS = 3
@@ -248,15 +247,19 @@ def _snapshot(app, day: str) -> dict:
     # La liste triée du plus récent rend les deux ensembles sous forme de préfixes : l'union est donc
     # le plus long des deux préfixes. La bibliothèque est la liste des titres aimés (D4) : une écoute
     # de passage ou une sortie du Radar non aimée n'en est pas un ajout.
-    recent_cut = _iso(now - timedelta(days=RECENT_DAYS))
+    # « Nouveautés » : les trente derniers titres aimés, dans l'ordre du like (décision du
+    # 10 décembre 2026). Plus de fenêtre de date ni de tri par date d'ajout : un titre retrouvé et
+    # aimé aujourd'hui est une nouveauté pour Aurélien, un titre importé il y a deux mois n'en est
+    # plus une.
     newest = sorted((t for t in tracks if t.get("liked")),
-                    key=lambda t: (t.get("added_at") or "", t["id"]), reverse=True)
-    in_window = sum(1 for t in newest if (t.get("added_at") or "") >= recent_cut)
-    recent = newest[:max(in_window, RECENT_LATEST)]
+                    key=lambda t: (t.get("liked_at") or "", t["id"]), reverse=True)
+    recent = newest[:RECENT_LATEST]
 
     # « En boucle » : l'ordre est celui des écoutes, la fenêtre de quatorze jours est déjà posée.
     by_id = {t["id"]: t for t in tracks}
-    loop = [by_id[row["track_id"]] for row in loop_rows if row["track_id"] in by_id][:LOOP_MAX]
+    # « En boucle » ne garde que des titres aimés : un titre écouté puis retiré ne s'y invite pas.
+    loop = [by_id[row["track_id"]] for row in loop_rows
+            if row["track_id"] in by_id and by_id[row["track_id"]].get("liked")][:LOOP_MAX]
     recent_plays = {row["track_id"]: int(row["plays"]) for row in loop_rows if row["track_id"] in by_id}
 
     return {
@@ -352,33 +355,11 @@ def _weighted_sample(pool: list[dict], count: int, weight, rng: random.Random) -
     return [t for _, t in keyed[:count]]
 
 
-def _daily_size(tracks: list[dict]) -> int:
-    """Deux heures et demie à la durée moyenne de la bibliothèque, entre 40 et 60 entrées."""
-    durations = [float(t["duration"]) for t in tracks if t.get("duration")]
-    average = sum(durations) / len(durations) if durations else TYPICAL_DURATION
-    return max(DAILY_MIN_SIZE, min(DAILY_MAX_SIZE, round(DAILY_SECONDS / max(average, 1.0))))
-
-
 def _daily_quotas(size: int) -> dict[str, int]:
-    """Un tiers, un quart, un quart, un sixième : la somme tombe juste, le reste va à l'exploration."""
+    """Un tiers, un quart, le reste en exploration : la découverte a son propre mix (10 décembre)."""
     rotation = round(size / 3)
     neglected = round(size / 4)
-    discovery = round(size / 6)
-    return {"rotation": rotation, "neglected": neglected, "discovery": discovery,
-            "explore": size - rotation - neglected - discovery}
-
-
-def _discovery_count(library_count: int, quota: int) -> int:
-    """Le nombre de découvertes que tient un mix de `library_count` titres de la bibliothèque.
-
-    La part reste un sixième du mix réellement tiré, arrondi comme le quota : sur une petite
-    bibliothèque, le sixième se compte sur ce qu'elle remplit, pas sur la taille visée. Une
-    bibliothèque qui remplit sa part rend le quota entier.
-    """
-    count = max(0, quota)
-    while count and count > round((library_count + count) / 6):
-        count -= 1
-    return count
+    return {"rotation": rotation, "neglected": neglected, "explore": size - rotation - neglected}
 
 
 def _daily_pools(snap: dict, excluded: set[int]) -> dict[str, list[dict]]:
@@ -405,6 +386,10 @@ def _daily_pools(snap: dict, excluded: set[int]) -> dict[str, list[dict]]:
     pools: dict[str, list[dict]] = {name: [] for name in LIBRARY_POOLS}
     for t in tracks:
         if t["id"] in excluded:
+            continue
+        # Un titre qu'on n'aime pas ne s'invite dans aucun mix (décision d'Aurélien, 10 décembre) :
+        # c'est le like qui met un titre dans la bibliothèque, et les mix lisent la bibliothèque.
+        if not t.get("liked"):
             continue
         plays = t.get("play_count") or 0
         if recent_plays.get(t["id"]):
@@ -455,7 +440,7 @@ def _daily_order(library: list[dict], catalog: list[dict], recent_plays: dict[in
     return out
 
 
-def _daily_tracks(snap: dict, excluded: set[int], catalog_pool: list[dict]) -> list[dict]:
+def _daily_tracks(snap: dict, excluded: set[int], catalog_pool: list[dict] | None = None) -> list[dict]:
     """Le mix quotidien, par parts. Rend une liste d'entrées : titres de la bibliothèque (dict de
     Track) et découvertes (`{"catalog": titre de catalogue}`), dans l'ordre d'écoute."""
     rng = random.Random(f"{snap['day']}:{DAILY_SLOT}")
@@ -463,7 +448,7 @@ def _daily_tracks(snap: dict, excluded: set[int], catalog_pool: list[dict]) -> l
     affinity = snap["affinity"]
     top_affinity = max(affinity.values(), default=0.0) or 1.0
 
-    size = _daily_size(snap["tracks"])
+    size = DAILY_SIZE
     quotas = _daily_quotas(size)
     pools = _daily_pools(snap, excluded)
 
@@ -477,10 +462,10 @@ def _daily_tracks(snap: dict, excluded: set[int], catalog_pool: list[dict]) -> l
         return (1.0 + (1.0 if t.get("liked") else 0.0) + math.log1p(t.get("play_count") or 0)
                 + affinity.get(t["artist_id"], 0.0) / top_affinity)
 
-    catalog = list(catalog_pool)
-    rng.shuffle(catalog)
-    catalog = catalog[:quotas["discovery"]]
-    library_target = size - len(catalog)
+    # Aucune découverte dans le quotidien : les quatre mix ne jouent que des titres aimés, seule
+    # Découverte propose des inconnus (décision d'Aurélien, 10 décembre 2026).
+    catalog: list[dict] = []
+    library_target = size
 
     picked: list[dict] = []
     taken: set[int] = set()
@@ -494,15 +479,16 @@ def _daily_tracks(snap: dict, excluded: set[int], catalog_pool: list[dict]) -> l
     for track in _weighted_sample(leftovers, library_target - len(picked), best, rng):
         picked.append(track)
         taken.add(track["id"])
-    rest = [t for t in snap["tracks"] if t["id"] not in taken and t["id"] not in excluded]
+    # L'échelle de repli ne puise que dans les titres aimés, comme les réserves : sans ce filtre,
+    # une écoute de passage écoutée hier entrait dans le mix par la porte de derrière.
+    rest = [t for t in snap["tracks"]
+            if t.get("liked") and t["id"] not in taken and t["id"] not in excluded]
     for track in _weighted_sample(rest, library_target - len(picked), best, rng):
         picked.append(track)
         taken.add(track["id"])
 
     if len(picked) < DAILY_MIN_LIBRARY:
         return []
-    # Une bibliothèque qui n'a pas rempli sa part ne laisse pas les découvertes dépasser le sixième.
-    catalog = catalog[:_discovery_count(len(picked), quotas["discovery"])]
     return _daily_order(picked, catalog, recent_plays, rng)
 
 
@@ -536,23 +522,12 @@ def _plan(snap: dict, catalog_pool: list[dict] | None = None) -> list[dict]:
     # dans « Nouveautés » (ses 68 titres réels, le 9 décembre).
     recent_ids = {i for plan in others if plan["kind"] == "recent" for i in plan["track_ids"] if isinstance(i, int)}
     free = sum(1 for t in snap["tracks"] if t["id"] not in recent_ids)
-    excluded = recent_ids if free >= _daily_size(snap["tracks"]) else set()
+    excluded = recent_ids if free >= DAILY_SIZE else set()
     daily = _daily_tracks(snap, excluded, catalog_pool or [])
     if not daily:
         return others
     library = [t for t in daily if not _is_catalog(t)]
     return [_plan_row(DAILY_SLOT, "daily", DAILY_NAME, _subtitle(library), None, daily)] + others
-
-
-def _catalog_pool(app, day: str) -> list[dict]:
-    """Les découvertes candidates du jour, hors de toute connexion SQLite. Jamais d'exception."""
-    from . import discoveries  # discoveries importe ce module
-    value = _week_of(day)
-    try:
-        return discoveries.daily_candidates(app, value)
-    except Exception as exc:  # le catalogue ne casse jamais un mix
-        log.warning("daily discoveries unavailable (%s): %s", type(exc).__name__, exc)
-        return []
 
 
 def _week_of(day: str) -> str:
@@ -759,8 +734,7 @@ def generate(app, day: str, force: bool = False) -> list[dict]:
                 return [_summary(conn, row, music_dir) for row in rows]
 
     snap = _snapshot(app, day)
-    catalog_pool = _catalog_pool(app, day) if snap["tracks"] else []
-    plans = _plan(snap, catalog_pool)
+    plans = _plan(snap)
     if snap["tracks"]:
         plan = _discovery_plan(_discovery_selection(app, day, build=True), _week_of(day))
         if plan is not None:

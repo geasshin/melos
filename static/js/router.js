@@ -21,6 +21,7 @@ const ROUTES = [
   ['/historique', 'history'],
   ['/sauvegarde', 'backup'],
   ['/fichiers', 'files'],
+  ['/corbeille', 'trash'],
   ['/appareil', 'device'],
 ];
 

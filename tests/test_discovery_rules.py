@@ -223,7 +223,7 @@ def test_the_registry_keeps_every_proposal_with_its_week(app, tmp_path):
         assert entries[(item["title"], item["artist"])]["week"] == WEEK
 
 
-def test_the_registry_forgets_entries_older_than_twelve_months(app, tmp_path):
+def test_the_registry_never_forgets_a_proposal(app, tmp_path):
     library(app, tmp_path, {"Alpha": 100})
     _one_related(app)
     with app.db() as conn:
@@ -235,8 +235,7 @@ def test_the_registry_forgets_entries_older_than_twelve_months(app, tmp_path):
 
     discoveries.build(app, WEEK)
     kept = {entry["title"] for entry in registry(app)}
-    assert "Vieux" not in kept, "une entrée de plus de douze mois part à l'écriture"
-    assert {"Limite", "Garde"} <= kept, "les entrées dans les douze mois restent"
+    assert {"Vieux", "Limite", "Garde"} <= kept, "une découverte proposée ne revient jamais"
     assert "Nouveau" in kept, "la proposition de la semaine entre dans le registre"
 
 
@@ -459,11 +458,15 @@ def test_an_unknown_artist_never_gives_more_than_two_tracks(app, tmp_path):
     assert sum(counts.values()) == discoveries.MAX_ITEMS, "les artistes connus remplissent ce qui manque"
 
 
-def test_a_known_artist_gives_three_to_five_tracks(app, tmp_path):
+def test_a_known_artist_gives_two_to_five_tracks(app, tmp_path):
+    """Un artiste connu donne au plus cinq titres. Son plancher de trois ne tient plus quand la part
+    connue est petite : sur vingt titres elle vaut six, et deux artistes ne peuvent pas y prendre
+    trois chacun sans déborder."""
     _two_families(app, tmp_path)
     counts = _by_artist(discoveries.build(app, WEEK))
     known = {name: n for name, n in counts.items() if not name.startswith("Inconnu")}
-    assert known and all(3 <= n <= 5 for n in known.values()), known
+    assert known and all(2 <= n <= 5 for n in known.values()), known
+    assert sum(known.values()) == round(discoveries.MAX_ITEMS * discoveries.KNOWN_SHARE), known
 
 
 def test_without_unknown_artists_the_known_ones_fill_the_mix(app, tmp_path):

@@ -446,7 +446,7 @@ def test_retention_deletes_only_old_unliked_radar_tracks(app):
     imported_id, imported_path = radar_track("importe", 90, source="import")
 
     result = follows.apply_retention(app)
-    assert result == {"deleted": 1, "kept_liked": 1}
+    assert result == {"deleted": 1, "kept_liked": 1, "trash_deleted": 0}
     with app.db() as conn:
         remaining = {row[0] for row in conn.execute("SELECT id FROM tracks").fetchall()}
     assert old_id not in remaining
@@ -460,7 +460,7 @@ def test_retention_respects_the_radar_days_setting(app):
     path.write_bytes(b"fake audio")
     add_track(app, path, "Dix jours", "Artiste Radar", source="radar", added_at=_iso_days_ago(10))
 
-    assert follows.apply_retention(app) == {"deleted": 0, "kept_liked": 0}
+    assert follows.apply_retention(app) == {"deleted": 0, "kept_liked": 0, "trash_deleted": 0}
     with app.db() as conn:
         db.set_setting(conn, "radar_days", 7)
     assert follows.apply_retention(app)["deleted"] == 1
@@ -500,7 +500,7 @@ def test_retention_covers_every_passing_listen(app):
         conn.execute("UPDATE albums SET liked = 1 WHERE id = ?", (album_id,))
 
     result = follows.apply_retention(app)
-    assert result == {"deleted": 1, "kept_liked": 0}
+    assert result == {"deleted": 1, "kept_liked": 0, "trash_deleted": 0}
     with app.db() as conn:
         remaining = {row[0] for row in conn.execute("SELECT id FROM tracks").fetchall()}
     assert remaining == {liked_id, imported_id, played_id, queued_id, in_album_id}
@@ -518,7 +518,7 @@ def test_retention_spares_a_liked_radar_track_and_counts_it(app):
     with app.db() as conn:
         conn.execute("UPDATE tracks SET liked = 1, liked_at = ? WHERE id = ?", (_iso_days_ago(40), track_id))
 
-    assert follows.apply_retention(app) == {"deleted": 0, "kept_liked": 1}
+    assert follows.apply_retention(app) == {"deleted": 0, "kept_liked": 1, "trash_deleted": 0}
     assert path.exists()
 
 
@@ -669,7 +669,7 @@ def test_artist_like_and_radar_routes(app, client, tmp_path):
     assert status == 200 and len(body["releases"]) == 1 and body["tracks"] == []
 
     status, body = client.post("/api/radar/retention")
-    assert status == 200 and body == {"deleted": 0, "kept_liked": 0}
+    assert status == 200 and body == {"deleted": 0, "kept_liked": 0, "trash_deleted": 0}
 
     status, body = client.get(f"/api/artists/{local_id}/discography")
     assert status == 200 and [item["title"] for item in body["items"]] == ["Discovery", "Random Access Memories"]

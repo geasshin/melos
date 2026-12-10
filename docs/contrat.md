@@ -34,7 +34,11 @@ La table des routes publiées, une ligne par route, tenue par `tests/test_contra
 GET /api/tracks                                 morceaux de la bibliothèque, tri et recherche locale (`q, sort, limit, offset`)
 GET /api/tracks/<int:track_id>                  un morceau et sa forme complète
 DELETE /api/tracks/<int:track_id>               retire un morceau, fichier compris si `delete_file` et si le fichier peut partir
-POST /api/tracks/<int:track_id>/like            aime ou n’aime plus un morceau (`{liked}`)
+POST /api/tracks/<int:track_id>/like            aime ou n’aime plus un morceau (`{liked}`) ; un retrait
+                                                pose `removed_at` et l’envoie à la Corbeille, un like le rallume
+GET  /api/trash                                 titres de la Corbeille, du plus récent au plus ancien
+                                                (`{items: [Track + days_left], count, days}`)
+POST /api/trash/purge                           vide la Corbeille (`{days?}` : 0 vide tout de suite)
 POST /api/tracks/<int:track_id>/mute            masque un morceau ou le remet dans les propositions (`{muted}`)
 POST /api/tracks/delete                         supprime une sélection (`{ids, delete_file}`), s’arrête au premier refus en disant combien sont déjà partis
 GET /api/albums                                 albums de la bibliothèque (`?sort=`)
@@ -235,8 +239,9 @@ Produites uniquement par `melos/models.py`, `melos/playlists.py` et `melos/dlque
 
 ```text
 Track    {id, title, artist, artist_id, artist_credit, album, album_id, track_no, disc_no, year,
-          duration (s), cover (url|null), liked, muted, source, yt_id, play_count, added_at, last_played_at,
-          stream ("/api/stream/<id>"), deletable, gain (1.0 si non mesuré)}
+          duration (s), cover (url|null), liked, muted, removed_at (date|null), source, yt_id,
+          play_count, added_at, last_played_at, stream ("/api/stream/<id>"), deletable,
+          gain (1.0 si non mesuré)}
 Album    {id, title, artist, artist_id, year, cover, track_count, duration, added_at}
 Artist   {id, name, image, cover, track_count, album_count, liked, liked_at, deezer_id}
 Playlist {id, name, kind ('user'|'radar'), description, image, track_count, duration, covers [≤4],
@@ -685,6 +690,10 @@ en premier. `audio_files` ne compte que les formats jouables, comme avant.
 ### Bilan au mois, découvertes et paroles
 
 ```
+GET  /api/trash                    → {items: [Track + days_left], count: 3, days: 30} ; `days_left`
+                                     compte les jours avant le balayage (30 le jour du retrait)
+POST /api/trash/purge              → {deleted: 3, file_trashed: 2} ; body `{days: 0}` vide tout de
+                                     suite, sans body le balayage prend ce qui a passé trente jours
 GET  /api/discoveries              → {week: "2026-W49", items: [Track Deezer + in_library, liked]}
                                      un titre non possédé : in_library et liked valent null ;
                                      même forme que les titres de /api/deezer/albums/<id>

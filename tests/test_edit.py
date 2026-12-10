@@ -14,8 +14,8 @@ from melos import models
 # The Track shape frozen by docs/contrat.md; the PATCH response must be exactly this.
 TRACK_KEYS = {
     "id", "title", "artist", "artist_id", "artist_credit", "album", "album_id", "track_no",
-    "disc_no", "year", "duration", "cover", "liked", "muted", "source", "yt_id", "play_count",
-    "added_at", "last_played_at", "stream", "deletable", "gain",
+    "disc_no", "year", "duration", "cover", "liked", "muted", "removed_at", "source", "yt_id",
+    "play_count", "added_at", "last_played_at", "stream", "deletable", "gain",
 }
 
 
