@@ -52,7 +52,7 @@ POST /api/artists/<int:artist_id>/like          aime ou n’aime plus un artiste
 GET /api/artists/<int:artist_id>/top            titres les plus écoutés d’un artiste, avec les indisponibles grisés
 POST /api/artists/open                          ouvre la fiche d’un artiste du catalogue (`{name|deezer_id}`), même absent de la bibliothèque
 GET /api/liked                                  morceaux aimés
-GET /api/home                                   accueil : mix du jour, ajouts récents (titres aimés seulement), reprises
+GET /api/home                                   accueil : Reprendre (titres, albums, playlists, mix personnels), albums écoutés récemment, mix du jour, playlists, Radar
 PATCH /api/tracks/<int:track_id>                corrige les métadonnées d’un morceau (`{title?, artist?, album?, year?, …}`)
 PATCH /api/albums/<int:album_id>                corrige le nom, l’artiste ou l’année d’un album ; le fichier audio n’est pas touché
 POST /api/albums/<int:album_id>/cover           choisit la pochette d’un album (corps image brut ou `{url}`), et la verrouille contre la réparation automatique
@@ -110,7 +110,7 @@ DELETE /api/custom-mixes/<int:mix_id>/image  retire l’image choisie, la mosaï
 ```text
 GET /api/player             état du lecteur partagé entre le Mac et l’iPhone : morceau, position, file
 PUT /api/player             publie l’état du lecteur
-POST /api/plays             enregistre une écoute (`{track_id, seconds, completed, played_at?, play_id?}` → `{ok, duplicate}`) : `played_at` ISO avec fuseau, accepté de 30 jours en arrière à 10 min en avant (sinon 422 `invalid_played_at`) ; `play_id` (8 à 64 caractères `[A-Za-z0-9_-]`, sinon 422 `invalid`) déjà reçu → `duplicate: true`, rien n’est compté
+POST /api/plays             enregistre une écoute (`{track_id, seconds, completed, played_at?, play_id?, context?}` → `{ok, duplicate}`) : `played_at` ISO avec fuseau, accepté de 30 jours en arrière à 10 min en avant (sinon 422 `invalid_played_at`) ; `play_id` (8 à 64 caractères `[A-Za-z0-9_-]`, sinon 422 `invalid`) déjà reçu → `duplicate: true`, rien n’est compté ; `context` (`{type, id}`) retenu seulement pour un album, une playlist de l’utilisateur ou un mix personnel qui existent, ignoré sinon, jamais une cause de refus
 GET /api/queue              file de lecture commune aux appareils
 PUT /api/queue              remplace la file commune (`{track_ids, index}`)
 GET /api/history            dernières écoutes (`?limit=`)
@@ -606,6 +606,42 @@ n’en manquait : la migration 5 tourne aussi à la création d’une base neuve
 seulement le texte du schéma sur la base que le code fabrique réellement, et
 `tests/test_migrations.py` vérifie que chaque version migrée rejoint une base neuve.
 
+## L’accueil par type (schéma 19, 10 décembre 2026)
+
+`GET /api/home` garde toutes ses clés et en ajoute une :
+
+```text
+recent  [ResumeEntry], douze au plus, du plus récent au plus ancien
+        {kind, id, name, subtitle, cover, covers, href, at}
+        kind     track | album | playlist | mix (un mix personnel, jamais un mix du jour)
+        id       l’identifiant du titre, de l’album, de la playlist ou du mix personnel
+        subtitle l’artiste (titre, album), « N titres » (playlist), les artistes (mix)
+        cover    url|null ; covers [url] pour la mosaïque d’une playlist ou d’un mix ;
+                 pictures [url] en plus pour un mix (photos des artistes)
+        href     /album/<id>, /playlist/<id>, /mes-mix/<id> ; pour un titre, la page de son album
+                 (ou de son artiste)
+        at       la dernière écoute qui fait la carte (ISO, UTC)
+        track    Track, pour un titre seulement : de quoi le lancer
+albums  [RecentAlbum], huit au plus : {id, name, artist, artist_id, cover, at}
+added   [Track], inchangé ; plus aucune vue ne l’affiche
+```
+
+`recent` avant ce lot était une liste de Track : un appelant qui lit `recent[i].id` d’une carte de
+titre lit toujours l’identifiant du titre.
+
+Une écoute appartient à une seule carte : celle de son contexte quand il existe encore, sinon celle de
+son titre. Le contexte vient de `plays.context_kind` (`album`, `playlist`, `custom-mix`) et
+`plays.context_id`, deux colonnes additives du schéma 19, NULL pour les écoutes d’avant et pour toute
+écoute faite ailleurs (mix du jour, Radar, recherche, artiste, bibliothèque). Un titre retiré de la
+bibliothèque (`removed_at`) n’a plus de carte. Trois déclencheurs (`plays_context_albums`,
+`plays_context_playlists`, `plays_context_custom_mixes`) effacent le contexte quand l’objet disparaît,
+par quelque chemin que ce soit : l’écoute redevient celle de son titre, et une playlist neuve qui
+reprend l’identifiant d’une ancienne n’hérite pas de ses écoutes. Une fusion d’albums
+(`models.absorb_album`) passe les écoutes à l’album qui reste.
+
+`albums` se déduit des écoutes de chaque titre, quel que soit le contexte (un album dont on a joué un
+titre depuis la recherche y entre), plus les écoutes faites dans un album dont le titre a été supprimé.
+
 ## Volume nivelé vers le bas (A10)
 
 Décision A10 du 7 décembre 2026. `tracks.loudness` garde le niveau intégré du fichier en LUFS,
@@ -732,8 +768,8 @@ les plus écoutés du mois, figée comme celle de l’année. Un mois invalide r
 Le mix « Nouveautés » est le créneau 4 (`kind: "recent"`) : les titres aimés ajoutés depuis trente
 jours, ou les trente derniers titres aimés si l’ensemble est plus grand, du plus récent au plus ancien,
 seulement à partir de 5. Une écoute de passage ou une sortie du Radar non aimée n’en fait pas partie,
-pas plus que des « Ajouts récents » de l’accueil (`added` de `GET /api/home`) : les deux montrent la
-Bibliothèque, qui est la liste des titres aimés.
+pas plus que de `added` de `GET /api/home` (que plus aucun écran n’affiche depuis l’accueil du
+10 décembre 2026) : les deux suivent la Bibliothèque, qui est la liste des titres aimés.
 
 Le mix « En boucle » est le créneau 6 des mixes quotidiens (`kind: "loop"`) : les titres les plus
 écoutés des quatorze derniers jours, une écoute comptant si elle est terminée ou dure plus de 30 s,

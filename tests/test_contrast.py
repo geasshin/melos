@@ -139,7 +139,7 @@ COUPLES: list[dict] = [
     dict(key="ink/mini", fg="ink", bg="#232428", min=4.5, where=".mini .t (melos.css:400, 403) : le fond du mini-lecteur, hors jetons"),
     dict(key="ink-2/mini", fg="ink-2", bg="#232428", min=4.5, where=".mini .s (melos.css:404)"),
     # Encres de rôle portées par du texte (actualité, danger, like, mise à jour)
-    dict(key="active/bg", fg="active", bg="bg", min=4.5, where=".trow.playing .t, .qitem.playing .t (melos.css:261, 351)"),
+    dict(key="active/bg", fg="active", bg="bg", min=4.5, where=".trow.playing .t, .tile.playing .t (melos.css)"),
     dict(key="active/surface", fg="active", bg="surface", min=4.5, where="rangée en lecture survolée (melos.css:261 + 270)"),
     dict(key="danger/bg", fg="danger", bg="bg", min=4.5, where=".btn-danger sur une page (melos.css:152)"),
     dict(key="danger/raised", fg="danger", bg="raised", min=4.5, where=".btn-danger dans une feuille (sheets.js:295, 309, 320)"),

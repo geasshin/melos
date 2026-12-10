@@ -350,6 +350,70 @@ Preuves : dans le navigateur, un Mac simulé affiche « 0.4.17 · disponible · 
 iPhone simulé « 0.4.17 · t’attend sur le Mac · Plus tard » ; « Plus tard » fait disparaître l’avis et il
 ne revient pas après rechargement ; aucune erreur JavaScript. La capture de la barre est lue.
 
+## L’accueil par type, et le panneau qu’on ouvre en glissant (10 décembre 2026, branche `lot/accueil`, non fusionné)
+
+Ce qui a changé à l’écran :
+
+- **L’accueil** suit l’ordre décidé : Reprendre, Mix du jour, Tes playlists, Albums écoutés récemment,
+  Mes mix, Radar. « Ajouts récents » a disparu (ses titres sont dans le mix Nouveautés).
+- **Reprendre** est une seule rangée, du plus récent au plus ancien, douze cartes au plus : titres,
+  albums, playlists et mix personnels mêlés, chaque carte portant son type en petit sous son nom
+  (« Titre », « Album », « Playlist », « Mix »). Un titre se lance et démarre la file des titres de
+  Reprendre ; les autres cartes ouvrent leur page. Un album écouté du début à la fin fait une carte
+  d’album, pas douze cartes de titres. Les mix du jour, le Radar et la recherche ne font pas de carte
+  à eux : leurs titres reviennent un par un, comme avant.
+- **Albums écoutés récemment** : huit au plus, du plus récent au plus ancien, même ajoutés depuis
+  longtemps ; « Tout » mène à Bibliothèque › Albums.
+- **Glisser une carte vers la droite ouvre le panneau, même fermé** (Mac, 1 100 px et plus) : album,
+  playlist, mix du jour, mix personnel, ou titre, qui ouvre ses paroles. Quand la carte approche du
+  bord droit, la place du panneau s’allume (« Déposer pour ouvrir ici ») ; lâchée ailleurs, rien ne
+  s’ouvre.
+- **Clic droit** sur une carte d’album, de playlist, de mix du jour ou de mix personnel : « Ouvrir dans
+  le panneau » et « Ouvrir la page ». Sur une carte de titre de Reprendre, le menu du titre. Dans le
+  menu de tout titre, sur Mac, l’entrée « Paroles » s’appelle désormais « Ouvrir dans le panneau » et
+  ouvre ses paroles dans le panneau ; sur iPhone elle reste « Paroles ». Le ⋯ d’un mix personnel
+  propose aussi le panneau.
+- Le panneau tient deux contenus de plus : un mix du jour (ses titres et ses découvertes, comme sur sa
+  page) et un mix personnel.
+
+Côté serveur : `POST /api/plays` accepte `context` (`{type, id}`) et retient un album, une playlist de
+l’utilisateur ou un mix personnel qui existent (schéma 19, `plays.context_kind` et `context_id`) ;
+`GET /api/home` rend `recent` en entrées mêlées et une clé `albums`. Trois déclencheurs détachent les
+écoutes d’un album, d’une playlist ou d’un mix supprimés ; une fusion d’albums les passe à l’album qui
+reste. Forme et règles : `docs/contrat.md` § « L’accueil par type ».
+
+Preuves :
+
+- Suite : 1 468 tests (1 454 au départ), dont `tests/test_home_resume.py` (11) ; douze mutations vues
+  rouges puis restaurées à l’octet (`mutation_probe.py`) : contexte écrit, contexte disparu ou du Radar
+  refusé (double garde prouvée par une mutation des deux à la fois), carte du contexte, titre retiré,
+  douze cartes, déclencheurs de rétention, fusion d’albums, ordre et nombre des albums, migration 19,
+  retrait des déclencheurs avant le renommage de `plays` quand une base est rejouée depuis zéro.
+- Migration : une base au schéma 18 (DDL de `v18.sql`) avec 50 écoutes, dont un tiers détachées,
+  passe au schéma 19 avec ses 50 écoutes identiques colonne par colonne et le contexte vide
+  (`test_schema_18_base_keeps_every_play_when_it_gains_the_context`). Sur une vraie base fictive : la
+  bibliothèque de `scripts/qa_library.py` importée et écoutée (36 écoutes) par un serveur du commit de
+  départ `4579fee`, au schéma 18, puis ouverte par `db.init` du lot : schéma 19, 36 écoutes avant et
+  après, même empreinte SHA-256 des neuf colonnes d’origine, contexte vide sur les 36.
+- Parcours réel `scripts/qa_flow_accueil.js` en WebKit, 50 contrôles sur 50 à 1 280 et 402 px : ordre des
+  sections, « Ajouts récents » absente du DOM, type et destination de chaque carte, file des titres,
+  ordre des albums ; glisser à la vraie souris d’une carte d’album, de mix personnel, de mix du jour et
+  de titre, panneau fermé ; clic droit réel sur six cartes et une ligne de titre ; à 402 px, rien ne
+  s’arme. Mutations d’interface rejouées dans une session neuve : sans la place du panneau fermé,
+  6 contrôles rouges ; place allumée dès le départ du geste, 1 ; ancienne entrée « Paroles », 2 ; liens
+  de mix hors du panneau, 3.
+- `scripts/qa_flow_accueil_play.js` : une playlist neuve jouée 19 s dans WebKit passe en tête de
+  Reprendre ; avec le contexte retiré du lecteur, elle n’y entre pas.
+- 66 captures (33 routes, iPhone et Mac, dont `/playlist/2` et `/mes-mix/1`) sans débordement ni erreur
+  JavaScript. Référence de géométrie comparée entre le code de départ et le lot sur la même
+  bibliothèque : seule `/` bouge (la section disparue, et la barre de défilement de 12 px qui s’en va
+  avec elle à 1 440 px). `docs/qa-reference.json` n’est pas réenregistrée.
+
+Limites : la séparation entre titres et contextes vaut à partir de ce lot ; les écoutes d’avant n’ont
+pas de contexte et restent des cartes de titres. Une longue écoute d’un mix du jour remplit Reprendre
+de ses titres, comme avant. Le glisser n’a pas été exercé dans l’app macOS (WKWebView), seulement dans
+WebKit de Playwright.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.

@@ -1,8 +1,9 @@
 // Panneau de droite (Mac, 900 px et plus) : paroles, file d’attente, fiche du morceau en cours, et,
-// à partir de 1 100 px, un album ou une playlist (H3). Un seul contenu à la fois, refermable, et l’état
-// survit à la navigation : la page centrale change, le panneau reste. Une playlist tenue par le panneau
-// reçoit les titres qu’on y dépose depuis la page centrale (H2). Sur iPhone, les mêmes entrées ouvrent la
-// feuille des paroles ou la page de la file ; un album ou une playlist s’ouvrent en page.
+// à partir de 1 100 px, un album, une playlist ou un mix (H3, accueil du 10 décembre 2026). Un seul
+// contenu à la fois, refermable, et l’état survit à la navigation : la page centrale change, le panneau
+// reste. Une playlist tenue par le panneau reçoit les titres qu’on y dépose depuis la page centrale
+// (H2). Une carte glissée vers la droite l’ouvre, même fermé. Sur iPhone, les mêmes entrées ouvrent la
+// feuille des paroles ou la page de la file ; un album, une playlist ou un mix s’ouvrent en page.
 import { html, useState, useEffect, useRef } from './h.js';
 import { Icon } from './icons.js';
 import { ui, useStore, createStore, openSheet, toastError, bumpLibrary } from './store.js';
@@ -10,6 +11,7 @@ import { playerStore } from './player.js';
 import * as player from './player.js';
 import { useApi, Cover, Artwork, ErrorNotice, RowArt, Loader, TrackRow, PlayButton, AlbumRow } from './ui.js';
 import { keepTrack, waitForJob } from './views/deezer-album.js';
+import { useMixPlayer, MixEntries } from './views/mix.js';
 import { link, navigate } from './router.js';
 import { fmtTime, fmtTotal, plural } from './fmt.js';
 import { addToPlaylist, trackMenu } from './actions.js';
@@ -19,14 +21,17 @@ const WIDE = '(min-width: 900px)';
 // en page, comme avant.
 const PAGE_WIDE = '(min-width: 1100px)';
 const KEY = 'melos-panel';
-const KINDS = ['lyrics', 'queue', 'track', 'album', 'playlist'];
-const PAGES = ['album', 'playlist'];
-const TITLES = { lyrics: 'Paroles', queue: 'File d’attente', track: 'Morceau', album: 'Album', playlist: 'Playlist' };
+const KINDS = ['lyrics', 'queue', 'track', 'album', 'playlist', 'mix', 'custom-mix'];
+// Les pages que le panneau sait tenir ; `custom-mix` est un mix personnel (#/mes-mix/<id>).
+const PAGES = ['album', 'playlist', 'mix', 'custom-mix'];
+const TITLES = { lyrics: 'Paroles', queue: 'File d’attente', track: 'Morceau', album: 'Album', playlist: 'Playlist',
+  mix: 'Mix', 'custom-mix': 'Mix' };
 // Au-delà, la file se lit en entier sur sa page (/file) : le panneau en montre le début.
 const QUEUE_LIMIT = 50;
 // Le type des données d’un titre qu’on glisse : rien d’autre (un lien, un fichier, du texte) n’entre.
 export const TRACK_TYPE = 'application/x-melos-track';
-// Le type des données d’une carte d’album ou de playlist glissée vers le panneau (H4).
+// Le type des données d’une carte glissée vers le panneau (H4) : album, playlist, mix, ou titre, qui y
+// ouvre ses paroles.
 export const PAGE_TYPE = 'application/x-melos-page';
 
 function saved() {
@@ -45,7 +50,8 @@ function saved() {
 // drag : le titre qu’on glisse ; over : il survole le panneau. fresh : le titre qui vient d’arriver.
 // page : la carte d’album ou de playlist qu’on glisse vers le panneau (H4) ; pageOver : elle le survole.
 const start0 = saved();
-export const panelStore = createStore({ kind: start0.kind, id: start0.id, track: null, target: null, drag: null, over: false, fresh: null, page: null, pageOver: false });
+// pageNear : la carte approche du bord droit alors que le panneau est fermé, sa place s’allume.
+export const panelStore = createStore({ kind: start0.kind, id: start0.id, track: null, target: null, drag: null, over: false, fresh: null, page: null, pageOver: false, pageNear: false });
 let trigger = null;
 
 function persist(kind, id = null) {
@@ -113,9 +119,10 @@ export function closePanel({ restoreFocus = false } = {}) {
 }
 
 // ------------------------------------------------------------------ une page dans le panneau (H3)
-const pageHref = (type, id) => (type === 'album' ? '/album/' : '/playlist/') + id;
+const PATHS = { album: '/album/', playlist: '/playlist/', mix: '/mix/', 'custom-mix': '/mes-mix/' };
+const pageHref = (type, id) => PATHS[type] + id;
 
-// Un album ou une playlist dans le panneau ; sous 1 100 px, la page s’ouvre au centre comme avant.
+// Un album, une playlist ou un mix dans le panneau ; sous 1 100 px, la page s’ouvre au centre comme avant.
 export function openPage(type, id, opts = {}) {
   if (!PAGES.includes(type) || !(id > 0)) return;
   if (!isPageWide()) { navigate(pageHref(type, id)); return; }
@@ -123,17 +130,20 @@ export function openPage(type, id, opts = {}) {
   openPanel(type, { id: Number(id), ...opts });
 }
 
-// L’entrée de menu, pour une vue qui veut la proposer dans son ⋯ (album, playlist).
+// L’entrée de menu, pour une vue qui veut la proposer dans son ⋯ (album, playlist, mix personnel).
 export function panelMenuItem(type, id) {
   return isPageWide() ? { group: 'go', icon: 'chevron-right', label: 'Ouvrir dans le panneau', onClick: () => openPage(type, id) } : null;
 }
 
-// Un lien vers un album ou une playlist de la bibliothèque : carte, ligne de la barre latérale, colonne
-// album d’une ligne de titre.
-const PAGE_LINK = /^#\/(album|playlist)\/(\d+)$/;
+// Un lien vers une page que le panneau sait tenir : carte, ligne de la barre latérale, colonne album
+// d’une ligne de titre.
+const PAGE_LINK = /^#\/(album|playlist|mix|mes-mix)\/(\d+)$/;
+export function pageOfHref(href) {
+  const m = String(href || '').match(PAGE_LINK);
+  return m ? { type: m[1] === 'mes-mix' ? 'custom-mix' : m[1], id: Number(m[2]) } : null;
+}
 function pageOfLink(a) {
-  const m = a && (a.getAttribute('href') || '').match(PAGE_LINK);
-  return m ? { type: m[1], id: Number(m[2]) } : null;
+  return a ? pageOfHref(a.getAttribute('href')) : null;
 }
 function linkName(a) {
   const el = a.querySelector('.t, .ellipsis') || a;
@@ -146,8 +156,8 @@ function pageMenu(p) {
   ] });
 }
 
-// Gestes sur la coque entière, posés une fois : clic droit sur un lien d’album ou de playlist ouvre le
-// choix ; ⌥-clic et ⌥-Entrée l’ouvrent directement dans le panneau. L’en-tête de la page, lui, ouvre
+// Gestes sur la coque entière, posés une fois : clic droit sur un lien d’album, de playlist ou de mix
+// ouvre le choix ; ⌥-clic et ⌥-Entrée l’ouvrent directement dans le panneau. L’en-tête de la page, lui, ouvre
 // son propre ⋯ (sheets.js), où « Ouvrir dans le panneau » figure aussi (panelMenuItem).
 function usePageGestures() {
   useEffect(() => {
@@ -232,17 +242,20 @@ export function endDrag() {
 }
 
 // ------------------------------------------------------------------ glisser une carte (H4)
-// Une carte d’album ou de playlist se glisse vers le panneau à partir de 1 100 px : en dessous, il n’y
-// a pas de panneau, le geste ne s’arme pas et la carte garde son clic.
-export function usePageDrag(type, id) {
+// Une carte d’album, de playlist, de mix ou de titre se glisse vers le panneau à partir de 1 100 px,
+// qu’il soit ouvert ou fermé : fermé, sa place s’allume à droite le temps du geste. En dessous de
+// 1 100 px il n’y a pas de place pour une page, le geste ne s’arme pas et la carte garde son clic.
+// Un titre (`track`, l’objet entier) ouvre ses paroles, comme « Ouvrir dans le panneau » de son menu.
+export function usePageDrag(type, id, track = null) {
   const pageWide = usePageWide();
-  if (!pageWide || !PAGES.includes(type) || !(id > 0)) return {};
-  return { draggable: 'true', onDragStart: (e) => dragPage(e, type, Number(id)), onDragEnd: endPageDrag };
+  const ok = type === 'track' ? !!(track && track.id) : PAGES.includes(type) && id > 0;
+  if (!pageWide || !ok) return {};
+  return { draggable: 'true', onDragStart: (e) => dragPage(e, type, Number(id), track), onDragEnd: endPageDrag };
 }
 
-export function dragPage(e, type, id) {
+export function dragPage(e, type, id, track = null) {
   e.dataTransfer.effectAllowed = 'copy';
-  e.dataTransfer.setData(PAGE_TYPE, JSON.stringify({ type, id }));
+  e.dataTransfer.setData(PAGE_TYPE, JSON.stringify(type === 'track' ? { type, id, track } : { type, id }));
   const label = e.currentTarget.querySelector('.t, .ellipsis');
   makeGhost(e, label ? label.textContent.trim() : '');
   setTimeout(() => {
@@ -251,9 +264,24 @@ export function dragPage(e, type, id) {
   }, 0);
 }
 
+// Ce qu’une carte ouvre dans le panneau : sa page, ou les paroles d’un titre.
+export function openInPanel(p, opts = {}) {
+  if (!p) return;
+  if (p.type === 'track') { if (p.track && p.track.id) showLyrics(p.track); return; }
+  openPage(p.type, Number(p.id), opts);
+}
+
 export function endPageDrag() {
   clearGhost();
-  panelStore.set({ page: null, pageOver: false });
+  panelStore.set({ page: null, pageOver: false, pageNear: false });
+}
+
+// La place du panneau fermé s’allume quand la carte approche du bord droit : à moins de la largeur du
+// panneau et d’une marge, comptées depuis le bord de la fenêtre.
+const NEAR_MARGIN = 160;
+function nearRightEdge(x) {
+  const w = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--panel-w')) || 360;
+  return x >= window.innerWidth - w - NEAR_MARGIN;
 }
 
 // Ajoute un titre à la playlist du panneau : le dépôt et l’entrée de menu passent par là.
@@ -508,6 +536,51 @@ function PaneError({ error, reload, what }) {
   return html`<div class="panel-note"><${ErrorNotice} error=${error} retry=${reload} /></div>`;
 }
 
+// Un mix du jour dans le panneau : les mêmes lignes que sa page (titres et découvertes), la lecture
+// partagée avec elle (views/mix.js), un en-tête compact.
+function MixPane({ id }) {
+  const { data, error, loading, reload } = useApi(`/api/mixes/${id}`);
+  const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing }));
+  const m = useMixPlayer(data);
+  if (loading && !data) return html`<${Loader} />`;
+  if (error && !data) return html`<${PaneError} error=${error} reload=${reload} what="Ce mix" />`;
+  const { mix } = m;
+  const isThis = ctx.c && ctx.c.type === 'mix' && ctx.c.id === mix.id;
+  return html`<div class="panel-scroll panel-page">
+    <${PageHead} type="mix" id=${mix.id} name=${mix.name}
+      art=${html`<${Artwork} covers=${mix.covers} name=${mix.name} />`}
+      meta=${[mix.subtitle, plural(m.entries.length, 'titre', 'titres')].filter(Boolean).join(' · ')}
+      playing=${isThis && ctx.playing} playLabel="Lire le mix"
+      onPlay=${() => (isThis ? player.toggle() : m.entries.length && m.playFrom(0))} />
+    ${m.entries.length ? html`<${MixEntries} m=${m} showAlbum=${false} noDrag=${true} />`
+      : html`<p class="panel-note">Mix vide.</p>`}
+  </div>`;
+}
+
+// Un mix personnel dans le panneau : ses titres aimés du jour, comme sur sa page.
+function CustomMixPane({ id }) {
+  const { data, error, loading, reload } = useApi(`/api/custom-mixes/${id}`);
+  const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing }));
+  if (loading && !data) return html`<${Loader} />`;
+  if (error && !data) return html`<${PaneError} error=${error} reload=${reload} what="Ce mix" />`;
+  const { mix } = data;
+  const tracks = data.tracks.filter((t) => !t.away);
+  const context = { type: 'custom-mix', id: mix.id, name: mix.name };
+  const isThis = ctx.c && ctx.c.type === 'custom-mix' && ctx.c.id === mix.id;
+  const artists = (mix.artists || []).slice(0, 3).map((a) => a.name).join(', ');
+  return html`<div class="panel-scroll panel-page">
+    <${PageHead} type="custom-mix" id=${mix.id} name=${mix.name}
+      art=${html`<${Artwork} image=${mix.image} pictures=${mix.pictures} covers=${mix.covers} name=${mix.name} />`}
+      meta=${[artists, plural(data.tracks.length, 'titre', 'titres')].filter(Boolean).join(' · ')}
+      playing=${isThis && ctx.playing} playLabel="Lire le mix"
+      onPlay=${() => (isThis ? player.toggle() : tracks.length && player.playList(tracks, 0, context))} />
+    ${data.tracks.length
+      ? html`<div class="tracks">${data.tracks.map((t, i) => html`<${TrackRow} key=${t.id + ':' + i} track=${t} list=${tracks} index=${Math.max(0, tracks.indexOf(t))}
+          context=${context} showAlbum=${false} noDrag=${true} />`)}</div>`
+      : html`<p class="panel-note">Rien à écouter pour l’instant.</p>`}
+  </div>`;
+}
+
 function PlaylistPane({ id }) {
   const { data, error, loading, reload } = useApi(`/api/playlists/${id}`);
   const ctx = useStore(playerStore, (s) => ({ c: s.context, playing: s.playing }));
@@ -603,8 +676,9 @@ function AlbumPane({ id }) {
 export function Panel() {
   const wide = useWide();
   const pageWide = useMedia(PAGE_WIDE);
-  const { kind, id, track: pin, target, drag, over, page: pageDrag, pageOver } = useStore(panelStore, (s) => ({
+  const { kind, id, track: pin, target, drag, over, page: pageDrag, pageOver, pageNear } = useStore(panelStore, (s) => ({
     kind: s.kind, id: s.id, track: s.track, target: s.target, drag: s.drag, over: s.over, page: s.page, pageOver: s.pageOver,
+    pageNear: s.pageNear,
   }));
   const cur = useStore(playerStore, (s) => s.queue[s.index] || null);
   usePageGestures();
@@ -634,6 +708,10 @@ export function Panel() {
       const st = panelStore.get();
       if (drag && st.target && st.over !== inside) panelStore.set({ over: inside });
       if (pageDrag && st.pageOver !== inside) panelStore.set({ pageOver: inside });
+      if (pageDrag && !st.kind) {
+        const near = inside || nearRightEdge(e.clientX);
+        if (st.pageNear !== near) panelStore.set({ pageNear: near });
+      }
     };
     const onEnd = () => { endDrag(); endPageDrag(); };
     document.addEventListener('dragover', onOver, true);
@@ -646,8 +724,6 @@ export function Panel() {
     };
   }, [!!drag, !!pageDrag]);
   const page = PAGES.includes(kind);
-  if (!kind || !wide || (page && !pageWide)) return null;
-  const shown = pin || cur;
   // Le dépôt : une playlist modifiable pour un titre, le panneau entier pour une carte (H4).
   // Un dragenter suffit à dire « je suis au-dessus » : WebKit n’envoie pas toujours de dragover
   // quand le pointeur passe sur un élément lui-même glissable (un lien, une ligne).
@@ -669,7 +745,7 @@ export function Panel() {
       let p = null;
       try { p = JSON.parse(e.dataTransfer.getData(PAGE_TYPE)); } catch { /* données illisibles */ }
       endPageDrag();
-      if (p && PAGES.includes(p.type) && p.id > 0) openPage(p.type, Number(p.id));
+      if (p && (p.type === 'track' || (PAGES.includes(p.type) && p.id > 0))) openInPanel(p);
       return;
     }
     if (!target || !carries(e)) return;
@@ -679,6 +755,16 @@ export function Panel() {
     endDrag();
     if (trackId) addToPanelPlaylist(trackId);
   };
+  // Fermé, le panneau montre sa place quand la carte glissée approche du bord droit (H4b) : c’est là
+  // qu’elle s’ouvrira. Plus loin, rien ne s’allume, la page reste telle quelle.
+  if (!kind && pageDrag && pageNear && pageWide) {
+    return html`<aside class=${'panel panel-drop-zone page-drop-ready' + (pageOver ? ' drop-over' : '')} aria-hidden="true"
+        onDragEnter=${accept} onDragOver=${accept} onDrop=${drop}>
+      <div class="pdz-label"><${Icon} name="plus" /><span>Déposer pour ouvrir ici</span></div>
+    </aside>`;
+  }
+  if (!kind || !wide || (page && !pageWide)) return null;
+  const shown = pin || cur;
   const dropping = kind === 'playlist' && target && drag;
   return html`<aside class=${'panel' + (page ? ' panel-page-kind' : '') + (pageDrag ? ' page-drop-ready' : '') + (dropping ? ' drop-ready' : '') + ((dropping && over) || (pageDrag && pageOver) ? ' drop-over' : '')} aria-label=${TITLES[kind]} tabindex="-1" data-kind=${kind}
       onDragEnter=${accept} onDragOver=${accept} onDrop=${drop}>
@@ -694,5 +780,7 @@ export function Panel() {
     ${kind === 'track' && html`<${TrackPane} track=${cur} />`}
     ${kind === 'playlist' && html`<${PlaylistPane} key=${'p' + id} id=${id} />`}
     ${kind === 'album' && html`<${AlbumPane} key=${'a' + id} id=${id} />`}
+    ${kind === 'mix' && html`<${MixPane} key=${'m' + id} id=${id} />`}
+    ${kind === 'custom-mix' && html`<${CustomMixPane} key=${'c' + id} id=${id} />`}
   </aside>`;
 }

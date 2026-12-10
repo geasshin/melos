@@ -539,7 +539,7 @@ def _routes() -> list[Route]:
         Route("POST", "/api/history/playlist", {"playlist_id": int, "created": bool, "tracks": int},
               body={"days": 30, "name": "Écoutes du contrat"}),
         Route("GET", "/api/home",
-              {"track_count": int, "mixes": list, "recent": list, "added": list,
+              {"track_count": int, "mixes": list, "recent": list, "albums": list, "added": list,
                "playlists": list, "radar": dict, "downloads": dict}),
 
         # ------------------------------------------------------------ jobs

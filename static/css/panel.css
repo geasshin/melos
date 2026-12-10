@@ -39,6 +39,13 @@
      montre qu’il accepte (même liseré, en pointillé) ; au-dessus de lui, il s’allume franchement. */
   .panel.page-drop-ready { outline: 2px dashed var(--line-2); outline-offset: -2px; }
   .panel.page-drop-ready.drop-over { outline: 2px solid var(--focus); }
+  /* Fermé, le panneau montre sa place le temps du geste (accueil du 10 décembre 2026) : la carte
+     lâchée là s’y ouvre. Même cadre que le panneau, une seule étiquette au milieu. */
+  .panel.panel-drop-zone { align-items: center; justify-content: center; box-shadow: var(--shadow-pop); }
+  .pdz-label { display: flex; align-items: center; gap: var(--s-4); color: var(--ink-2); font: 600 var(--t-md)/1 var(--ui);
+    transition: color var(--d-fast) var(--ease); }
+  .pdz-label svg { width: var(--s-8); height: var(--s-8); }
+  .panel-drop-zone.drop-over .pdz-label { color: var(--ink); }
 
   /* Le titre qui vient d’arriver s’allume un instant, puis s’éteint. */
   .panel-page .trow.fresh { background: var(--raised-2); }

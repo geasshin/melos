@@ -27,9 +27,11 @@ function newId() {
 
 export function pendingPlays() { return read(); }
 
-export function recordPlay({ track_id, seconds, completed }) {
+// `context` : l’album, la playlist ou le mix personnel dans lequel on écoutait ({type, id}), ou rien.
+export function recordPlay({ track_id, seconds, completed, context = null }) {
   const play = { play_id: newId(), track_id, seconds: Math.round((seconds || 0) * 10) / 10, completed: !!completed,
     played_at: new Date().toISOString() };
+  if (context) play.context = context;
   const list = read();
   list.push(play);
   write(list.slice(-MAX));

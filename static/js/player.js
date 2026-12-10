@@ -24,6 +24,13 @@ export const playerStore = createStore({
   halted: false,
 });
 const st = () => playerStore.get();
+// Ce dans quoi on écoute, pour le journal : seuls un album, une playlist et un mix personnel en font
+// une carte de « Reprendre » (melos/recent.py). Le reste part sans contexte.
+const KEPT_CONTEXTS = new Set(['album', 'playlist', 'custom-mix']);
+function playContext() {
+  const c = st().context;
+  return c && KEPT_CONTEXTS.has(c.type) && c.id ? { type: c.type, id: c.id } : null;
+}
 const set = (patch) => playerStore.set(patch);
 export const current = () => { const s = st(); return s.queue[s.index] || null; };
 
@@ -479,7 +486,7 @@ function handOverTheEnd() {
   const t = current();
   if (t && !counted) {
     counted = true;
-    recordPlay({ track_id: t.id, seconds: audio.currentTime, completed: false });
+    recordPlay({ track_id: t.id, seconds: audio.currentTime, completed: false, context: playContext() });
   }
   load(i, { unattended: true });
 }
@@ -513,7 +520,7 @@ audio.addEventListener('timeupdate', () => {
   const t = current();
   if (t && !counted && audio.currentTime >= Math.min(30, (audio.duration || 60) * 0.5)) {
     counted = true;
-    recordPlay({ track_id: t.id, seconds: audio.currentTime, completed: false });
+    recordPlay({ track_id: t.id, seconds: audio.currentTime, completed: false, context: playContext() });
   }
   persistSoon();
 });
@@ -539,7 +546,7 @@ audio.addEventListener('ended', () => {
   const t = current();
   if (t && !counted) {
     counted = true;
-    recordPlay({ track_id: t.id, seconds: audio.duration || 0, completed: true });
+    recordPlay({ track_id: t.id, seconds: audio.duration || 0, completed: true, context: playContext() });
   }
   next(true);
 });

@@ -339,6 +339,13 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .tile .t { font: 600 var(--t-md)/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .s { font-size: var(--t-sm); color: var(--ink-2); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tile .new { font: 800 11px/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--new); }
+/* Le type d’une carte de Reprendre (Titre, Album, Playlist, Mix) : même ligne que « Nouveau » du Radar,
+   en encre discrète. Un titre en cours de lecture se dit par sa couleur, comme une ligne. */
+.tile .tile-type { margin-top: var(--s-2); font: 800 var(--t-xs)/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.tile.playing .t { color: var(--active); }
+/* Reprendre aligne ses cartes : un sous-titre d’une ligne, le type toujours à la même hauteur. */
+.rail.resume .tile .s { -webkit-line-clamp: 1; }
+.tile[role="button"] { cursor: pointer; }
 .tile.artist .cover { border-radius: 50%; }
 .tile.artist { text-align: center; }
 .tile .hover-play { position: absolute; right: 8px; top: calc(100% - 96px); opacity: 0; transform: translateY(6px); transition: opacity var(--d-base), transform var(--d-base) var(--ease); box-shadow: var(--shadow-float); width: 44px; height: 44px; }
@@ -374,13 +381,6 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .mixcard:active .jcard { transform: scale(.98); }
 
 /* Raccourcis (accueil) */
-.quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); }
-.qitem { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: var(--s-5); height: 52px; border-radius: var(--r-sm); background: var(--surface); overflow: hidden; padding-right: var(--s-5); transition: background var(--d-fast); }
-.qitem .cover { width: 52px; border-radius: 0; }
-.qitem .t { font: 650 13px/1.2 var(--ui); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.qitem.playing .t { color: var(--active); }
-.qitem:active { background: var(--raised); }
-@media (hover: hover) and (pointer: fine) { .qitem:hover { background: var(--raised); } }
 
 /* ------------------------------------------------------------------ en-têtes de collection */
 .hero { padding: var(--s-4) var(--gutter) var(--s-8); display: grid; gap: var(--s-8); position: relative; }
@@ -731,8 +731,6 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .disco { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--s-9) var(--s-8); }
   .rail { grid-auto-columns: 176px; gap: var(--s-8); }
   .mixes { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: var(--s-8); overflow: visible; margin: 0; padding: 0; }
-  .quick { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s-5); }
-  .qitem { height: 64px; grid-template-columns: 64px minmax(0, 1fr); } .qitem .cover { width: 64px; } .qitem .t { font-size: 14px; }
 
   .hero { grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: var(--s-10); padding: var(--s-4) var(--gutter) var(--s-10); }
   .hero .cover, .hero.mixhero .jcard { width: 232px; justify-self: start; }
