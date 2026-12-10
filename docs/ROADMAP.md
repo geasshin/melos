@@ -898,6 +898,10 @@ tranché les six questions posées après l’audit.
   - **En boucle : les 30 titres les plus écoutés des deux dernières semaines.** Déjà borné à trente,
     rien ne change.
   - **Découverte : 20 titres par semaine.** La taille était libre ; elle est fixée.
+- **Fait le 10 décembre, sur `main`, pas publié** (commits `bb1b493` et `4bf67ec`, fusion
+  `2b2e0e6`) : les quatre tailles, les aimés seuls dans les mix, le quotidien sans découverte, le
+  registre qui ne se purge plus. Preuve : 1 440 tests, huit mutations vues rouges, deux tests qui
+  figent les nouvelles tailles ; `docs/ETAT.md` § « Le retrait d’un titre et sa Corbeille ».
 - **Une découverte déjà proposée ne revient plus jamais.** Pas douze mois : jamais, ni dans
   Découverte, ni dans la part « découverte » du mix quotidien. Chaque proposition s’inscrit dans un
   registre. Si le catalogue n’a pas vingt nouveautés jamais proposées, la semaine en donne moins

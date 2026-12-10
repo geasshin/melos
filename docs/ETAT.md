@@ -171,6 +171,36 @@ Chaque ligne a sa preuve ; « vérifié par l’orchestrateur » veut dire que l
 | G8b | Le bloc des titres aimés ne cite plus de titres (publié en 0.4.7) | Chiffre plus grand, quatre pochettes et « titres likés › » alignés sur le bouton de lecture ; mesuré à 1 280, 1 440 et 1 920 px, iPhone sans la ligne de titres |
 | D11c | La Découverte donne 70 % aux artistes inconnus (publié en 0.4.7) | Deux titres au plus par inconnu ; 30 % d’artistes connus (tous les aimés, pas les cinq d’affinité), trois à cinq titres à tour de rôle ; rangs tirés ; sept mutations vues rouges |
 
+## Le retrait d’un titre et sa Corbeille (10 décembre 2026, branche `lot/serveur`, non publié)
+
+**Un seul état : aimé ou pas.** Retirer le like sort le titre de la bibliothèque, des quatre mix, de la
+recherche et des playlists. Il ne perd ni sa ligne, ni son fichier, ni ses écoutes : il part dans une
+**Corbeille**, ouverte depuis la barre latérale entre Téléchargements et Réglages, avec un compteur.
+
+- Chaque entrée dit combien de jours il reste (trente, comme la rétention d’une écoute de passage) et
+  porte un bouton **Récupérer** au cœur, qui repose le like : le titre revient avec ses écoutes et sa
+  place dans ses playlists.
+- **Vider la corbeille** efface pour de bon la ligne et ses écoutes. Le fichier d’un titre importé reste
+  où il est ; celui que Melos a téléchargé part à la corbeille macOS, où le Finder peut encore le rendre.
+- La page d’un album continue de montrer une piste retirée, « absente de ta bibliothèque », avec un cœur
+  pour la reprendre. C’est le seul endroit, avec la barre de lecture, où elle reste visible.
+- Réimporter le fichier d’un titre retiré le rallume, avec ses statistiques.
+- Une écoute de passage jamais aimée ne reçoit pas de date de retrait : la rétention s’en occupe comme
+  avant.
+
+**Les mix recentrés.** Le quotidien fait **trente titres** quelle que soit la durée de la bibliothèque,
+et perd sa part découverte : un tiers de rotation, un quart de négligés, le reste en exploration.
+« Nouveautés » prend **les trente derniers titres aimés** dans l’ordre du like, sans fenêtre de date ;
+« En boucle », **trente**, aimés seulement ; « Découverte », **vingt par semaine**, et une découverte
+proposée une fois **ne revient jamais** (le registre ne se purge plus). Les quatre mix ne puisent que
+dans les titres aimés, y compris par leur échelle de repli.
+
+Preuves : schéma 18 avec sa référence `v18.sql` et la migration éprouvée depuis chaque schéma publié ;
+**1 440 tests** ; **huit mutations** vues rouges (retrait, filtre des playlists, écoutes de la purge,
+fichier importé, réimport, réserves des mix, repli du quotidien, et le retrait lui-même) ; 60 captures
+sans débordement ni erreur JavaScript ; parcours dans le navigateur : retirer, retrouver dans la
+Corbeille, récupérer, vérifier le retour dans la bibliothèque.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.
