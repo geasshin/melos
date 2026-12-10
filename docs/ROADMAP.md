@@ -912,44 +912,34 @@ tranché les six questions posées après l’audit.
 - **Réglages › Réseau garde son texte.** Il nomme Tailscale et donne la consigne d’installation :
   exception assumée à la règle d’interface, comme l’import Spotify. Rien à corriger.
 
-**Décision du 10 décembre 2026 : retirer le like supprime le titre de Melos, le fichier reste.**
-C’est plus fort que l’option A d’hier, qui le laissait en base en cessant de le proposer. Aurélien veut
-« comme si le titre était supprimé de Melos » : ni bibliothèque, ni mix, ni découverte, ni recherche,
-ni historique, ni playlist. Le fichier importé reste sur son disque, intact, et Melos n’y touche pas.
+**Décision du 10 décembre 2026 : un seul état, aimé ou pas. Retirer le like sort le titre de partout.**
+Aurélien a tranché la logique d’ensemble, et elle est plus simple que ce qu’on avait.
 
-Ce que le geste fait désormais, pour un titre importé :
-- la ligne du titre disparaît de la base, avec son historique d’écoute (`plays`) et ses places dans les
-  playlists (`playlist_tracks` tombe en cascade) ;
-- un album ou un artiste qui n’a plus aucun titre s’efface (`prune_orphans`), sauf s’il est aimé ;
-- le lecteur retire le titre de sa file sur chaque appareil, pour ne pas laisser une entrée morte ;
-- le fichier, lui, ne bouge pas d’un octet.
+- **Les quatre mix automatiques ne jouent que des titres aimés.** Le quotidien, « Nouveautés »,
+  « En boucle » et un mix d’artistes puisent dans la bibliothèque, c’est-à-dire dans les titres aimés.
+  Seule **Découverte** propose des titres non aimés, par nature.
+- **Le mix quotidien perd sa part découverte.** Les découvertes vivent désormais dans Découverte, qui
+  en donne vingt par semaine. Le quotidien reste un mélange de bibliothèque : un tiers de ce qui
+  tourne, un quart de négligés, le reste en exploration. C’est un ajustement de D9.
+- **Retirer le like sort le titre de partout, immédiatement** : bibliothèque, quatre mix, découverte,
+  recherche, playlists. Il ne se joue plus dans rien, comme un titre jamais aimé.
+- **La ligne reste trente jours, invisible, avec son historique d’écoute.** Réimporter le fichier
+  pendant ce délai le restaure tel qu’il était, statistiques comprises : c’est le retour en arrière,
+  et il ne coûte aucune interface. Passé le délai, la ligne part avec ses écoutes.
+- **Le fichier n’est jamais supprimé chez Aurélien.** Pour un titre importé, la ligne s’efface, le
+  fichier reste où il est. Pour un titre que Melos a téléchargé, le fichier va à la corbeille du Mac,
+  récupérable depuis le Finder, puis la ligne part. Même geste, même effet visible dans l’application,
+  seule la destination du fichier diffère.
 
-Pour un titre téléchargé, Melos possède le fichier : le retrait le confie à la corbeille du Mac, comme
-la rétention le fait déjà, puis efface la ligne. Rien n’est détruit sans retour possible.
+Ce que ça corrige, relevé par Aurélien lui-même et vérifié dans le code : « En boucle » ne filtrait
+pas les aimés (`loop` prenait tous les titres écoutés), et la part « ce qui tourne » du quotidien non
+plus (`pools["rotation"]` prend tout titre écouté récemment). Un titre non aimé pouvait donc être
+proposé, ce qui contredit la règle. « Nouveautés » et les mix d’artistes filtraient déjà.
 
-**Pas d’annulation, et le retrait vaut pour les deux origines, tout de suite.** Aurélien a écarté le
-toast d’annulation : le réflexe naturel, après un retrait par erreur, serait de re-cliquer le cœur.
-Sauf qu’une fois la ligne supprimée il n’y a plus de cœur à cliquer, et l’hypothèse ne tient pas. Le
-retrait est donc franc et identique partout, et la seule marche arrière est de réimporter le fichier
-depuis le Mac, ou de le sortir de la corbeille macOS pour un titre que Melos possédait.
-
-Conséquence à assumer : dans la page album, le cœur d’une ligne efface le titre de la page. Le geste
-ne se rattrape pas sur l’iPhone.
-
-**Ce qui est déjà destructif aujourd’hui, et ce qui ne l’est pas.** Pour un titre téléchargé, retirer
-le like le sort de la bibliothèque sur-le-champ, mais la ligne reste : les mix continuent de le
-proposer, et la rétention ne l’emporte qu’au bout de trente jours, et seulement s’il n’est dans
-aucune playlist à soi et que son album n’est pas aimé. Une playlist le protège donc indéfiniment.
-Pour un titre importé, il ne se passait rien, jamais.
-
-**L’historique d’écoute survit, détaché, et c’est un défaut.** `plays.track_id` est déclaré
-`ON DELETE SET NULL` : quand une ligne part, ses écoutes restent en base, orphelines, sans titre. Elles
-ne comptent plus dans les statistiques, mais elles traînent. Le retrait doit les effacer avec la ligne,
-sinon « aucune trace » est faux.
-
-**Ce que la base doit porter.** Le retrait n’a plus besoin de colonne : la ligne part pour de vrai. Le
-`liked_at` gardé au unlike, qui distinguait « retiré » de « jamais aimé », sert encore au Radar et à la
-rétention, mais les mix n’ont plus à le lire.
+**Ce qu’il faut construire.** Une colonne `removed_at` sur `tracks` (migration 18), posée au retrait
+du like et effacée par un like ou par un réimport du même chemin. Tout ce qui liste ou propose filtre
+`removed_at IS NULL`. Le balayage des trente jours efface les lignes et leurs `plays`. Aucune route de
+restauration : c’est la réimportation qui ramène le titre.
 
 **Copier les fichiers importés dans le dossier de Melos : écarté, et pourquoi.** Aurélien a proposé de
 copier chaque fichier importé dans `~/Music/Melos`, pour que le retrait supprime une copie que Melos
