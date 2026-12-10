@@ -952,7 +952,7 @@ like a été retiré, quel que soit leur origine, et elle permet de les réhabil
 corbeille. C’est le seul endroit où un titre retiré se retrouve hors de son album.
 
 - **Ce qu’elle contient** : les titres dont `removed_at` est posé, du plus récent au plus ancien, avec
-  leur pochette, leur album, et le geste « Remettre » qui les rallume avec leur historique d’écoute et
+  leur pochette, leur album, et un geste **« Récupérer » portant l’icône du cœur**, qui les rallume avec leur historique d’écoute et
   leurs places en playlist.
 - **Trente jours, puis balayage** : au-delà, la ligne part avec ses `plays`. Pour un titre importé, le
   fichier reste où il est. Pour un titre téléchargé par Melos, le fichier part à la corbeille macOS, où
