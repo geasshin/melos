@@ -464,7 +464,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .np-meta .txt { min-width: 0; }
 .np-meta .icon-btn svg { width: 28px; height: 28px; }
 .seek { margin-top: var(--s-8); position: relative; height: 24px; display: grid; align-items: center; cursor: pointer; touch-action: none; }
-.seek .bar { height: 4px; border-radius: 2px; background: #2e2f34; position: relative; overflow: hidden; }
+.seek .bar { display: block; height: 4px; border-radius: 2px; background: #2e2f34; position: relative; overflow: hidden; }
 .seek .bar i { position: absolute; inset: 0; background: var(--lead, var(--ink)); transform-origin: left; transform: scaleX(var(--p, 0)); }
 .seek .bar b { position: absolute; inset: 0; background: rgba(255, 255, 255, .12); transform-origin: left; transform: scaleX(var(--b, 0)); }
 .seek .thumb { position: absolute; top: 50%; left: calc(var(--p, 0) * 100%); width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: var(--ink); transition: transform var(--d-fast); }
@@ -525,7 +525,10 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .np-volume { margin-top: var(--s-6); display: flex; }
   .np-volume:empty { display: none; }
   .np-volume .volume { max-width: none; }
-  .sheet-player .seek .bar { background: color-mix(in srgb, var(--ink) 18%, transparent); }
+  /* La barre de progression se lit sur la pochette : la piste reste discrète, la partie jouée passe
+     en blanc. Avant, elle prenait la teinte de la pochette et se confondait avec le fond. */
+  .sheet-player .seek .bar { background: rgba(255, 255, 255, .24); }
+  .sheet-player .seek .bar i { background: var(--ink); }
 }
 
 /* ------------------------------------------------------------------ barre de lecture (bureau) */

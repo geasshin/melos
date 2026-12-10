@@ -420,6 +420,19 @@ la différence. Le glisser d’une carte de titre était vert dans WebKit de Pla
 comme après : ce moteur-là n’a pas la règle de WKWebView, donc seule l’application tranche, et le
 correctif est une règle de plateforme documentée, pas une mesure reproduite.
 
+## La barre de progression (10 décembre 2026, 0.4.19)
+
+Le lecteur plein écran montrait le point blanc du curseur et rien d’autre : la piste était absente.
+Cause racine, mesurée : `.bar { display: none; }` (le lecteur du bas, caché sur mobile) portait aussi
+sur `.seek .bar`, la piste du curseur, qui ne fixait jamais son `display`. Elle n’a donc jamais été
+rendue, ni sur le téléphone, ni au Mac, depuis le début. `.seek .bar` fixe maintenant `display: block`.
+
+Sur la feuille du lecteur, la partie jouée prenait la teinte de la pochette et se confondait avec le
+fond : elle passe en blanc, et la piste reste à 24 % de blanc pour rester discrète sur une pochette
+claire comme sur une sombre. Vérifié par les styles calculés au Mac (piste `rgb(46, 47, 52)`,
+`display: block`) et sur la capture du lecteur du bas, où la piste apparaît enfin. La feuille du
+téléphone n’a pas pu être capturée hors de l’appareil : la confirmation est celle d’Aurélien.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.
