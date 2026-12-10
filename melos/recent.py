@@ -9,6 +9,12 @@ contexte retenu, et leurs titres reviennent un par un, comme avant.
 Une écoute appartient à une seule carte : celle de son contexte quand il est vivant, sinon celle de
 son titre. Un album écouté du début à la fin donne donc une carte d’album, pas douze cartes de titres.
 
+**Depuis le 10 décembre au soir, l’accueil ne demande que les contextes** (`contexts_only=True`) :
+la page ne montre plus aucun titre, donc les cartes de titre n’ont plus à occuper ses douze places.
+Sans ça, douze titres lancés depuis la bibliothèque cachaient l’album écouté un quart d’heure avant ;
+constaté sur la bibliothèque d’Aurélien le 11 décembre. Le flux complet, titres compris, reste
+disponible pour une autre surface.
+
 La section « Albums écoutés récemment » se déduit, elle, des écoutes des titres de chaque album, quel
 que soit le contexte : un album dont on a joué un titre depuis la recherche y entre aussi.
 """
@@ -127,8 +133,14 @@ def _entry(conn: sqlite3.Connection, kind: str, item_id: int, at: str, music_dir
     return None
 
 
-def resume_entries(conn: sqlite3.Connection, music_dir=None, limit: int = RESUME_LIMIT) -> list[dict]:
-    """The mixed « Reprendre » feed: newest first, one card per context or title, `limit` at most."""
+def resume_entries(conn: sqlite3.Connection, music_dir=None, limit: int = RESUME_LIMIT,
+                   contexts_only: bool = False) -> list[dict]:
+    """The mixed « Reprendre » feed: newest first, one card per context or title, `limit` at most.
+
+    `contexts_only` laisse les titres hors du flux : c’est ce que l’accueil demande depuis le
+    10 décembre au soir, où aucun titre ne figure plus sur la page. Sans lui, douze titres écoutés
+    depuis la bibliothèque prenaient les douze cartes et l’album écouté juste avant disparaissait.
+    """
     out: list[dict] = []
     seen: set[tuple[str, int]] = set()
     for page in range(_MAX_PAGES):
@@ -144,6 +156,8 @@ def resume_entries(conn: sqlite3.Connection, music_dir=None, limit: int = RESUME
             if r["track_id"] is not None:
                 keys.append(("track", int(r["track_id"])))
             for key in keys:
+                if contexts_only and key[0] == "track":
+                    continue
                 if key in seen:
                     break  # déjà sur une carte plus récente
                 seen.add(key)

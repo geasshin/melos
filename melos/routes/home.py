@@ -33,7 +33,7 @@ def home(req):
         mix_items = []
     with app.db() as conn:
         track_count = conn.execute("SELECT COUNT(*) FROM tracks").fetchone()[0]
-        recent = resume_entries(conn, music_dir)
+        recent = resume_entries(conn, music_dir, contexts_only=True)
         albums = recent_albums(conn)
         # La Bibliothèque est la liste des titres aimés (D4) : une écoute de passage ou une sortie du
         # Radar non aimée n'y entre pas.

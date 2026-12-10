@@ -348,6 +348,7 @@ def init(path: Path | str) -> None:
         if version < SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         _ensure_radar_playlist(conn)
+        _ensure_imports_playlist(conn)
         conn.commit()
     finally:
         conn.close()
@@ -686,6 +687,23 @@ def _ensure_radar_playlist(conn: sqlite3.Connection) -> None:
         conn.execute(
             "INSERT INTO playlists (name, kind, description, created_at, updated_at) VALUES (?, 'radar', ?, ?, ?)",
             ("Radar", "Nouveautés des artistes suivis, gardées trente jours sans like.", ts, ts),
+        )
+
+
+def _ensure_imports_playlist(conn: sqlite3.Connection) -> None:
+    """La liste « Importés » : une liste système, remplie par les fichiers venus d’un import.
+
+    Elle n’a pas de lignes à elle (`playlist_tracks`) : son contenu est la requête des titres
+    `source = 'import'` encore visibles, lue par `playlists.track_ids`. Rien ne s’y ajoute ni ne
+    s’en retire à la main (décision du 10 décembre 2026).
+    """
+    row = conn.execute("SELECT id FROM playlists WHERE kind = 'imports'").fetchone()
+    if row is None:
+        ts = now_iso()
+        conn.execute(
+            "INSERT INTO playlists (name, kind, description, created_at, updated_at) "
+            "VALUES (?, 'imports', NULL, ?, ?)",
+            ("Importés", ts, ts),
         )
 
 

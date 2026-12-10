@@ -442,7 +442,82 @@ de la racine. Les deux fichiers de la racine sont maintenant des copies octet po
 `static/icons/apple-touch-icon.png` (180 × 180, RGB sans transparence), `index.html` ne garde qu’une
 déclaration par taille (180 et 512) vers la vraie icône, et `scripts/render_icons.js` les rend avec
 les autres. Preuves : SHA-256 égaux entre `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png`
-et `/icons/apple-touch-icon.png` ; coins au vert du logo `rgb(30, 215, 96)` ; suite complète verte.
+et `/icons/apple-touch-icon.png` ; coins au vert du logo `rgb(30, 215, 96)` ; suite complète verte ;
+re-mesuré le 10 décembre sur le serveur en marche et dans le bundle installé (même empreinte partout).
+
+**Reste à la main, et c’est iOS qui le tient** : l’icône déjà posée sur l’écran d’accueil garde son
+ancien dessin, parce qu’iOS ne rafraîchit jamais l’icône d’une app web installée. Il faut retirer
+l’icône puis la remettre depuis l’adresse du tailnet ; les titres gardés sur le téléphone partent avec
+le stockage du site, et le témoin propose de les remettre (I7).
+
+## La liste « Importés » et le tri par défaut (10 décembre 2026, sur `main`, non publié)
+
+Une entrée **« Importés »** ouvre la section Playlists, dans la barre latérale du Mac comme dans
+l’onglet de la Bibliothèque : une liste système (le type `imports`), remplie toute seule par les
+titres venus d’un import, du plus récent au plus ancien, en lecture seule. Elle ne s’affiche qu’à
+partir du premier fichier importé, ne liste pas les titres retirés, et `?radar=0` ne la retire pas.
+Le compte, la durée et la mosaïque sont calculés par la même requête que le contenu ; il n’y a aucune
+ligne de playlist à tenir. Preuves : `tests/test_imports_playlist.py` (cinq tests), trois mutations
+vues rouges (filtre d’affichage retiré, `removed_at` ignoré, verrou des écritures levé) ; sur un
+serveur d’essai, treize fichiers importés donnent « Importés · 13 titres » en tête de la grille et une
+page sans « Ajouter des titres » ni Renommer et Supprimer dans le menu ; captures à 402 et 1 440 px,
+zéro erreur JavaScript. Contrat : `docs/contrat.md`, qui porte ce troisième type de liste.
+
+Le **tri par défaut** de la Bibliothèque est « Ajout récent » pour les titres, les albums et les
+artistes ; les playlists gagnent le même choix (ajout récent, ou nom), les listes système gardant leur
+place. Le tri n’est pas enregistré : chaque ouverture repart sur « Ajout récent ». Preuve : captures à
+402 et 1 440 px, première ligne « Dernier métro » dans l’ordre d’import, albums dans l’ordre d’import
+et non alphabétique, « Ajout récent » écrit à côté de l’icône de tri sur Mac ; suite complète verte.
+
+**À trancher : « Supprimer de la bibliothèque… » efface la ligne tout de suite.** Le menu d’un titre
+porte une entrée destructive qui appelle `DELETE /api/tracks/<id>` : la ligne part avec ses écoutes,
+sans les trente jours de la Corbeille ; pour un fichier importé, seul le fichier reste. Relevé le
+10 décembre en cherchant pourquoi le fichier d’essai importé sur le Bureau (`Essai import Melos.m4a`)
+n’était plus dans la base : l’import l’avait bien écrit (`imported: 1`, et les traces de l’album
+« Banc d’essai » et du chemin sont restées dans les pages libres du fichier SQLite), puis la ligne a
+été effacée. Les seules voies qui effacent une ligne sont ce geste, la purge des trente jours et
+« Vider la corbeille ». Deux options : (A) l’entrée passe par la Corbeille, qui devient le seul
+chemin d’effacement définitif ; (B) on garde deux gestes distincts, et la feuille dit qu’elle ne se
+rattrape pas.
+
+## La page du Radar et sa pochette (11 décembre 2026, sur `main`, non publié)
+
+Trois demandes d’Aurélien, faites ensemble. La section « Sorties repérées » part : elle répétait en
+tuiles ce que la liste du Radar montre déjà, et il la trouvait inutile. La liste se lit désormais de
+la plus récente à la plus ancienne (`radar_view` trie par `added_at` décroissant). « Artistes aimés »
+garde sa rangée et gagne **« Voir la liste »**, qui ouvre une feuille avec tous les artistes suivis,
+un rond, leur nom, leur dernière sortie, et un cœur plein pour en retirer un du suivi sans quitter la
+page ; la feuille reste ouverte après un retrait, la page se recharge à la fermeture.
+
+La pochette du Radar rejoint la famille des pochettes de mix : le mot **RADAR** en haut, à la
+typographie des noms de mix, et les pochettes des sorties **en bas à droite**, à 22 px avec 6 px de
+recouvrement, exactement la taille de celles des autres mix ; le grand carré en bas à gauche et sa
+taille de 34 px disparaissent. La cible et la trame restent le dessin propre du Radar.
+
+Preuves : captures à 402 et 1 440 px de l’accueil (tuile) et de la page ; un retrait d’artiste exercé
+au doigt (2 → 1 puis remis à 2 côté serveur), zéro erreur JavaScript ; `tests/test_follows.py` vert.
+Limites : la feuille n’a été vue qu’avec deux artistes, et le mot RADAR n’a pas été comparé à un nom
+de mix très long sur la même rangée.
+
+**Reste à trancher (relevé le 11 décembre).** Dans Bibliothèque › Artistes, le cœur marque le suivi du
+Radar, pas les titres aimés : H JeuneCrack a quinze titres aimés et pas de cœur, Alpha Wann n’a aucun
+titre et en a un. Deux options : (A) le cœur reste le suivi, et le geste de suivre devient possible
+depuis la liste ; (B) aimer un titre aime l’artiste, et le Radar surveille alors tous les artistes de
+la bibliothèque. L’option B élargit le Radar et ses téléchargements à des artistes seulement croisés.
+
+## « Reprendre » : les titres ne mangent plus les cartes (11 décembre 2026, sur `main`, non publié)
+
+Aurélien ne voyait plus « Reprendre » sur son accueil alors qu’il avait écouté des albums la veille.
+Mesuré dans sa base : deux albums écoutés avec contexte le 10 décembre à 18 h 56 et 18 h 06, puis
+quarante lectures de titres lancées depuis la bibliothèque et les mix, qui ne portent aucun contexte.
+`resume_entries` remplissait ses douze cartes avec ces titres, et l’accueil, qui les écarte depuis le
+10 au soir, n’avait plus rien à montrer. « Récemment » ne veut pas dire « ce mois-ci » : c’est la
+suite des douze derniers contextes, du plus récent au plus ancien, sans fenêtre de temps.
+
+Le flux prend maintenant `contexts_only` : l’accueil demande les seuls contextes (album, playlist à
+soi, mix personnel) et le flux complet garde les titres pour une autre surface. Preuves :
+`tests/test_home_resume.py`, douze tests dont un qui noie un album sous quinze titres, mutation du
+filtre vue rouge ; contrat mis à jour (`GET /api/home`) ; suite complète verte.
 
 ## Le balayage du lecteur plein écran (10 décembre 2026)
 

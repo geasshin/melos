@@ -199,7 +199,10 @@ def test_home_aggregate(app, client, tmp_path):
     status, home = client.get("/api/home")
     assert status == 200
     assert home["track_count"] == 1
-    assert [t["id"] for t in home["recent"]] == [tid]
+    # Reprendre ne porte que des contextes (album, playlist, mix perso) : une écoute de titre n’y
+    # figure plus, elle se retrouve dans la Bibliothèque et dans « Ajouts récents » de l’API.
+    assert home["recent"] == []
+    assert [t["id"] for t in home["added"]] == [tid]
     assert home["radar"]["count"] == 0 and home["downloads"] == {"active": 0, "choice": 0}
 
 

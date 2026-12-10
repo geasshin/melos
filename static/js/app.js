@@ -170,11 +170,14 @@ function Sidebar({ route }) {
     </nav>
     <div class="lists">
       <h3>Playlists et mix <button class="icon-btn side-add" aria-label="Créer une playlist ou un mix" aria-haspopup="menu" onClick=${openCreate}><${Icon} name="plus" /></button></h3>
+      ${playlists.filter((p) => p.kind === 'imports').map((p) => html`<a class=${'pl-item' + (ctx && ctx.type === 'playlist' && ctx.id === p.id ? ' playing' : '')} href=${link('/playlist/' + p.id)}
+          aria-current=${route.name === 'playlist' && String(route.params.id) === String(p.id) ? 'page' : undefined}>
+        <${Artwork} image=${p.image} covers=${p.covers} name=${p.name} /><span class="ellipsis">${p.name}</span></a>`)}
       ${playlists.filter((p) => p.kind === 'user').map((p) => html`<a class=${'pl-item' + (ctx && ctx.type === 'playlist' && ctx.id === p.id ? ' playing' : '') + (overId === p.id ? ' drop-over' : '')} href=${link('/playlist/' + p.id)}
           aria-current=${route.name === 'playlist' && String(route.params.id) === String(p.id) ? 'page' : undefined}
           onDragEnter=${(e) => over(e, p)} onDragOver=${(e) => over(e, p)} onDragLeave=${(e) => leave(e, p)} onDrop=${(e) => drop(e, p)}>
         <${Artwork} image=${p.image} covers=${p.covers} name=${p.name} /><span class="ellipsis">${p.name}</span></a>`)}
-      ${!playlists.some((p) => p.kind === 'user') && html`<p class="muted side-empty">Aucune playlist pour l’instant.</p>`}
+      ${!playlists.some((p) => p.kind === 'user' || p.kind === 'imports') && html`<p class="muted side-empty">Aucune playlist pour l’instant.</p>`}
     </div>
     <div class="foot">
       <${UpdateNotice} />

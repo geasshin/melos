@@ -12,6 +12,7 @@ import * as actions from '../actions.js';
 import { link, navigate } from '../router.js';
 import { fmtTime, fmtTotal, plural } from '../fmt.js';
 import { panelMenuItem, clamp, scroller, useWide } from '../panel.js';
+import { openImport } from './library.js';
 
 function Reorder({ playlist, tracks, done }) {
   const [order, setOrder] = useState(tracks);
@@ -145,6 +146,9 @@ export function PlaylistView({ params }) {
   const { playlist } = data;
   const tracks = data.tracks.filter((t) => !t.away);
   const radar = playlist.kind === 'radar';
+  // « Importés » : la liste système des fichiers venus d’un import, en lecture seule. Son contenu
+  // vient du serveur ; rien ne s’y ajoute ni ne s’en retire à la main.
+  const imports = playlist.kind === 'imports';
   const context = { type: radar ? 'radar' : 'playlist', id: playlist.id, name: playlist.name };
   const isThis = ctx.c && ctx.c.type === context.type && ctx.c.id === playlist.id;
   // Ajouter des titres est une action de l’en-tête, à côté de Lire : un seul chemin, toujours visible.
@@ -176,7 +180,9 @@ export function PlaylistView({ params }) {
   };
   // Vide, rien ne s’écoute, ne se mélange ni ne s’exporte : le menu ne garde que ce qui sert.
   const menu = () => openSheet('menu', { title: playlist.name, items: [
-    ...(empty ? [{ group: 'go', icon: 'search', label: 'Chercher des titres', onClick: () => navigate('/recherche') }] : [
+    ...(empty ? [imports
+      ? { group: 'go', icon: 'folder', label: 'Importer de la musique', onClick: openImport }
+      : { group: 'go', icon: 'search', label: 'Chercher des titres', onClick: () => navigate('/recherche') }] : [
       ...(onPhone() ? [{ group: 'play', icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(tracks, context) }] : []),
       { group: 'play', icon: 'queue', label: 'Ajouter à la file d’attente', onClick: () => player.addToQueue(tracks) },
       keepMenuItem({ kind: 'playlist', id: playlist.id, name: playlist.name, cover: (playlist.covers || [])[0] || playlist.image || null, tracks, payload: data, offline: data.offline }),
@@ -216,11 +222,12 @@ export function PlaylistView({ params }) {
         </div>
       </div>
     </div>
-    ${empty && html`<${Empty} title=${radar ? 'Rien de neuf pour l’instant' : 'Playlist vide'}
-      text=${radar ? 'Aime un artiste depuis sa page.' : 'Pioche dans ta bibliothèque, ou cherche de nouveaux titres.'}>
+    ${empty && html`<${Empty} title=${radar ? 'Rien de neuf pour l’instant' : imports ? 'Aucun titre importé' : 'Playlist vide'}
+      text=${radar ? 'Aime un artiste depuis sa page.' : imports ? null : 'Pioche dans ta bibliothèque, ou cherche de nouveaux titres.'}>
+      ${imports && html`<button class="btn btn-primary" onClick=${openImport}><${Icon} name="folder" />Importer de la musique</button>`}
       ${canAdd && html`<a class="btn btn-primary hide-desktop" href=${link('/bibliotheque?ajouter=' + playlist.id)}><${Icon} name="plus" />Ajouter des titres</a>`}
       ${canAdd && html`<button aria-haspopup="menu" class="icon-btn hide-desktop" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>`}
-      <a class=${'btn btn-secondary' + (canAdd ? ' hide-mobile' : '')} href=${link('/recherche')}><${Icon} name="search" />Chercher</a></${Empty}>`}
+      ${!imports && html`<a class=${'btn btn-secondary' + (canAdd ? ' hide-mobile' : '')} href=${link('/recherche')}><${Icon} name="search" />Chercher</a>`}</${Empty}>`}
     ${editing ? html`<${Reorder} playlist=${playlist} tracks=${tracks} done=${(changed) => { setEditing(false); if (changed) reload(); }} />`
       : reorderable
         ? html`<${ReorderableTracks} playlist=${playlist} tracks=${tracks} context=${context}

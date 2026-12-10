@@ -422,6 +422,7 @@ export function RadarArtwork({ covers = [], name = 'Radar de sorties', eager = f
       <circle cx="64" cy="66" r="3.4" fill="var(--radar-ink)" opacity=".95" />
       <g fill="var(--radar-ink)" opacity=".3">${dots.map(([x, y]) => html`<circle cx=${x} cy=${y} r="1.7" />`)}</g>
     </svg>
+    <div class="k big">Radar</div>
     ${c.length > 0 && html`<div class="covers">${c.map((src) => html`<${Cover} src=${src} eager=${eager} />`)}</div>`}
   </div>`;
 }

@@ -52,7 +52,7 @@ POST /api/artists/<int:artist_id>/like          aime ou n’aime plus un artiste
 GET /api/artists/<int:artist_id>/top            titres les plus écoutés d’un artiste, avec les indisponibles grisés
 POST /api/artists/open                          ouvre la fiche d’un artiste du catalogue (`{name|deezer_id}`), même absent de la bibliothèque
 GET /api/liked                                  morceaux aimés
-GET /api/home                                   accueil : Reprendre (titres, albums, playlists, mix personnels), albums écoutés récemment, mix du jour, playlists, Radar
+GET /api/home                                   accueil : Reprendre (albums, playlists, mix personnels ; aucun titre), albums écoutés récemment, mix du jour, playlists, Radar
 PATCH /api/tracks/<int:track_id>                corrige les métadonnées d’un morceau (`{title?, artist?, album?, year?, …}`)
 PATCH /api/albums/<int:album_id>                corrige le nom, l’artiste ou l’année d’un album ; le fichier audio n’est pas touché
 POST /api/albums/<int:album_id>/cover           choisit la pochette d’un album (corps image brut ou `{url}`), et la verrouille contre la réparation automatique
@@ -75,11 +75,11 @@ GET /api/tracks/<int:track_id>/lyrics  paroles d’un morceau, synchronisées si
 ### Playlists
 
 ```text
-GET /api/playlists                                     playlists de l’utilisateur, Radar compris (`?radar=0` pour l’exclure)
+GET /api/playlists                                     playlists de l’utilisateur, liste « Importés » et Radar (`?radar=0` pour exclure le Radar)
 POST /api/playlists                                    crée une playlist (`{name, track_ids?, description?}`)
 GET /api/playlists/<int:pid>                           une playlist et ses morceaux
-PATCH /api/playlists/<int:pid>                         renomme une playlist ; refusé pour le Radar
-DELETE /api/playlists/<int:pid>                        supprime une playlist ; refusé pour le Radar
+PATCH /api/playlists/<int:pid>                         renomme une playlist ; refusé pour les listes système
+DELETE /api/playlists/<int:pid>                        supprime une playlist ; refusé pour les listes système
 POST /api/playlists/<int:pid>/tracks                   ajoute des morceaux (`{track_ids}`)
 DELETE /api/playlists/<int:pid>/tracks/<int:track_id>  retire un morceau de la playlist
 PUT /api/playlists/<int:pid>/order                     donne l’ordre complet des morceaux (`{track_ids}`)
@@ -89,6 +89,11 @@ GET /api/playlists/<int:playlist_id>/export.m3u        playlist M3U de la playli
 GET /api/playlists/<int:playlist_id>/export.csv        export CSV de la playlist, en pièce jointe
 GET /api/albums/<int:album_id>/export.m3u              playlist M3U de l’album, en pièce jointe
 ```
+
+Les **listes système** (`kind` `radar` et `imports`) refusent toute écriture (`409 playlist_locked`) :
+elles sont remplies par Melos. « Importés » contient les titres dont la source est `import` et qui ne sont pas retirés, du plus
+récent au plus ancien, sans lignes à elle (`playlist_tracks`) ; elle ne s’affiche que si elle a au moins
+un titre.
 
 ### Mix
 
@@ -246,7 +251,7 @@ Track    {id, title, artist, artist_id, artist_credit, album, album_id, track_no
           gain (1.0 si non mesuré)}
 Album    {id, title, artist, artist_id, year, cover, track_count, duration, added_at}
 Artist   {id, name, image, cover, track_count, album_count, liked, liked_at, deezer_id}
-Playlist {id, name, kind ('user'|'radar'), description, image, track_count, duration, covers [≤4],
+Playlist {id, name, kind (user|radar|imports), description, image, track_count, duration, covers [≤4],
           created_at, updated_at, editable}
 CustomMix {id, name, created_at, day, artists [{id, name}], track_count, duration, covers [≤4],
           image, pictures [≤4]}

@@ -8,7 +8,7 @@
 // - melos-now   : le morceau en cours, récupéré en entier au démarrage de la lecture (les trois
 //                 derniers seulement), pour qu’une coupure de réseau ne s’entende pas.
 // Le flux d’un titre garde une seule adresse, /api/stream/<id> : la copie locale passe avant le Mac.
-const VERSION = 'melos-shell-1.0.92';
+const VERSION = 'melos-shell-1.0.94';
 const AUDIO = 'melos-audio-v1';
 const ART = 'melos-art-v1';
 const NOW = 'melos-now-v1';

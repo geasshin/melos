@@ -460,7 +460,8 @@ def radar_view(app) -> dict:
                     f"SELECT t.id, {FRESHNESS_SQL} AS fresh, ({EXPIRING_SQL}) AS expiring FROM tracks t "
                     f"WHERE t.id IN ({', '.join('?' for _ in ids)})", ids).fetchall():
                 meta[row["id"]] = dict(row)
-        tracks = models.get_tracks(conn, ids, music_dir)
+        tracks = sorted(models.get_tracks(conn, ids, music_dir),
+                        key=lambda t: (t.get("added_at") or "", t["id"]), reverse=True)
         last_check = conn.execute(
             "SELECT MAX(radar_checked_at) FROM artists WHERE liked = 1").fetchone()[0]
         releases = db.rows(conn.execute(

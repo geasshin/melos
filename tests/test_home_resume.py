@@ -8,9 +8,15 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from melos import db, models
+from melos import db, models, recent
 
 T0 = "2026-12-01T10:00:"
+
+
+def _resume(app, **kw):
+    """Le flux mêlé, lu directement : les titres y restent, l’accueil les écarte."""
+    with app.db() as conn:
+        return recent.resume_entries(conn, app.music_dir(), **kw)
 
 
 def _track(app, title, artist="Artiste", album=None, **extra) -> int:
@@ -101,7 +107,7 @@ def test_other_contexts_are_not_kept_and_never_refuse_the_play(app, client):
 
 # ------------------------------------------------------------------ Reprendre : un seul flux, mêlé
 
-def test_resume_mixes_the_four_kinds_newest_first_one_card_each(app, client):
+def test_home_resume_carries_the_contexts_and_the_full_feed_keeps_titles(app, client):
     single = _track(app, "Seul", artist="Solo")
     t1 = _track(app, "Un", artist="Groupe", album="Disque")
     t2 = _track(app, "Deux", artist="Groupe", album="Disque")
@@ -118,9 +124,11 @@ def test_resume_mixes_the_four_kinds_newest_first_one_card_each(app, client):
     _play(client, t2, {"type": "custom-mix", "id": mid}, 30)
 
     recent = _home(client)["recent"]
+    # L’accueil ne porte aucun titre (décision du 10 décembre au soir) : le flux y perd sa carte
+    # de titre, les trois contextes restent, dans le même ordre.
     assert [(e["kind"], e["id"]) for e in recent] == [
-        ("mix", mid), ("playlist", pid), ("album", album), ("track", single)]
-    assert [e["at"] for e in recent] == [f"{T0}30Z", f"{T0}21Z", f"{T0}12Z", f"{T0}01Z"]
+        ("mix", mid), ("playlist", pid), ("album", album)]
+    assert [e["at"] for e in recent] == [f"{T0}30Z", f"{T0}21Z", f"{T0}12Z"]
     for entry in recent:
         assert {"kind", "id", "name", "subtitle", "cover", "href", "at"} <= set(entry), entry
     by_kind = {e["kind"]: e for e in recent}
@@ -128,17 +136,33 @@ def test_resume_mixes_the_four_kinds_newest_first_one_card_each(app, client):
     assert by_kind["album"]["href"] == f"/album/{album}"
     assert by_kind["playlist"]["name"] == "Route" and by_kind["playlist"]["href"] == f"/playlist/{pid}"
     assert by_kind["mix"]["name"] == "Groupe seul" and by_kind["mix"]["href"] == f"/mes-mix/{mid}"
-    assert by_kind["track"]["name"] == "Seul" and by_kind["track"]["subtitle"] == "Solo"
-    assert by_kind["track"]["track"]["id"] == single, "la carte d’un titre porte de quoi le lancer"
+
+    # Le flux complet, lui, garde les titres : une autre surface peut le demander.
+    mixed = _resume(app)
+    assert [(e["kind"], e["id"]) for e in mixed] == [
+        ("mix", mid), ("playlist", pid), ("album", album), ("track", single)]
+    assert mixed[-1]["name"] == "Seul" and mixed[-1]["subtitle"] == "Solo"
+    assert mixed[-1]["track"]["id"] == single, "la carte d’un titre porte de quoi le lancer"
+
+
+def test_home_recent_keeps_contexts_when_plain_titles_flood_the_log(app, client):
+    """Un album écouté ne disparaît plus de « Reprendre » derrière douze titres lancés ensuite."""
+    a = _track(app, "Aube", album="Disque")
+    album = _album_id(app, a)
+    _play(client, a, {"type": "album", "id": album}, 0)
+    for i in range(15):
+        _play(client, _track(app, f"Solo {i}", artist=f"Voix {i}"), None, 10 + i)
+    assert [(e["kind"], e["id"]) for e in _home(client)["recent"]] == [("album", album)]
+    assert len(_resume(app)) == 12, "le flux complet reste borné à douze cartes"
 
 
 def test_resume_holds_twelve_cards_at_most(app, client):
     ids = [_track(app, f"Titre {i}", artist=f"Artiste {i}") for i in range(15)]
     for i, t in enumerate(ids):
         _play(client, t, None, i)
-    recent = _home(client)["recent"]
-    assert len(recent) == 12
-    assert [e["id"] for e in recent] == list(reversed(ids))[:12]
+    mixed = _resume(app)
+    assert len(mixed) == 12
+    assert [e["id"] for e in mixed] == list(reversed(ids))[:12]
 
 
 def test_resume_skips_a_title_removed_from_the_library(app, client):
@@ -148,7 +172,8 @@ def test_resume_skips_a_title_removed_from_the_library(app, client):
     _play(client, gone, None, 2)
     with app.db() as conn:
         conn.execute("UPDATE tracks SET removed_at = ? WHERE id = ?", (db.now_iso(), gone))
-    assert [(e["kind"], e["id"]) for e in _home(client)["recent"]] == [("track", kept)]
+    assert [(e["kind"], e["id"]) for e in _resume(app)] == [("track", kept)]
+    assert _home(client)["recent"] == [], "un titre ne figure pas sur l’accueil"
 
 
 def test_a_deleted_playlist_gives_its_plays_back_to_their_titles(app, client):
@@ -163,7 +188,8 @@ def test_a_deleted_playlist_gives_its_plays_back_to_their_titles(app, client):
     assert _context_rows(app) == [(a, None, None)]
     again = _playlist(client, "Neuve", [a])
     assert again == pid, "le test exige un identifiant réutilisé, sinon il ne prouve rien"
-    assert [(e["kind"], e["id"]) for e in _home(client)["recent"]] == [("track", a)]
+    assert [(e["kind"], e["id"]) for e in _resume(app)] == [("track", a)]
+    assert _home(client)["recent"] == [], "la playlist neuve n’hérite pas de l’écoute perdue"
 
 
 def test_a_deleted_personal_mix_and_a_deleted_album_lose_their_plays_too(app, client):
@@ -178,7 +204,7 @@ def test_a_deleted_personal_mix_and_a_deleted_album_lose_their_plays_too(app, cl
         conn.execute("UPDATE tracks SET album_id = NULL WHERE id = ?", (a,))
         conn.execute("DELETE FROM albums WHERE id = ?", (album,))
     assert _context_rows(app) == [(a, None, None), (b, None, None)]
-    assert [(e["kind"], e["id"]) for e in _home(client)["recent"]] == [("track", b), ("track", a)]
+    assert [(e["kind"], e["id"]) for e in _resume(app)] == [("track", b), ("track", a)]
 
 
 def test_merging_an_album_keeps_its_plays_on_the_album_that_stays(app):

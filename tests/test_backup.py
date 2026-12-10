@@ -270,7 +270,7 @@ def test_verify_describes_a_valid_archive(library):
     summary = backup.verify(archive)
 
     assert summary == {"created_at": backup.inspect(archive)["created_at"],
-                       "version": melos.__version__, "tracks": 3, "albums": 1, "playlists": 1}
+                       "version": melos.__version__, "tracks": 3, "albums": 1, "playlists": 2}
 
 
 def test_verify_refuses_an_archive_without_a_manifest(library, tmp_path):
@@ -375,7 +375,7 @@ def test_restore_brings_the_library_back_to_the_archive(library):
         assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
     assert result["restored"] == {"created_at": backup.inspect(archive)["created_at"],
                                   "version": melos.__version__, "tracks": 3, "albums": 1,
-                                  "playlists": 1}
+                                  "playlists": 2}
     assert (library.config.data_dir / "backups" / result["safety"]).is_file()
 
 

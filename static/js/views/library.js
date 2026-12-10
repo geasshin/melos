@@ -11,11 +11,15 @@ import { plural } from '../fmt.js';
 import { initOffline, localTracks, localAlbums, localArtists, localPlaylists, supported as offlineSupported, device } from '../offline.js';
 
 const TABS = [['titres', 'Titres'], ['albums', 'Albums'], ['artistes', 'Artistes'], ['playlists', 'Playlists']];
+// Le premier choix de chaque liste est celui qui s’applique à l’ouverture : ce qui vient d’arriver
+// d’abord, le classement alphabétique à un geste (décision d’Aurélien, 10 décembre 2026).
 const SORTS = {
-  titres: [['title', 'Titre'], ['artist', 'Artiste'], ['album', 'Album'], ['added', 'Ajout récent'], ['plays', 'Écoutes']],
-  albums: [['title', 'Titre'], ['artist', 'Artiste'], ['year', 'Année'], ['added', 'Ajout récent']],
-  artistes: [['name', 'Nom'], ['tracks', 'Titres'], ['added', 'Ajout récent']],
+  titres: [['added', 'Ajout récent'], ['title', 'Titre'], ['artist', 'Artiste'], ['album', 'Album'], ['plays', 'Écoutes']],
+  albums: [['added', 'Ajout récent'], ['title', 'Titre'], ['artist', 'Artiste'], ['year', 'Année']],
+  artistes: [['added', 'Ajout récent'], ['name', 'Nom'], ['tracks', 'Titres']],
+  playlists: [['added', 'Ajout récent'], ['name', 'Nom']],
 };
+const defaultSort = (tab) => (SORTS[tab] ? SORTS[tab][0][0] : 'title');
 const PAGE = 150;
 
 // Le tri n’occupe plus une seconde rangée : un bouton compact à droite des onglets ouvre la liste.
@@ -127,17 +131,25 @@ function Artists({ sort }) {
     cover=${a.image || a.cover} title=${a.name} subtitle=${artistSubtitle(a)} />`)}</div></div>`;
 }
 
-function Playlists() {
+function Playlists({ sort }) {
   const { data, error, loading, reload } = useApi('/api/playlists', { offline: () => nonEmpty(localPlaylists()) });
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
+  // Les listes système (« Importés », Radar) gardent leur place, dans l’ordre du serveur ; les
+  // playlists à soi se rangent au choix : date de création, ou nom.
+  const system = data.items.filter((p) => p.kind !== 'user');
+  const mine = data.items.filter((p) => p.kind === 'user');
+  const sorted = sort === 'name'
+    ? [...mine].sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+    : [...mine].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  const items = [...system, ...sorted];
   // Sur iPhone, créer et importer passent par le + de la rangée d’onglets : la barre n’y paraît pas.
   return html`<div class="section">
     <div class="section-actions hide-mobile">
       <button class="btn btn-sm btn-primary hide-mobile" onClick=${() => openSheet('new-playlist', {})}><${Icon} name="plus" />Nouvelle playlist</button>
       <a class="btn btn-sm btn-secondary hide-mobile" href=${link('/import-spotify')}><${Icon} name="spotify" />Importer de Spotify</a>
     </div>
-    <div class="grid">${data.items.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} title=${p.name}
+    <div class="grid">${items.map((p) => html`<${Tile} key=${p.id} href=${link('/playlist/' + p.id)} title=${p.name}
       art=${html`<${Artwork} image=${p.image} covers=${p.covers} name=${p.name} />`} subtitle=${plural(p.track_count, 'titre', 'titres')} />`)}</div></div>`;
 }
 
@@ -257,10 +269,10 @@ function ArtistChip({ id }) {
 export function LibraryView({ params, query }) {
   const tab = TABS.some(([k]) => k === params.tab) ? params.tab : 'titres';
   const artistId = tab === 'titres' && query && /^\d+$/.test(query.get('artiste') || '') ? query.get('artiste') : null;
-  const [sort, setSort] = useState((query && query.get('sort')) || (tab === 'artistes' ? 'name' : 'title'));
+  const [sort, setSort] = useState((query && query.get('sort')) || defaultSort(tab));
   const counts = useApi('/api/home');
   useEffect(() => { if (query && query.get('import') === '1') openImport(); }, []);
-  useEffect(() => { setSort(tab === 'artistes' ? 'name' : (tab === 'albums' ? 'title' : (query && query.get('sort')) || 'title')); }, [tab]);
+  useEffect(() => { setSort((query && query.get('sort')) || defaultSort(tab)); }, [tab]);
   const total = counts.data ? counts.data.track_count : null;
   const addId = query && query.get('ajouter');
   const target = useApi(addId ? '/api/playlists/' + addId : null);
@@ -293,6 +305,6 @@ export function LibraryView({ params, query }) {
       ${tab === 'titres' && html`<${Tracks} sort=${sort} artist=${artistId} />`}
       ${tab === 'albums' && html`<${Albums} sort=${sort} />`}
       ${tab === 'artistes' && html`<${Artists} sort=${sort} />`}
-      ${tab === 'playlists' && html`<${Playlists} />`}`}
+      ${tab === 'playlists' && html`<${Playlists} sort=${sort} />`}`}
   </div>`;
 }

@@ -595,8 +595,8 @@ def test_a_later_migration_applies_to_the_reference_base(
         projected = sorted(({name: row[name] for name in columns} for row in seen_rows), key=repr)
         for row in rows:
             assert row in projected, f"{table} : ligne perdue {row}"
-        # Le Radar s’ajoute à la première initialisation ; rien d’autre ne bouge.
-        expected = len(rows) + 1 if table == "playlists" else len(rows)
+        # Le Radar et la liste « Importés » s’ajoutent à la première initialisation ; rien d’autre ne bouge.
+        expected = len(rows) + 2 if table == "playlists" else len(rows)
         assert len(projected) == expected, f"{table} : {len(projected)} lignes au lieu de {expected}"
 
     db.init(path)

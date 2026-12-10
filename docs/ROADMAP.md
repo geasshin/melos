@@ -1089,6 +1089,31 @@ au but visé : l’option A fait déjà disparaître le titre de l’application
 supprimer quoi que ce soit. Elle garde un intérêt, la robustesse quand le dossier d’origine est
 débranché, et se reproposera le jour où Melos devra posséder ses fichiers, pas avant.
 
+**« Importés » et le tri par défaut : faits le 10 décembre 2026 (Prométhée), sur `main`, pas publiés.**
+
+- **La liste « Importés » existe**, comme la décision ci-dessus le demande : une ligne système de la
+  table `playlists` (type `imports`), créée avec la base comme le Radar, sans lignes à elle dans
+  `playlist_tracks`. Son contenu est la requête des titres dont la source est `import`, encore visibles, du plus
+  récent au plus ancien ; le compte, la durée et la mosaïque suivent la même requête. Elle apparaît en
+  tête de la section Playlists (barre latérale du Mac et onglet de la Bibliothèque), seulement quand
+  elle a au moins un titre, et toute écriture y est refusée (`409 playlist_locked` : ajouter, retirer,
+  renommer, supprimer, réordonner, changer l’image). `?radar=0` ne la retire pas : elle n’est pas le
+  Radar. Preuves : `tests/test_imports_playlist.py`, cinq tests ; trois mutations vues rouges (filtre
+  d’affichage retiré, `removed_at` ignoré dans le contenu, verrou des écritures levé) ; sur un serveur
+  d’essai, 13 fichiers importés donnent « Importés · 13 titres » en tête de la grille, la page range du
+  plus récent au plus ancien et ne porte ni « Ajouter des titres » ni les entrées Renommer et Supprimer
+  du menu ; captures à 402 et 1 440 px, zéro erreur JavaScript. Le contrat est à jour
+  (`docs/contrat.md`, avec les trois types de liste : à soi, Radar, Importés).
+- **Le tri par défaut de la Bibliothèque passe à « Ajout récent »**, demandé par Aurélien le
+  10 décembre : titres, albums et artistes s’ouvrent sur ce qui vient d’arriver, le classement
+  alphabétique restant à un geste dans le bouton de tri (il reste le premier choix de chaque liste,
+  donc la valeur par défaut du bouton). L’onglet Playlists gagne le même choix (ajout récent, ou nom) :
+  les listes système gardent leur place, les playlists à soi se rangent entre elles. Preuve : captures
+  à 402 et 1 440 px (« Ajout récent » écrit à côté de l’icône de tri à 1 440, première ligne « Dernier
+  métro » dans l’ordre d’import, albums dans l’ordre d’import et non alphabétique), suite complète
+  verte. Le tri reste un état de la vue, pas une préférence enregistrée : chaque ouverture repart sur
+  « Ajout récent ».
+
 **La fiche catalogue reprend le dessin de la page album (décision du 10 décembre 2026).** La fiche
 catalogue (`#/disque/<id>`, l’album d’un artiste qu’on ne possède pas encore) a été oubliée quand la
 page album a été refaite. Elle garde le sous-titre « Dans tes titres aimés » avec sa coche, l’ordre de
@@ -1392,4 +1417,15 @@ sortis chez les artistes suivis.
 
 La tuile est **toujours visible, même sans sortie** : Aurélien l’a voulu ainsi après coup, pour voir
 ses artistes suivis même quand rien ne paraît. Elle n’annonce alors aucun compte.
+
+**La page du Radar, resserrée le 11 décembre 2026 (décision d’Aurélien).** Une seule liste, celle des
+sorties entrées dans le Radar, de la plus récente à la plus ancienne ; la section « Sorties repérées »
+disparaît (elle doublait la liste en tuiles), et la section « Artistes aimés » gagne un bouton
+« Voir la liste » qui ouvre la liste complète dans une feuille, avec le cœur de chaque artiste pour le
+retirer du suivi. La pochette du Radar entre dans la famille des pochettes de mix : le mot RADAR en
+haut, les pochettes des sorties en bas à droite, à la taille et à l’écart de celles des autres mix
+(22 px, 6 px de recouvrement), au lieu d’un grand carré en bas à gauche. Preuves : captures à 402 et
+1 440 px de l’accueil et de la page, retrait d’un artiste exercé dans la feuille (2 → 1 puis remis à 2
+côté serveur), zéro erreur JavaScript ; `tests/test_follows.py` vert, la liste étant triée par date
+d’ajout décroissante dans `radar_view`. Limite : la feuille n’a été vue qu’avec deux artistes.
 

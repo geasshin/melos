@@ -13,6 +13,24 @@ from .models import TRACK_COVER_SQL, cover_url, get_tracks
 log = logging.getLogger("melos.playlists")
 
 MAX_NAME = 120
+# La liste système des fichiers venus d’un import (décision du 10 décembre 2026) : une entrée à part,
+# en lecture seule, qui ne liste pas les titres retirés.
+IMPORTS_KIND = "imports"
+
+
+def _imports_stats(conn: sqlite3.Connection) -> sqlite3.Row:
+    return conn.execute(
+        "SELECT COUNT(*), COALESCE(SUM(duration), 0) FROM tracks "
+        "WHERE source = 'import' AND removed_at IS NULL").fetchone()
+
+
+def _imports_covers(conn: sqlite3.Connection) -> list[str | None]:
+    return [cover_url(c[0]) for c in conn.execute(
+        f"""SELECT {TRACK_COVER_SQL} AS cover FROM tracks t
+            LEFT JOIN albums al ON al.id = t.album_id
+            WHERE t.source = 'import' AND t.removed_at IS NULL AND {TRACK_COVER_SQL} IS NOT NULL
+            GROUP BY {TRACK_COVER_SQL}
+            ORDER BY MAX(t.added_at) DESC LIMIT 4""").fetchall()]
 
 
 def _clean_name(name: Any) -> str:
@@ -24,19 +42,25 @@ def _clean_name(name: Any) -> str:
 
 def playlist_json(conn: sqlite3.Connection, r: sqlite3.Row | dict) -> dict[str, Any]:
     d = dict(r)
-    # La mosaïque montre les quatre premiers albums entrés dans la playlist (G7) : l’ordre d’ajout fait
-    # foi, la position départage un ajout groupé. Réordonner au glisser ne la rebat donc pas.
-    cover_list = [cover_url(c[0]) for c in conn.execute(
-        f"""SELECT {TRACK_COVER_SQL} AS cover
-           FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
-           LEFT JOIN albums al ON al.id = t.album_id
-           WHERE pt.playlist_id = ? AND t.removed_at IS NULL AND {TRACK_COVER_SQL} IS NOT NULL
-           GROUP BY {TRACK_COVER_SQL}
-           ORDER BY MIN(pt.added_at), MIN(pt.position) LIMIT 4""", (d["id"],)).fetchall()]
-    stats = conn.execute(
-        """SELECT COUNT(*), COALESCE(SUM(t.duration), 0) FROM playlist_tracks pt
-           JOIN tracks t ON t.id = pt.track_id
-           WHERE pt.playlist_id = ? AND t.removed_at IS NULL""", (d["id"],)).fetchone()
+    if d["kind"] == IMPORTS_KIND:
+        # « Importés » n’a pas de lignes à elle : son contenu est celui des fichiers venus d’un
+        # import, du plus récent au plus ancien, et les titres retirés n’y figurent pas.
+        cover_list = _imports_covers(conn)
+        stats = _imports_stats(conn)
+    else:
+        # La mosaïque montre les quatre premiers albums entrés dans la playlist (G7) : l’ordre d’ajout fait
+        # foi, la position départage un ajout groupé. Réordonner au glisser ne la rebat donc pas.
+        cover_list = [cover_url(c[0]) for c in conn.execute(
+            f"""SELECT {TRACK_COVER_SQL} AS cover
+               FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
+               LEFT JOIN albums al ON al.id = t.album_id
+               WHERE pt.playlist_id = ? AND t.removed_at IS NULL AND {TRACK_COVER_SQL} IS NOT NULL
+               GROUP BY {TRACK_COVER_SQL}
+               ORDER BY MIN(pt.added_at), MIN(pt.position) LIMIT 4""", (d["id"],)).fetchall()]
+        stats = conn.execute(
+            """SELECT COUNT(*), COALESCE(SUM(t.duration), 0) FROM playlist_tracks pt
+               JOIN tracks t ON t.id = pt.track_id
+               WHERE pt.playlist_id = ? AND t.removed_at IS NULL""", (d["id"],)).fetchone()
     return {
         "id": d["id"],
         "name": d["name"],
@@ -62,9 +86,13 @@ def get_row(conn: sqlite3.Connection, playlist_id: int) -> dict:
 def list_playlists(conn: sqlite3.Connection, include_radar: bool = True) -> list[dict]:
     q = "SELECT * FROM playlists"
     if not include_radar:
-        q += " WHERE kind = 'user'"
-    q += " ORDER BY CASE kind WHEN 'radar' THEN 1 ELSE 0 END, updated_at DESC"
-    return [playlist_json(conn, r) for r in conn.execute(q).fetchall()]
+        q += " WHERE kind IN ('user', 'imports')"
+    # « Importés » d’abord, les playlists à soi ensuite, le Radar en dernier.
+    q += (" ORDER BY CASE kind WHEN 'imports' THEN 0 WHEN 'radar' THEN 2 ELSE 1 END, "
+          "updated_at DESC")
+    items = [playlist_json(conn, r) for r in conn.execute(q).fetchall()]
+    # Une liste système vide ne s’affiche pas : « Importés » apparaît avec le premier fichier importé.
+    return [p for p in items if p["kind"] != IMPORTS_KIND or p["track_count"]]
 
 
 def create(conn: sqlite3.Connection, name: str, track_ids: Iterable[int] = (), description: str | None = None) -> int:
@@ -151,7 +179,14 @@ def track_ids(conn: sqlite3.Connection, playlist_id: int) -> list[int]:
 
     Un titre retiré garde sa place en base mais sort de la liste : la Corbeille le rend, et il
     revient à son rang. Le compte et la mosaïque de `playlist_json` suivent la même règle.
+    « Importés » n’a pas de rangs : son contenu est la requête des fichiers importés, du plus
+    récent au plus ancien.
     """
+    kind = conn.execute("SELECT kind FROM playlists WHERE id = ?", (int(playlist_id),)).fetchone()
+    if kind is not None and kind["kind"] == IMPORTS_KIND:
+        return [r[0] for r in conn.execute(
+            "SELECT id FROM tracks WHERE source = 'import' AND removed_at IS NULL "
+            "ORDER BY added_at DESC, id DESC").fetchall()]
     return [r[0] for r in conn.execute(
         "SELECT pt.track_id FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id "
         "WHERE pt.playlist_id = ? AND t.removed_at IS NULL ORDER BY pt.position", (playlist_id,)).fetchall()]

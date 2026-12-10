@@ -3,11 +3,12 @@
 import { html, useState, useEffect } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
-import { toast, toastError, bumpLibrary } from '../store.js';
-import { useApi, TrackRow, Tile, Section, Loader, ErrorNotice, PlayButton, Empty, BusyLabel, RadarArtwork } from '../ui.js';
+import { toast, toastError, openSheet, bumpLibrary } from '../store.js';
+import { useApi, TrackRow, Tile, Cover, Loader, ErrorNotice, PlayButton, Empty, BusyLabel, RadarArtwork } from '../ui.js';
+import * as actions from '../actions.js';
 import * as player from '../player.js';
 import { link } from '../router.js';
-import { relDays, fmtDay } from '../fmt.js';
+import { relDays } from '../fmt.js';
 import { radarResult } from '../jobs.js';
 
 function Days({ track }) {
@@ -62,11 +63,42 @@ export function RadarView() {
       <a class="btn btn-secondary" href=${link('/bibliotheque/artistes')}>Voir les artistes</a></${Empty}>`}
     ${tracks.length > 0 && html`<div class="tracks">${tracks.map((t, i) => html`<${TrackRow} key=${t.id} track=${t} list=${tracks} index=${i} context=${context} trailing=${html`<${Days} track=${t} />`} />`)}</div>`}
     ${fl.length > 0 && !tracks.length && html`<p class="muted pad radar-note">Rien de neuf pour l’instant.</p>`}
-    ${releases.length > 0 && html`<div class="spacer"></div><${Section} title="Sorties repérées">
-      <div class="rail">${releases.map((r) => html`<${Tile} key=${r.deezer_album_id} href=${link('/radar')} cover=${r.cover} title=${r.title}
-        subtitle=${r.artist + (r.release_date ? ' · ' + fmtDay(r.release_date) : '')} />`)}</div></${Section}>`}
-    ${fl.length > 0 && html`<${Section} title="Artistes aimés">
+    ${fl.length > 0 && html`<div class="section" id="artistes-aimes">
+      <div class="section-head">
+        <h2 class="sec-title">Artistes aimés</h2>
+        <button class="more" onClick=${() => openLikedArtists(fl, reload)}>Voir la liste</button>
+      </div>
       <div class="rail">${fl.map((a) => html`<${Tile} key=${a.id} artist round href=${link('/artiste/' + a.id)} cover=${a.image || a.cover} title=${a.name}
-        subtitle=${a.last_release_date ? 'Dernière sortie ' + a.last_release_date.slice(0, 4) : ''} />`)}</div></${Section}>`}
+        subtitle=${a.last_release_date ? 'Dernière sortie ' + a.last_release_date.slice(0, 4) : ''} />`)}</div></div>`}
   `;
+}
+
+// La liste complète des artistes aimés, ouverte depuis la section : on y voit qui le Radar surveille,
+// et on en retire un d’un geste (le même cœur que sur sa fiche, ici plein, qui se vide).
+function LikedArtists({ artists, onChanged }) {
+  const [items, setItems] = useState(artists);
+  const [busy, setBusy] = useState(null);
+  const unlike = async (artist) => {
+    setBusy(artist.id);
+    const res = await actions.likeArtist(artist.id, false);
+    setBusy(null);
+    if (!res) return;
+    setItems((list) => list.filter((a) => a.id !== artist.id));
+    onChanged();
+  };
+  return html`<h2>Artistes aimés</h2>
+    <div class="body">
+      <div class="list flush">${items.map((a) => html`<div class="li artist-row" key=${a.id}>
+        <${Cover} src=${a.image || a.cover} title=${a.name} seed=${a.name} round />
+        <div class="li-main"><div class="t ellipsis">${a.name}</div>
+          ${a.last_release_date && html`<div class="s">Dernière sortie ${a.last_release_date.slice(0, 4)}</div>`}</div>
+        <button class="icon-btn liked" aria-pressed="true" aria-label=${`Ne plus aimer ${a.name}`} disabled=${busy === a.id}
+          onClick=${() => unlike(a)}><${Icon} name="heart-fill" /></button>
+      </div>`)}</div>
+      ${!items.length && html`<p class="hint">Aucun artiste aimé. Le cœur d’une fiche artiste l’ajoute ici.</p>`}
+    </div>`;
+}
+
+function openLikedArtists(artists, onChanged) {
+  openSheet('custom', { label: 'Artistes aimés', render: () => html`<${LikedArtists} artists=${artists} onChanged=${onChanged} />` });
 }
