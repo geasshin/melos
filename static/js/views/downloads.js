@@ -36,7 +36,7 @@ function Row({ d, reload }) {
       ${d.candidates.slice(0, 3).map((c) => html`<button class="choice" key=${c.video_id} disabled=${busy}
           onClick=${() => act(() => api.post(`/api/downloads/${d.id}/choose`, { video_id: c.video_id }), 'Téléchargement lancé')}>
         <${Cover} src=${c.thumbnail} title=${c.album || c.title} />
-        <div class="txt"><div class="t ellipsis">${c.title}</div>
+        <div class="txt"><div class="t">${c.title}</div>
           <div class="s ellipsis muted">${(c.artists || []).join(', ') || c.artist}${c.album ? ' · ' + c.album : ''}</div></div>
         <span class="muted num dur">${fmtTime(c.duration)}</span></button>`)}
     </div>`}
