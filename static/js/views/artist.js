@@ -1,9 +1,10 @@
 // Page d’un artiste : titres populaires, albums de la bibliothèque, cœur, discographie complète (Deezer).
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
-import { bumpLibrary, closeSheet, openSheet, toast, toastError } from '../store.js';
+import { bumpLibrary, closeSheet, openSheet, toast, toastError, useStore } from '../store.js';
 import { useApi, Cover, TrackList, Tile, Section, Loader, ErrorNotice, PlayButton, Ring, BusyLabel, onPhone } from '../ui.js';
 import * as player from '../player.js';
+import { playerStore } from '../player.js';
 import * as actions from '../actions.js';
 import { api, qs } from '../api.js';
 import { link, navigate } from '../router.js';
@@ -253,12 +254,17 @@ export function ArtistView({ params }) {
   const [likeBusy, setLikeBusy] = useState(false);
   // L’état affiché suit l’appui tout de suite ; le serveur le confirme, ou le rend s’il refuse.
   const [likedNow, setLikedNow] = useState(null);
+  // Le bouton de lecture suit l'état du lecteur : le crochet est déclaré avant toute sortie rapide.
+  const ctx = useStore(playerStore, (st) => ({ c: st.context, playing: st.playing }));
   if (loading && !data) return html`<${Loader} />`;
   if (error && !data) return html`<${ErrorNotice} error=${error} retry=${reload} />`;
   const { artist, top_tracks: top = [], albums = [], singles = [] } = data;
   const liked = likedNow === null || likedNow.id !== artist.id ? !!artist.liked : likedNow.liked;
   const context = { type: 'artist', id: artist.id, name: artist.name };
   const allTracks = [...top];
+  // Quand c'est cet artiste qui joue, le bouton devient « Pause », comme sur un album.
+  const isThis = !!(ctx.c && ctx.c.type === 'artist' && ctx.c.id === artist.id);
+  const listen = () => { if (isThis) { player.toggle(); return; } player.playList(allTracks, 0, context); };
   // Aimer l’artiste le met dans la bibliothèque et sous le Radar ; le retirer l’ôte des deux.
   const toggleLike = async () => {
     const next = !liked;
@@ -274,7 +280,7 @@ export function ArtistView({ params }) {
       <div class="info">
         <h1>${artist.name}</h1>
         <div class="actions artist-actions">
-          <${PlayButton} label="Lire" onClick=${() => player.playList(allTracks, 0, context)} />
+          <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire'} onClick=${listen} />
           <button class="icon-btn hide-mobile" aria-label="Lecture aléatoire" onClick=${() => player.playShuffled(allTracks, context)}><${Icon} name="shuffle" /></button>
           <button class=${'icon-btn heart artist-heart' + (liked ? ' liked' : '')} aria-pressed=${liked ? 'true' : 'false'} disabled=${likeBusy}
             aria-label=${liked ? `Retirer ${artist.name} de ta bibliothèque` : `Ajouter ${artist.name} à ta bibliothèque`}

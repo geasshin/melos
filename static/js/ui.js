@@ -235,7 +235,7 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
     <div class="txt">
       <div class="t">${track.title}</div>
       <div class="s">
-        ${track.muted ? html`<span class="heart is-muted" title="Masqué"><${Icon} name="heart-off" /></span>`
+        ${track.muted ? html`<span class="eye is-muted" title="Masqué"><${Icon} name="eye-off" /></span>`
           : track.liked && html`<span class="heart" title="Liké"><${Icon} name="heart-fill" /></span>`}
         <span class="ellipsis">${track.artist_credit || track.artist}${!showAlbum || !track.album ? '' : html`<span class="hide-desktop"> · ${track.album}</span>`}</span>
       </div>
@@ -302,10 +302,10 @@ export function AlbumRow({ row, present, index, context, current, playing, onPla
       </div>
       <div class="end">
         ${track.muted
-          ? html`<button class="icon-btn heart is-muted" aria-pressed="true"
+          ? html`<button class="icon-btn eye is-muted" aria-pressed="true"
               aria-label=${'Ne plus masquer ' + row.title}
               onClick=${(e) => { e.stopPropagation(); setMuted(track, false); }}>
-              <${Icon} name="heart-off" />
+              <${Icon} name="eye-off" />
             </button>`
           : html`<button class=${'icon-btn heart' + (row.liked ? ' liked' : '')}
               aria-label=${row.liked ? 'Retirer de la bibliothèque' : 'Garder dans la bibliothèque'} aria-pressed=${row.liked}

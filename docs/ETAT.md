@@ -219,6 +219,25 @@ envois qui portent littéralement ce nom, pas zéro.
 
 Preuves : test du plancher et test de l’album, deux mutations vues rouges, suite à **1 447 tests**.
 
+## Cinq défauts de l’audit côté client (10 décembre 2026, sur `main`, non publié)
+
+- **Le masquage quitte le cœur.** Un titre masqué porte un œil barré, dans sa ligne, dans le menu et sur
+  la page de son album. Le cœur ne dit plus que l’appartenance à la bibliothèque.
+- **« Aller à l’album » disparaît** du menu d’un titre quand on est déjà sur la page de cet album.
+- **Le bouton « Lire » d’une fiche artiste devient « Pause »** quand c’est cet artiste qui joue, et
+  redevient « Lire » au clic suivant.
+- **Supprimer l’album en cours retire ses titres de la file**, au lieu de laisser le lecteur rejouer un
+  fichier effacé.
+- **Corriger le titre d’un morceau met la barre de lecture à jour** tout de suite, sans attendre le
+  morceau suivant.
+- **Le Mac qui ne répond pas se dit une fois** : le bandeau du haut, sans le second message en bas. Un
+  échec d’écriture garde sa phrase, elle est différente et compte.
+
+Preuves : six parcours joués dans le navigateur sur WebKit (menu ouvert, œil présent sur le titre
+masqué, Lire puis Pause puis Lire, file vidée après suppression de l’album, barre de lecture renommée,
+bandeau seul serveur coupé) ; 58 captures sans débordement ni erreur JavaScript ; suite à
+**1 447 tests**.
+
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.

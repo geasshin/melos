@@ -183,12 +183,14 @@ function MenuItems({ items }) {
     ? html`<div class="sep" role="separator"></div>` : html`<${Item} ...${it} role="menuitem" />`))}</div>`;
 }
 
-function TrackMenu({ track, playlistId, playlistEditable, queueIndex, anchor }) {
+function TrackMenu({ track, playlistId, playlistEditable, queueIndex, anchor, context }) {
   const keepItem = keepTrackItem(track);
   // La playlist ouverte dans le panneau du Mac : le repli au clavier du glisser-déposer.
   const target = useStore(panelStore, (st) => st.target);
   const toPanel = target && track.id && target.id !== playlistId ? target : null;
   const inQueue = queueIndex !== undefined;
+  // Ouvert depuis la page de l'album du titre : « Aller à l'album » n'emmènerait nulle part.
+  const onItsAlbum = !!(context && context.type === 'album' && context.id && context.id === track.album_id);
   // Ancré, le menu n’a pas d’en-tête : la ligne ou le lecteur qui l’a ouvert reste visible à côté.
   return html`<${Frame} anchor=${anchor} label=${`Options pour ${track.title}`}>
     ${!anchor && html`<${Head} track=${track} />`}
@@ -200,10 +202,10 @@ function TrackMenu({ track, playlistId, playlistEditable, queueIndex, anchor }) 
       toPanel && { group: 'play', icon: 'plus', label: `Ajouter à « ${toPanel.name} »`, onClick: () => addToPanelPlaylist(track.id) },
       keepItem,
       track.artist_id && { group: 'go', icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + track.artist_id) },
-      track.album_id && { group: 'go', icon: 'disc', label: 'Aller à l’album', onClick: () => navigate('/album/' + track.album_id) },
+      track.album_id && !onItsAlbum && { group: 'go', icon: 'disc', label: 'Aller à l’album', onClick: () => navigate('/album/' + track.album_id) },
       track.id && { group: 'go', icon: 'lyrics', label: 'Paroles', onClick: () => setTimeout(() => showLyrics(track), 0) },
       track.id && { group: 'edit', icon: 'edit', label: 'Corriger les informations', onClick: () => setTimeout(() => openSheet('edit-track', { track }), 0) },
-      track.id && { group: 'edit', icon: track.muted ? 'heart' : 'heart-off', label: track.muted ? 'Ne plus masquer ce titre' : 'Masquer ce titre', onClick: () => actions.setMuted(track, !track.muted) },
+      track.id && { group: 'edit', icon: track.muted ? 'eye' : 'eye-off', label: track.muted ? 'Ne plus masquer ce titre' : 'Masquer ce titre', onClick: () => actions.setMuted(track, !track.muted) },
       { group: 'edit', icon: track.liked ? 'heart-fill' : 'heart', label: track.liked ? 'Retirer de la bibliothèque' : 'Liker', onClick: () => actions.setLike(track, !track.liked) },
       playlistId && playlistEditable && { group: 'edit', icon: 'close', label: 'Retirer de cette playlist', onClick: () => actions.removeFromPlaylist(playlistId, track) },
       { group: 'danger', icon: 'trash', label: 'Supprimer de la bibliothèque…', danger: true, onClick: () => setTimeout(() => openSheet('delete-track', { track }), 0) },
@@ -263,7 +265,8 @@ function EditTrack({ track }) {
     }
     setBusy(true);
     try {
-      await api.patch(`/api/tracks/${track.id}`, body);
+      const res = await api.patch(`/api/tracks/${track.id}`, body);
+      if (res && res.track) player.patchTrack(track.id, res.track);
       bumpLibrary();
       closeSheet();
       toast('Informations corrigées (le fichier n’a pas bougé)');

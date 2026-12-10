@@ -270,6 +270,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .trow .s { font-size: var(--t-md); line-height: 1.3; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: var(--s-3); }
 .trow .s .ok { color: var(--menthe); flex: none; } .trow .s .ok svg { width: 14px; height: 14px; display: block; }
 .trow .s .heart { color: var(--like); flex: none; } .trow .s .heart svg { width: 13px; height: 13px; display: block; }
+.trow .s .eye { color: var(--ink-3); flex: none; } .trow .s .eye svg { width: 13px; height: 13px; display: block; }
 /* Ligne de paroles d’un résultat (recherche par paroles) : deux lignes au plus, la phrase cherchée en craie. */
 .trow .note { font-size: var(--t-md); line-height: 1.3; color: var(--ink-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-wrap: pretty; }
 .trow .note mark { background: none; color: var(--ink); font-weight: 600; }
@@ -996,7 +997,7 @@ button.lyr-line { cursor: pointer; }
 .trow.is-muted .art { opacity: .55; }
 .trow.is-muted:hover .txt .t, .trow.is-muted:hover .txt .s, .trow.is-muted:hover .album { color: var(--ink-3); }
 /* Partout ailleurs que dans l’album, le cœur barré se lit dans le sous-titre, à la place du cœur rose. */
-.trow .s .heart.is-muted { color: var(--ink-3); }
+.trow .s .heart.is-muted, .trow .s .eye.is-muted { color: var(--ink-3); }
 
 /* Mix : une découverte du catalogue pendant son téléchargement, l’anneau sur la pochette */
 .trow .art .art-ring { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink);
