@@ -148,6 +148,7 @@ def download_json(conn: sqlite3.Connection, r: sqlite3.Row | dict, music_dir=Non
         "thumbnail": d.get("thumbnail"),
         "progress": d.get("progress") or 0,
         "error": d.get("error"),
+        "ref_duration": d.get("ref_duration"),
         "track_id": d.get("track_id"),
         "track": track,
         "playlist_id": d.get("playlist_id"),

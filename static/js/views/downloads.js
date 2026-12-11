@@ -1,5 +1,5 @@
 // Téléchargements : ce que fait le Mac, en clair. Choix manuel quand deux versions se ressemblent.
-import { html, useState } from '../h.js';
+import { html, useState, useEffect, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
 import { toast, toastError, bumpLibrary } from '../store.js';
@@ -19,6 +19,55 @@ function Section({ title, aside, children }) {
       ${aside ? html`<div class="head-actions">${aside}</div>` : null}</div>
     ${children}
   </section>`;
+}
+
+// Une version proposée : on l'écoute avant de la garder. Le fichier est préparé par le Mac au
+// premier appui, puis servi tel quel ; le choix relance le téléchargement normal.
+function Candidate({ d, c, reload }) {
+  const [phase, setPhase] = useState('idle');
+  const [busy, setBusy] = useState(false);
+  const audio = useRef(null);
+  useEffect(() => () => { if (audio.current) { audio.current.pause(); audio.current = null; } }, []);
+  const listen = async () => {
+    if (phase === 'loading') return;
+    if (audio.current) {
+      if (audio.current.paused) await audio.current.play().then(() => setPhase('playing')).catch(() => setPhase('idle'));
+      else { audio.current.pause(); setPhase('paused'); }
+      return;
+    }
+    setPhase('loading');
+    try {
+      const { url } = await api.post(`/api/downloads/${d.id}/preview`, { video_id: c.video_id });
+      const el = new Audio(url);
+      el.addEventListener('ended', () => setPhase('idle'));
+      el.addEventListener('error', () => { setPhase('idle'); toastError(new Error('L’écoute n’a pas pu être jouée.')); });
+      audio.current = el;
+      await el.play();
+      setPhase('playing');
+    } catch (err) { setPhase('idle'); toastError(err); }
+  };
+  const keep = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/api/downloads/${d.id}/choose`, { video_id: c.video_id });
+      toast('Téléchargement lancé');
+      reload();
+      window.dispatchEvent(new Event('melos:downloads'));
+    } catch (err) { toastError(err); }
+    setBusy(false);
+  };
+  return html`<div class="choice">
+    <button type="button" class=${'choice-play ' + phase} aria-label=${`Écouter ${c.title}`} onClick=${listen} disabled=${phase === 'loading'}>
+      <${Cover} src=${c.thumbnail} title=${c.album || c.title} />
+      <span class="state">${phase === 'loading' ? html`<${Ring} size=${18} indeterminate />` : html`<${Icon} name=${phase === 'playing' ? 'pause' : 'play'} />`}</span>
+    </button>
+    <div class="txt"><div class="t">${c.title}</div>
+      <div class="s ellipsis muted">${(c.artists || []).join(', ') || c.artist}${c.album ? ' · ' + c.album : ''}</div></div>
+    <div class="end">
+      <span class="muted num dur">${fmtTime(c.duration)}</span>
+      <button class="btn btn-sm btn-primary" disabled=${busy} onClick=${keep}>Garder</button>
+    </div>
+  </div>`;
 }
 
 function Row({ d, reload }) {
@@ -43,13 +92,10 @@ function Row({ d, reload }) {
       </div>
     </div>
     ${d.status === 'choice' && d.candidates && html`<div class="choices">
-      <p class="hint">Plusieurs versions se ressemblent. Laquelle garder ?</p>
-      ${d.candidates.slice(0, 3).map((c) => html`<button class="choice" key=${c.video_id} disabled=${busy}
-          onClick=${() => act(() => api.post(`/api/downloads/${d.id}/choose`, { video_id: c.video_id }), 'Téléchargement lancé')}>
-        <${Cover} src=${c.thumbnail} title=${c.album || c.title} />
-        <div class="txt"><div class="t">${c.title}</div>
-          <div class="s ellipsis muted">${(c.artists || []).join(', ') || c.artist}${c.album ? ' · ' + c.album : ''}</div></div>
-        <span class="muted num dur">${fmtTime(c.duration)}</span></button>`)}
+      <p class="hint">${d.candidates.some((c) => c.unverified)
+        ? `Aucune version ne correspond à la durée attendue${d.ref_duration ? ` (${fmtTime(d.ref_duration)})` : ''}. Écoute et choisis.`
+        : 'Plusieurs versions se ressemblent. Laquelle garder ?'}</p>
+      ${d.candidates.slice(0, 3).map((c) => html`<${Candidate} key=${c.video_id} d=${d} c=${c} reload=${reload} />`)}
     </div>`}
   </div>`;
 }

@@ -681,6 +681,12 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .choice .t { font: 600 14px/1.25 var(--ui); }
 .choice .s { font-size: 12.5px; }
 .choice .dur { font-size: 12.5px; }
+.choice .end { display: flex; align-items: center; gap: var(--s-4); }
+/* L'écoute d'une version proposée : la pochette porte le geste, le bouton « Garder » tranche. */
+.choice-play { position: relative; width: 40px; height: 40px; padding: 0; border-radius: var(--r-sm); overflow: hidden; }
+.choice-play .state { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink); background: rgba(15, 16, 18, .45); }
+.choice-play .state svg { width: 18px; height: 18px; }
+.choice-play.playing .state { background: rgba(15, 16, 18, .6); }
 
 /* Artistes : discographie */
 .disco { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-7) var(--s-6); }

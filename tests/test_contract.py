@@ -38,8 +38,12 @@ modules appelés peuvent rendre, pas seulement ceux documentés.
     POST   /api/downloads/<id>/choose     {video_id}                404 download_not_found, 422 video_required,
                                                                    409 not_choosing
     POST   /api/downloads/<id>/retry      —                         404 download_not_found, 409 not_failed
+    POST   /api/downloads/<id>/preview    {video_id}                404 download_not_found, 422 video_required,
+                                                                   409 not_choosing, candidate_unknown,
+                                                                   502 preview_failed, preview_no_aac
+    GET    /api/downloads/<id>/preview/<video_id> —                 404 preview_not_found, preview_not_ready
     DELETE /api/downloads/<id>            —                         404 download_not_found, 409 download_running
-    POST   /api/downloads/clear           —                         —
+    POST   /api/downloads/clear           ?status=done|failed|all   422 clear_status_invalid
     POST   /api/albums/download           {deezer_album_id, ...}    422 album_id_invalid, album_empty,
                                                                    502 deezer_unavailable
     PATCH  /api/tracks/<id>               {title?, artist?, ...}    422 unknown_field, no_fields, title_invalid,
@@ -326,6 +330,7 @@ def world(app, tmp_path):
         followed_artist=followed_id, playlist=int(playlist), radar=int(radar), mix=mix,
         custom_mix=custom_mix, done_dl=int(done_dl), queued_dl=int(queued_dl),
         choice_dl=int(choice_dl), error_dl=int(error_dl), running_dl=int(running_dl),
+        preview_video="vid-choix",
         import_dir=str(import_dir), browse_dir=str(browse), audio_file=str(audio_file),
         opus_file=str(opus), relink_file=str(relink_file), archive=archive,
         archive_name=Path(archive).name, bad_archive=bad.name, cover_name=cover_name,
@@ -396,6 +401,22 @@ class FakeDeezer:
 
 def _with_deezer(app, monkeypatch, world) -> None:
     app.deezer = FakeDeezer(DEEZER_ALBUM)
+
+
+def _with_preview(app, monkeypatch, world) -> None:
+    """Le téléchargement d'une écoute est remplacé par la fixture audio, déjà posée au bon endroit."""
+    from conftest import FIXTURES
+    from melos import downloader as downloader_module
+
+    def fake(app_, video_id, target_stem, progress):
+        path = str(target_stem) + ".m4a"
+        shutil.copy(FIXTURES / "tone-a.m4a", path)
+        return path
+
+    monkeypatch.setattr(downloader_module, "download_audio", fake)
+    folder = Path(app.music_dir()) / downloader_module.TEMP_DIR_NAME / "preview"
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copy(FIXTURES / "tone-a.m4a", folder / f"{world.choice_dl}-{world.preview_video}.m4a")
 
 
 def _no_deezer(app, monkeypatch, world) -> None:
@@ -495,6 +516,11 @@ def _routes() -> list[Route]:
         Route("POST", "/api/downloads/{choice_dl}/choose", {"download": dict},
               body={"video_id": "vid-choix"}),
         Route("POST", "/api/downloads/{error_dl}/retry", {"download": dict}),
+        Route("POST", "/api/downloads/{choice_dl}/preview",
+              {"video_id": str, "duration": "any", "url": str},
+              body={"video_id": "vid-choix"}, prepare=_with_preview),
+        Route("GET", "/api/downloads/{choice_dl}/preview/{preview_video}", binary="audio/mp4",
+              prepare=_with_preview),
         Route("DELETE", "/api/downloads/{queued_dl}", {"cancelled": bool, "deleted": bool}),
         Route("POST", "/api/downloads/clear", {"cleared": int}),
         Route("POST", "/api/albums/download",

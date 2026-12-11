@@ -25,10 +25,14 @@ POST   /api/albums/download           {deezer_album_id, playlist_name?} → batc
 from __future__ import annotations
 
 import json
+import os
+import re
+import threading
+from pathlib import Path
 
-from .. import dlqueue, playlists
+from .. import audio, dlqueue, downloader, playlists
 from ..deezer import sort_tracks
-from ..http import HttpError, route
+from ..http import HttpError, file_response, route
 from ..models import name_key
 
 MAX_BATCH = 2000
@@ -41,6 +45,11 @@ MAX_FAILED = 300
 MAX_CHOICES = 100
 # « Effacer » a trois portées : les réussis seulement (le geste courant), les échecs, ou tout.
 CLEARABLE = {"done": ("done",), "failed": ("error", "cancelled"), "all": ("done", "error", "cancelled")}
+# Écoute d'une version avant de la choisir : un m4a temporaire dans le dossier de travail, servi au
+# client avec Range. Le nom d'une vidéo est validé avant de toucher au disque.
+PREVIEW_DIR = "preview"
+VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
+_preview_lock = threading.Lock()
 
 
 def _row(conn, download_id: int):
@@ -52,6 +61,89 @@ def _require(conn, download_id: int) -> dict:
     if row is None:
         raise HttpError(404, "Téléchargement introuvable.", "download_not_found")
     return dict(row)
+
+
+def _candidates(job) -> list:
+    try:
+        value = json.loads(job.get("candidates") or "[]")
+    except ValueError:
+        return []
+    return value if isinstance(value, list) else []
+
+
+def _preview_dir(app) -> Path:
+    return Path(app.music_dir()) / downloader.TEMP_DIR_NAME / PREVIEW_DIR
+
+
+def _preview_path(app, download_id: int, video_id: str) -> Path:
+    return _preview_dir(app) / f"{download_id}-{video_id}.m4a"
+
+
+def _cleanup_previews(app, download_id: int | None = None) -> None:
+    """Efface les écoutes temporaires d'un job, ou toutes quand l'identifiant est absent."""
+    folder = _preview_dir(app)
+    if not folder.is_dir():
+        return
+    pattern = f"{download_id}-*" if download_id is not None else "*"
+    for leftover in folder.glob(pattern):
+        try:
+            leftover.unlink()
+        except OSError:
+            pass
+
+
+def _prepare_preview_audio(app, path: Path, stem: Path) -> Path:
+    """Rend le fichier lisible par le client : AAC dans un m4a non fragmenté, comme la bibliothèque."""
+    if path.suffix.lower() not in (".m4a", ".mp4"):
+        if not app.tools.get("ffmpeg"):
+            raise HttpError(502, "Cette version n’est pas lisible ici.", "preview_no_aac")
+        converted = Path(str(stem) + "-aac.m4a")
+        audio.transcode_to_aac(path, converted, app.tools["ffmpeg"])
+        path.unlink(missing_ok=True)
+        path = converted
+    audio.ensure_standard_m4a(path, ffmpeg=app.tools.get("ffmpeg"), avconvert=app.tools.get("avconvert"))
+    downloader._ensure_readable_audio(path)
+    if not downloader._mp4_codec(path).startswith("mp4a"):
+        if not app.tools.get("ffmpeg"):
+            raise HttpError(502, "Cette version n’est pas lisible ici.", "preview_no_aac")
+        converted = Path(str(stem) + "-aac2.m4a")
+        audio.transcode_to_aac(path, converted, app.tools["ffmpeg"])
+        path.unlink(missing_ok=True)
+        path = converted
+        if not downloader._mp4_codec(path).startswith("mp4a"):
+            raise HttpError(502, "Cette version n’est pas lisible ici.", "preview_no_aac")
+    return path
+
+
+def _ensure_preview(app, download_id: int, video_id: str) -> Path:
+    """Télécharge la version une seule fois, dans le dossier de travail, et rend son m4a."""
+    path = _preview_path(app, download_id, video_id)
+    if path.is_file():
+        return path
+    with _preview_lock:
+        if path.is_file():
+            return path
+        folder = path.parent
+        folder.mkdir(parents=True, exist_ok=True)
+        stem = folder / f"{download_id}-{video_id}"
+        try:
+            received = Path(downloader.download_audio(app, video_id, str(stem), lambda fraction: None))
+            prepared = _prepare_preview_audio(app, received, stem)
+            if prepared != path:
+                os.replace(prepared, path)
+        except HttpError:
+            raise
+        except Exception as exc:
+            raise HttpError(502, "L’écoute n’a pas pu être préparée. Réessaie plus tard.",
+                            "preview_failed") from exc
+        finally:
+            for leftover in folder.glob(f"{download_id}-{video_id}*"):
+                if leftover.resolve() != path.resolve():
+                    try:
+                        leftover.unlink()
+                    except OSError:
+                        pass
+        return path
 
 
 def _number(value) -> float | None:
@@ -273,6 +365,37 @@ def detail(req):
         return {"download": dlqueue.download_json(conn, row, music_dir)}
 
 
+@route("POST", "/api/downloads/<int:did>/preview")
+def preview(req):
+    """Prépare l’écoute d’une version proposée : un m4a temporaire, rendu au client."""
+    app = req.app
+    video_id = _clean(req.json().get("video_id"))
+    if not video_id or not VIDEO_ID_RE.match(video_id):
+        raise HttpError(422, "Choisis une version.", "video_required")
+    with app.db() as conn:
+        job = _require(conn, req.params["did"])
+    if job["status"] != "choice":
+        raise HttpError(409, "Ce téléchargement n’attend pas de choix.", "not_choosing")
+    candidate = next((c for c in _candidates(job) if c.get("video_id") == video_id), None)
+    if candidate is None:
+        raise HttpError(422, "Cette version ne fait pas partie du choix.", "candidate_unknown")
+    _ensure_preview(app, job["id"], video_id)
+    return {"video_id": video_id, "duration": candidate.get("duration"),
+            "url": f"/api/downloads/{job['id']}/preview/{video_id}"}
+
+
+@route("GET", "/api/downloads/<int:did>/preview/<video_id>")
+def preview_audio(req):
+    app = req.app
+    video_id = req.params["video_id"]
+    if not VIDEO_ID_RE.match(video_id):
+        raise HttpError(404, "Écoute introuvable.", "preview_not_found")
+    path = _preview_path(app, req.params["did"], video_id)
+    if not path.is_file():
+        raise HttpError(404, "Cette écoute n’est pas encore prête.", "preview_not_ready")
+    return file_response(req, path, content_type="audio/mp4", cache_control="private, max-age=3600")
+
+
 @route("POST", "/api/downloads/<int:did>/choose")
 def choose(req):
     app = req.app
@@ -299,6 +422,7 @@ def choose(req):
                 break
         dlqueue.update_download(conn, job["id"], **fields)
         payload = dlqueue.download_json(conn, _row(conn, job["id"]), music_dir)
+    _cleanup_previews(app, job["id"])
     app.wake_downloader()
     return {"download": payload}
 
@@ -319,13 +443,16 @@ def retry(req):
 
 @route("DELETE", "/api/downloads/<int:did>")
 def delete(req):
-    with req.app.db() as conn:
+    app = req.app
+    with app.db() as conn:
         job = _require(conn, req.params["did"])
         if job["status"] in CANCELLABLE:
             dlqueue.update_download(conn, job["id"], status="cancelled")
+            _cleanup_previews(app, job["id"])
             return {"cancelled": True, "deleted": False}
         if job["status"] in FINISHED:
             conn.execute("DELETE FROM downloads WHERE id = ?", (job["id"],))
+            _cleanup_previews(app, job["id"])
             return {"cancelled": False, "deleted": True}
         raise HttpError(409, "Un téléchargement en cours ne peut pas être annulé.", "download_running")
 
@@ -338,8 +465,13 @@ def clear(req):
         raise HttpError(422, "Portée d’effacement inconnue.", "clear_status_invalid")
     marks = ", ".join("?" for _ in statuses)
     with req.app.db() as conn:
+        removed = [row[0] for row in conn.execute(
+            f"SELECT id FROM downloads WHERE status IN ({marks})", statuses).fetchall()]
         cur = conn.execute(f"DELETE FROM downloads WHERE status IN ({marks})", statuses)
-        return {"cleared": int(cur.rowcount or 0)}
+        cleared = int(cur.rowcount or 0)
+    for download_id in removed:
+        _cleanup_previews(req.app, download_id)
+    return {"cleared": cleared}
 
 
 @route("POST", "/api/albums/download")

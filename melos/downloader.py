@@ -379,18 +379,6 @@ def next_job(conn) -> dict | None:
     return dict(row) if row else None
 
 
-def _unavailable_message(reference_duration) -> str:
-    """Le refus, dit avec la durée qui manque : c’est la seule information qui aide à comprendre."""
-    try:
-        seconds = int(round(float(reference_duration)))
-    except (TypeError, ValueError):
-        seconds = 0
-    if seconds <= 0:
-        return "Version introuvable : aucune version vérifiable n’est disponible. Rien n’a été gardé."
-    return (f"Version introuvable : l’original dure {seconds // 60} min {seconds % 60:02d}, et aucune "
-            f"version vérifiable n’est disponible. Rien n’a été gardé.")
-
-
 # ---------------------------------------------------------------- job steps
 
 def _resolve(app, job: dict) -> dict | None:
@@ -410,10 +398,12 @@ def _resolve(app, job: dict) -> dict | None:
     if result.get("needs_choice") and candidates:
         if not result.get("verifiable", True):
             # Des versions existent mais aucune n’est certifiable (clip plus long, durée inconnue,
-            # remix). On refuse sans rien garder et sans retenir de constat : un morceau présent sur
-            # la plateforme doit rester réessayable, sinon il se retrouve grisé une semaine pour
-            # rien. Mesuré le 7 décembre 2026 sur quinze titres de « Deux frères ».
-            raise ProcessError(_unavailable_message(result.get("reference_duration")))
+            # remix). On ne garde rien tout seul, mais on les propose à l'écoute : l'utilisateur
+            # entend les trois plus proches et tranche. Chaque candidat porte `unverified`, pour que
+            # la page dise pourquoi elle demande un choix.
+            proposed = [dict(candidate, unverified=True) for candidate in candidates[:3]]
+            _update(app, download_id, status="choice", candidates=proposed, progress=0.0, error=None)
+            return None
         _update(app, download_id, status="choice", candidates=candidates, progress=0.0)
         return None
     if result.get("absent"):

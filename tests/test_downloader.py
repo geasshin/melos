@@ -6,6 +6,7 @@ tone-frag.m4a, which exercises the real avconvert remux), covers.save_remote_cov
 """
 from __future__ import annotations
 
+import json
 import shutil
 import time
 from pathlib import Path
@@ -774,9 +775,9 @@ def test_album_download_route(app, client):
     assert status == 422 and body["error"]["code"] == "album_id_invalid"
 
 
-def test_no_provable_version_refuses_instead_of_storing_a_wrong_one(app, monkeypatch, no_cover):
+def test_no_provable_version_opens_a_listened_choice_without_storing_anything(app, monkeypatch, no_cover):
     """Mesuré sur « Menace » (PNL, 3 min 08) : le seul envoi de YouTube Music dure 2 min 51.
-    L'app ne fait pas choisir entre des inconnues et ne garde rien."""
+    L'app ne garde rien toute seule, mais propose la version à l'écoute et laisse trancher."""
     wrong = [{"video_id": "bad", "title": "Menace", "artist": "PNL", "album": "Deux frères",
               "duration": 171, "score": 55, "reasons": [], "flags": []}]
     monkeypatch.setattr("melos.search.resolve_track",
@@ -786,12 +787,28 @@ def test_no_provable_version_refuses_instead_of_storing_a_wrong_one(app, monkeyp
     downloader.process(app, job)
 
     row = job_row(app, job)
-    assert row["status"] == "error"
+    assert row["status"] == "choice"
     assert row["video_id"] is None and row["track_id"] is None
-    assert row["error"] == ("Version introuvable : l’original dure 3 min 08, et aucune version "
-                            "vérifiable n’est disponible. Rien n’a été gardé.")
+    assert row["error"] is None
+    candidates = json.loads(row["candidates"])
+    assert len(candidates) == 1
+    assert candidates[0]["unverified"] is True and candidates[0]["video_id"] == "bad"
     with app.db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM tracks").fetchone()[0] == 0
+
+
+def test_an_unverifiable_refusal_proposes_three_versions_at_most(app, monkeypatch, no_cover):
+    """La page montre les trois versions les plus proches, pas les cinq classées."""
+    five = [{"video_id": f"v{i}", "title": "Menace", "artist": "PNL", "duration": 170 + i,
+             "score": 55 - i, "reasons": [], "flags": []} for i in range(5)]
+    monkeypatch.setattr("melos.search.resolve_track",
+                        lambda *a, **k: {"best": five[0], "needs_choice": True, "candidates": five,
+                                         "verifiable": False, "reference_duration": 188})
+    job = make_job(app, video_id=None)
+    downloader.process(app, job)
+    candidates = json.loads(job_row(app, job)["candidates"])
+    assert [c["video_id"] for c in candidates] == ["v0", "v1", "v2"]
+    assert all(c["unverified"] for c in candidates)
 
 
 def test_a_verifiable_candidate_still_opens_the_choice(app, monkeypatch, no_cover):
@@ -822,7 +839,8 @@ def test_a_refusal_with_candidates_is_not_remembered_as_unavailable(app, monkeyp
     downloader.process(app, job)
 
     row = job_row(app, job)
-    assert row["status"] == "error"
+    assert row["status"] == "choice"
+    assert json.loads(row["candidates"])[0]["unverified"] is True
     with app.db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM unavailable_tracks").fetchone()[0] == 0
 

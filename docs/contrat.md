@@ -134,6 +134,8 @@ GET /api/downloads                            file de téléchargements (`?scope
 GET /api/downloads/<int:did>                  un téléchargement et ses candidats
 DELETE /api/downloads/<int:did>               retire un téléchargement de la file
 POST /api/downloads/<int:did>/choose          choisit une version parmi les candidats (`{video_id}`)
+POST /api/downloads/<int:did>/preview         prépare l’écoute d’une version proposée (`{video_id}`)
+GET  /api/downloads/<int:did>/preview/<video_id>  sert ce fichier temporaire, avec Range
 POST /api/downloads/<int:did>/retry           relance un téléchargement en échec
 POST /api/downloads/clear                     vide l’historique de la file, les travaux en cours restent (`?status=done|failed|all`)
 GET /api/radar                                contenu du Radar : nouveautés des artistes aimés, et ces artistes
@@ -148,6 +150,15 @@ jusqu’à 300, jamais noyés par ces cinquante), `failed_total` et `choices` (j
 prend `?status=` : `done` par défaut, les réussis seulement ; `failed`, les échecs et les
 annulations ; `all`, tout. Un échec ne part donc plus avec l’effacement des réussis, et une page qui
 aurait 700 échecs annonce « 300 sur 700 ».
+
+**Un refus de cohérence devient un choix écoutable.** Quand aucune version ne correspond à la durée
+attendue, le job passe en `choice` avec les trois versions les plus proches, chacune portant
+`unverified: true`, et `ref_duration` dit la durée de référence. `POST /api/downloads/<id>/preview
+{video_id}` prépare l’écoute (422 `video_required`, `candidate_unknown` ; 409 `not_choosing` ; 502
+`preview_failed`, `preview_no_aac`), puis rend `{video_id, duration, url}`. Le fichier vit dans
+`<musique>/.melos-tmp/preview/<id>-<video_id>.m4a`, est servi en `audio/mp4` avec Range
+(`GET /api/downloads/<id>/preview/<video_id>`, 404 `preview_not_found`, `preview_not_ready`), et part
+au choix, à l’annulation ou à l’effacement du job.
 
 ### Import et fichiers du Mac
 
@@ -302,7 +313,8 @@ POST /api/downloads                    {…, like: true|false} → {download}
                                          `like` fait entrer le titre dans la bibliothèque. Absent,
                                          la source décide : search et radar → non aimé (écoute de
                                          passage), album, spotify et playlist → aimé. Un job ne
-                                         retire jamais un like.
+                                         retire jamais un like. `ref_duration` porte la durée de
+                                         référence quand elle est connue.
 ```
 
 Un lot (`POST /api/downloads/batch`, `POST /api/albums/download`) traite un titre déjà dans la

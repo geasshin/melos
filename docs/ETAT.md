@@ -695,6 +695,15 @@ Deux demandes d’Aurélien après son ajout de 975 titres à la main.
   maintenant, et un clic souris rend le focus : Espace met en pause sans rien dessiner. Le focus
   clavier reste visible quand on navigue au clavier. Preuve : `scripts/qa_flow_row_focus.js`
   (10 contrôles sur 10 en WebKit).
+- **Un refus de cohérence s’écoute avant de choisir.** Quand aucune version ne correspond à la durée
+  attendue, le job ne finit plus en échec : il passe en `choice` avec les **trois versions les plus
+  proches**, chacune écoutable sur place et gardable d’un bouton. Le fichier est préparé par le Mac au
+  premier appui, servi en Range, puis effacé au choix, à l’annulation ou à l’effacement du job. C’est
+  la réponse à « Deux frères » : les quinze titres refusés le 7 décembre n’ont aucune version
+  certifiable, et l’écoute permet de trancher sans que Melos garde un mauvais morceau tout seul.
+  Preuves : `tests/test_preview.py` (sept tests, dont un refus hors du choix et l’effacement ciblé) et
+  `tests/test_downloader.py` (le refus devient un choix de trois versions au plus) ; parcours
+  `scripts/qa_flow_preview.js` (9 contrôles sur 9 en WebKit, capture lue).
 
 Le constat qui a motivé la correction, mesuré sur la base réelle et les journaux : **864 échecs de
 téléchargement enregistrés depuis le 6 décembre**, dont **799 sur un blocage anti-robot du catalogue**
