@@ -1423,8 +1423,9 @@ sorties entrées dans le Radar, de la plus récente à la plus ancienne ; la sec
 disparaît (elle doublait la liste en tuiles), et la section « Artistes aimés » gagne un bouton
 « Voir la liste » qui ouvre la liste complète dans une feuille, avec le cœur de chaque artiste pour le
 retirer du suivi. La pochette du Radar entre dans la famille des pochettes de mix : le mot RADAR en
-haut, les pochettes des sorties en bas à droite, à la taille et à l’écart de celles des autres mix
-(22 px, 6 px de recouvrement), au lieu d’un grand carré en bas à gauche. Preuves : captures à 402 et
+haut, à la taille exacte des noms de mix (règle partagée, 23,4 cqw, mesurée à 80,18 px pour les deux
+à 1 440 px), et les pochettes des sorties en bas à droite, à la taille et à l’écart de celles des
+autres mix (22 px, 6 px de recouvrement), au lieu d’un grand carré en bas à gauche. Preuves : captures à 402 et
 1 440 px de l’accueil et de la page, retrait d’un artiste exercé dans la feuille (2 → 1 puis remis à 2
 côté serveur), zéro erreur JavaScript ; `tests/test_follows.py` vert, la liste étant triée par date
 d’ajout décroissante dans `radar_view`. Limite : la feuille n’a été vue qu’avec deux artistes.

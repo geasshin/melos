@@ -374,11 +374,12 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .jcard .num { display: inline-grid; justify-items: center; row-gap: 2cqw; }
 .jcard .n { font: 900 44cqw/.8 var(--cond); letter-spacing: -.01em; }
 .jcard .num .k { font: 900 29.1cqw/.8 var(--cond); letter-spacing: 0; text-transform: uppercase; }
-.jcard .k.big { font: 800 23.4cqw/.92 var(--cond); letter-spacing: 0; text-transform: uppercase; overflow-wrap: anywhere; text-align: center; }
+.jcard .k.big, .radar-art .k.big { font: 800 23.4cqw/.92 var(--cond); letter-spacing: 0; text-transform: uppercase; overflow-wrap: anywhere; text-align: center; }
 /* Le dessin de la jaquette (`MixArt`, G7) couvre l’aplat ; le numéro et le nom passent devant, toujours en
    blanc, sur le fond de jaquette (`--jacket`, l’encre foncée juste assez pour le grand texte). */
 .jcard .mixart { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
 .jcard > .num, .jcard > .k { position: relative; z-index: 1; }
+.radar-art > .k { position: relative; z-index: 1; }
 .mixcard .covers { position: absolute; right: 8px; bottom: 6px; display: flex; }
 .mixcard .covers .cover { width: 22px; border-radius: 3px; box-shadow: 0 0 0 2px var(--jacket, var(--lead)); }
 .mixcard .covers .cover + .cover { margin-left: -6px; }
@@ -406,10 +407,8 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   padding: 9px 10px; color: var(--ink);
 }
 .radar-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-/* Le nom en haut, à la place et à la taille de ceux des mix (G7) ; RADAR tient en cinq lettres,
-   il prend donc une taille à lui pour occuper la largeur comme « NOUVEAUTÉS ». */
-.radar-art .k.big { position: relative; z-index: 1; font: 800 38cqw/.92 var(--cond); letter-spacing: 0;
-  text-transform: uppercase; text-align: center; }
+/* Le nom du Radar suit exactement la règle des noms de mix (23,4 cqw, même police, centré), il est
+   seulement plus court : « RADAR » tient en cinq lettres là où « NOUVEAUTÉS » remplit la largeur. */
 /* Les pochettes en bas à droite, à la taille et à l’écart de celles des mix. */
 .radar-art .covers { position: absolute; right: 8px; bottom: 6px; display: flex; }
 .radar-art .covers .cover { width: 22px; border-radius: 3px; box-shadow: 0 0 0 2px var(--radar-lo); }

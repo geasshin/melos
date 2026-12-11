@@ -489,10 +489,17 @@ garde sa rangée et gagne **« Voir la liste »**, qui ouvre une feuille avec to
 un rond, leur nom, leur dernière sortie, et un cœur plein pour en retirer un du suivi sans quitter la
 page ; la feuille reste ouverte après un retrait, la page se recharge à la fermeture.
 
-La pochette du Radar rejoint la famille des pochettes de mix : le mot **RADAR** en haut, à la
-typographie des noms de mix, et les pochettes des sorties **en bas à droite**, à 22 px avec 6 px de
-recouvrement, exactement la taille de celles des autres mix ; le grand carré en bas à gauche et sa
-taille de 34 px disparaissent. La cible et la trame restent le dessin propre du Radar.
+La pochette du Radar rejoint la famille des pochettes de mix : le mot **RADAR** en haut, et les
+pochettes des sorties **en bas à droite**, à 22 px avec 6 px de recouvrement, exactement la taille de
+celles des autres mix ; le grand carré en bas à gauche et sa taille de 34 px disparaissent. La cible
+et la trame restent le dessin propre du Radar.
+
+Le titre du Radar suit **la règle même des noms de mix**, partagée dans la feuille de style
+(`.jcard .k.big, .radar-art .k.big`) : mesuré à 1 440 px le 11 décembre, « RADAR » et « NOUVEAUTÉS »
+font 80,18 px de haut, même police, même graisse, même interligne, et le mot du Radar est centré à
+0,5 px près sur sa carte (pixels de l’encre : 1 144 → 1 311 pour un centre de carte à 1 226,6). Sa
+première version lui donnait une taille à part de 38 cqw, visiblement plus grosse : c’était faux, et
+Aurélien l’a vu tout de suite.
 
 Preuves : captures à 402 et 1 440 px de l’accueil (tuile) et de la page ; un retrait d’artiste exercé
 au doigt (2 → 1 puis remis à 2 côté serveur), zéro erreur JavaScript ; `tests/test_follows.py` vert.
