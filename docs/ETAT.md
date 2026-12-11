@@ -499,7 +499,7 @@ Le titre du Radar suit **la règle même des noms de mix**, partagée dans la fe
 font 80,18 px de haut, même police, même graisse, même interligne, et le mot du Radar est centré à
 0,5 px près sur sa carte (pixels de l’encre : 1 144 → 1 311 pour un centre de carte à 1 226,6). Sa
 première version lui donnait une taille à part de 38 cqw, visiblement plus grosse : c’était faux, et
-Aurélien l’a vu tout de suite.
+Aurélien l’a vu tout de suite. Corrigé et publié en 0.4.25 le 11 décembre.
 
 Preuves : captures à 402 et 1 440 px de l’accueil (tuile) et de la page ; un retrait d’artiste exercé
 au doigt (2 → 1 puis remis à 2 côté serveur), zéro erreur JavaScript ; `tests/test_follows.py` vert.
