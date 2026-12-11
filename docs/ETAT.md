@@ -668,3 +668,37 @@ Reste connu : les mix ne s’alignent pas tous entre eux dans la rangée (deux t
 383) ; le contexte d’un titre est l’album où il vit, pas la playlist d’où il a été lancé, parce que
 `/api/home` ne transporte pas ce champ ; un titre lâché sur le panneau qui tenait un album remplace la
 vue par ses paroles.
+
+## Les téléchargements qui n’aboutissent pas, et la croix de l’historique (11 décembre 2026)
+
+Deux demandes d’Aurélien après son ajout de 975 titres à la main.
+
+- **La page Téléchargements montre ce qui n’a pas abouti.** Elle n’avait qu’une liste de cinquante
+  lignes, et « Effacer les terminés » emportait les échecs avec les réussis : un échec disparaissait au
+  premier nettoyage, et un échec plus ancien sortait de la fenêtre. Elle a maintenant quatre sections
+  (À choisir, En cours, N’ont pas abouti, Réussis), le compte des échecs et deux effacements séparés.
+  Côté serveur, `scope=recent` transporte `failed` (jusqu’à 300, jamais noyés par les cinquante
+  derniers), `failed_total` et `choices` (jusqu’à 100) ; l’effacement prend une portée, `done` par
+  défaut, `failed` ou `all`. Preuves : `tests/test_downloader.py` (deux tests neufs, dont un échec
+  ancien caché derrière soixante jobs), `scripts/qa_seed_downloads.py` et
+  `scripts/qa_flow_downloads.js` (17 contrôles sur 17 en WebKit à 1440 et 402, captures lues), contrat
+  mis à jour.
+- **Une croix efface tout l’historique de recherche.** `DELETE /api/search/history` sans `q` vide les
+  requêtes et les artistes, et pose `cleared_at` : les écoutes d’avant l’effacement ne ramènent plus
+  les ronds par la table `plays`, qui les garde pour les statistiques. Une écoute d’après revient
+  normalement. Preuves : `tests/test_search_history.py` (un test neuf), le parcours, l’API relue vide
+  et un rechargement qui ne ramène rien.
+
+Le constat qui a motivé la correction, mesuré sur la base réelle et les journaux : **864 échecs de
+téléchargement enregistrés depuis le 6 décembre**, dont **799 sur un blocage anti-robot du catalogue**
+(le 11 décembre entre 15 h 36 et 15 h 43), 64 « aucune version vérifiable » (le garde de cohérence) et
+1 refus 403. Sur les 845 vidéos qui ont échoué au moins une fois, 730 n’apparaissent pas dans la
+bibliothèque à la fin. Aucun fichier manquant en revanche : les 975 lignes de la bibliothèque ont
+leur fichier sur le disque.
+
+**Ce que la mise à jour du moteur fait, et ne fait pas.** yt-dlp se met à jour tout seul une fois par
+semaine depuis le planificateur, et le bouton des réglages sert quand un téléchargement est refusé. Une
+nouvelle version installée demande une relance de Melos, et l’écran le dit. Aujourd’hui le moteur est à
+jour (2026.12.06, vérifié à 13 h 48) et aucune relance n’était nécessaire. En revanche, il ne débloque
+pas un blocage anti-robot : c’est le catalogue qui refuse, pour quelques minutes, quand les
+téléchargements s’enchaînent par centaines.

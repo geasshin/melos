@@ -46,4 +46,9 @@ def add_history(req):
 
 @route("DELETE", "/api/search/history")
 def forget_history(req):
-    return search_history.forget_query(req.app, req.q("q"))
+    # Sans `q`, la croix de l'en-tête efface tout l'historique ; avec `q`, la croix d'une ligne
+    # ne retire que cette requête.
+    query = (req.q("q") or "").strip()
+    if not query:
+        return search_history.clear(req.app)
+    return search_history.forget_query(req.app, query)

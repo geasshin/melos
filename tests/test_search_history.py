@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from urllib.parse import quote
 
 from melos import db, models, search_history
@@ -12,15 +13,16 @@ def _artist(app, name: str) -> int:
         return models.upsert_artist(conn, name)
 
 
-def _play(app, client, artist: str, title: str, at: str) -> int:
+def _play(app, client, artist: str, title: str, at: str | None = None) -> int:
     with app.db() as conn:
         artist_id = models.upsert_artist(conn, artist)
         track_id, _ = models.save_track(conn, {"title": title, "artist_id": artist_id, "path": f"/tmp/{title}.m4a",
                                                "managed": 0, "duration": 180})
     status, _ = client.post("/api/plays", {"track_id": track_id, "seconds": 40, "completed": True})
     assert status == 200
-    with app.db() as conn:
-        conn.execute("UPDATE plays SET played_at = ? WHERE track_id = ?", (at, track_id))
+    if at:
+        with app.db() as conn:
+            conn.execute("UPDATE plays SET played_at = ? WHERE track_id = ?", (at, track_id))
     return artist_id
 
 
@@ -90,8 +92,34 @@ def test_a_query_is_removed_by_its_text_and_removal_is_idempotent(client):
     assert [item["q"] for item in body["queries"]] == ["jul", "pnl"]
     status, body = client.delete("/api/search/history?q=absente")
     assert status == 200 and [item["q"] for item in body["queries"]] == ["jul", "pnl"]
-    status, err = client.delete("/api/search/history")
-    assert status == 422 and err["error"]["code"] == "query_empty"
+
+
+def test_the_header_cross_clears_the_whole_history(app, client):
+    """La croix de l’en-tête efface les requêtes et les artistes, y compris ceux venus des écoutes."""
+    _play(app, client, "Écouté avant", "Un", "2026-12-07T10:00:00Z")
+    client.post("/api/search/history", {"q": "pnl"})
+    client.post("/api/search/history", {"artist_id": _artist(app, "Ouvert")})
+
+    status, body = client.delete("/api/search/history")
+    assert status == 200
+    assert body == {"artists": [], "queries": []}
+    _, again = client.get("/api/search/history")
+    assert again == {"artists": [], "queries": []}, "l’écoute d’avant l’effacement ne le ramène pas"
+
+    status, body = client.delete("/api/search/history")
+    assert status == 200 and body == {"artists": [], "queries": []}, "idempotent"
+
+    # Une écoute d’après l’effacement, elle, revient normalement.
+    with app.db() as conn:
+        cleared = db.get_setting(conn, search_history.SETTING_KEY)["cleared_at"]
+    later = (datetime.fromisoformat(cleared.replace("Z", "+00:00"))
+             + timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    _play(app, client, "Écouté après", "Deux", later)
+    _, after = client.get("/api/search/history")
+    assert [a["name"] for a in after["artists"]] == ["Écouté après"]
+    with app.db() as conn:
+        stored = db.get_setting(conn, search_history.SETTING_KEY)
+    assert stored["cleared_at"], "la borne reste écrite pour les lectures suivantes"
 
 
 def test_an_opened_artist_comes_back_as_a_round(app, client):

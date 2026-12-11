@@ -140,7 +140,7 @@ modules appelés peuvent rendre, pas seulement ceux documentés.
     GET    /api/search/history             —                        —
     POST   /api/search/history             {q} | {artist_id}        422 query_empty, artist_id_invalid,
                                                                    404 artist_not_found
-    DELETE /api/search/history             ?q=                      422 query_empty
+    DELETE /api/search/history             ?q= (absent : tout)      —
     GET    /api/service                    —                        —
     POST   /api/service/install            —                        422 service_refused
     POST   /api/service/uninstall          —                        422 service_refused
@@ -488,6 +488,9 @@ def _routes() -> list[Route]:
                "already_queued": int, "download_ids": list},
               body={"items": [{"title": "Nouveau", "artist": "PNL", "album": "Disque"}]}),
         Route("GET", "/api/downloads", {"items": list, "active": int, "choice": int, "errors": int}),
+        Route("GET", "/api/downloads?scope=recent",
+              {"items": list, "active": int, "choice": int, "errors": int,
+               "failed": list, "failed_total": int, "choices": list}),
         Route("GET", "/api/downloads/{done_dl}", {"download": dict}),
         Route("POST", "/api/downloads/{choice_dl}/choose", {"download": dict},
               body={"video_id": "vid-choix"}),
@@ -642,6 +645,7 @@ def _routes() -> list[Route]:
         Route("GET", "/api/search/history", {"artists": list, "queries": list}),
         Route("POST", "/api/search/history", {"artists": list, "queries": list}, body={"q": "pnl"}),
         Route("DELETE", "/api/search/history?q=pnl", {"artists": list, "queries": list}),
+        Route("DELETE", "/api/search/history", {"artists": list, "queries": list}),
         Route("GET", "/api/search/catalog?q=pnl",
               {"query": str, "reference": "any", "best": "any", "needs_choice": bool,
                "candidates": list, "artists": list, "cached": bool}, prepare=_catalog_reply),
@@ -987,7 +991,6 @@ def _failures() -> list[Failure]:
         Failure("POST", "/api/search/history", 422, "query_empty", body={"q": "  "}),
         Failure("POST", "/api/search/history", 422, "artist_id_invalid", body={"artist_id": "x"}),
         Failure("POST", "/api/search/history", 404, "artist_not_found", body={"artist_id": "{missing}"}),
-        Failure("DELETE", "/api/search/history", 422, "query_empty"),
 
         # ------------------------------------------------------------ service
         Failure("POST", "/api/service/install", 422, "service_refused"),

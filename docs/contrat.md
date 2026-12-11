@@ -68,7 +68,7 @@ GET /api/search/catalog                recherche au catalogue (YouTube Music) po
 GET /api/search/lyrics                 cherche une phrase dans les paroles des morceaux aimés (`?q=`)
 GET /api/search/history                historique de la recherche : artistes récents et dernières requêtes
 POST /api/search/history               retient une requête (`{q}`) ou un artiste ouvert depuis la recherche (`{artist_id}`)
-DELETE /api/search/history             retire une requête (`?q=`)
+DELETE /api/search/history             retire une requête (`?q=`) ; sans `q`, efface tout l’historique
 GET /api/tracks/<int:track_id>/lyrics  paroles d’un morceau, synchronisées si elles existent
 ```
 
@@ -135,11 +135,19 @@ GET /api/downloads/<int:did>                  un téléchargement et ses candida
 DELETE /api/downloads/<int:did>               retire un téléchargement de la file
 POST /api/downloads/<int:did>/choose          choisit une version parmi les candidats (`{video_id}`)
 POST /api/downloads/<int:did>/retry           relance un téléchargement en échec
-POST /api/downloads/clear                     vide l’historique de la file, les travaux en cours restent
+POST /api/downloads/clear                     vide l’historique de la file, les travaux en cours restent (`?status=done|failed|all`)
 GET /api/radar                                contenu du Radar : nouveautés des artistes aimés, et ces artistes
 POST /api/radar/check                         vérifie les nouveautés maintenant (ouvre un travail de fond)
 POST /api/radar/retention                     applique la rétention de trente jours au Radar
 ```
+
+La file se lit sur deux portées. `scope=active` (défaut) rend les travaux en cours et ceux qui
+attendent un choix, avec leurs compteurs (`items`, `active`, `choice`, `errors`). `scope=recent` rend
+les cinquante derniers travaux dans `items` et, en plus, `failed` (les échecs et les annulations,
+jusqu’à 300, jamais noyés par ces cinquante), `failed_total` et `choices` (jusqu’à 100). « Effacer »
+prend `?status=` : `done` par défaut, les réussis seulement ; `failed`, les échecs et les
+annulations ; `all`, tout. Un échec ne part donc plus avec l’effacement des réussis, et une page qui
+aurait 700 échecs annonce « 300 sur 700 ».
 
 ### Import et fichiers du Mac
 
@@ -751,7 +759,7 @@ GET  /api/search/lyrics?q=         → {items: [{track: Track, line, parts: [{te
 GET    /api/search/history           → {artists: [Artist], queries: [{q, at}]}
 POST   /api/search/history {q}       → même forme ; 422 query_empty (vide ou espaces)
 POST   /api/search/history {artist_id} → même forme ; 422 artist_id_invalid, 404 artist_not_found
-DELETE /api/search/history?q=        → même forme, idempotent ; 422 query_empty sans q
+DELETE /api/search/history?q=        → même forme, idempotent ; sans `q`, efface tout l’historique
 ```
 
 L’historique vit sur le Mac (clé `search_history` de la table `settings`, aucun schéma nouveau) : une
@@ -762,6 +770,10 @@ récents mêlent, le plus récent d’abord, ceux qu’on a ouverts depuis la re
 écoutés (table `plays`) ; un artiste supprimé disparaît. Le client retient une requête quand on la
 valide, quand on touche un de ses résultats, ou quand on quitte la page après que le catalogue a
 répondu : la frappe seule n’écrit rien.
+
+`DELETE /api/search/history` sans `q` efface tout, et pose `cleared_at` : les écoutes d’avant cet
+instant ne ramènent plus d’artiste dans les ronds, alors que la table `plays` les garde pour les
+statistiques. Une écoute d’après l’effacement revient normalement.
 
 Le bilan au mois (`?month=` ou `period=month`) réutilise le calcul de l’année avec des bornes de
 dates : mêmes totaux, classements et formes, bornés au mois. Il ajoute `shapes.days`, les minutes de

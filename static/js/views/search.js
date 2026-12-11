@@ -68,13 +68,16 @@ function ArtistRail({ artists, onOpen }) {
 }
 
 // Avant toute saisie : les artistes récents en ronds, puis les dernières requêtes. Un appui sur un
-// artiste ouvre sa fiche, sur une requête la relance ; la croix retire la requête.
-function Recents({ data, onArtist, onQuery, onForget }) {
+// artiste ouvre sa fiche, sur une requête la relance ; la croix retire la requête, celle de l’en-tête
+// efface tout l’historique.
+function Recents({ data, onArtist, onQuery, onForget, onClear }) {
   const artists = (data && data.artists) || [];
   const queries = (data && data.queries) || [];
   if (!artists.length && !queries.length) return null;
   return html`<section class="section flush recents">
-    <div class="section-head pad"><h2 class="sec-title">Récents</h2></div>
+    <div class="section-head pad"><h2 class="sec-title">Récents</h2>
+      <button type="button" class="icon-btn end" aria-label="Effacer tout l’historique" onClick=${onClear}><${Icon} name="close" /></button>
+    </div>
     <${ArtistRail} artists=${artists.map((a) => ({ ...a, picture: a.image }))} onOpen=${onArtist} />
     ${queries.length > 0 && html`<ul class="recent-queries">${queries.map((r) => html`<li class="rq" key=${r.q}>
       <button type="button" class="rq-go" onClick=${() => onQuery(r.q)}><${Icon} name="clock" /><span class="ellipsis">${r.q}</span></button>
@@ -208,6 +211,11 @@ export function SearchView({ query }) {
     if (committed.current === text) committed.current = '';
     api.del('/api/search/history' + qs({ q: text })).then(setRecents).catch(toastError);
   };
+  const clearHistory = () => {
+    setRecents({ artists: [], queries: [] });
+    committed.current = '';
+    api.del('/api/search/history').then(setRecents).catch(toastError);
+  };
   const openRecent = (a) => { rememberArtist(a.id); navigate('/artiste/' + a.id); };
 
   const update = (key) => (d) => setStates((s) => ({ ...s, [key]: { status: d.status, progress: d.progress } }));
@@ -281,7 +289,7 @@ export function SearchView({ query }) {
       </form>
     </div>
 
-    ${idle && html`<${Recents} data=${recents} onArtist=${openRecent} onQuery=${relaunch} onForget=${forget} />`}
+    ${idle && html`<${Recents} data=${recents} onArtist=${openRecent} onQuery=${relaunch} onForget=${forget} onClear=${clearHistory} />`}
 
     ${isSpotifyLink(q) && html`<div class="notice ok"><${Icon} name="spotify" /><div>Lien Spotify reconnu.</div>
       <button class="btn btn-sm btn-primary" onClick=${() => navigate('/import-spotify?url=' + encodeURIComponent(q.trim()))}>Importer</button></div>`}

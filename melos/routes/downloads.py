@@ -35,6 +35,12 @@ MAX_BATCH = 2000
 ACTIVE_STATUSES = tuple(dlqueue.ACTIVE)
 FINISHED = ("done", "error", "cancelled")
 CANCELLABLE = ("queued", "choice", "searching")
+# Les échecs et les choix ne doivent pas sortir de la page : cinquante jobs récents peuvent les
+# cacher, et « Effacer les réussis » ne doit pas les emporter. Bornés, mais jamais noyés.
+MAX_FAILED = 300
+MAX_CHOICES = 100
+# « Effacer » a trois portées : les réussis seulement (le geste courant), les échecs, ou tout.
+CLEARABLE = {"done": ("done",), "failed": ("error", "cancelled"), "all": ("done", "error", "cancelled")}
 
 
 def _row(conn, download_id: int):
@@ -226,9 +232,22 @@ def list_(req):
     app = req.app
     scope = req.q("scope", "active")
     music_dir = app.music_dir()
+    failed: list = []
+    choices: list = []
+    failed_total = 0
     with app.db() as conn:
         if scope == "recent":
             rows = conn.execute("SELECT * FROM downloads ORDER BY id DESC LIMIT 50").fetchall()
+            failed_rows = conn.execute(
+                "SELECT * FROM downloads WHERE status IN ('error', 'cancelled') "
+                "ORDER BY updated_at DESC, id DESC LIMIT ?", (MAX_FAILED,)).fetchall()
+            choice_rows = conn.execute(
+                "SELECT * FROM downloads WHERE status = 'choice' ORDER BY id DESC LIMIT ?",
+                (MAX_CHOICES,)).fetchall()
+            failed = [dlqueue.download_json(conn, r, music_dir) for r in failed_rows]
+            choices = [dlqueue.download_json(conn, r, music_dir) for r in choice_rows]
+            failed_total = conn.execute(
+                "SELECT COUNT(*) FROM downloads WHERE status IN ('error', 'cancelled')").fetchone()[0]
         else:
             marks = ", ".join("?" for _ in (*ACTIVE_STATUSES, "choice"))
             rows = conn.execute(
@@ -240,7 +259,10 @@ def list_(req):
                               ACTIVE_STATUSES).fetchone()[0]
         choice = conn.execute("SELECT COUNT(*) FROM downloads WHERE status = 'choice'").fetchone()[0]
         errors = conn.execute("SELECT COUNT(*) FROM downloads WHERE status = 'error'").fetchone()[0]
-    return {"items": items, "active": int(active), "choice": int(choice), "errors": int(errors)}
+    payload = {"items": items, "active": int(active), "choice": int(choice), "errors": int(errors)}
+    if scope == "recent":
+        payload.update({"failed": failed, "failed_total": int(failed_total), "choices": choices})
+    return payload
 
 
 @route("GET", "/api/downloads/<int:did>")
@@ -310,8 +332,13 @@ def delete(req):
 
 @route("POST", "/api/downloads/clear")
 def clear(req):
+    status = (req.q("status") or "done").strip() or "done"
+    statuses = CLEARABLE.get(status)
+    if statuses is None:
+        raise HttpError(422, "Portée d’effacement inconnue.", "clear_status_invalid")
+    marks = ", ".join("?" for _ in statuses)
     with req.app.db() as conn:
-        cur = conn.execute("DELETE FROM downloads WHERE status IN ('done', 'error', 'cancelled')")
+        cur = conn.execute(f"DELETE FROM downloads WHERE status IN ({marks})", statuses)
         return {"cleared": int(cur.rowcount or 0)}
 
 

@@ -58,24 +58,25 @@ def _stored(conn) -> dict:
             artists.append({"id": int(item.get("id")), "at": str(item.get("at") or "")})
         except (TypeError, ValueError):
             continue
-    return {"queries": queries[:MAX_QUERIES], "artists": artists[:MAX_ARTISTS]}
+    return {"queries": queries[:MAX_QUERIES], "artists": artists[:MAX_ARTISTS],
+            "cleared_at": str(raw.get("cleared_at") or "")}
 
 
-def _listened(conn) -> list[dict]:
+def _listened(conn, cleared_at: str) -> list[dict]:
     rows = conn.execute(
         """SELECT t.artist_id AS id, MAX(p.played_at) AS at
              FROM (SELECT track_id, played_at FROM plays WHERE track_id IS NOT NULL
                    ORDER BY played_at DESC LIMIT ?) p
              JOIN tracks t ON t.id = p.track_id
-            WHERE t.artist_id IS NOT NULL
+            WHERE t.artist_id IS NOT NULL AND p.played_at > ?
             GROUP BY t.artist_id ORDER BY at DESC LIMIT ?""",
-        (RECENT_PLAYS_SCAN, MAX_ARTISTS)).fetchall()
+        (RECENT_PLAYS_SCAN, cleared_at or "", MAX_ARTISTS)).fetchall()
     return [{"id": int(r["id"]), "at": r["at"] or ""} for r in rows]
 
 
-def _artists(conn, opened: list[dict]) -> list[dict]:
+def _artists(conn, opened: list[dict], cleared_at: str = "") -> list[dict]:
     latest: dict[int, str] = {}
-    for item in opened + _listened(conn):
+    for item in opened + _listened(conn, cleared_at):
         if item["at"] > latest.get(item["id"], ""):
             latest[item["id"]] = item["at"]
         else:
@@ -92,7 +93,7 @@ def _artists(conn, opened: list[dict]) -> list[dict]:
 
 
 def _payload(conn, stored: dict) -> dict:
-    return {"artists": _artists(conn, stored["artists"]),
+    return {"artists": _artists(conn, stored["artists"], stored.get("cleared_at", "")),
             "queries": [{"q": item["q"], "at": item.get("at")} for item in stored["queries"]]}
 
 
@@ -139,5 +140,16 @@ def forget_query(app, q: Any) -> dict:
         stored = _stored(conn)
         stored["queries"] = [item for item in stored["queries"]
                              if (models.name_key(item["q"]) or item["q"].casefold()) != key]
+        db.set_setting(conn, SETTING_KEY, stored)
+        return _payload(conn, stored)
+
+
+def clear(app) -> dict:
+    """Efface tout l'historique : les requêtes, les artistes ouverts, et jusqu'aux artistes écoutés.
+
+    Un artiste écouté revient par la table `plays`, qui garde les écoutes pour les statistiques :
+    `cleared_at` est donc la borne qui empêche les écoutes d'avant l'effacement de tout ramener."""
+    with _write_lock, app.db() as conn:
+        stored = {"queries": [], "artists": [], "cleared_at": db.now_iso()}
         db.set_setting(conn, SETTING_KEY, stored)
         return _payload(conn, stored)

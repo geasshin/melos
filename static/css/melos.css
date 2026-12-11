@@ -148,11 +148,15 @@ input, textarea, select { font: inherit; font-size: 16px; color: inherit; }
 .spacer.lg { height: var(--s-10); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-6); margin-bottom: var(--s-6); min-height: 24px; }
 .section-head .more { font: 600 var(--t-md)/1 var(--ui); color: var(--ink-2); white-space: nowrap; }
+/* Deux actions dans un même en-tête : le compte puis le geste, serrés à droite. */
+.section-head .head-actions { display: flex; align-items: baseline; gap: var(--s-5); justify-content: flex-end; }
+@media (hover: hover) and (pointer: fine) { .section-head button.more:hover { color: var(--ink); } }
 /* Le titre et son action forment un seul bloc à gauche : le + suit le titre, il ne part pas au bout
    de la colonne où il ne se lit plus comme l’action de cette section. Le bouton ne grandit pas
    l’en-tête : il déborde au-dessus et au-dessous, le titre garde sa distance au contenu. */
 .section-head:has(> .icon-btn) { justify-content: flex-start; gap: var(--s-2); }
 .section-head .icon-btn { margin: calc(var(--s-4) * -1) 0; align-self: center; }
+.section-head .icon-btn.end { margin-left: auto; }
 @media (hover: hover) and (pointer: fine) { .section-head a.more:hover { color: var(--ink); } }
 
 /* ------------------------------------------------------------------ boutons */

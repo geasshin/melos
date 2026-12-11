@@ -615,7 +615,7 @@ def test_download_scope_and_counters(app, client):
         queued = dlqueue.create_download(conn, source="search", title="Q", video_id="v1")
         choosing = dlqueue.create_download(conn, source="search", title="C", video_id="v2", status="choice")
         dlqueue.update_download(conn, choosing, candidates=[{"video_id": "v2"}])
-        dlqueue.create_download(conn, source="spotify", title="E", status="error")
+        failed = dlqueue.create_download(conn, source="spotify", title="E", status="error")
         dlqueue.create_download(conn, source="album", title="D", status="done")
 
     status, body = client.get("/api/downloads?scope=active")
@@ -623,9 +623,25 @@ def test_download_scope_and_counters(app, client):
     assert [d["id"] for d in body["items"]] == [queued, choosing]
     assert body["active"] == 1 and body["choice"] == 1 and body["errors"] == 1
     assert body["items"][1]["candidates"] == [{"video_id": "v2"}]
+    assert "failed" not in body, "le badge ne transporte pas les listes de la page"
 
     status, body = client.get("/api/downloads?scope=recent")
     assert len(body["items"]) == 4 and body["items"][0]["title"] == "D"
+    assert [d["id"] for d in body["failed"]] == [failed]
+    assert body["failed_total"] == 1
+    assert [d["id"] for d in body["choices"]] == [choosing]
+
+
+def test_an_old_failure_stays_visible_beyond_fifty_recent_jobs(app, client):
+    """Un échec ancien ne doit pas sortir de la page parce que cinquante jobs ont suivi."""
+    with app.db() as conn:
+        old = dlqueue.create_download(conn, source="album", title="Échec ancien", status="error")
+        for i in range(60):
+            dlqueue.create_download(conn, source="album", title=f"Déjà là {i}", status="done")
+
+    _, body = client.get("/api/downloads?scope=recent")
+    assert old not in [d["id"] for d in body["items"]], "hors des cinquante derniers"
+    assert old in [d["id"] for d in body["failed"]], "mais toujours dans les échecs"
 
 
 def test_download_detail_and_404(client):
@@ -665,11 +681,24 @@ def test_clear_route(app, client):
     with app.db() as conn:
         dlqueue.create_download(conn, source="search", title="D", status="done")
         dlqueue.create_download(conn, source="search", title="E", status="error")
+        dlqueue.create_download(conn, source="search", title="A", status="cancelled")
         dlqueue.create_download(conn, source="search", title="Q", video_id="v9")
+
+    # « Effacer les réussis » n'emporte plus les échecs : c'est la correction demandée.
     status, body = client.post("/api/downloads/clear")
+    assert status == 200 and body["cleared"] == 1
+    _, recent = client.get("/api/downloads?scope=recent")
+    assert len(recent["failed"]) == 2 and len(recent["items"]) == 3
+
+    status, body = client.post("/api/downloads/clear?status=failed")
     assert status == 200 and body["cleared"] == 2
-    status, body = client.get("/api/downloads?scope=recent")
-    assert len(body["items"]) == 1
+    _, recent = client.get("/api/downloads?scope=recent")
+    assert recent["failed"] == [] and len(recent["items"]) == 1
+
+    status, body = client.post("/api/downloads/clear?status=all")
+    assert status == 200 and body["cleared"] == 0
+    status, body = client.post("/api/downloads/clear?status=inconnu")
+    assert status == 422 and body["error"]["code"] == "clear_status_invalid"
 
 
 def test_batch_adds_existing_tracks_to_the_playlist(app, client, tmp_path):
