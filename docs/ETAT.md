@@ -691,7 +691,7 @@ Deux demandes d’Aurélien après son ajout de 975 titres à la main.
 
 Le constat qui a motivé la correction, mesuré sur la base réelle et les journaux : **864 échecs de
 téléchargement enregistrés depuis le 6 décembre**, dont **799 sur un blocage anti-robot du catalogue**
-(le 11 décembre entre 15 h 36 et 15 h 43), 64 « aucune version vérifiable » (le garde de cohérence) et
+(le 11 décembre entre 13 h 26 et 15 h 43), 64 « aucune version vérifiable » (le garde de cohérence) et
 1 refus 403. Sur les 845 vidéos qui ont échoué au moins une fois, 730 n’apparaissent pas dans la
 bibliothèque à la fin. Aucun fichier manquant en revanche : les 975 lignes de la bibliothèque ont
 leur fichier sur le disque.
