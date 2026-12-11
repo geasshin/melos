@@ -177,6 +177,14 @@ export function CoverHeart({ liked = false, busy = false, onClick }) {
 // ------------------------------------------------------------------ morceaux
 function Eq({ paused }) { return html`<span class=${'eq' + (paused ? ' paused' : '')} aria-hidden="true"><i></i><i></i><i></i></span>`; }
 
+// Un clic souris laisse le focus sur la ligne ; la barre espace le rend visible et dessine alors un
+// cadre autour de toute la rangée, que personne n’a demandé. Au clavier (`detail` vaut 0), le focus
+// reste : c’est le seul cas où il sert à se repérer.
+function dropMouseFocus(e) {
+  if (e.detail > 0) e.currentTarget.blur();
+}
+export { dropMouseFocus };
+
 // Pochette d’une ligne qui se joue : au survol, le triangle se pose dessus, comme le numéro d’une
 // tracklist laisse place au triangle. Sur iPhone il n’y a pas de survol, la ligne entière reste la cible.
 export function RowArt({ track, playing = false }) {
@@ -228,7 +236,7 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
       </span>`
     : html`<${RowArt} track=${track} playing=${isCurrent && now.playing} />`;
   return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''} ${isCurrent ? 'playing' : ''} ${track.muted ? 'is-muted' : ''} ${rowClass}`} role="button" tabindex="0" data-track=${track.id} style=${rowStyle} ...${drag}
-      onClick=${play} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }}
+      onClick=${(e) => { dropMouseFocus(e); play(); }} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }}
       onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context, ...menu }); }}
       onPointerDown=${startPress} onPointerUp=${endPress} onPointerCancel=${endPress} onPointerMove=${endPress}>
     ${lead}
@@ -290,11 +298,13 @@ export function AlbumRow({ row, present, index, context, current, playing, onPla
     const isCurrent = current && current.id === track.id;
     return html`<div class=${'trow no-cover' + (isCurrent ? ' playing' : '') + (track.muted ? ' is-muted' : '')} role="button" tabindex="0"
         key=${'t' + track.id}
-        onClick=${() => (isCurrent ? player.toggle() : onPlayTrack(track))}
+        onClick=${(e) => { dropMouseFocus(e); if (isCurrent) player.toggle(); else onPlayTrack(track); }}
         onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context }); }}>
       <span class="idx">
-        ${isCurrent ? html`<${Icon} name=${playing ? 'pause' : 'play'} />` : html`<span class="n">${row.position}</span>`}
-        <span class="hover-play" aria-hidden="true"><${Icon} name=${isCurrent && playing ? 'pause' : 'play'} /></span>
+        ${isCurrent
+          ? html`<${Icon} name=${playing ? 'pause' : 'play'} />`
+          : html`<span class="n">${row.position}</span>`}
+        ${!isCurrent && html`<span class="hover-play" aria-hidden="true"><${Icon} name="play" /></span>`}
       </span>
       <div class="txt">
         <div class="t">${row.title}</div>
@@ -336,7 +346,7 @@ export function AlbumRow({ row, present, index, context, current, playing, onPla
     </div>`;
   }
   return html`<div class="trow no-cover missing" role="button" tabindex="0" key=${'m' + row.position + row.title}
-      onClick=${run} onKeyDown=${(e) => { if (e.key === 'Enter') run(); }}>
+      onClick=${(e) => { dropMouseFocus(e); run(); }} onKeyDown=${(e) => { if (e.key === 'Enter') run(); }}>
     <span class="idx">
       ${busy ? html`<${Ring} size=${15} indeterminate />` : html`<span class="n">${row.position}</span>`}
       <span class="hover-play" aria-hidden="true"><${Icon} name="play" /></span>

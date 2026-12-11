@@ -3,7 +3,7 @@ import { html, useState, useEffect, useRef } from '../h.js';
 import { Icon } from '../icons.js';
 import { api, qs } from '../api.js';
 import { toast, toastError, bumpLibrary } from '../store.js';
-import { Cover, TrackList, TrackRow, Tile, Ring, Loader, ErrorNotice, BusyLabel } from '../ui.js';
+import { Cover, TrackList, TrackRow, Tile, Ring, Loader, ErrorNotice, BusyLabel, dropMouseFocus } from '../ui.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
 import { useStore } from '../store.js';
@@ -42,7 +42,7 @@ function CatalogRow({ c, state, liked, onPick, onLike }) {
   const busy = state && !['done', 'error', 'cancelled'].includes(state.status);
   const playing = c.in_library && now.id === c.in_library;
   return html`<div class=${'crow' + (busy ? ' busy' : '') + (playing ? ' current' : '')} role="button" tabindex="0"
-      aria-label=${`Écouter ${c.title}`} onClick=${() => onPick(c)} onKeyDown=${(e) => { if (e.key === 'Enter') onPick(c); }}>
+      aria-label=${`Écouter ${c.title}`} onClick=${(e) => { dropMouseFocus(e); onPick(c); }} onKeyDown=${(e) => { if (e.key === 'Enter') onPick(c); }}>
     <div class="crow-art">
       <${Cover} src=${c.thumbnail} title=${c.album || c.title} seed=${c.album || c.artist} />
       ${busy ? html`<span class="crow-play"><${Ring} value=${state.progress || 0} indeterminate=${!state.progress} size=${22} /></span>`

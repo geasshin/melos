@@ -688,6 +688,13 @@ Deux demandes d’Aurélien après son ajout de 975 titres à la main.
   les ronds par la table `plays`, qui les garde pour les statistiques. Une écoute d’après revient
   normalement. Preuves : `tests/test_search_history.py` (un test neuf), le parcours, l’API relue vide
   et un rechargement qui ne ramène rien.
+- **La ligne d’un album en cours n’a plus deux icônes, ni de cadre bleu.** Relevé par Aurélien sur une
+  capture : la ligne du titre en cours affichait son icône pause fixe et, au survol ou au focus, le
+  bouton de survol par-dessus, empilés dans la même case. La barre espace dessinait en plus un cadre
+  bleu autour de la rangée, parce que le clic souris laissait le focus dessus. Une seule icône
+  maintenant, et un clic souris rend le focus : Espace met en pause sans rien dessiner. Le focus
+  clavier reste visible quand on navigue au clavier. Preuve : `scripts/qa_flow_row_focus.js`
+  (10 contrôles sur 10 en WebKit).
 
 Le constat qui a motivé la correction, mesuré sur la base réelle et les journaux : **864 échecs de
 téléchargement enregistrés depuis le 6 décembre**, dont **799 sur un blocage anti-robot du catalogue**
