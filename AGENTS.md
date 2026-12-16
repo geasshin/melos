@@ -6,7 +6,7 @@ Application musicale personnelle d’Aurélien : un seul processus Python sert u
 
 ## État
 
-Version 0.1.0, publiée le 6 décembre 2026 sur https://github.com/geasshin/melos (dépôt public) : les douze points de `PROMPT.md` sont construits et testés, détail et limites dans `docs/ETAT.md`. La bibliothèque réelle est vide : aucune donnée de QA n’est dans `~/Library/Application Support/Melos` ni dans `~/Music/Melos`. Les releases sont construites par GitHub Actions et installées par l’utilisateur depuis la page des releases ; l’app macOS sait se mettre à jour elle-même (Réglages › Version).
+Version 0.5.0, publiée le 16 décembre 2026 sur https://github.com/geasshin/melos (dépôt public) : la version qu’Aurélien laisse tourner un moment, détail et limites dans `docs/ETAT.md`. La bibliothèque réelle (environ mille titres) vit dans `~/Library/Application Support/Melos` et `~/Music/Melos` : aucune donnée de QA n’y entre, et elle ne se lit qu’en lecture seule. Les releases sont construites par GitHub Actions et installées par l’utilisateur depuis la page des releases ; l’app macOS sait se mettre à jour elle-même (Réglages › Version).
 
 ## Tenir la feuille de route
 
@@ -93,11 +93,13 @@ Conséquence à garder en tête : un serveur permanent rend inutile un « bouton
 
 `main` est toujours publiable. Une release se crée uniquement par `./scripts/release.sh`, jamais par un tag posé à la main : le workflow vérifie que le tag correspond à `__version__` et que les tests passent avant de construire le DMG. Voir `docs/RELEASE.md`.
 
-**Numérotation, décidée par Aurélien le 7 décembre 2026.** On reste dans le train `0.4.x` : `0.4.1`,
-`0.4.2`, `0.4.3`, une release par lot vérifié, aussi longtemps qu'il ne demande pas explicitement la
-`0.5`. `minor` et `major` ne se choisissent jamais tout seuls : le passage à la version suivante est
-sa décision, pas une conséquence du nombre de commits. La 0.4.0 est la dernière version coupée à la
-main.
+**Numérotation, décidée par Aurélien le 7 décembre 2026, mise à jour le 16 décembre.** La 0.5.0 est
+sortie à sa demande ; on reste désormais dans le train `0.5.x` (`patch`), une release par lot vérifié,
+aussi longtemps qu’il ne demande pas explicitement la `0.6`. `minor` et `major` ne se choisissent jamais
+tout seuls : le passage à la version suivante est sa décision, pas une conséquence du nombre de commits.
+
+**La direction artistique est définitive** (16 décembre 2026) : celle de l’application telle qu’elle
+est, décrite par `DESIGN.md`. Une retouche part de l’existant ; on ne repropose pas les maquettes B ou C.
 
 **La distribution reste non signée, et c’est décidé.** Aucun compte Apple développeur payant (décision d’Aurélien, 8 décembre 2026) : pas de notarisation, pas de passage à 99 $/an, et l’avertissement de macOS au premier lancement est assumé tel quel. Le premier lancement se fait par clic droit sur Melos › Ouvrir, puis l’app se met à jour toute seule depuis les releases. Une session qui propose de « régler l’avertissement » propose une dépense que le propriétaire a refusée.
 

@@ -58,6 +58,13 @@ def image_proxy(req):
         tmp = cached.with_suffix(".tmp")
         tmp.write_bytes(data)
         os.replace(tmp, cached)
+    else:
+        # L’image sert encore : sa date avance, et le ménage quotidien (cache_prune) garde les
+        # images utilisées et retire celles que plus rien n’affiche.
+        try:
+            os.utime(cached)
+        except OSError:
+            pass
     with open(cached, "rb") as f:
         head = f.read(16)
     mime = sniff_image_mime(head) or "image/jpeg"

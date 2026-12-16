@@ -44,6 +44,7 @@ modules appelés peuvent rendre, pas seulement ceux documentés.
     GET    /api/downloads/<id>/preview/<video_id> —                 404 preview_not_found, preview_not_ready
     DELETE /api/downloads/<id>            —                         404 download_not_found, 409 download_running
     POST   /api/downloads/clear           ?status=done|failed|all   422 clear_status_invalid
+    POST   /api/downloads/resume          —                         —
     POST   /api/albums/download           {deezer_album_id, ...}    422 album_id_invalid, album_empty,
                                                                    502 deezer_unavailable
     PATCH  /api/tracks/<id>               {title?, artist?, ...}    422 unknown_field, no_fields, title_invalid,
@@ -508,7 +509,8 @@ def _routes() -> list[Route]:
               {"playlist_id": "any", "queued": int, "already_in_library": int,
                "already_queued": int, "download_ids": list},
               body={"items": [{"title": "Nouveau", "artist": "PNL", "album": "Disque"}]}),
-        Route("GET", "/api/downloads", {"items": list, "active": int, "choice": int, "errors": int}),
+        Route("GET", "/api/downloads", {"items": list, "active": int, "choice": int, "errors": int,
+                                        "paused_until": "any"}),
         Route("GET", "/api/downloads?scope=recent",
               {"items": list, "active": int, "choice": int, "errors": int,
                "failed": list, "failed_total": int, "choices": list}),
@@ -523,6 +525,7 @@ def _routes() -> list[Route]:
               prepare=_with_preview),
         Route("DELETE", "/api/downloads/{queued_dl}", {"cancelled": bool, "deleted": bool}),
         Route("POST", "/api/downloads/clear", {"cleared": int}),
+        Route("POST", "/api/downloads/resume", {"paused_until": "any"}, body={}),
         Route("POST", "/api/albums/download",
               {"playlist_id": "any", "queued": int, "already_in_library": int,
                "already_queued": int, "download_ids": list},

@@ -138,6 +138,7 @@ POST /api/downloads/<int:did>/preview         prépare l’écoute d’une versi
 GET  /api/downloads/<int:did>/preview/<video_id>  sert ce fichier temporaire, avec Range
 POST /api/downloads/<int:did>/retry           relance un téléchargement en échec
 POST /api/downloads/clear                     vide l’historique de la file, les travaux en cours restent (`?status=done|failed|all`)
+POST /api/downloads/resume                    relance une file mise en pause par un refus de la plateforme → `{paused_until: null}`
 GET /api/radar                                contenu du Radar : nouveautés des artistes aimés, et ces artistes
 POST /api/radar/check                         vérifie les nouveautés maintenant (ouvre un travail de fond)
 POST /api/radar/retention                     applique la rétention de trente jours au Radar
@@ -159,6 +160,14 @@ attendue, le job passe en `choice` avec les trois versions les plus proches, cha
 `<musique>/.melos-tmp/preview/<id>-<video_id>.m4a`, est servi en `audio/mp4` avec Range
 (`GET /api/downloads/<id>/preview/<video_id>`, 404 `preview_not_found`, `preview_not_ready`), et part
 au choix, à l’annulation ou à l’effacement du job.
+
+**Un refus de la plateforme arrête la file (C-52, 0.4.28).** Quand yt-dlp répond « confirm you’re not
+a bot », le job repasse en `queued` (sans erreur ni essai compté) et la file attend : une heure, puis
+le double si le refus revient dans les six heures qui suivent la reprise, huit heures au plus. Les deux
+portées de `GET /api/downloads` portent `paused_until` (ISO 8601 UTC, ou `null` quand la file tourne) ;
+`POST /api/downloads/resume` la relance tout de suite. **Une vidéo réservée aux adultes (C-53)** fait
+essayer jusqu’à deux autres versions prouvables de la recherche ; sans elles, le job échoue avec
+« Cette version est réservée aux adultes, et aucune autre version sûre n’a été trouvée. »
 
 ### Import et fichiers du Mac
 

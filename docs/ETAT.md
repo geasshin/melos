@@ -549,13 +549,13 @@ balayage parti du bord gauche de l’écran, que Safari garde pour son propre re
 
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
-- **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). Restent à confirmer : la reprise après un appel entrant, et l’usage loin du domicile, en 4G ou sur un autre réseau.
+- **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). La reprise après un appel entrant est confirmée par Aurélien le 16 décembre 2026.
 - **Tailscale** : installé et appairé sur le Mac et l’iPhone (vérifié le 7 décembre : `serve status` publie `https://macbook-pro-de-aurlien-1.tail9cb260.ts.net` vers `127.0.0.1:8642`, et `/api/health` répond 200 à travers cette adresse).
 - **API Spotify** : sans identifiants, seul le chemin page publique et CSV a été exercé. Le chemin API (liste complète, ISRC) est écrit et testé avec un faux serveur, jamais contre le vrai Spotify. Les applications Spotify récentes se voient parfois refuser des endpoints : à vérifier le jour où des identifiants sont enregistrés.
 - **Page publique Spotify** : plafonnée à 100 titres, sans album ni ISRC. Au-delà, il faut un CSV ou des identifiants.
 - **Discographie paginée** : écrite et testée avec un faux client qui reproduit la forme documentée, jamais exercée contre la vraie API.
 - **Hors ligne sur iPhone** : un service worker exige localhost ou HTTPS. L’installation se fait donc par l’adresse HTTPS du tailnet, et non par l’IP locale ; en HTTP, la PWA joue mais ne s’ouvre pas hors ligne, et rien ne se garde sur le téléphone.
-- **Hors ligne sur l’iPhone, confirmé sur l’appareil le 10 décembre 2026** : mode avion, un album gardé écouté en entier, et la place réellement accordée lue dans Réglages › Sur cet iPhone (50 Mo pour un album, effacé derrière). Reste non observée la lecture écran verrouillé d’un titre venu du stockage du téléphone, avec l’enchaînement au suivant. Limites connues, sans essai sur l’appareil : iOS suspend une app en arrière-plan, un transfert attend donc que Melos revienne au premier plan ; `navigator.storage.persist()` a répondu `false` en Chromium ; deux iPhone partageraient le même témoin sur le Mac.
+- **Hors ligne sur l’iPhone, confirmé sur l’appareil le 10 décembre 2026** : mode avion, un album gardé écouté en entier, et la place réellement accordée lue dans Réglages › Sur cet iPhone (50 Mo pour un album, effacé derrière). Un titre gardé sur le téléphone, écouté écran verrouillé, enchaîne sur le suivant : confirmé par Aurélien le 16 décembre 2026. Limites connues, sans essai sur l’appareil : iOS suspend une app en arrière-plan, un transfert attend donc que Melos revienne au premier plan ; `navigator.storage.persist()` a répondu `false` en Chromium ; deux iPhone partageraient le même témoin sur le Mac.
 - **À vérifier sur l’iPhone, lot menus (D7)** : les trois arrêts d’un transfert sont prouvés dans Chromium et WebKit au format iPhone (Mac arrêté, flux muet, titre manquant), et la suspension est simulée (`visibilitychange` avec `visibilityState` forcé et un flux que le relais tait). Une vraie mise en arrière-plan par iOS, avec la coupure de socket qu’elle suppose, n’a pas été observée sur l’appareil.
 - **Mix « Découverte », sélection vue contre le vrai catalogue le 16 décembre 2026** (D11) : sur le vrai Melos (0.4.26, 1 002 titres), le mix compte 20 titres, 16 de huit artistes absents de la bibliothèque (deux chacun) et 4 d’artistes connus, soit la part 70/30 prévue. Restait prouvé seulement sur un faux catalogue (tests) et sur une sélection fabriquée. Un vrai téléchargement déclenché par la lecture du mix n’a pas été fait : l’enchaînement est prouvé avec des découvertes que la bibliothèque possédait déjà, et le téléchargement lui-même passe par le geste existant de la recherche. Une découverte que le Mac n’arrive pas à télécharger est sautée, et la suivante prend sa place.
 - **Dépendance à YouTube** : un changement côté YouTube peut casser les téléchargements jusqu’à la mise à jour de yt-dlp (bouton dans les réglages, vérification automatique chaque semaine).
@@ -563,12 +563,19 @@ balayage parti du bord gauche de l’écran, que Safari garde pour son propre re
 
 ## Ce qu’il te reste à faire à la main
 
-1. **Installer l’application** : télécharger le DMG de la dernière version sur https://github.com/geasshin/melos/releases/latest, ouvrir le DMG, glisser Melos dans Applications. Premier lancement : clic droit sur Melos › Ouvrir (app non notarisée). Ensuite, Réglages › Version installe les suivantes.
-2. **Installer sur l’iPhone** : même Wi-Fi que le Mac, ouvrir dans Melos › Réglages › « Sur l’iPhone » l’adresse affichée (ou flasher le code QR), puis Partager › Sur l’écran d’accueil.
-3. **Hors du domicile** : fait. Tailscale est installé des deux côtés et `tailscale serve` publie l’app en HTTPS ; c’est cette adresse qu’il faut installer sur l’écran d’accueil pour avoir le hors ligne.
-4. **Arbitrer la direction artistique** : l’app tourne sur la direction A « Bande » ; les deux autres sont en maquettes dans `docs/design/` (B « Label », C « Ligne »). Choisir ne demande pas de tout refaire, voir la fin de `DESIGN.md`.
-5. **Facultatif, pour les playlists Spotify de plus de 100 titres** : créer une application Spotify gratuite et coller son Client ID et son secret dans les réglages (ou passer par un export CSV).
-6. **Les mises à jour suivantes se font dans l’app** : Réglages › Version › Installer et relancer Melos. Aucun téléchargement manuel ensuite.
+Revu le 16 décembre 2026 : l’installation sur le Mac et sur l’iPhone, l’accès hors du domicile et les
+mises à jour depuis Réglages › Version sont faits et confirmés, et la direction artistique est arrêtée
+(celle de l’application telle qu’elle est, décision du 16 décembre). Il ne reste que :
+
+1. **Facultatif, pour les playlists Spotify de plus de 100 titres** : une application Spotify gratuite,
+   dont le Client ID et le secret se collent dans les réglages (ou un export CSV).
+2. **Facultatif, la mesure de consommation pendant une lecture (P6)** : elle demande le mot de passe
+   administrateur pour `powermetrics`.
+
+Pour réinstaller de zéro : le DMG de https://github.com/geasshin/melos/releases/latest, glisser Melos
+dans Applications, premier lancement par clic droit › Ouvrir (app non notarisée, décision du
+8 décembre) ; sur l’iPhone, l’adresse HTTPS du tailnet ouverte dans Safari, puis Partager › Sur l’écran
+d’accueil.
 
 ## Réglages et maintenance
 
@@ -821,3 +828,62 @@ aimés dans l’ordre du like (décision du 10 décembre), soit aujourd’hui 15
 en tête, l’album aimé en dernier ; **En boucle** rend les 30 titres les plus écoutés sur quatorze
 jours (Alpha Wann 8, Kaaris 7, Asinine 6), il ne bouge qu’avec l’écoute ; **Découverte** change chaque
 semaine (20 titres, 70/30). Les quatre mix sont régénérés chaque nuit. Suite complète : 1 533 tests.
+
+## Quand la plateforme refuse (C-52, C-53, 16 décembre 2026, non publié)
+
+Relevé dans le journal du vrai Melos : le 11 décembre, pendant l’ajout d’environ 900 titres, YouTube a
+répondu « confirm you’re not a bot » de 14 h 22 à 15 h 43, et la file a continué. 781 téléchargements
+ont échoué l’un après l’autre, chacun retenté une fois, soit environ 1 600 requêtes depuis l’adresse du
+domicile pendant le blocage. Le même jour, 7 vidéos réservées aux adultes ont fait échouer leur titre
+avec la phrase de la vérification (« réessaie plus tard ou mets à jour yt-dlp »), qui ne pouvait servir
+à rien.
+
+- **C-52** (`melos/downloader.py`) : au premier refus de l’adresse, le titre repasse en attente sans
+  erreur, et la file s’arrête une heure ; la pause double si le refus revient dans les six heures qui
+  suivent la reprise, jusqu’à huit heures. La page Téléchargements le dit en une ligne en tête de
+  « En cours » (« En pause jusqu’à 14:33 · 12 titres en attente ») avec « Reprendre ». Mesuré en 402 et
+  1 440 px sur la bibliothèque fictive : ligne alignée sur les titres, aucun débordement, « Reprendre »
+  fait disparaître la ligne et relance la file.
+- **C-53** : une vidéo réservée aux adultes fait essayer la version suivante de la recherche, deux au
+  plus, seulement si elle est prouvable (même morceau, bonne durée) ; sinon le titre échoue avec
+  « Cette version est réservée aux adultes, et aucune autre version sûre n’a été trouvée. » Une vidéo
+  restreinte n’arrête pas la file. Passer la vérification d’âge demanderait les cookies d’un compte
+  Google adulte vérifié : écarté pour l’instant (risque de blocage du compte).
+
+Preuves : `tests/test_platform_refusals.py`, 8 tests ; mutations vues rouges puis restaurées : le titre
+refusé passe en échec au lieu d’attendre, le fil qui ignore la pause, une autre version prise sans être
+prouvable, la pause qui ne double pas, l’absence de nouvel essai sur une vidéo restreinte.
+
+Rangement du même jour : la relecture de fond des crédits d’album s’arrête au premier silence du
+catalogue au lieu de le solliciter album après album, désormais protégé par un test (mutation vue
+rouge) ; les vérifications sur l’appareil (glisser depuis le Finder, titre gardé écouté écran verrouillé
+qui enchaîne, reprise après un appel) sont inscrites comme faites, sur la confirmation d’Aurélien.
+
+## Un serveur qu’on laisse tourner des mois (16 décembre 2026, non publié)
+
+Audit du 16 décembre, avant une 0.5 qu’Aurélien veut laisser tourner sans y toucher : ce qui grossit
+ou casse en silence. Mesuré dans `~/Library/Application Support/Melos` après dix jours, puis corrigé :
+
+| Ce qui s’accumulait | Mesure | Maintenant |
+|---|---|---|
+| Images distantes (`cache/img`, servies par `/api/image`) | 528 Mo, 4 171 fichiers, aucune purge | une passe par jour : rien qui n’a pas servi depuis 60 jours, 200 Mo au plus, les moins récemment servies partent d’abord (une image servie rafraîchit sa date). Sur la vraie bibliothèque : 328 Mo à retirer à la première passe |
+| Dossiers de mise à jour (`cache/melos-update-*`) | 22 dossiers, 1,8 Go | le bundle décompressé a des dossiers en lecture seule : `rmtree(ignore_errors=True)` échouait en silence (3 361 refus sur un dossier copié). Le droit d’écriture est rendu avant d’effacer ; nettoyage au démarrage et chaque jour. Essai sur une copie d’un vrai dossier : effacé |
+| Réponses du catalogue sur disque (`cache/deezer`) | 1 285 fichiers, dont 760 expirés | les expirées partent chaque jour |
+| Réponses du catalogue en mémoire | sans borne jusqu’au redémarrage | 2 000 au plus |
+| Copie du journal par la sortie d’erreur (`~/Library/Logs/Melos/server.log`, qui ne tourne pas) | 1,4 Mo en dix jours, le même volume que `melos.log` | n’y vont plus que les avertissements et les erreurs ; `melos.log` tourne toujours à 5 Mo × 3. L’arrêt du serveur quand la coque disparaît passe en avertissement pour y rester |
+| Une tâche de fond en panne durable | une trace complète par minute | la trace une fois par heure et par tâche, une ligne courte sinon |
+| Sauvegarde hebdomadaire en échec | rien à l’écran | l’écran le dit une fois au premier échec (« La sauvegarde de la semaine n’a pas pu s’écrire. Melos réessaie toutes les six heures. »), pas à chaque réessai |
+| Serveur permanent (LaunchAgent, option non activée chez Aurélien) | refusait d’installer une mise à jour : les variables de la coque n’étaient pas transmises | `MELOS_BUNDLE` et `MELOS_APP_PATH` passent dans le plist |
+
+Preuves : `tests/test_long_run.py`, 10 tests ; une mutation par règle, toutes vues rouges puis
+restaurées (plafond des images, date rafraîchie au service, purge des réponses expirées, borne de la
+mémoire, effacement des dossiers en lecture seule, avis de sauvegarde une seule fois, niveau de la
+sortie d’erreur, variables du plist, trace horaire des tâches en panne).
+
+Laissé tel quel, jugé sans effet à l’échelle de la bibliothèque : le cache des paroles d’un titre
+supprimé (7,9 Mo pour 1 002 titres), la table des écoutes sans rétention (297 lignes en dix jours), un
+dossier `.data` de 400 Ko laissé par chaque mise à jour de yt-dlp, les fichiers temporaires d’une
+sauvegarde coupée net, et les tâches de fond qui passent l’une après l’autre dans un seul fil (une
+passe longue retarde les autres sans les empêcher). Le contrôle de version part à chaque ouverture de
+Réglages ou retour sur l’app, au plus toutes les 30 minutes (13 par jour mesurés) : une requête à
+GitHub, sans effet visible.

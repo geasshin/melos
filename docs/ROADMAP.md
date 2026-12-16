@@ -371,8 +371,8 @@ La 1.0 n’est pas une liste de fonctionnalités, c’est le moment où l’appl
 
 - **5.14 Coque hors ligne irréprochable (S).** Le Mac dort : l’application s’ouvre, dit pourquoi elle
   ne peut pas jouer, et se rétablit seule au retour du serveur.
-- **5.15 Écran verrouillé (S).** Vérifier les commandes, la pochette, la progression, et la reprise
-  après appel entrant.
+- **5.15 Écran verrouillé (S).** **Fait** : commandes vérifiées par Aurélien le 7 décembre, reprise
+  après un appel entrant confirmée par lui le 16 décembre 2026.
 
 ### Qualité
 
@@ -448,12 +448,13 @@ sur tout le document : hors décisions, plus aucune ligne de chantier ouverte en
 Ce qui reste vraiment ouvert :
 
 - **D12**, le récap annuel façon Wrapped. Demandé « beaucoup plus loin », pas une priorité.
-- Les vérifications qui ne se font qu’avec Aurélien : **la place accordée sur l’iPhone (R7), faite le
-  10 décembre** (un album de 50 Mo, lu dans Réglages › Sur cet iPhone, puis effacé), **une installation
-  de version depuis Réglages › Version (R8), faite le même soir** en passant en 0.4.18 puis 0.4.19.
-  Reste **un glisser réel depuis le Finder** : le m4a d’essai qui attendait sur le Bureau n’y est plus
-  (vérifié le 16 décembre), n’importe quel m4a fait l’affaire. Et **la consommation pendant une lecture (P6, §11)** : `powermetrics`
-  demande le mot de passe administrateur.
+- **Les vérifications sur l’appareil sont faites**, confirmées par Aurélien le 16 décembre 2026 (il
+  les avait déjà rapportées plus tôt, et ce paragraphe ne suivait pas) : la place accordée sur l’iPhone
+  (R7, 10 décembre), une installation depuis Réglages › Version (R8, 10 décembre), un m4a glissé depuis
+  le Finder (§K, 10 décembre), un titre gardé sur l’iPhone écouté écran verrouillé qui enchaîne sur le
+  suivant, et la lecture qui reprend après un appel entrant. Reste seulement **la consommation pendant
+  une lecture (P6, §11)**, qui demande le mot de passe administrateur pour `powermetrics` et ne bloque
+  rien.
 - **C-49 est corrigé le 16 décembre 2026, publié en 0.4.27** : un
   album garde tous ses artistes principaux (schéma 20), REPLICA 2 est reconnu sur la fiche de
   Huntrill et ses 11 titres comptent pour lui (25 au lieu de 14). Preuves et limites dans
@@ -464,6 +465,14 @@ Ce qui reste vraiment ouvert :
 - **C-51 est corrigé le 16 décembre 2026, publié en 0.4.27** : le mix quotidien tournait sur les mêmes huit
   artistes. Il puise maintenant dans toute la bibliothèque, trois titres au plus par artiste. Preuves
   dans `docs/ETAT.md`, section « Le mix quotidien ».
+- **C-52 et C-53 sont corrigés le 16 décembre 2026, non publiés** : relevés le même jour dans le
+  journal du vrai Melos (781 échecs d’affilée le 11 décembre pendant un refus de YouTube, et 7 vidéos
+  réservées aux adultes). La file s’arrête au premier refus, et une vidéo restreinte fait essayer une
+  autre version. Preuves dans `docs/ETAT.md`, section « Quand la plateforme refuse ».
+- **Tenue dans la durée, faite le 16 décembre 2026, non publiée** : un audit de ce qui grossit sans
+  limite (2,3 Go de caches en dix jours, dont 1,8 Go de dossiers de mise à jour impossibles à effacer)
+  a donné un ménage quotidien et quatre corrections. Preuves dans `docs/ETAT.md`, section « Un serveur
+  qu’on laisse tourner des mois ».
 
 ### K. Ce que l’essai du 10 décembre au soir sur l’iPhone a relevé
 
@@ -1405,6 +1414,17 @@ des trois compte un jour, il devient un chantier à part entière.
   bibliothèque compte trop peu d’artistes pour remplir trente titres. **Validé par Aurélien le même
   jour**, avec le principe qui le fonde : un artiste dont il a aimé des titres est un artiste qu’on
   peut lui proposer, écouté ou non (il remplit la bibliothèque plus vite qu’il ne l’écoute).
+- **C-52 et C-53 validés par Aurélien** : la file s’arrête au premier refus de l’adresse, et une vidéo
+  réservée aux adultes fait essayer une autre version. **Contourner la vérification d’âge avec son
+  compte Google n’est pas retenu pour l’instant** : seule voie qui marche (les cookies d’un compte adulte
+  vérifié passés à yt-dlp), elle expose ce compte à un blocage et casse quand la session tourne.
+- **Rien de la liste d’idées du 6 décembre n’entre dans la 0.5** : enchaînement sans blanc (« ça marche
+  déjà très bien »), session privée, recherche par champs, dossiers de playlists, import d’un lien Deezer
+  sont écartés par Aurélien le 16 décembre.
+- **La direction artistique est définitive** : celle de l’application telle qu’elle est le 16 décembre
+  2026, pas la maquette d’origine. Toute retouche de design part de l’existant et de `DESIGN.md`.
+- **La 0.5.0 est demandée par Aurélien le 16 décembre 2026**, comme version qu’on laisse tourner un
+  moment. Les releases suivantes restent dans le train `0.5.x`.
 - **« Nouveautés » reste dans l’ordre exact des likes**, du plus récent au plus ancien, même quand
   un album entier aimé d’un coup occupe la tête (décision du 10 décembre confirmée) : c’est la liste
   de ses derniers likes, rien d’autre, et elle ne se mélange pas. Ne pas confondre avec le Radar de

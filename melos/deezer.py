@@ -45,6 +45,8 @@ RATE_WINDOW = 5.0
 QUOTA_WAIT = 5.0
 
 SEARCH_TTL = 3600.0
+# Réponses gardées en mémoire au plus ; le disque garde le reste jusqu’à expiration (cache_prune).
+MEMORY_CACHE_MAX = 2000
 ARTIST_TTL = 6 * 3600.0
 ALBUMS_TTL = 6 * 3600.0
 ALBUM_TTL = 7 * 24 * 3600.0
@@ -165,9 +167,19 @@ class DeezerClient:
     def _cache_put(self, key: str, payload: dict, ttl: float) -> None:
         if ttl <= 0:
             return
-        expires = self._now() + ttl
+        now = self._now()
+        expires = now + ttl
         with self._cache_lock:
             self._memory[key] = (expires, payload)
+            if len(self._memory) > MEMORY_CACHE_MAX:
+                # Borne de la mémoire d’un serveur qui tourne des mois : les entrées expirées partent,
+                # puis celles qui expirent le plus tôt, jusqu’aux trois quarts du plafond.
+                for stale in [k for k, (exp, _) in self._memory.items() if exp <= now]:
+                    del self._memory[stale]
+                if len(self._memory) > MEMORY_CACHE_MAX:
+                    order = sorted(self._memory, key=lambda k: self._memory[k][0])
+                    for stale in order[:len(self._memory) - MEMORY_CACHE_MAX * 3 // 4]:
+                        del self._memory[stale]
         try:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             target = self.cache_dir / (key + ".json")

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 from . import db
@@ -164,6 +165,9 @@ def backup_due(app, now: datetime | None = None) -> bool:
     return True
 
 
+BACKUP_FAILED_NOTICE = "backup_failed"
+
+
 def run_auto_backup(app, now: datetime | None = None) -> bool:
     """Weekly task body: write an archive and prune to five, never raise.
 
@@ -178,8 +182,18 @@ def run_auto_backup(app, now: datetime | None = None) -> bool:
         backup.export(app)
         backup.prune(app)
     except Exception as exc:  # noqa: BLE001 - a scheduled task never takes the server down
-        log.info("auto backup skipped: %s", exc)
+        log.warning("auto backup failed: %s", exc)
+        last_try = _read_setting(app, BACKUP_ATTEMPT_SETTING)
+        last_ok = _read_setting(app, BACKUP_OK_SETTING)
         _write_setting(app, BACKUP_ATTEMPT_SETTING, at)
+        if not last_try or (last_ok and str(last_try) <= str(last_ok)):
+            # Premier échec depuis la dernière réussite : l’écran le dit une fois, pas toutes les six
+            # heures. Une sauvegarde qui s’arrête sans rien dire, c’est celle qui manquera le jour où
+            # elle sert.
+            from . import notices
+            with app.db() as conn:
+                notices.push(conn, BACKUP_FAILED_NOTICE,
+                             "La sauvegarde de la semaine n’a pas pu s’écrire. Melos réessaie toutes les six heures.")
         return True
     with app.db() as conn:
         db.set_setting(conn, BACKUP_ATTEMPT_SETTING, at)
@@ -193,6 +207,7 @@ class Scheduler(threading.Thread):
         self.app = app
         self.first_delay = first_delay
         self._halt = threading.Event()
+        self._failed_at: dict[str, float] = {}
 
     def stop(self) -> None:
         self._halt.set()
@@ -211,11 +226,21 @@ class Scheduler(threading.Thread):
                          ("covers", self._covers), ("loudness", self._loudness),
                          ("credits", self._credits), ("album_merge", self._album_merge),
                          ("lyrics", self._lyrics), ("auto_backup", self._auto_backup),
-                         ("ytdlp", self._ytdlp), ("update_check", self._update_check)):
+                         ("ytdlp", self._ytdlp), ("update_check", self._update_check),
+                         ("caches", self._caches)):
             try:
                 fn()
             except Exception as exc:
-                log.warning("scheduled task %s failed: %s", name, exc, exc_info=True)
+                # Une panne durable se répète à chaque minute : la trace complète une fois par heure et
+                # par tâche, une ligne courte sinon, pour ne pas remplir le journal (et la copie de la
+                # sortie d’erreur, qui ne tourne pas) de 1 440 traces par jour.
+                now = time.monotonic()
+                last = self._failed_at.get(name)
+                if last is None or now - last >= 3600:
+                    self._failed_at[name] = now
+                    log.warning("scheduled task %s failed: %s", name, exc, exc_info=True)
+                else:
+                    log.info("scheduled task %s failed again: %s", name, exc)
 
     def _get(self, key: str):
         return _read_setting(self.app, key)
@@ -301,6 +326,16 @@ class Scheduler(threading.Thread):
             return
         from . import credits
         credits.sweep(self.app)
+
+    def _caches(self) -> None:
+        """Une fois par jour : images distantes, réponses expirées du catalogue et dossiers de mise à
+        jour restants (cache_prune)."""
+        day = local_day()
+        if self._get("sched:caches_day") == day:
+            return
+        from . import cache_prune
+        cache_prune.prune_all(self.app)
+        self._set("sched:caches_day", day)
 
     def _album_merge(self) -> None:
         """Une fois par jour : les titres d’invité rangés dans un second album rejoignent leur disque

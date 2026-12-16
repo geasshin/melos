@@ -100,7 +100,9 @@ def watch_parent(pid: int, stop: Callable[[], None],
             time.sleep(interval)
             if parent_alive(pid):
                 continue
-            log.info("La coque Melos (pid %s) a disparu : arrêt du serveur.", pid)
+            # Avertissement, pas information : c’est un arrêt que personne n’a demandé, et il doit
+            # rester dans la sortie d’erreur, qui ne garde que les avertissements.
+            log.warning("La coque Melos (pid %s) a disparu : arrêt du serveur.", pid)
             stop()
             return
 
@@ -518,6 +520,11 @@ def setup_logging(config: Config) -> None:
         root.addHandler(fileh)
     except OSError:
         pass
+    else:
+        # Le journal tournant garde tout ; la sortie d’erreur, que l’app macOS et le LaunchAgent
+        # copient dans un fichier qui ne tourne pas, ne garde que les avertissements et les erreurs
+        # (mesuré : 1,4 Mo en dix jours, le même volume que melos.log, écrit deux fois).
+        stream.setLevel(logging.WARNING)
 
 
 def serve(config: Config) -> int:

@@ -373,8 +373,6 @@ def test_resolution_keeps_the_cover_the_job_already_has(app, monkeypatch, no_cov
 # ---------------------------------------------------------------- errors
 
 @pytest.mark.parametrize("message,expected", [
-    ("ERROR: [youtube] X: Sign in to confirm you’re not a bot. Use --cookies-from-browser",
-     "Le téléchargement demande une vérification. Réessaie plus tard ou mets à jour yt-dlp dans les réglages."),
     ("ERROR: [youtube] X: Video unavailable", "Cette vidéo n’est plus disponible."),
     ("ERROR: [youtube] X: Private video. Sign in if you've been granted access",
      "Cette vidéo n’est plus disponible."),
@@ -858,3 +856,9 @@ def test_a_search_that_finds_nobody_is_remembered(app, monkeypatch, no_cover):
     with app.db() as conn:
         rows = conn.execute("SELECT title_key, artist_key FROM unavailable_tracks").fetchall()
     assert [(r["title_key"], r["artist_key"]) for r in rows] == [("menace", "pnl")]
+
+
+def test_the_bot_refusal_keeps_its_sentence():
+    """Le refus de l’adresse garde sa phrase, même si la file ne l’écrit plus sur le titre (C-52)."""
+    assert downloader.user_message("ERROR: [youtube] X: Sign in to confirm you’re not a bot. Use --cookies") == (
+        "Le téléchargement demande une vérification. Réessaie plus tard ou mets à jour yt-dlp dans les réglages.")

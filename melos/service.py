@@ -90,6 +90,9 @@ def build_plist(python: Path, server_dir: Path, site_packages: Path, port: int,
             "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
             "MELOS_DATA": str(data_dir),
             "MELOS_MUSIC": str(music_dir),
+            # Le serveur permanent sert la même app : sans ces deux variables, posées par la coque
+            # macOS, il refusait d’installer une mise à jour (« ne concerne que l’application »).
+            **{key: os.environ[key] for key in ("MELOS_BUNDLE", "MELOS_APP_PATH") if os.environ.get(key)},
         },
         "WorkingDirectory": str(server_dir),
         "RunAtLoad": True,

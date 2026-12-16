@@ -28,6 +28,7 @@ import json
 import os
 import re
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import audio, dlqueue, downloader, playlists
@@ -351,7 +352,8 @@ def list_(req):
                               ACTIVE_STATUSES).fetchone()[0]
         choice = conn.execute("SELECT COUNT(*) FROM downloads WHERE status = 'choice'").fetchone()[0]
         errors = conn.execute("SELECT COUNT(*) FROM downloads WHERE status = 'error'").fetchone()[0]
-    payload = {"items": items, "active": int(active), "choice": int(choice), "errors": int(errors)}
+    payload = {"items": items, "active": int(active), "choice": int(choice), "errors": int(errors),
+               "paused_until": _paused_iso(app)}
     if scope == "recent":
         payload.update({"failed": failed, "failed_total": int(failed_total), "choices": choices})
     return payload
@@ -425,6 +427,22 @@ def choose(req):
     _cleanup_previews(app, job["id"])
     app.wake_downloader()
     return {"download": payload}
+
+
+def _paused_iso(app) -> str | None:
+    """L’heure de reprise de la file quand un refus de la plateforme l’a arrêtée (C-52), sinon None."""
+    until = downloader.queue_paused_until(app)
+    if not until:
+        return None
+    return datetime.fromtimestamp(until, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@route("POST", "/api/downloads/resume")
+def resume(req):
+    """« Reprendre » : la file repart sans attendre la fin de la pause."""
+    downloader.resume_queue(req.app)
+    req.app.wake_downloader()
+    return {"paused_until": None}
 
 
 @route("POST", "/api/downloads/<int:did>/retry")

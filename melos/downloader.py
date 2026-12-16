@@ -53,7 +53,7 @@ import unicodedata
 import urllib.error
 from pathlib import Path
 
-from . import audio, availability, covers, dlqueue, models, playlists, search, tags
+from . import audio, availability, covers, db, dlqueue, models, playlists, scoring, search, tags
 from .db import now_iso
 
 log = logging.getLogger("melos.downloads")
@@ -77,6 +77,7 @@ FORBIDDEN_CHARS = re.compile(r'[/\\:*?"<>|\x00-\x1f\x7f]')
 
 USER_ERRORS = {
     "verify": "Le téléchargement demande une vérification. Réessaie plus tard ou mets à jour yt-dlp dans les réglages.",
+    "restricted": "Cette version est réservée aux adultes, et aucune autre version sûre n’a été trouvée.",
     "unavailable": "Cette vidéo n’est plus disponible.",
     "refused": "Le téléchargement a été refusé. Mettre à jour yt-dlp dans les réglages règle souvent le problème.",
     "network": "Connexion perdue pendant le téléchargement.",
@@ -90,6 +91,65 @@ class ProcessError(RuntimeError):
     """A failure whose message is already the French sentence shown to the user."""
 
 
+# ---------------------------------------------------------------- refus de la plateforme
+
+def is_bot_block(exc: BaseException | str | None) -> bool:
+    """La plateforme se méfie de l’adresse (« confirm you’re not a bot ») : c’est toute la file qui
+    est refusée, pas ce titre. Insister prolonge le blocage (C-52)."""
+    low = str(exc or "").casefold().replace("’", "'")
+    return "not a bot" in low or (bool(re.search(r"\bbot\b", low)) and "sign in" in low)
+
+
+def is_age_gate(exc: BaseException | str | None) -> bool:
+    """Cette vidéo seule est réservée aux comptes adultes : une autre version du titre peut passer (C-53)."""
+    low = str(exc or "").casefold()
+    return "confirm your age" in low or "age-restricted" in low or "inappropriate for some users" in low
+
+
+# Pause de la file après un refus de l’adresse : une heure, puis le double à chaque refus qui revient
+# dans les six heures qui suivent la fin de la pause précédente, jusqu’à huit heures.
+QUEUE_PAUSE_FIRST = 3600
+QUEUE_PAUSE_MAX = 8 * 3600
+QUEUE_PAUSE_MEMORY = 6 * 3600
+
+
+def _now() -> float:
+    return time.time()
+
+
+def queue_paused_until(app) -> float | None:
+    """L’instant (epoch) jusqu’auquel la file attend, ou None si elle tourne."""
+    with app.db() as conn:
+        value = db.get_setting(conn, "dl:paused_until")
+    try:
+        until = float(value) if value else None
+    except (TypeError, ValueError):
+        return None
+    return until if until and until > _now() else None
+
+
+def pause_queue(app) -> float:
+    """Arrête la file après un refus de l’adresse. Rend l’instant de reprise."""
+    now = _now()
+    with app.db() as conn:
+        last_until = float(db.get_setting(conn, "dl:paused_until") or 0)
+        last_length = float(db.get_setting(conn, "dl:pause_length") or 0)
+        recent = last_until and now - last_until < QUEUE_PAUSE_MEMORY
+        length = min(QUEUE_PAUSE_MAX, last_length * 2) if recent and last_length else QUEUE_PAUSE_FIRST
+        until = now + length
+        db.set_setting(conn, "dl:paused_until", until)
+        db.set_setting(conn, "dl:pause_length", length)
+    log.info("download queue paused for %d min after a refusal of the address", length // 60)
+    return until
+
+
+def resume_queue(app) -> None:
+    """« Reprendre » : la file repart tout de suite. La durée retenue reste, pour doubler si le refus
+    revient aussitôt."""
+    with app.db() as conn:
+        db.set_setting(conn, "dl:paused_until", 0)
+
+
 # ---------------------------------------------------------------- user errors
 
 def user_message(exc: BaseException | str) -> str:
@@ -98,6 +158,8 @@ def user_message(exc: BaseException | str) -> str:
         return str(exc)
     text = str(exc or "").strip()
     low = text.casefold()
+    if is_age_gate(exc):
+        return USER_ERRORS["restricted"]
     if "sign in to confirm" in low or re.search(r"\bbot\b", low):
         return USER_ERRORS["verify"]
     if ("video unavailable" in low or "private video" in low
@@ -598,6 +660,51 @@ def _merge_guest_album(app, job: dict) -> None:
         log.info("album merge after download %s failed: %s", job.get("id"), exc)
 
 
+MAX_AGE_ALTERNATIVES = 2
+
+
+def _fetch_with_alternatives(app, job: dict, video_id: str, thumbnail: str | None) -> int:
+    """Une vidéo réservée aux adultes n’arrête pas le titre : la version suivante de la recherche est
+    essayée, à condition d’être prouvable (même morceau, bonne durée). Deux essais de plus au plus."""
+    refused: list[str] = []
+    while True:
+        try:
+            return _fetch_and_store(app, job, video_id, thumbnail)
+        except Exception as exc:
+            if not is_age_gate(exc) or len(refused) >= MAX_AGE_ALTERNATIVES:
+                raise
+            refused.append(video_id)
+            alternative = _next_version(app, job, refused)
+            if alternative is None:
+                raise
+            log.info("download %s: %s is age-restricted, trying %s", job.get("id"), video_id,
+                     alternative["video_id"])
+            video_id = alternative["video_id"]
+            thumbnail = job.get("thumbnail") or alternative.get("thumbnail_raw") or alternative.get("thumbnail")
+            _update(app, job["id"], video_id=video_id, status="downloading", progress=0.0)
+
+
+def _next_version(app, job: dict, refused: list[str]) -> dict | None:
+    title = (job.get("title") or job.get("query") or "").strip()
+    artist = job.get("artist")
+    if not title:
+        return None
+    try:
+        result = search.resolve_track(app, title, artist, job.get("album"), job.get("ref_duration"),
+                                      job.get("isrc"))
+    except Exception as exc:  # noqa: BLE001 - pas d’alternative si la recherche se tait
+        log.info("alternative search failed for download %s: %s", job.get("id"), exc)
+        return None
+    reference = (result or {}).get("reference_duration") or job.get("ref_duration")
+    for candidate in (result or {}).get("candidates") or []:
+        vid = (candidate.get("video_id") or "").strip()
+        if not vid or vid in refused:
+            continue
+        if scoring.verified([candidate], title, artist, reference):
+            return {**candidate, "video_id": vid}
+    return None
+
+
 def process(app, job_id: int) -> None:
     """Run one job synchronously, from 'queued' to 'done' or 'error'."""
     job = _load(app, job_id)
@@ -621,11 +728,19 @@ def process(app, job_id: int) -> None:
             _complete_with_existing(app, job, existing)
             return
 
-        track_id = _fetch_and_store(app, job, video_id, thumbnail)
+        track_id = _fetch_with_alternatives(app, job, video_id, thumbnail)
         _update(app, job_id, status="done", progress=1.0, track_id=track_id, error=None)
         _merge_guest_album(app, job)
     except Exception as exc:
         log.info("download %s failed: %s", job_id, exc)
+        if is_bot_block(exc) and job:
+            # Le titre n’y est pour rien : il reste en attente, et toute la file s’arrête (C-52).
+            try:
+                _update(app, job_id, status="queued", error=None, progress=0.0)
+                pause_queue(app)
+                return
+            except Exception:
+                log.exception("could not pause the queue after download %s", job_id)
         message = disk_full_message(app.music_dir()) if is_no_space(exc) else user_message(exc)
         attempts = int(job.get("attempts") or 0) + 1 if job else 1
         try:
@@ -661,6 +776,16 @@ class DownloadWorker(threading.Thread):
         except Exception:
             log.exception("could not reset in-flight downloads")
         while not self._halt.is_set():
+            try:
+                paused = queue_paused_until(self.app)
+            except Exception:
+                log.exception("could not read the queue pause")
+                paused = None
+            if paused:
+                # « Reprendre » réveille le fil ; sinon il revérifie toutes les trente secondes.
+                self._wake.wait(min(30.0, max(1.0, paused - _now())))
+                self._wake.clear()
+                continue
             job = None
             try:
                 with self.app.db() as conn:

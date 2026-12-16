@@ -1,6 +1,6 @@
 # DESIGN.md · Melos
 
-Direction retenue par l’agent le 6 décembre 2026 et construite dans toute l’application. Aurélien n’a pas encore arbitré : les deux autres directions restent en maquettes dans `docs/design/` (voir « Les trois directions » en fin de document). Ce fichier décrit ce qui est livré, jeton par jeton ; toute valeur vient de `static/css/melos.css`.
+**Direction définitive, arrêtée par Aurélien le 16 décembre 2026 : celle de l’application telle qu’elle est à cette date** (0.5.0), avec toutes les décisions prises depuis le 6 décembre (le motif à trois bandes retiré, le logo en M, les pochettes en mosaïque, etc.), et non la maquette d’origine de `docs/design/direction-a-bande.html`. Les deux autres directions restent en maquettes dans `docs/design/` pour mémoire ; elles ne sont plus des options. Ce fichier décrit ce qui est livré, jeton par jeton ; toute valeur vient de `static/css/melos.css`.
 
 ## L’idée
 

@@ -49,9 +49,9 @@ class Catalogue:
         return [dict(a) for a in self.discos.get(deezer_id, [])]
 
     def album(self, album_id):
+        self.album_calls.append(int(album_id))
         if self.fail:
             raise OSError("réseau coupé")
-        self.album_calls.append(int(album_id))
         fiche = self.fiches.get(int(album_id))
         return dict(fiche) if fiche else None
 
@@ -242,7 +242,12 @@ def test_sweep_reads_unchecked_albums_and_retains_the_match(app, tmp_path):
 
 def test_sweep_stops_on_a_network_failure_without_dating_anything(app, tmp_path):
     _library(app, tmp_path)
-    assert credits.sweep(app, limit=10, client=Catalogue(fail=True)) == {"checked": 0, "found": 0}
+    with app.db() as conn:  # deux albums déjà rapprochés : chacun appellerait la fiche
+        conn.execute("UPDATE albums SET deezer_id = 7000 + id")
+    down = Catalogue(fail=True)
+    assert credits.sweep(app, limit=10, client=down) == {"checked": 0, "found": 0}
+    # Le premier silence arrête le passage : le catalogue n’est pas sollicité album après album.
+    assert len(down.album_calls) == 1
     with app.db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM albums WHERE credits_checked_at IS NULL").fetchone()[0] == 2
 

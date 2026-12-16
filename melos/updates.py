@@ -474,6 +474,24 @@ def cleanup_workdirs(app) -> None:
     try:
         for entry in cache.glob("melos-update-*"):
             if entry.is_dir() and time.time() - entry.stat().st_mtime > 3600:
-                shutil.rmtree(entry, ignore_errors=True)
-    except OSError:
-        pass
+                _remove_tree(entry)
+    except OSError as exc:
+        log.info("cleanup of update folders failed: %s", exc)
+
+
+def _remove_tree(path: Path) -> None:
+    """Efface un dossier de mise à jour, y compris le bundle décompressé dont les dossiers sont en
+    lecture seule : `rmtree(ignore_errors=True)` y échouait en silence (mesuré : 22 dossiers, 1,8 Go
+    restés dans le cache). Le droit d’écriture est rendu au dossier parent avant de réessayer."""
+    def retry(func, target, _exc):
+        try:
+            os.chmod(os.path.dirname(target), 0o700)
+            if os.path.isdir(target) and not os.path.islink(target):
+                os.chmod(target, 0o700)
+            func(target)
+        except OSError:
+            pass
+
+    shutil.rmtree(path, onexc=retry)
+    if path.exists():
+        log.info("update folder %s could not be fully removed", path.name)

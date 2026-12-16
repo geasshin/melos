@@ -6,7 +6,7 @@ import { toast, toastError, bumpLibrary } from '../store.js';
 import { useApi, Cover, Loader, ErrorNotice, Empty, Ring } from '../ui.js';
 import * as player from '../player.js';
 import { link } from '../router.js';
-import { fmtTime } from '../fmt.js';
+import { fmtTime, plural } from '../fmt.js';
 
 const LABEL = { queued: 'En attente', searching: 'Recherche du bon titre', downloading: 'Téléchargement', processing: 'Préparation du fichier',
   done: 'Prêt', error: 'Échec', choice: 'À choisir', cancelled: 'Annulé' };
@@ -100,6 +100,26 @@ function Row({ d, reload }) {
   </div>`;
 }
 
+// La file arrêtée par un refus de la plateforme (C-52) : une ligne, l’heure de reprise et ce qui
+// attend, et « Reprendre ». Même forme que le transfert interrompu de « Sur cet iPhone ».
+function Paused({ until, waiting, reload }) {
+  const [busy, setBusy] = useState(false);
+  const at = new Date(until);
+  const hour = Number.isNaN(at.getTime()) ? '' : at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const resume = async () => {
+    setBusy(true);
+    try { await api.post('/api/downloads/resume', {}); reload(); } catch (err) { toastError(err); } finally { setBusy(false); }
+  };
+  const title = [hour ? `En pause jusqu’à ${hour}` : 'En pause', waiting ? plural(waiting, 'titre en attente', 'titres en attente') : '']
+    .filter(Boolean).join(' · ');
+  return html`<div class="li col dev-transfer halted pad" role="status">
+    <div class="set-line">
+      <div class="li-main"><div class="t">${title}</div></div>
+      <button class="btn btn-sm btn-primary" disabled=${busy} onClick=${resume}><${Icon} name="play" />Reprendre</button>
+    </div>
+  </div>`;
+}
+
 export function DownloadsView() {
   const { data, error, loading, reload } = useApi('/api/downloads?scope=recent');
   if (loading && !data) return html`<${Loader} />`;
@@ -120,6 +140,7 @@ export function DownloadsView() {
         ${choices.length > 0 && html`<${Section} title="À choisir">
           ${choices.map((d) => html`<${Row} key=${d.id} d=${d} reload=${reload} />`)}</${Section}>`}
         ${active.length > 0 && html`<${Section} title="En cours">
+          ${data.paused_until && html`<${Paused} until=${data.paused_until} waiting=${data.active} reload=${reload} />`}
           ${active.map((d) => html`<${Row} key=${d.id} d=${d} reload=${reload} />`)}</${Section}>`}
         ${failed.length > 0 && html`<${Section} title="N’ont pas abouti"
             aside=${html`<span class="more">${failedTotal > failed.length ? `${failed.length} sur ${failedTotal}` : failedTotal}</span>
