@@ -21,7 +21,7 @@ OUT = ROOT / "static" / "icons"
 SRC = OUT / "src"
 
 BG = "#1ED760"     # la couleur du logo, même valeur que --logo dans static/css/melos.css
-INK = "#FFFFFF"    # le signe, blanc : même valeur que --logo-ink dans static/css/melos.css
+INK = "#F2F2F2"    # le signe, blanc cassé (choix d’Aurélien, 16 décembre 2026 au soir) : même valeur que --logo-ink dans static/css/melos.css
                    # (barres noires jusqu’au 16 décembre 2026 : noires sur noir quand iOS ou macOS
                    # assombrissent l’icône, docs/design/icone-sombre/, option A)
 

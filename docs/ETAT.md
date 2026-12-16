@@ -482,7 +482,7 @@ le stockage du site, et le témoin propose de les remettre (I7).
 
 En mode sombre, l’écran d’accueil de l’iPhone et le Dock du Mac assombrissent le fond de l’icône et
 gardent la clarté du signe : les barres noires devenaient noires sur noir. Elles sont blanches
-désormais (`#FFFFFF`, option A choisie par Aurélien), sur la même tuile verte, avec la même géométrie :
+désormais (option A choisie par Aurélien ; d’abord `#FFFFFF`, puis le blanc cassé `#F2F2F2` le même soir, le blanc pur étant jugé trop vif), sur la même tuile verte, avec la même géométrie :
 les icônes servies, les deux copies Apple de la racine, la source SVG, l’icône du Mac et la marque de
 l’interface (barre latérale du Mac, en-tête de l’iPhone). Preuves : rendu de l’icône du Mac par le
 moteur d’icônes du système (`scripts/icon_appearance.sh`), barres sur tuile à 13,8:1 en sombre contre

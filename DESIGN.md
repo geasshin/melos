@@ -55,7 +55,7 @@ encres restent ; elles ne se posent plus en traits, et `tests/test_no_bands.py` 
   2026 ; l’app est personnelle et locale, la ressemblance avec Spotify est assumée). Les barres étaient
   noires jusqu’au 16 décembre 2026 : en mode sombre, iOS et macOS assombrissent le fond de l’icône et
   gardent la clarté du signe, et le noir disparaissait. Aurélien a choisi le blanc (option A de
-  `docs/design/icone-sombre/`) : 13,8:1 en sombre, un blanc doux sur le vert en clair (1,9:1), lu par la
+  `docs/design/icone-sombre/`), puis le même soir un blanc cassé `#F2F2F2`, le blanc pur lui paraissant trop vif : plus de 10:1 en sombre, un blanc doux sur le vert en clair (1,9:1), lu par la
   forme. Une seule source, `scripts/make_icons.py` : `BG` va avec `--logo` et `INK` avec `--logo-ink`
   dans `melos.css`. La marque de l’interface est `Logo` (`ui.js`),
   la tuile en petit. Barre latérale du Mac et en-tête de l’iPhone : la tuile puis le mot Melos ; sur le Mac,
