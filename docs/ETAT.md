@@ -1,6 +1,6 @@
 # État de Melos
 
-Dernière mise à jour : 16 décembre 2026 ; la dernière version publiée est la 0.4.27, et tout ce que ce document marque fait y est, au plus tard. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
+Dernière mise à jour : 16 décembre 2026 ; la dernière version publiée est la 0.5.0, et tout ce que ce document marque fait y est, au plus tard. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
 
 ## Ce qui marche
 
@@ -829,7 +829,7 @@ en tête, l’album aimé en dernier ; **En boucle** rend les 30 titres les plus
 jours (Alpha Wann 8, Kaaris 7, Asinine 6), il ne bouge qu’avec l’écoute ; **Découverte** change chaque
 semaine (20 titres, 70/30). Les quatre mix sont régénérés chaque nuit. Suite complète : 1 533 tests.
 
-## Quand la plateforme refuse (C-52, C-53, 16 décembre 2026, non publié)
+## Quand la plateforme refuse (C-52, C-53, 16 décembre 2026, publié en 0.5.0)
 
 Relevé dans le journal du vrai Melos : le 11 décembre, pendant l’ajout d’environ 900 titres, YouTube a
 répondu « confirm you’re not a bot » de 14 h 22 à 15 h 43, et la file a continué. 781 téléchargements
@@ -859,7 +859,7 @@ catalogue au lieu de le solliciter album après album, désormais protégé par 
 rouge) ; les vérifications sur l’appareil (glisser depuis le Finder, titre gardé écouté écran verrouillé
 qui enchaîne, reprise après un appel) sont inscrites comme faites, sur la confirmation d’Aurélien.
 
-## Un serveur qu’on laisse tourner des mois (16 décembre 2026, non publié)
+## Un serveur qu’on laisse tourner des mois (16 décembre 2026, publié en 0.5.0)
 
 Audit du 16 décembre, avant une 0.5 qu’Aurélien veut laisser tourner sans y toucher : ce qui grossit
 ou casse en silence. Mesuré dans `~/Library/Application Support/Melos` après dix jours, puis corrigé :

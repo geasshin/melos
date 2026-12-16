@@ -442,7 +442,7 @@ abonnement.
 
 ## 9. Ce qui reste, état au 7 décembre 2026 (0.3.15)
 
-**État au 16 décembre 2026, 0.4.27 publiée.** Les tableaux ci-dessous datent du 7 décembre et gardent
+**État au 16 décembre 2026, 0.5.0 publiée.** Les tableaux ci-dessous datent du 7 décembre et gardent
 l’histoire ; plusieurs de leurs lignes ont été marquées faites depuis. Relevé mécanique du 16 décembre
 sur tout le document : hors décisions, plus aucune ligne de chantier ouverte en dehors de celles-ci.
 Ce qui reste vraiment ouvert :
@@ -465,11 +465,11 @@ Ce qui reste vraiment ouvert :
 - **C-51 est corrigé le 16 décembre 2026, publié en 0.4.27** : le mix quotidien tournait sur les mêmes huit
   artistes. Il puise maintenant dans toute la bibliothèque, trois titres au plus par artiste. Preuves
   dans `docs/ETAT.md`, section « Le mix quotidien ».
-- **C-52 et C-53 sont corrigés le 16 décembre 2026, non publiés** : relevés le même jour dans le
+- **C-52 et C-53 sont corrigés le 16 décembre 2026, publiés en 0.5.0** : relevés le même jour dans le
   journal du vrai Melos (781 échecs d’affilée le 11 décembre pendant un refus de YouTube, et 7 vidéos
   réservées aux adultes). La file s’arrête au premier refus, et une vidéo restreinte fait essayer une
   autre version. Preuves dans `docs/ETAT.md`, section « Quand la plateforme refuse ».
-- **Tenue dans la durée, faite le 16 décembre 2026, non publiée** : un audit de ce qui grossit sans
+- **Tenue dans la durée, faite le 16 décembre 2026, publiée en 0.5.0** : un audit de ce qui grossit sans
   limite (2,3 Go de caches en dix jours, dont 1,8 Go de dossiers de mise à jour impossibles à effacer)
   a donné un ménage quotidien et quatre corrections. Preuves dans `docs/ETAT.md`, section « Un serveur
   qu’on laisse tourner des mois ».
