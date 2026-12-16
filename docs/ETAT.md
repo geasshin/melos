@@ -301,9 +301,10 @@ coupé.
 
 L’écran sert maintenant :
 
-- **Tailscale, en HTTPS**, en tête, avec le QR dessus : `https://<machine>.<tailnet>.ts.net`, lue auprès
-  de `tailscale serve`, la seule adresse qui installe l’app et garde la musique. Elle disparaît quand
-  Tailscale est coupé, et l’écran le dit alors.
+- **Tailscale, en HTTPS**, en tête, avec le QR dessus : `https://<machine>.<tailnet>.ts.net` (avec son
+  port quand ce n’est pas 443, voir la section du 16 décembre), lue auprès de `tailscale serve`, la seule
+  adresse qui installe l’app et garde la musique. Elle disparaît quand Tailscale est coupé, et l’écran
+  le dit alors.
 - **Wi-Fi local** : `http://<ip>:<port>`, seulement quand l’accès au Wi-Fi local est ouvert, avec la
   phrase qui dit qu’elle ouvre Melos sans rien garder.
 - **Ce Mac** : `http://127.0.0.1:<port>`.
@@ -312,6 +313,33 @@ Chaque adresse porte une phrase qui dit ce qu’elle permet. Preuves : quatre te
 (l’adresse du tailnet en tête et seule marquée sûre, le Wi-Fi caché quand l’accès local est fermé,
 sans `ifconfig`), rendu lu dans le navigateur à la taille d’un iPhone avec deux adresses (QR sur
 l’adresse HTTPS, aucun débordement, aucune erreur), suite à **1 454 tests**.
+
+## L’adresse HTTPS annoncée est celle que Tailscale publie vraiment (16 décembre 2026)
+
+Le 16 décembre 2026, l’adresse Tailscale principale du Mac
+(`https://macbook-pro-de-aurlien-1.tail9cb260.ts.net`) sert Hermes, sur le port 443 ; Melos a été
+déplacé vers `https://macbook-pro-de-aurlien-1.tail9cb260.ts.net:8443`. Or `_tailscale_https`
+cherchait `127.0.0.1:8642` dans tout le JSON de `tailscale serve status` et rendait toujours
+`https://<nom>` sans port : les Réglages annonçaient donc l’adresse d’Hermes comme « Tailscale, en
+HTTPS », et le QR code y menait.
+
+La fonction lit maintenant le port de la clé `Web` du relais (`<hôte>:<port>`) dont le `Proxy` pointe
+vers `127.0.0.1:<port>` (`_tailscale_published_port`, pure). L’adresse rendue porte le port publié,
+sauf pour 443 où elle reste nue. Le cache garde aussi une adresse par port, et non plus une seule :
+tel quel, dans la même minute, `_tailscale_https(9120)` rendait l’adresse de 8642 et un port non
+publié la dernière adresse mise en cache. Sur la machine le 16 décembre 2026, la sortie réelle de
+`tailscale serve status` donne `_tailscale_https(8642)` =
+`https://macbook-pro-de-aurlien-1.tail9cb260.ts.net:8443`, `_tailscale_https(9120)` =
+`https://macbook-pro-de-aurlien-1.tail9cb260.ts.net` et `None` pour un port non publié.
+
+Preuves : trois tests dans `tests/test_settings.py` (relais sur 443 seul ; deux relais, 443 vers 9120
+et 8443 vers 8642, plus un port non publié ; cache séparé par port), et quatre mutations vues rouges :
+retirer le suffixe du port casse deux tests, écrire toujours le port casse trois tests, ignorer le port
+visé par le Proxy casse cinq tests, revenir à un cache unique casse un test.
+
+Conséquence pour l’iPhone : l’icône installée depuis l’adresse sans port (8 décembre) ouvre désormais
+Hermes. Melos se réinstalle depuis `https://…ts.net:8443` (l’adresse et le QR des Réglages), et sa
+musique gardée est à retransférer, l’origine ayant changé.
 
 ## Écran verrouillé : le titre suivant part avant la fin (10 décembre 2026)
 
@@ -550,7 +578,7 @@ balayage parti du bord gauche de l’écran, que Safari garde pour son propre re
 ## Ce qui ne marche pas, ou n’a pas été vérifié
 
 - **iPhone réel** : la PWA est installée sur l’écran d’accueil depuis l’adresse HTTPS du tailnet, elle s’ouvre sans le Mac, **les commandes de l’écran verrouillé fonctionnent** et **l’app répond en 4G** (constats d’Aurélien, 7 décembre). La reprise après un appel entrant est confirmée par Aurélien le 16 décembre 2026.
-- **Tailscale** : installé et appairé sur le Mac et l’iPhone (vérifié le 7 décembre : `serve status` publie `https://macbook-pro-de-aurlien-1.tail9cb260.ts.net` vers `127.0.0.1:8642`, et `/api/health` répond 200 à travers cette adresse).
+- **Tailscale** : installé et appairé sur le Mac et l’iPhone (vérifié le 7 décembre : `serve status` publiait `https://macbook-pro-de-aurlien-1.tail9cb260.ts.net` vers `127.0.0.1:8642`, et `/api/health` répond 200 à travers cette adresse). **Depuis le 16 décembre 2026**, 443 publie Hermes (`127.0.0.1:9120`) et Melos vit sur `https://macbook-pro-de-aurlien-1.tail9cb260.ts.net:8443`, vers `127.0.0.1:8642` ; les Réglages affichent cette adresse avec son port.
 - **API Spotify** : sans identifiants, seul le chemin page publique et CSV a été exercé. Le chemin API (liste complète, ISRC) est écrit et testé avec un faux serveur, jamais contre le vrai Spotify. Les applications Spotify récentes se voient parfois refuser des endpoints : à vérifier le jour où des identifiants sont enregistrés.
 - **Page publique Spotify** : plafonnée à 100 titres, sans album ni ISRC. Au-delà, il faut un CSV ou des identifiants.
 - **Discographie paginée** : écrite et testée avec un faux client qui reproduit la forme documentée, jamais exercée contre la vraie API.

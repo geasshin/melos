@@ -59,6 +59,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from . import db
 from .http import HttpError
@@ -572,9 +573,9 @@ def _address_label(interface: str, address: ipaddress.IPv4Address) -> str:
 
 # L'adresse HTTPS du tailnet, seule adresse qui permet à l'iPhone de garder de la musique hors ligne.
 # Tailscale la publie lui-même (`tailscale serve`) : on la lit, on ne l'invente pas. Une panne ou une
-# absence de Tailscale rend None, et l'écran le dit. Le résultat est gardé une minute, pour que
-# l'ouverture des réglages ne lance pas deux commandes à chaque fois.
-_TAILSCALE_CACHE: dict[str, Any] = {"at": 0.0, "url": None}
+# absence de Tailscale rend None, et l'écran le dit. Le résultat est gardé une minute, par port
+# publié, pour que l'ouverture des réglages ne lance pas deux commandes à chaque fois.
+_TAILSCALE_CACHE: dict[int, dict[str, Any]] = {}
 TAILSCALE_TTL = 60.0
 
 
@@ -588,22 +589,58 @@ def _tailscale_json(*args: str) -> dict:
         return {}
 
 
+def _tailscale_published_port(serve: dict, port: int) -> int | None:
+    """Port HTTPS publié par `tailscale serve` vers ce port local, ou None.
+
+    Pur : prend le JSON de `serve status` tel que Tailscale l'écrit. Les clés de `Web` portent
+    `<hôte>:<port>` et chaque gestionnaire dit où le relais renvoie (`Proxy`). Le 16 décembre 2026,
+    le port 443 publie Hermes et Melos vit sur 8443 : le port de la clé fait foi, jamais 443 par
+    défaut, sinon les réglages annoncent l'adresse d'une autre application.
+    """
+    web = serve.get("Web") if isinstance(serve, dict) else None
+    if not isinstance(web, dict):
+        return None
+    for key, entry in web.items():
+        handlers = entry.get("Handlers") if isinstance(entry, dict) else None
+        if not isinstance(handlers, dict):
+            continue
+        for handler in handlers.values():
+            if not isinstance(handler, dict):
+                continue
+            try:
+                target = urlsplit(str(handler.get("Proxy") or ""))
+                hostname, target_port = target.hostname, target.port
+            except ValueError:
+                continue
+            if hostname not in ("127.0.0.1", "localhost", "::1") or target_port != port:
+                continue
+            try:
+                return int(str(key).rsplit(":", 1)[1])
+            except (IndexError, ValueError):
+                continue
+    return None
+
+
 def _tailscale_https(port: int) -> str | None:
-    """`https://<machine>.<tailnet>.ts.net` quand Tailscale tourne et publie ce port, sinon None."""
+    """`https://<machine>.<tailnet>.ts.net[:<port>]` quand Tailscale publie ce port, sinon None.
+
+    Le port n'est écrit que s'il diffère de 443 : `https://…:8443` quand 443 sert autre chose,
+    `https://…` quand Melos est publié sur 443.
+    """
     now = time.monotonic()
-    cached = _TAILSCALE_CACHE
-    if cached["url"] is not None and now - float(cached["at"]) < TAILSCALE_TTL:
+    cached = _TAILSCALE_CACHE.get(port)
+    if cached and cached.get("url") is not None and now - float(cached.get("at", 0.0)) < TAILSCALE_TTL:
         return str(cached["url"])
     url: str | None = None
     try:
         name = str(((_tailscale_json("status", "--json").get("Self") or {})).get("DNSName") or "").rstrip(".")
         serve = _tailscale_json("serve", "status", "--json")
-        published = json.dumps(serve) if serve else ""
-        if name and f"127.0.0.1:{port}" in published:
-            url = f"https://{name}"
+        https_port = _tailscale_published_port(serve, port)
+        if name and https_port:
+            url = f"https://{name}" + ("" if https_port == 443 else f":{https_port}")
     except Exception:  # noqa: BLE001 - pas de tailscale, pas d'adresse : ce n'est pas une erreur
         url = None
-    cached.update(at=now, url=url)
+    _TAILSCALE_CACHE[port] = {"at": now, "url": url}
     return url
 
 

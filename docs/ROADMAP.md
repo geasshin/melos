@@ -440,39 +440,29 @@ abonnement.
 
 ---
 
-## 9. Ce qui reste, état au 7 décembre 2026 (0.3.15)
+## 9. Ce qui reste
 
-**État au 16 décembre 2026, 0.5.0 publiée.** Les tableaux ci-dessous datent du 7 décembre et gardent
-l’histoire ; plusieurs de leurs lignes ont été marquées faites depuis. Relevé mécanique du 16 décembre
-sur tout le document : hors décisions, plus aucune ligne de chantier ouverte en dehors de celles-ci.
-Ce qui reste vraiment ouvert :
+**État au 16 décembre 2026 : la 0.5.0 est publiée**, version qu’Aurélien laisse tourner un moment.
+Relevé sur tout le document le même jour : hors décisions, aucun chantier ni correction n’est ouvert.
+Les tableaux qui suivent (§K, §17, A à H) gardent l’histoire du 7 au 16 décembre ; ce n’est pas une
+liste de tâches.
 
-- **D12**, le récap annuel façon Wrapped. Demandé « beaucoup plus loin », pas une priorité.
-- **Les vérifications sur l’appareil sont faites**, confirmées par Aurélien le 16 décembre 2026 (il
-  les avait déjà rapportées plus tôt, et ce paragraphe ne suivait pas) : la place accordée sur l’iPhone
-  (R7, 10 décembre), une installation depuis Réglages › Version (R8, 10 décembre), un m4a glissé depuis
-  le Finder (§K, 10 décembre), un titre gardé sur l’iPhone écouté écran verrouillé qui enchaîne sur le
-  suivant, et la lecture qui reprend après un appel entrant. Reste seulement **la consommation pendant
-  une lecture (P6, §11)**, qui demande le mot de passe administrateur pour `powermetrics` et ne bloque
-  rien.
-- **C-49 est corrigé le 16 décembre 2026, publié en 0.4.27** : un
-  album garde tous ses artistes principaux (schéma 20), REPLICA 2 est reconnu sur la fiche de
-  Huntrill et ses 11 titres comptent pour lui (25 au lieu de 14). Preuves et limites dans
-  `docs/ETAT.md`, section « Un album à plusieurs artistes ».
-- **C-50 est corrigé le 16 décembre 2026, publié en 0.4.27** (option A d’Aurélien) : un titre d’invité ne
-  coupe plus un disque en deux albums, et les quatre doublons de la bibliothèque sont rattachés à la
-  première passe après installation. Preuves dans `docs/ETAT.md`, section « Un disque coupé en deux ».
-- **C-51 est corrigé le 16 décembre 2026, publié en 0.4.27** : le mix quotidien tournait sur les mêmes huit
-  artistes. Il puise maintenant dans toute la bibliothèque, trois titres au plus par artiste. Preuves
-  dans `docs/ETAT.md`, section « Le mix quotidien ».
-- **C-52 et C-53 sont corrigés le 16 décembre 2026, publiés en 0.5.0** : relevés le même jour dans le
-  journal du vrai Melos (781 échecs d’affilée le 11 décembre pendant un refus de YouTube, et 7 vidéos
-  réservées aux adultes). La file s’arrête au premier refus, et une vidéo restreinte fait essayer une
-  autre version. Preuves dans `docs/ETAT.md`, section « Quand la plateforme refuse ».
-- **Tenue dans la durée, faite le 16 décembre 2026, publiée en 0.5.0** : un audit de ce qui grossit sans
-  limite (2,3 Go de caches en dix jours, dont 1,8 Go de dossiers de mise à jour impossibles à effacer)
-  a donné un ménage quotidien et quatre corrections. Preuves dans `docs/ETAT.md`, section « Un serveur
-  qu’on laisse tourner des mois ».
+Ce qui reste, et rien ne presse :
+
+- **D12, le récap annuel façon Wrapped** : pas lancé, sur décision d’Aurélien du 16 décembre. Rien à
+  faire tant qu’il ne le redemande pas.
+- **P6, la consommation pendant une lecture (§11)** : facultatif, demande le mot de passe
+  administrateur pour `powermetrics`.
+
+Fait le 16 décembre, preuves dans `docs/ETAT.md` (une section chacun) : C-49 (un album garde tous ses
+artistes), C-50 (un titre d’invité ne coupe plus un disque en deux) et C-51 (le mix quotidien puise dans
+toute la bibliothèque), publiés en 0.4.27 ; C-52 et C-53 (refus de la plateforme) et la tenue dans la
+durée (ménage quotidien des caches), publiés en 0.5.0. Toutes les vérifications sur l’appareil sont
+faites, confirmées par Aurélien.
+
+**Où chercher les prochains défauts**, puisque la feuille de route est vide : le journal du vrai
+serveur (`~/Library/Application Support/Melos/logs/melos.log`, à grouper par type d’erreur) et la
+taille des dossiers de données. C’est ainsi qu’ont été trouvés C-52 et les 2,3 Go de caches.
 
 ### K. Ce que l’essai du 10 décembre au soir sur l’iPhone a relevé
 
