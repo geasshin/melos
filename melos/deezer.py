@@ -280,11 +280,19 @@ class DeezerClient:
     @staticmethod
     def _album(data: dict) -> dict:
         artist = data.get("artist") if isinstance(data.get("artist"), dict) else {}
+        # Les artistes principaux (rôle « Main ») : un album peut en avoir plusieurs (REPLICA 2,
+        # Hologram Lo’ et Huntrill). Seul /album/{id} les donne ; les listes rendent [].
+        contributors = [
+            {"id": _int_or_none(c.get("id")), "name": c.get("name")}
+            for c in (data.get("contributors") or [])
+            if isinstance(c, dict) and c.get("name") and (c.get("role") or "Main") == "Main"
+        ]
         return {
             "id": _int_or_none(data.get("id")),
             "title": data.get("title"),
             "artist": artist.get("name"),
             "artist_id": _int_or_none(artist.get("id")),
+            "contributors": contributors,
             "release_date": data.get("release_date"),
             "record_type": data.get("record_type"),
             "cover": _cover(data.get("cover_xl"), data.get("cover_big"),

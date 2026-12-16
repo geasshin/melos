@@ -105,8 +105,10 @@ def _selection(conn: sqlite3.Connection, mix_id: int, day: str) -> list[int]:
     if not artist_ids:
         return []
     marks = ",".join("?" for _ in artist_ids)
+    # Les titres d’un album dont l’artiste est un artiste principal comptent pour lui (C-49).
     picked = [int(r[0]) for r in conn.execute(
-        f"SELECT id FROM tracks WHERE liked = 1 AND muted = 0 AND artist_id IN ({marks}) ORDER BY id",
+        f"SELECT id FROM tracks WHERE liked = 1 AND muted = 0 AND id IN "
+        f"(SELECT track_id FROM track_artists WHERE artist_id IN ({marks})) ORDER BY id",
         artist_ids).fetchall()]
     random.Random(f"{day}:{mix_id}").shuffle(picked)
     return list(dict.fromkeys(picked))

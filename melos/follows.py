@@ -498,8 +498,21 @@ def discography(app, artist_id: int) -> dict:
         local = _local_artist(conn, artist_id)
         if local is None:
             raise HttpError(404, "Artiste introuvable.", "artist_not_found")
-        local_albums = {row["title_key"]: int(row["id"]) for row in conn.execute(
-            "SELECT id, title_key FROM albums WHERE artist_id = ?", (artist_id,)).fetchall()}
+        # Les albums de la bibliothèque qui sont à lui : rangés sous son nom, ou dont il est un artiste
+        # principal (C-49). À titre égal, celui qui est rangé sous lui passe devant.
+        local_albums: dict[str, int] = {}
+        for row in conn.execute(
+                "SELECT al.id, al.title_key, al.artist_id FROM albums al WHERE "
+                + models.ALBUM_OF_ARTIST + " ORDER BY (al.artist_id = ?) DESC, al.id",
+                (artist_id, artist_id, artist_id)).fetchall():
+            local_albums.setdefault(row["title_key"], int(row["id"]))
+        # Les albums d’autres artistes qui portent un titre de sa discographie : candidats à vérifier
+        # par la fiche du catalogue, plus bas, hors de toute connexion.
+        others: dict[str, list[dict]] = {}
+        for row in conn.execute(
+                "SELECT al.id, al.title_key, ar.name_key, ar.deezer_id FROM albums al "
+                "JOIN artists ar ON ar.id = al.artist_id WHERE al.artist_id <> ?", (artist_id,)).fetchall():
+            others.setdefault(row["title_key"], []).append(dict(row))
 
     resolved = resolve_deezer_artist(app, artist_id=artist_id)
     if resolved is None:
@@ -513,12 +526,16 @@ def discography(app, artist_id: int) -> dict:
         except Exception:
             albums = []
 
+    matched = _match_by_credits(app, client, albums, local_albums, others)
+
     items = []
     for album in albums:
         title = album.get("title") or ""
         release_date = album.get("release_date") or ""
         key = models.name_key(title)
         album_id = local_albums.get(key) if key else None
+        if album_id is None and album.get("id") is not None:
+            album_id = matched.get(int(album["id"]))
         year = int(release_date[:4]) if len(release_date) >= 4 and release_date[:4].isdigit() else None
         items.append({
             "id": album.get("id"),
@@ -536,3 +553,47 @@ def discography(app, artist_id: int) -> dict:
             "album_id": album_id,
         })
     return {"artist_id": artist_id, "deezer_id": deezer_id, "items": items}
+
+
+# Vérifications par fiche au plus, par discographie : chacune est une requête au catalogue (en cache
+# ensuite). Au-delà, l’album sera reconnu quand la tâche de fond aura lu ses crédits.
+CREDIT_CHECKS = 8
+
+
+def _match_by_credits(app, client, albums: list[dict], local_albums: dict[str, int],
+                      others: dict[str, list[dict]]) -> dict[int, int]:
+    """Les albums de la discographie rangés en bibliothèque sous un autre de leurs artistes.
+
+    REPLICA 2 figure dans la discographie de Huntrill, mais la bibliothèque le range sous Hologram
+    Lo’, l’artiste de ses titres. Un titre égal ne suffit pas (deux artistes peuvent sortir un
+    « Greatest Hits ») : la fiche du catalogue doit nommer l’artiste de l’album local parmi ses
+    artistes principaux. Les crédits lus sont retenus, la visite suivante n’a plus rien à vérifier.
+    Rend {identifiant Deezer de l’album: album local}."""
+    from . import credits
+
+    if client is None:
+        return {}
+    found: dict[int, int] = {}
+    checks = 0
+    for album in albums:
+        key = models.name_key(album.get("title") or "")
+        deezer_album_id = album.get("id")
+        if not key or deezer_album_id is None or key in local_albums or key not in others:
+            continue
+        if checks >= CREDIT_CHECKS:
+            break
+        checks += 1
+        try:
+            data = client.album(int(deezer_album_id))
+        except Exception as exc:  # noqa: BLE001 - un catalogue muet laisse la tuile telle quelle
+            log.info("discography: album %s unreadable: %s", deezer_album_id, exc)
+            continue
+        people = credits.main_artists(data)
+        keys = {p["name_key"] for p in people}
+        ids = {p["deezer_id"] for p in people if p["deezer_id"]}
+        for candidate in others[key]:
+            if candidate["name_key"] in keys or (candidate["deezer_id"] and candidate["deezer_id"] in ids):
+                found[int(deezer_album_id)] = int(candidate["id"])
+                credits.record(app, candidate["id"], data)
+                break
+    return found

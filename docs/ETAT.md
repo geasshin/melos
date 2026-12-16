@@ -1,6 +1,6 @@
 # État de Melos
 
-Dernière mise à jour : 9 décembre 2026 ; la dernière version publiée est la 0.4.11, et tout ce que ce document marque fait y est, au plus tard. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
+Dernière mise à jour : 16 décembre 2026 ; la dernière version publiée est la 0.4.26, et tout ce que ce document marque fait y est, au plus tard, sauf les trois sections du 16 décembre (C-49, C-50, C-51), qui ne sont pas encore publiées. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
 
 ## Ce qui marche
 
@@ -162,7 +162,7 @@ Chaque ligne a sa preuve ; « vérifié par l’orchestrateur » veut dire que l
 | D11 | Les découvertes deviennent le mix « Découverte » (branche `lot/d11`, publiée) | La page « Découvertes » et sa rangée à l’accueil disparaissent ; la sélection de la semaine devient le quatrième mix de la liste, « Découverte », le même toute la semaine et renouvelé le lundi. Sa page montre les titres comme ceux d’un mix ordinaire : toucher écoute, le cœur garde ; « Lire le mix » enchaîne, et une découverte ne se télécharge qu’à l’approche de son tour (deux titres prêts d’avance). Les découvertes du mix quotidien (D9) s’affichent enfin à leur place dans sa liste. Une découverte gardée ou écoutée depuis se reconnaît (`in_library`) et se joue depuis le Mac. Preuves : `tests/test_discovery_mix.py` (8 tests : même ordre lundi, mercredi et dimanche, autre ordre avec la graine d’une autre semaine et autres titres la semaine suivante, pas d’artiste deux fois de suite, aucun créneau sans réseau ni sélection gardée, ajout sans réseau à un jour déjà tiré, découverte gardée reconnue) ; mutations vues rouges, fichier restauré à l’octet : graine sur le jour au lieu de la semaine (le test de la semaine échoue), mix vide accepté, reconnaissance retirée, ajout au jour déjà tiré retiré. Navigateur, serveur d’essai hors ligne : `#/decouvertes` mène à l’accueil, aucun « Découvertes » à l’écran ; « Lire le mix » demande 3 titres, puis un de plus à chaque « Suivant », et rien après avoir lancé un album (avec deux d’avance remplacés par vingt : 12 titres demandés d’un coup) ; dans un mix mêlé, titre, album et durée alignés au pixel sur les titres de la bibliothèque (Mac : 332, 912, 1330 px). Référence de géométrie : aucun écart sur 40 mesures contre D9 sur le même dossier ; 52 captures sans débordement ni erreur JS |
 | D11 | Le mix Découverte accepte un titre entendu sans like (branche `lot/d11b`, publiée en 0.4.6) | Un titre jamais aimé, écouté une à trois fois, d’un artiste d’affinité, ajouté depuis plus de quinze jours et dont le fichier est là, redevient éligible et se joue depuis le Mac ; registre `discoveries:proposed` de douze mois ; sorties des trois dernières années devant ; échelle de popularité 1/4/7 décalée par artiste et par semaine. 1 375 tests, mutations rouges rejouées par l’orchestrateur. **Reste** : la part 70 % artistes inconnus / 30 % artistes aimés, plafond de deux titres chez un inconnu (correctif écrit, lot suivant) |
 | D10 | « Nouveautés » ne disparaît plus quand la bibliothèque ne bouge pas (branche `lot/d10`, publiée) | le mix prend les titres ajoutés depuis 30 jours ou les 30 derniers ajoutés, le plus grand des deux, du plus récent au plus ancien, dès cinq titres en bibliothèque. `tests/test_mixes.py` (quatre tests neufs, cinq tests ajustés qui attendaient l’absence du mix sur une bibliothèque ancienne) ; mutations : fenêtre de 21 jours seule, plus petit des deux ensembles, toutes deux rouges. Bibliothèque fictive : 32 titres importés → 32 ; vieillis de 40 jours → 30 |
-| D9 + D10 | Le mix quotidien et « En boucle » partagent leurs titres (décidé par Aurélien le 9 décembre, non publié) | Le tiers « ce qui tourne » du quotidien est par nature ce qu’« En boucle » tient : la règle qui les séparait est retirée. « Nouveautés » ne prive le quotidien de ses titres que si la bibliothèque a de quoi remplir les deux ; une bibliothèque toute neuve (cas réel : 68 titres de moins de trois semaines) a donc son mix quotidien. `tests/test_daily_mix.py`, dix tests : le quotidien contient des titres d’« En boucle », il reprend tout quand « En boucle » tient toute la bibliothèque, il laisse « Nouveautés » de côté quand il le peut et pas sinon. Mutations rouges : « En boucle » de nouveau exclu, « Nouveautés » jamais exclu, « Nouveautés » toujours exclu |
+| D9 + D10 | Le mix quotidien et « En boucle » partagent leurs titres (décidé par Aurélien le 9 décembre, publié) | Le tiers « ce qui tourne » du quotidien est par nature ce qu’« En boucle » tient : la règle qui les séparait est retirée. « Nouveautés » ne prive le quotidien de ses titres que si la bibliothèque a de quoi remplir les deux ; une bibliothèque toute neuve (cas réel : 68 titres de moins de trois semaines) a donc son mix quotidien. `tests/test_daily_mix.py`, dix tests : le quotidien contient des titres d’« En boucle », il reprend tout quand « En boucle » tient toute la bibliothèque, il laisse « Nouveautés » de côté quand il le peut et pas sinon. Mutations rouges : « En boucle » de nouveau exclu, « Nouveautés » jamais exclu, « Nouveautés » toujours exclu |
 | G8 | La fiche artiste sur Mac remplit sa largeur, et le cœur désigne la Bibliothèque (branche `lot/g8`, publiée en 0.4.4) | Sur Mac, la photo de l’artiste passe de 232 à 272 px (la hauteur de la jaquette d’un mix) ; le nom garde sa taille. L’encart gris « ♥ 4 titres likés › » sous l’en-tête disparaît : les titres likés de l’artiste occupent la droite de l’en-tête (cœur, nombre en grands chiffres posé sur la ligne de base du nom, « titres likés », les trois plus écoutés, leurs pochettes), et tout le bloc ouvre leur liste. À zéro, le bloc reste (cœur vide, « 0 titre liké »), sans lien. Sur iPhone, la fiche ne change pas : le même bloc se pose sous les commandes, centré. Mesure à 1 920 px : l’en-tête occupait 813 × 232 px (51 % de la page), il occupe 1 584 × 272 px (98 %) ; un mix occupe 684 × 269 px. À 1 440 px : 750 × 232 → 1 128 × 272 ; à 1 280 px : 696 × 232 → 968 × 272. Quand la page centrale fait moins de 980 px (fenêtre réduite, panneau de droite ouvert), le bloc passe sous les commandes, à côté de la photo. L’onglet de l’iPhone et l’entrée de la barre latérale « Bibliothèque » portent le cœur (plein quand la Bibliothèque, un album ou un artiste est ouvert), comme les boutons qui y mènent ; l’ancien pictogramme à trois traits est retiré. Preuves : `scripts/qa_flow_artist_header.js` (1 440 et 1 920 px, artiste à 4 titres likés et artiste à zéro, clic jusqu’aux 4 lignes, puis 402 × 874) ; cinq mutations le font échouer : l’ancien encart remis sous l’en-tête, un encart gris sous un autre texte, le bloc rangé sous les commandes, un mauvais nombre, l’ancienne icône dans la barre latérale ; `tests/test_library_heart.py` (3 tests, deux mutations rouges) ; `scripts/qa_flow_mobile_hero.js` repris pour le bloc ; 1 353 tests (3 de plus) ; 58 captures sans débordement ni erreur JavaScript ; géométrie comparée à une capture du commit de départ sur le même dossier de données : seule `/artiste/1` bouge, aux deux tailles (détail dans la feuille de route) ; captures avant et après dans `docs/captures/g8/` |
 | C-46, C-47 | Le mini-lecteur de l’iPhone tient sur une ligne, et le titre du lecteur plein écran ouvre son album (branche `lot/lecteur`, publiée en 0.4.4) | La grille du mini-lecteur avait quatre colonnes pour cinq éléments : le bouton lecture passait sur une deuxième ligne, et toute la barre remontait de 10 px, ce qui coupait le haut de la pochette. Une colonne ajoutée, tout est centré. Dans le lecteur plein écran, toucher le titre ouvre l’album, toucher l’artiste sa fiche, et la feuille se referme ; la cible du titre fait 44 px. Preuve : `scripts/qa_flow_mini_player.js` en WebKit à trois tailles, contrôles vrais, puis faux avec la grille d’origine et avec le titre en texte simple |
 | C2 | Un dossier lâché sur la fenêtre du Mac s’importe (branche `lot/glisser`, publiée en 0.4.5) | La coque accepte le dépôt avant WebKit, lit les chemins locaux du presse-papiers et les passe à la page, qui mène à la bibliothèque et ouvre la feuille d’import : même progression, mêmes erreurs. Une adresse distante ou un dépôt vide se refuse. Preuves : banc natif `MELOS_DROP_TEST` sur un port d’essai et des données jetables (application construite, import allé au bout, huit albums), parcours `scripts/qa_flow_drop.js` (refus, démarrage, route, travail fini, 32 titres) avec deux mutations rouges, 58 captures sans défaut. **Non vérifié** : le vrai glisser depuis le Finder sur l’application installée |
@@ -201,7 +201,7 @@ fichier importé, réimport, réserves des mix, repli du quotidien, et le retrai
 sans débordement ni erreur JavaScript ; parcours dans le navigateur : retirer, retrouver dans la
 Corbeille, récupérer, vérifier le retour dans la bibliothèque.
 
-## Les textes et la recherche de catalogue (10 décembre 2026, sur `main`, non publié)
+## Les textes et la recherche de catalogue (10 décembre 2026, publié)
 
 - **L’état vide du Radar** dit le geste réel, « Aime un artiste depuis sa page. », la même phrase que
   `#/radar` : il parlait encore de « suivre », un bouton qui n’existe plus depuis le 9 décembre. Le
@@ -219,7 +219,7 @@ envois qui portent littéralement ce nom, pas zéro.
 
 Preuves : test du plancher et test de l’album, deux mutations vues rouges, suite à **1 447 tests**.
 
-## Cinq défauts de l’audit côté client (10 décembre 2026, sur `main`, non publié)
+## Cinq défauts de l’audit côté client (10 décembre 2026, publié)
 
 - **Le masquage quitte le cœur.** Un titre masqué porte un œil barré, dans sa ligne, dans le menu et sur
   la page de son album. Le cœur ne dit plus que l’appartenance à la bibliothèque.
@@ -238,7 +238,7 @@ masqué, Lire puis Pause puis Lire, file vidée après suppression de l’album,
 bandeau seul serveur coupé) ; 58 captures sans débordement ni erreur JavaScript ; suite à
 **1 447 tests**.
 
-## Une seule grammaire de liste de titres (10 décembre 2026, sur `main`, non publié)
+## Une seule grammaire de liste de titres (10 décembre 2026, publié)
 
 La ligne d’album est devenue `AlbumRow` dans `ui.js`, et **trois écrans la partagent** : la page d’un
 album, la fiche catalogue d’un album qu’on ne possède pas (`#/disque`), et l’album ouvert dans le
@@ -335,7 +335,7 @@ Sur l’écran verrouillé, les boutons de saut de ±10 s sont ceux d’iOS, pas
 précédent, suivant, lecture, pause et arrêt, et iOS n’affiche que lecture, pause et les sauts. Précédent
 et suivant n’existent pas pour une application web, quelle que soit la PWA.
 
-## Un avis de version dans la barre latérale (commité le 10 décembre, pas encore publié)
+## Un avis de version dans la barre latérale (10 décembre 2026, publié)
 
 Le contrôle des mises à jour existait, mais rien ne le disait hors de Réglages › Version. La barre
 latérale porte maintenant, au-dessus de Téléchargements, un avis d’une ligne quand une version est
@@ -557,7 +557,7 @@ balayage parti du bord gauche de l’écran, que Safari garde pour son propre re
 - **Hors ligne sur iPhone** : un service worker exige localhost ou HTTPS. L’installation se fait donc par l’adresse HTTPS du tailnet, et non par l’IP locale ; en HTTP, la PWA joue mais ne s’ouvre pas hors ligne, et rien ne se garde sur le téléphone.
 - **Hors ligne sur l’iPhone, confirmé sur l’appareil le 10 décembre 2026** : mode avion, un album gardé écouté en entier, et la place réellement accordée lue dans Réglages › Sur cet iPhone (50 Mo pour un album, effacé derrière). Reste non observée la lecture écran verrouillé d’un titre venu du stockage du téléphone, avec l’enchaînement au suivant. Limites connues, sans essai sur l’appareil : iOS suspend une app en arrière-plan, un transfert attend donc que Melos revienne au premier plan ; `navigator.storage.persist()` a répondu `false` en Chromium ; deux iPhone partageraient le même témoin sur le Mac.
 - **À vérifier sur l’iPhone, lot menus (D7)** : les trois arrêts d’un transfert sont prouvés dans Chromium et WebKit au format iPhone (Mac arrêté, flux muet, titre manquant), et la suspension est simulée (`visibilitychange` avec `visibilityState` forcé et un flux que le relais tait). Une vraie mise en arrière-plan par iOS, avec la coupure de socket qu’elle suppose, n’a pas été observée sur l’appareil.
-- **Mix « Découverte », jamais exercé contre le vrai catalogue** (D11) : la sélection et le mix sont prouvés sur un faux catalogue (tests) et sur une sélection fabriquée (serveur d’essai hors ligne). Un vrai téléchargement déclenché par la lecture du mix n’a pas été fait : l’enchaînement est prouvé avec des découvertes que la bibliothèque possédait déjà, et le téléchargement lui-même passe par le geste existant de la recherche. Une découverte que le Mac n’arrive pas à télécharger est sautée, et la suivante prend sa place.
+- **Mix « Découverte », sélection vue contre le vrai catalogue le 16 décembre 2026** (D11) : sur le vrai Melos (0.4.26, 1 002 titres), le mix compte 20 titres, 16 de huit artistes absents de la bibliothèque (deux chacun) et 4 d’artistes connus, soit la part 70/30 prévue. Restait prouvé seulement sur un faux catalogue (tests) et sur une sélection fabriquée. Un vrai téléchargement déclenché par la lecture du mix n’a pas été fait : l’enchaînement est prouvé avec des découvertes que la bibliothèque possédait déjà, et le téléchargement lui-même passe par le geste existant de la recherche. Une découverte que le Mac n’arrive pas à télécharger est sautée, et la suivante prend sa place.
 - **Dépendance à YouTube** : un changement côté YouTube peut casser les téléchargements jusqu’à la mise à jour de yt-dlp (bouton dans les réglages, vérification automatique chaque semaine).
 - **Signature** : ad hoc, sans notarisation. macOS demande une confirmation au premier lancement (clic droit › Ouvrir). App arm64 seulement, macOS 13 ou plus.
 
@@ -718,3 +718,106 @@ nouvelle version installée demande une relance de Melos, et l’écran le dit. 
 jour (2026.12.06, vérifié à 13 h 48) et aucune relance n’était nécessaire. En revanche, il ne débloque
 pas un blocage anti-robot : c’est le catalogue qui refuse, pour quelques minutes, quand les
 téléchargements s’enchaînent par centaines.
+
+## Un album à plusieurs artistes (C-49, 16 décembre 2026, non publié)
+
+Relevé par Aurélien le 15 décembre : sur la fiche de Huntrill, « REPLICA 2 » n’avait ni cœur ni
+mention « dans ta bibliothèque », alors que l’album y est, aimé, avec ses 11 titres. Le catalogue
+donne à l’album deux artistes principaux, Hologram Lo’ (le réalisateur) et Huntrill, mais tous ses
+titres sont crédités Hologram Lo’ : la bibliothèque rangeait donc l’album sous Hologram Lo’ seul, et
+Huntrill perdait aussi ces 11 titres dans la recherche, le filtre par artiste et le compteur de sa
+fiche (14 au lieu de 25).
+
+- **Les artistes principaux d’un album sont gardés** (schéma 20) : table `album_credits`, par nom
+  normalisé et identifiant Deezer, sans créer de fiche d’artiste ; la vue `track_artists` en tire
+  les titres de chaque artiste. Les deux fiches restent distinctes, rien n’est fusionné ni déplacé,
+  comme Aurélien l’a précisé.
+- **Ce qui les lit** : le filtre par artiste de la bibliothèque et le compteur de la fiche, la
+  recherche (plein texte et page Recherche), la fiche artiste (titres, albums), Bibliothèque ›
+  Artistes, les mix d’artistes.
+- **La discographie reconnaît l’album** rangé sous un autre de ses artistes : cœur plein, « dans ta
+  bibliothèque », le clic mène à `/album/<id>`. Un titre égal ne suffit jamais : la fiche du
+  catalogue doit nommer l’artiste de l’album local.
+- **La fiche catalogue d’un album mène à l’artiste de l’album** (nom de l’en-tête et « Aller à
+  l’artiste »), plus à celui d’où l’on vient.
+- **« Tout est déjà dans ta bibliothèque »** relit maintenant la bibliothèque, au lieu de laisser le
+  cœur vide.
+- **D’où viennent les crédits** : la page d’un album, la fiche catalogue d’un album présent, la
+  discographie, et une tâche de fond qui lit cinq albums par minute jusqu’à avoir tout vu
+  (`albums.credits_checked_at`).
+
+Preuves. `tests/test_album_credits.py`, 14 tests (noms fictifs, dépôt public), suite complète à
+1 524 tests verts. Mutations vues rouges puis restaurées à l’octet : le filtre par artiste remis sur
+le seul artiste des titres, la vérification de la fiche retirée de la discographie (un album d’un
+autre artiste au même titre est alors reconnu), les déclencheurs de l’index non recréés à la
+migration (une base d’avant n’indexe jamais un crédit), le crédit retiré de la page Recherche.
+Mesuré sur une copie de la vraie base, jamais sur l’originale : avant, 14 titres pour Huntrill au
+filtre, à la recherche et sur la fiche ; après la seule visite de sa discographie, 25 partout, et
+REPLICA 2 reconnu (album 55). La tâche de fond a lu les 199 autres albums en 97 s et trouvé leur
+fiche pour 194 ; 15 albums ont plusieurs artistes principaux (dont « Bitume Caviar », « Air Max »,
+« Soleil d’hiver »). Rendu vérifié dans WebKit à 1 440 px sur cette copie (chemins audio
+neutralisés, serveur sans tâches de fond) : tuile avec cœur plein et « dans ta bibliothèque », lien
+vers `#/album/55`, compteur « 25 titres likés », bibliothèque filtrée à 25 lignes, fiche catalogue
+qui mène à Hologram Lo’, aucune erreur JavaScript. Temps mesurés sur cette copie : Bibliothèque ›
+Artistes 4,8 ms, filtre par artiste 0,9 ms.
+
+Limites. Un album en double (même disque rangé deux fois) n’est pas l’affaire des crédits : c’est
+C-50, section suivante. La fusion de deux artistes
+ne déplace pas les crédits qui portaient le nom de l’artiste absorbé (ils restent reliés par
+l’identifiant Deezer quand l’artiste gardé en a un). La suite `qa_capture.js` n’a pas été rejouée :
+le changement d’interface tient en un lien et un rafraîchissement, vérifiés sur les deux pages.
+
+## Un disque coupé en deux (C-50, 16 décembre 2026, non publié)
+
+Relevé en mesurant C-49 : quatre disques de la vraie bibliothèque existaient en double, chacun sous
+un artiste différent, parce qu’un titre entre dans l’album de son propre artiste. « Erzulie
+(Interlude) », crédité Pee Magnum, téléchargé avec l’album de Luidji, avait ouvert un second
+« Tristesse Business : Saison 1 » sous Pee Magnum, et la page de l’album de Luidji l’affichait
+absent. Même cas pour « Bitume Caviar (vol.1) », « Du pain et des jeux » et « R.I.P.R.O Volume 1 ».
+Aurélien a choisi l’option A le 16 décembre : corriger pour l’avenir et réparer l’existant.
+
+- **La règle** (`melos/album_merge.py`) : l’album principal est celui dont l’artiste est l’artiste
+  de la fiche du catalogue (ou son seul artiste principal présent) ; un album d’invité ne le rejoint
+  que si chacun de ses titres figure dans la tracklist de la fiche, par ISRC ou titre. Sans fiche,
+  sans propriétaire clair ou avec un seul titre étranger au disque, rien ne bouge. Seul
+  `tracks.album_id` change : le fichier reste où il est, le titre garde son artiste (la fiche de
+  l’invité le montre toujours), l’album principal hérite du like, l’album vidé disparaît.
+- **Quand** : après chaque téléchargement rangé dans un album dont le titre existe deux fois (aucun
+  appel au catalogue sinon), et une fois par jour pour l’existant. Les quatre doublons de la vraie
+  bibliothèque seront donc rattachés à la première passe qui suit l’installation.
+
+Preuves. `tests/test_album_merge.py`, 6 tests (noms fictifs) : rattachement, deux albums au même
+titre qui ne se touchent pas, propriétaire qui reste l’artiste du disque même quand l’invité arrive
+le premier, aucun propriétaire présent, catalogue muet, déclenchement après un téléchargement sans
+appel inutile. Mutations vues rouges puis restaurées : un titre accepté sans être dans la tracklist,
+le propriétaire choisi par nombre de titres. Sur une copie de la vraie base : 4 albums rattachés,
+4 titres déplacés, chemins des 1 002 titres identiques avant et après, `integrity_check` « ok »,
+aucune clé étrangère cassée, seconde passe sans rien à faire.
+
+## Le mix quotidien (C-51, 16 décembre 2026, non publié)
+
+Aurélien trouvait le mix quotidien « quasiment le même à chaque fois ». Mesuré sur une copie de la
+vraie base (955 titres aimés, 75 artistes, 860 titres jamais écoutés), en tirant les mix de quatorze
+jours d’affilée :
+
+- **Les titres changeaient bien** : 3 à 7 titres sur 30 en commun avec la veille, le mix est
+  renouvelé chaque nuit (lignes du 16 décembre écrites à 00 h 00).
+- **Les artistes, non** : 7 à 9 artistes par jour, 11 en quatorze jours, et H JeuneCrack prenait 8 à
+  11 titres sur 30. La part « discographies peu parcourues » n’admettait qu’un artiste dont un titre
+  avait déjà été écouté : 65 artistes sur 75 n’y entraient jamais. La part « délaissés depuis deux
+  mois » est vide sur une bibliothèque de dix jours, et ses huit places retombaient sur les mêmes
+  réserves. Ce n’était donc pas seulement le manque d’écoutes.
+
+Correction : tout artiste de la bibliothèque entre dans la part d’exploration (la bibliothèque, ce
+sont les titres aimés), et trois titres au plus par artiste, plafond qui monte d’un cran à la fois
+quand la bibliothèque compte trop peu d’artistes. Après : 15 à 19 artistes par jour, 56 en quatorze
+jours, 1 à 5 titres en commun avec la veille ; le mix du 16 décembre prend 10 titres sur 30 dans ce
+qui tourne (le tiers prévu par D9) et s’ouvre toujours sur deux titres familiers. Preuves : `tests/test_daily_mix_breadth.py`, 3 tests ;
+mutations vues rouges : l’ancienne règle d’exploration, le plafond retiré, le plafond qui saute d’un
+coup au lieu de monter. La suite des mix existante passe sans retouche.
+
+Les autres mix, vérifiés le même jour sur le vrai Melos : **Nouveautés** rend les 30 derniers titres
+aimés dans l’ordre du like (décision du 10 décembre), soit aujourd’hui 15 titres de Médine d’affilée
+en tête, l’album aimé en dernier ; **En boucle** rend les 30 titres les plus écoutés sur quatorze
+jours (Alpha Wann 8, Kaaris 7, Asinine 6), il ne bouge qu’avec l’écoute ; **Découverte** change chaque
+semaine (20 titres, 70/30). Les quatre mix sont régénérés chaque nuit. Suite complète : 1 533 tests.

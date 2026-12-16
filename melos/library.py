@@ -96,7 +96,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from . import audio, availability, covers, models, tags, trash
+from . import audio, availability, covers, credits, models, tags, trash
 from .db import now_iso
 from .http import HttpError
 from .playlists import playlist_json
@@ -999,7 +999,7 @@ def _fts_ids(conn, expression: str, limit: int | None = None, offset: int = 0,
     where = "tracks_fts MATCH ? AND t.liked = 1"
     params: list[Any] = [expression]
     if artist_id is not None:
-        where += " AND t.artist_id = ?"
+        where += " AND " + models.TRACK_OF_ARTIST
         params.append(int(artist_id))
     sql = ("SELECT tracks_fts.rowid AS id FROM tracks_fts "
            "JOIN tracks t ON t.id = tracks_fts.rowid "
@@ -1016,7 +1016,7 @@ def _fts_total(conn, expression: str, artist_id: int | None = None) -> int:
            "WHERE tracks_fts MATCH ? AND t.liked = 1")
     params: list[Any] = [expression]
     if artist_id is not None:
-        sql += " AND t.artist_id = ?"
+        sql += " AND " + models.TRACK_OF_ARTIST
         params.append(int(artist_id))
     return int(conn.execute(sql, params).fetchone()[0])
 
@@ -1056,7 +1056,8 @@ def list_tracks(app, sort: str = "title", order: str | None = None, q: str | Non
         params += [like, like, like]
     if artist_id is not None:
         # Un artiste inconnu n'est pas une erreur : le filtre ne rend simplement aucun titre.
-        filters.append("t.artist_id = ?")
+        # Les titres d'un album dont il est un artiste principal comptent pour lui (C-49).
+        filters.append(models.TRACK_OF_ARTIST)
         params.append(int(artist_id))
     where = " AND ".join(filters)
     orders = {
@@ -1176,6 +1177,9 @@ def album_tracklist(app, album_id: int) -> dict[str, Any]:
         except Exception as exc:  # une panne Deezer laisse la page de la bibliothèque intacte
             log.info("deezer album failed for album %s: %s", album_id, exc)
             data = None
+    if data:
+        # La fiche lue donne aussi les artistes principaux de l’album (C-49).
+        credits.record(app, int(album_id), data)
 
     rows: list[dict[str, Any]] = []
     seen: set[int] = set()
@@ -1350,13 +1354,13 @@ def artist_detail(app, artist_id: int) -> dict:
             raise HttpError(404, "Artiste introuvable.", "artist_not_found")
         track_count = int(row["track_count"] or 0)
         top_tracks = models.query_tracks(
-            conn, "t.artist_id = ? AND t.removed_at IS NULL", [artist_id],
+            conn, models.TRACK_OF_ARTIST + " AND t.removed_at IS NULL", [artist_id],
             "t.play_count DESC, t.liked DESC, t.added_at DESC, t.id DESC", limit=10,
             music_dir=app.music_dir())
         album_rows = conn.execute(
-            models.ALBUM_SELECT + " WHERE al.artist_id = ? GROUP BY al.id "
+            models.ALBUM_SELECT + " WHERE " + models.ALBUM_OF_ARTIST + " GROUP BY al.id "
             "ORDER BY (al.year IS NULL) ASC, al.year DESC, al.title_key ASC",
-            (artist_id,)).fetchall()
+            (artist_id, artist_id)).fetchall()
         singles = models.query_tracks(
             conn, "t.artist_id = ? AND t.album_id IS NULL AND t.removed_at IS NULL", [artist_id],
             "t.added_at DESC, t.id DESC", music_dir=app.music_dir())
@@ -1567,17 +1571,23 @@ def local_search(app, q: str | None) -> dict:
     with app.db() as conn:
         _register_keys(conn)
         # Params follow the SQL text order: where clause first, then ORDER BY (LIMIT/OFFSET are appended).
+        # Un artiste principal d'un album compte comme son artiste (C-49) : « Huntrill » trouve les
+        # titres de REPLICA 2, rangé sous Hologram Lo’.
+        credited = "SELECT album_id FROM album_credits WHERE name_key LIKE ?"
         tracks = models.query_tracks(
             conn,
-            "t.liked = 1 AND (melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ?)",
-            [like, like, like, prefix, prefix],
-            "CASE WHEN melos_key(t.title) LIKE ? THEN 0 WHEN ar.name_key LIKE ? THEN 1 ELSE 2 END ASC, "
+            "t.liked = 1 AND (melos_key(t.title) LIKE ? OR ar.name_key LIKE ? OR COALESCE(al.title_key, '') LIKE ? "
+            f"OR t.album_id IN ({credited}))",
+            [like, like, like, like, prefix, prefix, prefix],
+            "CASE WHEN melos_key(t.title) LIKE ? THEN 0 WHEN ar.name_key LIKE ? THEN 1 "
+            f"WHEN t.album_id IN ({credited}) THEN 1 ELSE 2 END ASC, "
             "melos_key(t.title) ASC, t.id ASC",
             limit=20, music_dir=app.music_dir())
         album_rows = conn.execute(
-            models.ALBUM_SELECT + " WHERE al.liked = 1 AND (al.title_key LIKE ? OR ar.name_key LIKE ?) GROUP BY al.id "
+            models.ALBUM_SELECT + " WHERE al.liked = 1 AND (al.title_key LIKE ? OR ar.name_key LIKE ? "
+            f"OR al.id IN ({credited})) GROUP BY al.id "
             "ORDER BY CASE WHEN al.title_key LIKE ? THEN 0 ELSE 1 END ASC, al.title_key ASC LIMIT 8",
-            [like, like, prefix]).fetchall()
+            [like, like, like, prefix]).fetchall()
         artist_rows = conn.execute(
             models.ARTIST_SELECT_LIBRARY + " WHERE ar.name_key LIKE ? GROUP BY ar.id "
             f"HAVING {models.LIBRARY_ARTIST_HAVING} ORDER BY CASE WHEN ar.name_key LIKE ? THEN 0 ELSE 1 END ASC, ar.name_key ASC LIMIT 8",

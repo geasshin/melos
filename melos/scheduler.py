@@ -209,6 +209,7 @@ class Scheduler(threading.Thread):
         for name, fn in (("mixes", self._mixes), ("discoveries", self._discoveries),
                          ("radar", self._radar), ("retention", self._retention),
                          ("covers", self._covers), ("loudness", self._loudness),
+                         ("credits", self._credits), ("album_merge", self._album_merge),
                          ("lyrics", self._lyrics), ("auto_backup", self._auto_backup),
                          ("ytdlp", self._ytdlp), ("update_check", self._update_check)):
             try:
@@ -293,6 +294,25 @@ class Scheduler(threading.Thread):
         """
         from . import loudness
         loudness.measure_pending(self.app)
+
+    def _credits(self) -> None:
+        """Artistes principaux des albums jamais lus au catalogue : quelques-uns par réveil (C-49)."""
+        if not self.app.config.network:
+            return
+        from . import credits
+        credits.sweep(self.app)
+
+    def _album_merge(self) -> None:
+        """Une fois par jour : les titres d’invité rangés dans un second album rejoignent leur disque
+        (C-50). Le téléchargeur le fait déjà titre par titre ; cette passe répare l’existant."""
+        if not self.app.config.network:
+            return
+        day = local_day()
+        if self._get("sched:album_merge_day") == day:
+            return
+        from . import album_merge
+        album_merge.merge_split(self.app)
+        self._set("sched:album_merge_day", day)
 
     def _auto_backup(self) -> None:
         """Weekly archive: one a week, five kept (see run_auto_backup)."""

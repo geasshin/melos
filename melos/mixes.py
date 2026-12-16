@@ -108,6 +108,9 @@ NEGLECTED_MIN_PLAYS = 3
 STARTED_MAX_PLAYS = 2
 FAMILIAR_MIN_PLAYS = 3
 EXPLORED_MAX_SHARE = 0.5
+# Trois titres au plus par artiste dans le mix quotidien, tant que la bibliothèque le permet (C-51,
+# 16 décembre 2026) : sans plafond, l’artiste le plus écouté prenait un tiers du mix tous les jours.
+DAILY_ARTIST_MAX = 3
 LIBRARY_POOLS = ("rotation", "neglected", "explore")
 # Les créneaux d'avant D9 (« Mix quotidien 2 » et 3, « Redécouvertes ») : un jour qui en porte encore
 # un a été tiré par l'ancien code, on le refait plutôt que de garder trois mix jusqu'à minuit.
@@ -373,9 +376,10 @@ def _daily_pools(snap: dict, excluded: set[int]) -> dict[str, list[dict]]:
     recent_plays = snap["recent_plays"]
     tracks = snap["tracks"]
 
-    # Un artiste aimé : un de ses titres aimés a déjà été écouté. Le like seul ne suffit pas, puisqu'un
-    # titre qui entre dans la bibliothèque est aimé d'office.
-    liked_artists = {t["artist_id"] for t in tracks if t.get("liked") and (t.get("play_count") or 0) > 0}
+    # « Discographies d’artistes aimés peu parcourues » (D9) : tout artiste de la bibliothèque compte,
+    # puisque la bibliothèque, ce sont les titres aimés (C-51, 16 décembre 2026). La règle d’avant
+    # exigeait qu’un de ses titres ait déjà été écouté : sur la vraie bibliothèque, 65 artistes sur 75
+    # et 860 titres sur 955 n’entraient jamais dans le mix, qui tournait sur les mêmes huit artistes.
     owned: dict[int, int] = {}
     played: dict[int, int] = {}
     for t in tracks:
@@ -398,8 +402,7 @@ def _daily_pools(snap: dict, excluded: set[int]) -> dict[str, list[dict]]:
             pools["neglected"].append(t)
         elif 1 <= plays <= STARTED_MAX_PLAYS:
             pools["explore"].append(t)
-        elif (plays == 0 and t["artist_id"] in liked_artists
-              and played.get(t["artist_id"], 0) / owned[t["artist_id"]] < EXPLORED_MAX_SHARE):
+        elif plays == 0 and played.get(t["artist_id"], 0) / owned[t["artist_id"]] < EXPLORED_MAX_SHARE:
             pools["explore"].append(t)
     return pools
 
@@ -469,23 +472,38 @@ def _daily_tracks(snap: dict, excluded: set[int], catalog_pool: list[dict] | Non
 
     picked: list[dict] = []
     taken: set[int] = set()
-    for name in LIBRARY_POOLS:
-        for track in _weighted_sample(pools[name], quotas[name], weights[name], rng):
+    per_artist: dict = {}
+
+    def take(pool: list[dict], count: int, weight, cap: int | None) -> None:
+        for track in _weighted_sample(pool, len(pool), weight, rng):
+            if count <= 0:
+                return
+            if track["id"] in taken:
+                continue
+            if cap is not None and per_artist.get(track["artist_id"], 0) >= cap:
+                continue
             picked.append(track)
             taken.add(track["id"])
+            per_artist[track["artist_id"]] = per_artist.get(track["artist_id"], 0) + 1
+            count -= 1
+
+    for name in LIBRARY_POOLS:
+        take(pools[name], quotas[name], weights[name], DAILY_ARTIST_MAX)
 
     # Échelle de repli : ce que les autres réserves n'ont pas pris, puis les meilleurs titres libres.
     leftovers = [t for name in LIBRARY_POOLS for t in pools[name] if t["id"] not in taken]
-    for track in _weighted_sample(leftovers, library_target - len(picked), best, rng):
-        picked.append(track)
-        taken.add(track["id"])
+    take(leftovers, library_target - len(picked), best, DAILY_ARTIST_MAX)
     # L'échelle de repli ne puise que dans les titres aimés, comme les réserves : sans ce filtre,
     # une écoute de passage écoutée hier entrait dans le mix par la porte de derrière.
     rest = [t for t in snap["tracks"]
             if t.get("liked") and t["id"] not in taken and t["id"] not in excluded]
-    for track in _weighted_sample(rest, library_target - len(picked), best, rng):
-        picked.append(track)
-        taken.add(track["id"])
+    take(rest, library_target - len(picked), best, DAILY_ARTIST_MAX)
+    # Une bibliothèque de deux ou trois artistes ne remplirait pas le mix sous le plafond : il monte
+    # d’un cran à la fois, en dernier recours, pour que le mix reste plein et réparti entre eux.
+    cap = DAILY_ARTIST_MAX
+    while len(picked) < library_target and cap < library_target:
+        cap += 1
+        take(rest, library_target - len(picked), best, cap)
 
     if len(picked) < DAILY_MIN_LIBRARY:
         return []

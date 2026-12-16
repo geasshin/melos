@@ -44,7 +44,8 @@ export async function likeAlbum({ deezerId, libraryAlbumId = null, liked = false
     if (missing > 0 && deezerId) {
       const res = await api.post('/api/albums/download', { deezer_album_id: deezerId });
       window.dispatchEvent(new Event('melos:downloads'));
-      if (!libraryAlbumId && !res.queued && !res.already_queued) { toast('Tout est déjà dans ta bibliothèque'); return true; }
+      // Tout était déjà là : le serveur vient d’aimer l’album existant, les écrans doivent le relire.
+      if (!libraryAlbumId && !res.queued && !res.already_queued) { bumpLibrary(); toast('Tout est déjà dans ta bibliothèque'); return true; }
     }
     bumpLibrary();
     toast('Album ajouté à ta bibliothèque');
@@ -286,6 +287,9 @@ export function DeezerAlbumView({ params, query }) {
     return html`<${ErrorNotice} error=${state.error} retry=${state.reload} />`;
   }
   const { album } = state.data;
+  // L’artiste de l’album, s’il a une fiche ; sinon celui d’où l’on vient (C-49 : REPLICA 2 ouvert depuis
+  // la fiche de Huntrill mène à Hologram Lo’, l’artiste de l’album).
+  const albumArtistId = album.local_artist_id || artistId;
   const rows = state.rows;
   const owned = rows.filter((r) => r.own);
   const context = state.libraryAlbumId ? { type: 'album', id: state.libraryAlbumId, name: album.title } : null;
@@ -347,7 +351,7 @@ export function DeezerAlbumView({ params, query }) {
   // tracklist) ; « Ouvrir l’album » passe dans le ⋯, le compteur d’attente disparaît.
   const facts = albumFacts(year, rows.length, total);
   const menuItems = [
-    ...(artistId ? [{ group: 'go', icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + artistId) }] : []),
+    ...(albumArtistId ? [{ group: 'go', icon: 'user', label: 'Aller à l’artiste', onClick: () => navigate('/artiste/' + albumArtistId) }] : []),
     ...(state.libraryAlbumId ? [{ group: 'go', icon: 'disc', label: 'Ouvrir l’album', onClick: () => navigate('/album/' + state.libraryAlbumId) }] : []),
   ];
   return html`
@@ -358,7 +362,7 @@ export function DeezerAlbumView({ params, query }) {
       </div>
       <div class="info">
         <h1>${album.title}</h1>
-        <div class="meta">${artistId ? html`<a href=${link('/artiste/' + artistId)}>${album.artist}</a>` : html`<b class="dz-artist">${album.artist}</b>`}<span class="hide-mobile">${year ? ' · ' + year : ''}
+        <div class="meta">${albumArtistId ? html`<a href=${link('/artiste/' + albumArtistId)}>${album.artist}</a>` : html`<b class="dz-artist">${album.artist}</b>`}<span class="hide-mobile">${year ? ' · ' + year : ''}
           · ${plural(rows.length, 'titre', 'titres')}${total ? ' · ' + fmtTotal(total) : ''}${state.present ? ` · ${state.present} dans ta bibliothèque` : ''}</span></div>
         <div class="actions">
           <${PlayButton} playing=${isThis && ctx.playing} label=${isThis && ctx.playing ? 'Pause' : 'Lire l’album'} onClick=${listen} />

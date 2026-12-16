@@ -437,11 +437,15 @@ GET  /api/library/verify?limit=100   → {checked, errors, mismatches: [{track_i
 ```
 
 ```
-GET  /api/deezer/albums/<deezer_id>   → {album: Album Deezer + {in_library: bool, library_album_id},
+GET  /api/deezer/albums/<deezer_id>   → {album: Album Deezer + {in_library: bool, library_album_id, liked,
+                                                local_artist_id},
                                          tracks: [Track Deezer + in_library: track_id|null], missing}
                                          présence reconnue comme au téléchargement d’album (ISRC, puis
                                          titre et artiste normalisés) ; pistes dans l’ordre de Deezer,
-                                         numérotées d’après lui quand il ne donne pas de position
+                                         numérotées d’après lui quand il ne donne pas de position ;
+                                         `album.contributors` [{id, name}] liste ses artistes principaux,
+                                         `local_artist_id` la fiche locale de son artiste (ou null), et
+                                         l’album de la bibliothèque retient ces crédits (schéma 20)
 POST /api/albums/download             {deezer_album_id} → {playlist_id, queued, already_in_library,
                                          already_queued, download_ids}
 POST /api/downloads/batch             même réponse
@@ -590,6 +594,25 @@ vu par deux chemins ne crée qu’une ligne et compte comme déjà présent.
 La discographie (`/api/artists/<id>/discography`) n’est plus arrêtée à 100 albums : le client Deezer
 lit les pages suivantes (`next`) jusqu’à épuisement, avec un plafond de sécurité de 1000 albums ou
 10 pages. La forme de `items` ne change pas, et le cache existant s’applique page par page.
+
+**Les artistes principaux d’un album (schéma 20, C-49, 16 décembre 2026).** Un album n’a qu’un
+artiste en base, celui de ses titres ; `album_credits` garde tous ses artistes principaux selon le
+catalogue (nom normalisé et identifiant Deezer), et la vue `track_artists` en tire les titres de
+chaque artiste local. Ce qui la lit : `artist=` de `/api/tracks` (et son total), la recherche
+plein texte (`q=`, le nom d’un artiste principal est indexé avec l’artiste du titre),
+`/api/search/local`, la fiche `/api/artists/<id>` (`track_count`, `top_tracks`, `albums`), les
+compteurs de Bibliothèque › Artistes et les mix d’artistes. La discographie reconnaît un album rangé
+sous un autre de ses artistes (`in_library`, `album_id`) quand les crédits le disent, ou quand la
+fiche du catalogue nomme l’artiste de l’album local parmi ses artistes principaux (huit fiches au
+plus par discographie ; un titre égal seul ne suffit jamais). Les crédits s’écrivent à la lecture
+d’une fiche (page d’album, fiche du catalogue d’un album présent, discographie) et par une tâche de
+fond qui lit cinq albums par minute (`albums.credits_checked_at`). Aucune forme de réponse ne change,
+hormis `contributors` et `local_artist_id` sur `/api/deezer/albums/<id>`.
+
+**Un disque coupé en deux (C-50).** Un titre d’invité rangé dans un second album au même titre
+rejoint l’album de l’artiste du disque quand la fiche du catalogue le confirme (chaque titre dans sa
+tracklist) : `tracks.album_id` change, l’album vidé disparaît, son `id` rend ensuite 404. Passe après
+chaque téléchargement et une fois par jour ; aucune route nouvelle.
 
 ## État des longs travaux (schéma 10)
 

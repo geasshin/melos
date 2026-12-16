@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 
 # A permanent server must not let its WAL grow without bound. 512 pages is about 2 MB
 # with the default page size: a checkpoint runs often enough to keep the file small.
@@ -57,8 +57,26 @@ CREATE TABLE IF NOT EXISTS albums (
     liked_at    TEXT,
     -- 1 quand une pochette a été choisie à la main : la réparation automatique ne la remplace plus.
     cover_locked INTEGER NOT NULL DEFAULT 0,
+    -- Dernière lecture des artistes principaux de l’album au catalogue (schéma 20). NULL tant que
+    -- la tâche de fond ne l’a pas lu : elle passe alors le prendre.
+    credits_checked_at TEXT,
     UNIQUE (artist_id, title_key)
 );
+
+-- Les artistes principaux d’un album selon le catalogue (schéma 20, C-49). Un album n’a qu’un
+-- artiste en base (`albums.artist_id`, celui de ses titres) ; celui-ci garde tous les autres. Ils
+-- sont rangés par nom normalisé et identifiant Deezer, jamais par artiste local : un crédit vaut
+-- dès qu’un artiste du même nom ou du même identifiant existe, sans créer de fiche vide.
+CREATE TABLE IF NOT EXISTS album_credits (
+    album_id    INTEGER NOT NULL REFERENCES albums(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    name_key    TEXT NOT NULL,
+    deezer_id   INTEGER,
+    position    INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (album_id, name_key)
+);
+CREATE INDEX IF NOT EXISTS album_credits_name_key ON album_credits(name_key);
+CREATE INDEX IF NOT EXISTS album_credits_deezer_id ON album_credits(deezer_id);
 
 CREATE TABLE IF NOT EXISTS tracks (
     id              INTEGER PRIMARY KEY,
@@ -253,53 +271,79 @@ CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5(
     tokenize = 'unicode61 remove_diacritics 2'
 );
 
--- Triggers keep the index in step with the three tables that feed it. They are
--- IF NOT EXISTS so init() can replay this script on every start.
-CREATE TRIGGER IF NOT EXISTS tracks_fts_insert AFTER INSERT ON tracks BEGIN
-    INSERT INTO tracks_fts (rowid, title, artist, album)
-    SELECT new.id, new.title,
-           COALESCE((SELECT name FROM artists WHERE id = new.artist_id), ''),
-           COALESCE((SELECT title FROM albums WHERE id = new.album_id), '');
-END;
+-- Les titres d’un artiste : les siens, plus ceux des albums dont il est un artiste principal
+-- (schéma 20, C-49). REPLICA 2 est rangé sous son réalisateur, Hologram Lo’, et compte aussi pour
+-- Huntrill, crédité avec lui. Le filtre par artiste, la fiche et les compteurs lisent cette vue.
+CREATE VIEW IF NOT EXISTS track_artists AS
+SELECT t.id AS track_id, t.artist_id AS artist_id FROM tracks t
+UNION
+SELECT t.id, ar.id FROM album_credits c
+JOIN artists ar ON ar.name_key = c.name_key OR (c.deezer_id IS NOT NULL AND ar.deezer_id = c.deezer_id)
+JOIN tracks t ON t.album_id = c.album_id;
+"""
 
-CREATE TRIGGER IF NOT EXISTS tracks_fts_update AFTER UPDATE OF title, artist_id, album_id ON tracks BEGIN
+# Le texte « artiste » d’un titre dans l’index plein texte : son artiste, puis les autres artistes
+# principaux de son album (schéma 20). Chercher « Huntrill » trouve ainsi les titres de REPLICA 2.
+def _fts_artist(track: str) -> str:
+    return (f"COALESCE((SELECT name FROM artists WHERE id = {track}.artist_id), '') || "
+            f"COALESCE((SELECT ' ' || group_concat(c.name, ' ') FROM album_credits c "
+            f"WHERE c.album_id = {track}.album_id AND c.name_key <> "
+            f"COALESCE((SELECT name_key FROM artists WHERE id = {track}.artist_id), '')), '')")
+
+
+def _fts_album(track: str) -> str:
+    return f"COALESCE((SELECT title FROM albums WHERE id = {track}.album_id), '')"
+
+
+def _fts_refresh_album(album: str) -> str:
+    """Réécrit les lignes d’index des titres d’un album (crédits changés)."""
+    return (f"DELETE FROM tracks_fts WHERE rowid IN (SELECT id FROM tracks WHERE album_id = {album});\n"
+            f"    INSERT INTO tracks_fts (rowid, title, artist, album)\n"
+            f"    SELECT t.id, t.title, {_fts_artist('t')}, {_fts_album('t')}\n"
+            f"    FROM tracks t WHERE t.album_id = {album};")
+
+
+# Triggers keep the index in step with the tables that feed it. They are IF NOT EXISTS so init()
+# can replay them on every start ; the schema 20 migration drops and recreates them, because their
+# body changed (credits) and IF NOT EXISTS would keep the old one on an existing base.
+FTS_TRIGGERS: dict[str, str] = {
+    "tracks_fts_insert": f"""CREATE TRIGGER IF NOT EXISTS tracks_fts_insert AFTER INSERT ON tracks BEGIN
+    INSERT INTO tracks_fts (rowid, title, artist, album)
+    SELECT new.id, new.title, {_fts_artist('new')}, {_fts_album('new')};
+END""",
+    "tracks_fts_update": f"""CREATE TRIGGER IF NOT EXISTS tracks_fts_update AFTER UPDATE OF title, artist_id, album_id ON tracks BEGIN
     DELETE FROM tracks_fts WHERE rowid = old.id;
     INSERT INTO tracks_fts (rowid, title, artist, album)
-    SELECT new.id, new.title,
-           COALESCE((SELECT name FROM artists WHERE id = new.artist_id), ''),
-           COALESCE((SELECT title FROM albums WHERE id = new.album_id), '');
-END;
-
-CREATE TRIGGER IF NOT EXISTS tracks_fts_delete AFTER DELETE ON tracks BEGIN
+    SELECT new.id, new.title, {_fts_artist('new')}, {_fts_album('new')};
+END""",
+    "tracks_fts_delete": """CREATE TRIGGER IF NOT EXISTS tracks_fts_delete AFTER DELETE ON tracks BEGIN
     DELETE FROM tracks_fts WHERE rowid = old.id;
-END;
-
-CREATE TRIGGER IF NOT EXISTS tracks_fts_artist AFTER UPDATE OF name ON artists BEGIN
+END""",
+    "tracks_fts_artist": f"""CREATE TRIGGER IF NOT EXISTS tracks_fts_artist AFTER UPDATE OF name ON artists BEGIN
     DELETE FROM tracks_fts WHERE rowid IN (SELECT id FROM tracks WHERE artist_id = new.id);
     INSERT INTO tracks_fts (rowid, title, artist, album)
-    SELECT t.id, t.title, new.name,
-           COALESCE((SELECT title FROM albums WHERE id = t.album_id), '')
+    SELECT t.id, t.title, {_fts_artist('t')}, {_fts_album('t')}
     FROM tracks t WHERE t.artist_id = new.id;
-END;
+END""",
+    "tracks_fts_album": f"""CREATE TRIGGER IF NOT EXISTS tracks_fts_album AFTER UPDATE OF title ON albums BEGIN
+    {_fts_refresh_album('new.id')}
+END""",
+    "tracks_fts_credit_insert": f"""CREATE TRIGGER IF NOT EXISTS tracks_fts_credit_insert AFTER INSERT ON album_credits BEGIN
+    {_fts_refresh_album('new.album_id')}
+END""",
+    "tracks_fts_credit_delete": f"""CREATE TRIGGER IF NOT EXISTS tracks_fts_credit_delete AFTER DELETE ON album_credits BEGIN
+    {_fts_refresh_album('old.album_id')}
+END""",
+}
 
-CREATE TRIGGER IF NOT EXISTS tracks_fts_album AFTER UPDATE OF title ON albums BEGIN
-    DELETE FROM tracks_fts WHERE rowid IN (SELECT id FROM tracks WHERE album_id = new.id);
-    INSERT INTO tracks_fts (rowid, title, artist, album)
-    SELECT t.id, t.title,
-           COALESCE((SELECT name FROM artists WHERE id = t.artist_id), ''),
-           new.title
-    FROM tracks t WHERE t.album_id = new.id;
-END;
-"""
+SCHEMA += "\n" + ";\n\n".join(FTS_TRIGGERS.values()) + ";\n"
 
 # Rows written before the index existed, and rows left behind by a restored or
 # hand-edited database: fill the gaps once per start. Idempotent and cheap.
-FTS_SYNC = """
+FTS_SYNC = f"""
 INSERT INTO tracks_fts (rowid, title, artist, album)
-SELECT t.id, t.title, ar.name, COALESCE(al.title, '')
+SELECT t.id, t.title, {_fts_artist('t')}, {_fts_album('t')}
 FROM tracks t
-JOIN artists ar ON ar.id = t.artist_id
-LEFT JOIN albums al ON al.id = t.album_id
 LEFT JOIN tracks_fts f ON f.rowid = t.id
 WHERE f.rowid IS NULL;
 
@@ -553,6 +597,28 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
             conn.execute("ALTER TABLE tracks ADD COLUMN removed_at TEXT")
     if version < 19:
         _migrate_play_context(conn)
+    if version < 20:
+        _migrate_album_credits(conn)
+
+
+def _migrate_album_credits(conn: sqlite3.Connection) -> None:
+    """Schéma 20 (C-49) : les artistes principaux d’un album, et un index qui les connaît.
+
+    La table et la vue viennent de SCHEMA, rejoué avant les migrations. Restent la colonne de
+    l’album, et les déclencheurs de l’index : leur corps a changé, et IF NOT EXISTS garderait
+    l’ancien sur une base existante. L’index est ensuite reconstruit d’un bloc ; les crédits
+    eux-mêmes arrivent par la tâche de fond, album par album.
+    """
+    album_cols = {r[1] for r in conn.execute("PRAGMA table_info(albums)").fetchall()}
+    if "credits_checked_at" not in album_cols:
+        conn.execute("ALTER TABLE albums ADD COLUMN credits_checked_at TEXT")
+    for name, sql in FTS_TRIGGERS.items():
+        conn.execute(f"DROP TRIGGER IF EXISTS {name}")
+        conn.execute(sql)
+    conn.execute("DELETE FROM tracks_fts")
+    conn.execute(
+        f"INSERT INTO tracks_fts (rowid, title, artist, album) "
+        f"SELECT t.id, t.title, {_fts_artist('t')}, {_fts_album('t')} FROM tracks t")
 
 
 # Ce qui porte le contexte d’une écoute (schéma 19), et le déclencheur qui l’efface quand il disparaît.

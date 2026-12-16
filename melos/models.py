@@ -345,17 +345,29 @@ SELECT ar.id, ar.name, ar.image_url, ar.deezer_id,
        ar.liked, ar.liked_at,
        MAX(t.added_at) AS last_added_at
 FROM artists ar
-JOIN tracks t ON t.artist_id = ar.id
+JOIN track_artists ta ON ta.artist_id = ar.id JOIN tracks t ON t.id = ta.track_id
 """
+# Les titres d’un artiste passent par la vue `track_artists` (schéma 20, C-49) : les siens, plus ceux
+# des albums dont il est un artiste principal. Ses compteurs disent donc 25 titres pour Huntrill, pas
+# les 14 qui portent son nom.
+_ARTIST_JOIN = "JOIN track_artists ta ON ta.artist_id = ar.id JOIN tracks t ON t.id = ta.track_id"
 # Same liked = 1 rule as ALBUM_SELECT for the artist lists. artist_detail uses the loose join below:
 # its fiche must also open for an artist that has no track yet.
 ARTIST_SELECT_WITHOUT_TRACKS = ARTIST_SELECT.replace(
-    "JOIN tracks t ON t.artist_id = ar.id", "LEFT JOIN tracks t ON t.artist_id = ar.id")
+    _ARTIST_JOIN, "LEFT JOIN track_artists ta ON ta.artist_id = ar.id LEFT JOIN tracks t ON t.id = ta.track_id")
 # Les artistes de la bibliothèque : ceux qui ont un titre aimé, et ceux qu’on a aimés eux-mêmes,
 # même sans aucun titre (schéma 16). Les compteurs ne portent que sur les titres aimés. À compléter
 # par `GROUP BY ar.id HAVING <LIBRARY_ARTIST_HAVING>`.
 ARTIST_SELECT_LIBRARY = ARTIST_SELECT.replace(
-    "JOIN tracks t ON t.artist_id = ar.id", "LEFT JOIN tracks t ON t.artist_id = ar.id AND t.liked = 1")
+    _ARTIST_JOIN,
+    "LEFT JOIN track_artists ta ON ta.artist_id = ar.id LEFT JOIN tracks t ON t.id = ta.track_id AND t.liked = 1")
+# Filtre « titres de cet artiste » (un paramètre : l’artiste), pour une requête sur `tracks t`.
+TRACK_OF_ARTIST = "t.id IN (SELECT track_id FROM track_artists WHERE artist_id = ?)"
+# Filtre « albums de cet artiste » (deux paramètres, l’artiste deux fois), pour `albums al` : ceux
+# qui sont rangés sous lui, et ceux dont il est un artiste principal.
+ALBUM_OF_ARTIST = (
+    "(al.artist_id = ? OR al.id IN (SELECT c.album_id FROM album_credits c JOIN artists x ON x.id = ? "
+    "WHERE x.name_key = c.name_key OR (c.deezer_id IS NOT NULL AND x.deezer_id = c.deezer_id)))")
 LIBRARY_ARTIST_HAVING = "(COUNT(t.id) > 0 OR ar.liked = 1)"
 
 

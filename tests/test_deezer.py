@@ -93,8 +93,10 @@ def test_artist_and_album_shapes(dz):
 
     albums = dz.artist_albums(27, limit=10)
     assert [album["title"] for album in albums] == ["Discovery", "Homework"]
-    assert set(albums[0]) == {"id", "title", "artist", "artist_id", "release_date", "record_type",
-                              "cover", "nb_tracks"}
+    # `contributors` (schéma 20, C-49) : les artistes principaux, vide sur une liste d'albums.
+    assert set(albums[0]) == {"id", "title", "artist", "artist_id", "contributors", "release_date",
+                              "record_type", "cover", "nb_tracks"}
+    assert albums[0]["contributors"] == []
 
     album = dz.album(302127)
     assert album["title"] == "Discovery" and len(album["tracks"]) == 1

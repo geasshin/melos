@@ -585,6 +585,19 @@ def _fetch_and_store(app, job: dict, video_id: str, thumbnail: str | None) -> in
 
 # ---------------------------------------------------------------- process
 
+def _merge_guest_album(app, job: dict) -> None:
+    """Un titre d’invité vient peut-être d’ouvrir un second album à côté du disque (C-50) : on le
+    rattache tout de suite. Ne coûte rien quand le titre de l’album n’existe qu’une fois."""
+    album = (job.get("album") or "").strip()
+    if not album:
+        return
+    try:
+        from . import album_merge
+        album_merge.merge_split(app, title_key=models.name_key(album))
+    except Exception as exc:  # noqa: BLE001 - le titre est rangé : un rattachement raté attend la passe du jour
+        log.info("album merge after download %s failed: %s", job.get("id"), exc)
+
+
 def process(app, job_id: int) -> None:
     """Run one job synchronously, from 'queued' to 'done' or 'error'."""
     job = _load(app, job_id)
@@ -610,6 +623,7 @@ def process(app, job_id: int) -> None:
 
         track_id = _fetch_and_store(app, job, video_id, thumbnail)
         _update(app, job_id, status="done", progress=1.0, track_id=track_id, error=None)
+        _merge_guest_album(app, job)
     except Exception as exc:
         log.info("download %s failed: %s", job_id, exc)
         message = disk_full_message(app.music_dir()) if is_no_space(exc) else user_message(exc)
