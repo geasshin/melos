@@ -1,6 +1,6 @@
 # État de Melos
 
-Dernière mise à jour : 16 décembre 2026 ; la dernière version publiée est la 0.4.26, et tout ce que ce document marque fait y est, au plus tard, sauf les trois sections du 16 décembre (C-49, C-50, C-51), qui ne sont pas encore publiées. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
+Dernière mise à jour : 16 décembre 2026 ; la dernière version publiée est la 0.4.27, et tout ce que ce document marque fait y est, au plus tard. Ce document dit ce qui marche, avec sa preuve, ce qui ne marche pas ou n’a pas été vérifié, et ce qu’il reste à faire à la main.
 
 ## Ce qui marche
 
@@ -719,7 +719,7 @@ jour (2026.12.06, vérifié à 13 h 48) et aucune relance n’était nécessaire
 pas un blocage anti-robot : c’est le catalogue qui refuse, pour quelques minutes, quand les
 téléchargements s’enchaînent par centaines.
 
-## Un album à plusieurs artistes (C-49, 16 décembre 2026, non publié)
+## Un album à plusieurs artistes (C-49, 16 décembre 2026, publié en 0.4.27)
 
 Relevé par Aurélien le 15 décembre : sur la fiche de Huntrill, « REPLICA 2 » n’avait ni cœur ni
 mention « dans ta bibliothèque », alors que l’album y est, aimé, avec ses 11 titres. Le catalogue
@@ -767,7 +767,7 @@ ne déplace pas les crédits qui portaient le nom de l’artiste absorbé (ils r
 l’identifiant Deezer quand l’artiste gardé en a un). La suite `qa_capture.js` n’a pas été rejouée :
 le changement d’interface tient en un lien et un rafraîchissement, vérifiés sur les deux pages.
 
-## Un disque coupé en deux (C-50, 16 décembre 2026, non publié)
+## Un disque coupé en deux (C-50, 16 décembre 2026, publié en 0.4.27)
 
 Relevé en mesurant C-49 : quatre disques de la vraie bibliothèque existaient en double, chacun sous
 un artiste différent, parce qu’un titre entre dans l’album de son propre artiste. « Erzulie
@@ -794,7 +794,7 @@ le propriétaire choisi par nombre de titres. Sur une copie de la vraie base : 4
 4 titres déplacés, chemins des 1 002 titres identiques avant et après, `integrity_check` « ok »,
 aucune clé étrangère cassée, seconde passe sans rien à faire.
 
-## Le mix quotidien (C-51, 16 décembre 2026, non publié)
+## Le mix quotidien (C-51, 16 décembre 2026, publié en 0.4.27)
 
 Aurélien trouvait le mix quotidien « quasiment le même à chaque fois ». Mesuré sur une copie de la
 vraie base (955 titres aimés, 75 artistes, 860 titres jamais écoutés), en tirant les mix de quatorze

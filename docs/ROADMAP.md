@@ -442,7 +442,7 @@ abonnement.
 
 ## 9. Ce qui reste, état au 7 décembre 2026 (0.3.15)
 
-**État au 16 décembre 2026, 0.4.26 publiée.** Les tableaux ci-dessous datent du 7 décembre et gardent
+**État au 16 décembre 2026, 0.4.27 publiée.** Les tableaux ci-dessous datent du 7 décembre et gardent
 l’histoire ; plusieurs de leurs lignes ont été marquées faites depuis. Relevé mécanique du 16 décembre
 sur tout le document : hors décisions, plus aucune ligne de chantier ouverte en dehors de celles-ci.
 Ce qui reste vraiment ouvert :
@@ -454,14 +454,14 @@ Ce qui reste vraiment ouvert :
   Reste **un glisser réel depuis le Finder** : le m4a d’essai qui attendait sur le Bureau n’y est plus
   (vérifié le 16 décembre), n’importe quel m4a fait l’affaire. Et **la consommation pendant une lecture (P6, §11)** : `powermetrics`
   demande le mot de passe administrateur.
-- **C-49 est corrigé le 16 décembre 2026, non publié** (modifications locales, non commitées) : un
+- **C-49 est corrigé le 16 décembre 2026, publié en 0.4.27** : un
   album garde tous ses artistes principaux (schéma 20), REPLICA 2 est reconnu sur la fiche de
   Huntrill et ses 11 titres comptent pour lui (25 au lieu de 14). Preuves et limites dans
   `docs/ETAT.md`, section « Un album à plusieurs artistes ».
-- **C-50 est corrigé le 16 décembre 2026, non publié** (option A d’Aurélien) : un titre d’invité ne
+- **C-50 est corrigé le 16 décembre 2026, publié en 0.4.27** (option A d’Aurélien) : un titre d’invité ne
   coupe plus un disque en deux albums, et les quatre doublons de la bibliothèque sont rattachés à la
   première passe après installation. Preuves dans `docs/ETAT.md`, section « Un disque coupé en deux ».
-- **C-51 est corrigé le 16 décembre 2026, non publié** : le mix quotidien tournait sur les mêmes huit
+- **C-51 est corrigé le 16 décembre 2026, publié en 0.4.27** : le mix quotidien tournait sur les mêmes huit
   artistes. Il puise maintenant dans toute la bibliothèque, trois titres au plus par artiste. Preuves
   dans `docs/ETAT.md`, section « Le mix quotidien ».
 
