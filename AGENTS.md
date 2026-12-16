@@ -52,13 +52,18 @@ melos/                 serveur (Python 3.13, bibliothèque standard + yt-dlp, yt
   server.py            MelosApp, gestionnaire HTTP, relance par os.execv
   http.py              routeur, réponses JSON, fichiers avec Range (206/416)
   db.py, models.py     schéma SQLite (WAL), formes JSON Track/Album/Artist, garde de suppression
-  dlqueue.py           file de téléchargements (données) ; downloader.py exécute (un fil, un job à la fois)
+  dlqueue.py           file de téléchargements (données) ; downloader.py exécute (un fil, un job à la fois,
+                       pause de la file au premier refus « not a bot », autre version si la vidéo est restreinte)
   search.py, scoring.py, ytmusic.py, deezer.py   recherche YouTube Music, score déterministe, Deezer
   updates.py           mise à jour depuis les releases GitHub (contrôle, zip, somme, remplacement)
   service.py           serveur permanent (LaunchAgent launchd) : tourne sans l’application
   library.py           import de dossier, requêtes de bibliothèque, likes
+  credits.py           artistes principaux d’un album (album_credits, vue track_artists) : un album compte pour chacun
+  album_merge.py       rattache le titre d’un invité à l’album de l’artiste du disque, d’après la tracklist du catalogue
+  cache_prune.py       ménage quotidien : images distantes, réponses expirées du catalogue, dossiers de mise à jour
   offline.py           tailles avant transfert et témoin de ce que chaque appareil garde ; la musique gardée vit sur le téléphone (static/js/offline.js, static/sw.js)
-  playlists.py, mixes.py, follows.py, spotify.py, settings.py, scheduler.py
+  playlists.py, mixes.py, follows.py, spotify.py, settings.py
+  scheduler.py         tâches de fond, une par minute au plus, chacune isolée (mix, radar, crédits, ménage…)
   routes/              une route par fonction, enregistrée par décorateur
 static/                PWA : index.html, sw.js, manifest, css/melos.css, js/ (Preact + htm vendorisés, sans build)
 desktop/               coque AppKit/WKWebView, Info.plist, build.sh (Python embarqué)
@@ -119,5 +124,12 @@ Le dépôt est public : rien de personnel n’y entre (pas de bibliothèque musi
 Tout déploiement, envoi, achat, publication (pas de dépôt GitHub public, pas de release), toute action sur un service externe avec un compte (Spotify, Tailscale, Apple). Les lectures publiques que l’application fait par fonction (YouTube Music, Deezer, page publique Spotify, PyPI pour yt-dlp) ne sont pas concernées.
 
 ## Pièges déjà payés
+
+Feuille de route vide : les défauts réels se trouvent dans le journal du vrai serveur
+(`~/Library/Application Support/Melos/logs/melos.log`, groupé par type) et dans la taille des dossiers
+de données. Le bundle décompressé d’une mise à jour a des dossiers en lecture seule :
+`shutil.rmtree(ignore_errors=True)` n’efface rien et ne dit rien (22 dossiers, 1,8 Go restés jusqu’à la
+0.5.0). La sortie d’erreur du serveur ne garde que les avertissements : un message qu’un test ou la
+coque doit lire dans `server.log` s’écrit en `warning`.
 
 Voir `docs/00-cadrage.md` § « Les pièges mesurés » et le skill `melos-app`. Les plus coûteux du chantier du 6 décembre : un abonnement de composant posé après une restauration rapide (le mini-lecteur ne revenait pas après rechargement), le bouton d’effacement natif de `input[type=search]` sous WebKit, `run-code` de playwright-cli qui n’a ni `process` ni `require`, et l’ancien port 8765 de Sillon évité pour ne pas hériter d’un service worker périmé sur l’iPhone.
