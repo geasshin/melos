@@ -431,6 +431,54 @@ def test_a_closed_lan_hides_the_wifi_address_but_not_the_tailnet(app, monkeypatc
     assert labels == ["Tailscale, en HTTPS", "Ce Mac"]
 
 
+TAILSCALE_TWO_PORTS = {
+    "TCP": {"443": {"HTTPS": True}, "8443": {"HTTPS": True}},
+    "Web": {
+        "macbook.tail9cb260.ts.net:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:9120"}}},
+        "macbook.tail9cb260.ts.net:8443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8642"}}},
+    },
+}
+
+
+def _fake_tailscale(monkeypatch, serve):
+    """Remplace les deux commandes tailscale et vide le cache d’adresse."""
+    answers = {"status": {"Self": {"DNSName": "macbook.tail9cb260.ts.net."}}, "serve": serve}
+    monkeypatch.setattr(settings, "_tailscale_json", lambda *args: answers.get(args[0], {}))
+    monkeypatch.setattr(settings, "_TAILSCALE_CACHE", {})
+
+
+def test_tailscale_https_has_no_port_when_published_on_443(monkeypatch):
+    """Un relais sur 443 donne l’adresse nue : c’était la seule forme avant le 16 décembre 2026."""
+    _fake_tailscale(monkeypatch, {"TCP": {"443": {"HTTPS": True}}, "Web": {
+        "macbook.tail9cb260.ts.net:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8642"}}}}})
+
+    assert settings._tailscale_https(8642) == "https://macbook.tail9cb260.ts.net"
+
+
+@pytest.mark.parametrize("port, expected", [
+    (8642, "https://macbook.tail9cb260.ts.net:8443"),
+    (9120, "https://macbook.tail9cb260.ts.net"),
+    (9999, None),
+])
+def test_tailscale_https_keeps_the_published_port(monkeypatch, port, expected):
+    """Le 16 décembre 2026, 443 publie Hermes (9120) et Melos vit sur 8443 : l’adresse doit porter
+    le port de la clé Web, sinon les Réglages annoncent l’adresse d’une autre application."""
+    _fake_tailscale(monkeypatch, TAILSCALE_TWO_PORTS)
+
+    assert settings._tailscale_https(port) == expected
+
+
+def test_tailscale_https_cache_keeps_one_address_per_port(monkeypatch):
+    """Le cache garde une adresse par port : dans la même minute, 9120 puis 9999 ne doivent pas
+    recevoir celle de 8642. Défaut vu sur la vraie sortie de `tailscale serve status` : le cache
+    unique rendait 8443 pour tous les ports."""
+    _fake_tailscale(monkeypatch, TAILSCALE_TWO_PORTS)
+
+    assert settings._tailscale_https(8642) == "https://macbook.tail9cb260.ts.net:8443"
+    assert settings._tailscale_https(9120) == "https://macbook.tail9cb260.ts.net"
+    assert settings._tailscale_https(9999) is None
+
+
 # ---------------------------------------------------------------- routes
 
 def test_settings_routes(client):

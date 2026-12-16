@@ -61,8 +61,8 @@ Sans HTTPS, le navigateur de l’iPhone refuse le service worker : chaque ouvert
    tailscale serve status
    ```
 
-   La première commande met en place un relais HTTPS de `https://<nom-du-mac>.<réseau>.ts.net` (port 443) vers `127.0.0.1:8642`. La seconde doit afficher une ligne avec cette adresse.
-3. Sur l’iPhone, ouvre cette adresse **sans port** dans Safari. Melos doit se charger. C’est une origine différente de l’ancienne : supprime l’icône de l’écran d’accueil et réinstalle-la depuis cette adresse.
+   La première commande met en place un relais HTTPS de `https://<nom-du-mac>.<réseau>.ts.net` vers `127.0.0.1:8642`. Le port 443 est le port par défaut ; s’il publie déjà autre chose (Hermes depuis le 16 décembre 2026), Tailscale en prend un autre, ou on le fixe : `tailscale serve --https=8443 --bg 8642`. La seconde commande doit afficher une ligne vers `127.0.0.1:8642`, avec son port quand ce n’est pas 443.
+3. Sur l’iPhone, ouvre l’adresse que Melos affiche dans Réglages › Sur l’iPhone (port compris, ou son QR code) dans Safari. Melos doit se charger. C’est une origine différente de l’ancienne : supprime l’icône de l’écran d’accueil et réinstalle-la depuis cette adresse. Un changement de port change l’origine : la musique déjà gardée sur le téléphone ne suit pas.
 4. Vérifie la coque hors ligne : quitte Melos sur le Mac, rouvre l’icône sur l’iPhone. L’interface doit apparaître avec le bandeau « Le Mac ne répond pas », au lieu d’une page blanche.
 
 Retour en arrière : `tailscale serve reset`. Le relais ne publie rien sur Internet, il reste dans le tailnet. Pour le vérifier : depuis un appareil qui n’est pas dans ton réseau Tailscale, l’adresse ne répond pas.
