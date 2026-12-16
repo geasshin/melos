@@ -167,7 +167,7 @@ Chaque ligne a sa preuve ; « vérifié par l’orchestrateur » veut dire que l
 | C-46, C-47 | Le mini-lecteur de l’iPhone tient sur une ligne, et le titre du lecteur plein écran ouvre son album (branche `lot/lecteur`, publiée en 0.4.4) | La grille du mini-lecteur avait quatre colonnes pour cinq éléments : le bouton lecture passait sur une deuxième ligne, et toute la barre remontait de 10 px, ce qui coupait le haut de la pochette. Une colonne ajoutée, tout est centré. Dans le lecteur plein écran, toucher le titre ouvre l’album, toucher l’artiste sa fiche, et la feuille se referme ; la cible du titre fait 44 px. Preuve : `scripts/qa_flow_mini_player.js` en WebKit à trois tailles, contrôles vrais, puis faux avec la grille d’origine et avec le titre en texte simple |
 | C2 | Un dossier lâché sur la fenêtre du Mac s’importe (branche `lot/glisser`, publiée en 0.4.5) | La coque accepte le dépôt avant WebKit, lit les chemins locaux du presse-papiers et les passe à la page, qui mène à la bibliothèque et ouvre la feuille d’import : même progression, mêmes erreurs. Une adresse distante ou un dépôt vide se refuse. Preuves : banc natif `MELOS_DROP_TEST` sur un port d’essai et des données jetables (application construite, import allé au bout, huit albums), parcours `scripts/qa_flow_drop.js` (refus, démarrage, route, travail fini, 32 titres) avec deux mutations rouges, 58 captures sans défaut. **Non vérifié** : le vrai glisser depuis le Finder sur l’application installée |
 | H4 | Les trois gestes retenus marchent (branche `lot/h4`, publiée en 0.4.6) | Réordonner une playlist par la poignée (glisser, flèches, focus), déposer un titre sur une playlist de la barre latérale, glisser une carte d’album ou de playlist vers le panneau de droite. Prouvé au vrai glisser, 33 contrôles sur 33 en WebKit rejoués par l’orchestrateur, mutation de l’envoi d’ordre rouge (5 contrôles), 29 routes sans débordement ni erreur JavaScript, référence de géométrie sans écart en Chromium |
-| G7 | Le motif des trois bandes a quitté l’interface (publié en 0.4.7) | Pochette de playlist en mosaïque de ses quatre premiers albums ajoutés (4, 3, 2, 1, 0), partout où elle s’affiche ; jaquette de mix au dessin déterministe ; états vides, chargement et « Depuis » sans bande. Logo égaliseur en M, noir sur tuile verte `#1ed760`, appliqué aux icônes, à l’icône du Mac, à la barre latérale du Mac (tuile puis mot Melos, flèches à droite) et à l’en-tête de l’iPhone. Sa fenêtre de dessin contient les cinq barres entières (corrigé le 9 décembre 2026 : elle s’arrêtait à 82 pour des barres allant jusqu’à 85, les deux barres du bord sortaient rognées, 38 px contre 62 sur le rendu ; `tests/test_logo.py` le garde) ; jaquettes au texte blanc qui prend la largeur, noms centrés. Garde `test_no_bands.py`, parcours `qa_flow_g7.js`, 58 captures propres |
+| G7 | Le motif des trois bandes a quitté l’interface (publié en 0.4.7) | Pochette de playlist en mosaïque de ses quatre premiers albums ajoutés (4, 3, 2, 1, 0), partout où elle s’affiche ; jaquette de mix au dessin déterministe ; états vides, chargement et « Depuis » sans bande. Logo égaliseur en M, barres blanches sur tuile verte `#1ed760` (noires jusqu’au 16 décembre 2026), appliqué aux icônes, à l’icône du Mac, à la barre latérale du Mac (tuile puis mot Melos, flèches à droite) et à l’en-tête de l’iPhone. Sa fenêtre de dessin contient les cinq barres entières (corrigé le 9 décembre 2026 : elle s’arrêtait à 82 pour des barres allant jusqu’à 85, les deux barres du bord sortaient rognées, 38 px contre 62 sur le rendu ; `tests/test_logo.py` le garde) ; jaquettes au texte blanc qui prend la largeur, noms centrés. Garde `test_no_bands.py`, parcours `qa_flow_g7.js`, 58 captures propres |
 | G8b | Le bloc des titres aimés ne cite plus de titres (publié en 0.4.7) | Chiffre plus grand, quatre pochettes et « titres likés › » alignés sur le bouton de lecture ; mesuré à 1 280, 1 440 et 1 920 px, iPhone sans la ligne de titres |
 | D11c | La Découverte donne 70 % aux artistes inconnus (publié en 0.4.7) | Deux titres au plus par inconnu ; 30 % d’artistes connus (tous les aimés, pas les cinq d’affinité), trois à cinq titres à tour de rôle ; rangs tirés ; sept mutations vues rouges |
 
@@ -477,6 +477,21 @@ re-mesuré le 10 décembre sur le serveur en marche et dans le bundle installé 
 ancien dessin, parce qu’iOS ne rafraîchit jamais l’icône d’une app web installée. Il faut retirer
 l’icône puis la remettre depuis l’adresse du tailnet ; les titres gardés sur le téléphone partent avec
 le stockage du site, et le témoin propose de les remettre (I7).
+
+## Le logo reste lisible quand l’écran passe en sombre (16 décembre 2026)
+
+En mode sombre, l’écran d’accueil de l’iPhone et le Dock du Mac assombrissent le fond de l’icône et
+gardent la clarté du signe : les barres noires devenaient noires sur noir. Elles sont blanches
+désormais (`#FFFFFF`, option A choisie par Aurélien), sur la même tuile verte, avec la même géométrie :
+les icônes servies, les deux copies Apple de la racine, la source SVG, l’icône du Mac et la marque de
+l’interface (barre latérale du Mac, en-tête de l’iPhone). Preuves : rendu de l’icône du Mac par le
+moteur d’icônes du système (`scripts/icon_appearance.sh`), barres sur tuile à 13,8:1 en sombre contre
+1,1:1 avant, 1,7:1 en clair ; `tests/test_icon_ink.py` (pixels des huit PNG servis, sources SVG,
+marque), trois mutations vues rouges ; géométrie identique sur les 38 mesures de la référence ;
+planches dans `docs/design/icone-sombre/`.
+
+**Reste à la main** : l’icône déjà posée sur l’iPhone garde l’ancienne image ; la retirer de l’écran
+d’accueil et la remettre depuis Safari. L’app du Mac prend la nouvelle icône à la prochaine release.
 
 ## La liste « Importés » et le tri par défaut (10 décembre 2026, publié en 0.4.24 le 11 décembre)
 

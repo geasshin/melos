@@ -31,6 +31,7 @@
   --ink-inv: #111214;
   /* Encres des bandes */
   --logo: #1ed760;      /* le fond du logo et des icônes, même valeur que BG de scripts/make_icons.py */
+  --logo-ink: #ffffff;  /* les barres du logo, même valeur que INK de scripts/make_icons.py */
   --vermillon: #ff5b3a;
   --soleil: #ffc83d;
   --cobalt: #3e63ff;
@@ -138,8 +139,8 @@ input, textarea, select { font: inherit; font-size: 16px; color: inherit; }
   .topbar:has(> .back) > :not(.back):not(.page-title) { order: 1; margin-left: auto; }
 }
 .wordmark { display: inline-flex; align-items: center; gap: var(--s-5); font: 900 28px/1 var(--cond); letter-spacing: .02em; text-transform: uppercase; }
-/* La marque : la tuile de l’icône en petit, le signe noir à 62 % de son côté, sur la couleur du logo. */
-.mark { width: 30px; height: 30px; border-radius: 7px; background: var(--logo); color: #141518; display: grid; place-items: center; flex: none; }
+/* La marque : la tuile de l’icône en petit, le signe blanc à 62 % de son côté, sur la couleur du logo. */
+.mark { width: 30px; height: 30px; border-radius: 7px; background: var(--logo); color: var(--logo-ink); display: grid; place-items: center; flex: none; }
 .mark svg { width: 62%; height: 62%; fill: currentColor; }
 
 .section { padding: 0 var(--gutter); margin-bottom: var(--s-10); }

@@ -1,5 +1,5 @@
 """Les icônes de Melos, depuis une seule géométrie : le logo « égaliseur » (G7, choisi par Aurélien le
-9 décembre 2026), cinq barres posées sur une ligne dont les sommets dessinent un M, noir sur une couleur vive.
+9 décembre 2026), cinq barres posées sur une ligne dont les sommets dessinent un M, blanc sur une couleur vive.
 
 Écrit les sources SVG dans `static/icons/` ; `scripts/render_icons.js` (playwright-cli) les rend en PNG,
 y compris les deux icônes Apple de la racine (`static/apple-touch-icon.png` et
@@ -21,7 +21,9 @@ OUT = ROOT / "static" / "icons"
 SRC = OUT / "src"
 
 BG = "#1ED760"     # la couleur du logo, même valeur que --logo dans static/css/melos.css
-INK = "#141518"    # le signe, noir
+INK = "#FFFFFF"    # le signe, blanc : même valeur que --logo-ink dans static/css/melos.css
+                   # (barres noires jusqu’au 16 décembre 2026 : noires sur noir quand iOS ou macOS
+                   # assombrissent l’icône, docs/design/icone-sombre/, option A)
 
 # Le signe dans une boîte de 100 : (x du centre, haut) de chaque barre, pied commun, largeur.
 BARS = [(20, 18), (35, 34), (50, 52), (65, 34), (80, 18)]

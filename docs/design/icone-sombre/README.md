@@ -34,3 +34,12 @@ Le contraste est mesuré au centre de la barre du milieu et sur la tuile au-dess
 Une seule source : `BG` et `INK` de `scripts/make_icons.py` (pour C, un trait blanc ajouté à `sign`), puis `scripts/render_icons.js`, la version du service worker, et `scripts/icon_appearance.sh` sur la nouvelle icône du Mac pour vérifier le rendu sombre. À trancher en même temps : la marque de l’interface (`--logo` de `melos.css`, `Logo` de `ui.js`) suit-elle l’icône, ou garde-t-elle la tuile verte à barres noires ?
 
 L’iPhone garde l’image prise à l’ajout : après la correction, supprimer l’icône de l’écran d’accueil et la rajouter depuis Safari.
+
+## Option retenue : A
+
+Choisie par Aurélien le 16 décembre 2026 au soir : barres blanches sur la tuile verte, partout. La tuile, la géométrie et les proportions ne changent pas. Le blanc est le blanc pur de la planche, `#FFFFFF`, sans adoucissement.
+
+- Source : `INK` de `scripts/make_icons.py`, relié à `--logo-ink` de `static/css/melos.css` (la marque `.mark` de l’interface suit l’icône) ; puis `scripts/render_icons.js` pour les PNG, dont `icon-macos-1024.png` que `desktop/build.sh` embarque.
+- `apparence-mac-option-a.png` : l’icône du Mac avant et après, rendue par le moteur d’icônes du système. Barres sur tuile : 8,2:1 → 1,7:1 en clair, 1,1:1 → 13,8:1 en sombre (centre de la barre du milieu contre la tuile au-dessus, rendu à 512 px).
+- `marque-avant-apres.png` : la marque dans la barre latérale du Mac (1 440 px) et l’en-tête de l’iPhone (402 px). Seuls les pixels des barres changent ; la géométrie de l’app est identique (38 mesures, aucun écart).
+- `tests/test_icon_ink.py` garde la règle : barres claires sur les huit PNG servis, dans les sources SVG et dans la marque.
