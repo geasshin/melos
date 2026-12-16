@@ -30,7 +30,7 @@
   --ink-3: #85868e;
   --ink-inv: #111214;
   /* Encres des bandes */
-  --logo: #1ed760;      /* le fond du logo et des icônes, même valeur que BG de scripts/make_icons.py */
+  --logo: #1db954;      /* le fond du logo et des icônes, même valeur que BG de scripts/make_icons.py */
   --logo-ink: #f2f2f2;  /* les barres du logo, même valeur que INK de scripts/make_icons.py */
   --vermillon: #ff5b3a;
   --soleil: #ffc83d;

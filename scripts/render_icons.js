@@ -23,6 +23,9 @@ async (page) => {
     await page.setViewportSize({ width: size, height: size });
     // Un SVG sans largeur ni hauteur remplit la fenêtre : la fenêtre a la taille de l’icône.
     await page.goto(`file://${ROOT}/static/icons/${src}`);
+    // Même SVG d’une taille à l’autre : sans pause, la capture part parfois avant la nouvelle mise en page
+    // et rend une icône décalée (vu le 16 décembre 2026 sur apple-touch-icon.png puis icon-192.png).
+    await page.waitForTimeout(200);
     await page.screenshot({ path: dest, omitBackground: transparent });
     done.push(`${out} ${size}`);
   }

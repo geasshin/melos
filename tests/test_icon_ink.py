@@ -105,7 +105,7 @@ def test_served_icon_bars_are_white(path: Path, bar, tile):
     """Sur chaque PNG servi, la barre du milieu est blanche et la tuile autour reste verte."""
     bar_rgb, tile_rgb = _pixel(path, *bar), _pixel(path, *tile)
     assert _luminance(bar_rgb) > 0.85, f"{path.name} : barre {bar_rgb}, blanc attendu (les barres noires disparaissent en mode sombre)"
-    assert tile_rgb[1] > 150 and tile_rgb[0] < 100 and tile_rgb[2] < 150, f"{path.name} : tuile {tile_rgb}, vert #1ed760 attendu"
+    assert tile_rgb[1] > 150 and tile_rgb[0] < 100 and tile_rgb[2] < 150, f"{path.name} : tuile {tile_rgb}, vert du logo attendu"
 
 
 def test_icon_sources_draw_white_bars():

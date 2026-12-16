@@ -1423,7 +1423,7 @@ des trois compte un jour, il devient un chantier à part entière.
   `docs/design/icone-sombre/planche.png`). Raison : en mode sombre, iOS et macOS assombrissent le fond
   de l’icône et gardent la clarté du signe, et les barres noires y disparaissaient (1,1:1) ; une web app
   n’a qu’une image, aucune variante sombre n’est possible. Les barres blanches tiennent 13,8:1 en sombre,
-  au prix d’un blanc doux sur le vert en clair (1,7:1). **Même soir, le blanc pur jugé trop vif : blanc cassé `#F2F2F2`** (choix d’Aurélien sur planche de six variantes, la tuile garde son vert ; contraste un peu plus bas en clair, accepté, nettement au-dessus de 10:1 en sombre). La tuile verte `#1ed760`, la géométrie et les
+  au prix d’un blanc doux sur le vert en clair (1,7:1). **Même soir, le blanc pur jugé trop vif : blanc cassé `#F2F2F2`** (choix d’Aurélien sur planche de six variantes, la tuile garde son vert ; contraste un peu plus bas en clair, accepté, nettement au-dessus de 10:1 en sombre). **Puis la tuile passe à `#1DB954`, l’ancien vert de Spotify** (choix d’Aurélien le même soir, sur une planche placée dans son vrai Dock entre Spotify et GeForce NOW) : le Dock de macOS éclaircissait `#1ed760` en vert menthe pâle, l’icône paraissait délavée à côté de ses voisines (barres à 1,5:1) ; en `#1DB954`, 2,0:1 en clair, proche de GeForce NOW (2,1:1), 12:1 en sombre. La tuile verte `#1ed760`, la géométrie et les
   proportions restent ; la marque de l’interface suit l’icône. Les options B (tuile noire) et C (liseré)
   sont écartées. Fait dans la même passe (ligne G7).
 
