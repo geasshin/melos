@@ -1003,6 +1003,17 @@ uniquement sur le téléphone, et son nom est validé tel quel : « Mettre sur l
 « Sur cet iPhone » pour l’écran, le nom de l’appareil s’adaptant de lui-même. Aucun renommage, aucune
 entrée nouvelle côté Mac.
 
+**« Toute la bibliothèque » sur l’iPhone suit les cœurs (17 décembre 2026).** Elle copiait la liste des
+titres aimés au moment du clic, puis ne bougeait plus : un titre aimé ensuite ne partait jamais, et la
+ligne « Toute la bibliothèque » ne se proposait plus, donc rattraper voulait dire tout effacer et tout
+remettre. Décision d’Aurélien : une fois mise, elle suit. Un cœur posé part sur le téléphone dès que
+l’app est ouverte et que le Mac répond ; un cœur retiré fait quitter le téléphone, comme il fait quitter
+la bibliothèque du Mac, sauf si un album, une playlist ou un mix gardés réclament encore le titre.
+Conséquences : pas de « Mettre sur l’iPhone » sur la fiche artiste, ni de liste « ce qui est sur
+l’iPhone » (tout y est) ; aucun texte nouveau à l’écran ; le transfert ne marche qu’app ouverte (règle
+d’iOS), la file reprend à chaque réouverture. Le geste reste sur le téléphone : la décision du 10 décembre
+tient, le Mac ne garde aucune liste d’envies.
+
 **Réglages › Réseau : une seule adresse installe le téléphone, et l’écran le dit (10 décembre 2026).**
 L’écran proposait toutes les adresses en clair, QR compris. Une application installée depuis une adresse
 en clair ne peut rien garder hors ligne, par règle du navigateur : la fonction existe alors sans se voir,

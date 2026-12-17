@@ -8,7 +8,7 @@
 // Un seul titre, deux endroits : la copie locale porte l’identifiant du titre et l’adresse
 // /api/stream/<id>, et le service worker la sert avant le Mac. Un fichier n’entre dans la réserve
 // qu’entier, à la taille annoncée par le Mac (`isComplete`) ; sinon il n’existe pas.
-import { createStore, toast, toastError, dismissToast } from './store.js';
+import { createStore, toast, toastError, dismissToast, ui } from './store.js';
 import { api, connection } from './api.js';
 import { plural } from './fmt.js';
 
@@ -191,6 +191,14 @@ async function start() {
     if (dirty) publish();
     checkWitness();
     pump();
+    syncLibrary();
+  });
+  // Un cœur posé ou retiré, un téléchargement fini : la bibliothèque a changé (bumpLibrary).
+  let seenVersion = ui.get().libraryVersion;
+  ui.subscribe((s) => {
+    if (s.libraryVersion === seenVersion) return;
+    seenVersion = s.libraryVersion;
+    syncSoon();
   });
   // L’app revient au premier plan (iOS suspend une PWA en arrière-plan, et le flux avec elle). Si le
   // flux d’avant ne reprend pas dans la seconde et demie, l’écran dit que le transfert s’est arrêté.
@@ -200,6 +208,7 @@ async function start() {
     if (busyWhenHidden && st().queue.length) lastProgress = Date.now() - STALL_MS + RETURN_GRACE_MS;
     busyWhenHidden = false;
     pump();
+    syncSoon();   // un cœur posé sur le Mac pendant que l’app dormait
   });
 }
 
@@ -708,6 +717,60 @@ export function keepTrackItem(track) {
 export async function librarySize() {
   const r = await api.get('/api/offline/library');
   return { count: r.items.length, bytes: r.bytes, items: r.items };
+}
+
+// « Toute la bibliothèque », une fois mise sur l’appareil, suit les cœurs (décision du 17 décembre
+// 2026) : un titre aimé ensuite part sur l’appareil, un titre dont on retire le cœur le quitte, sauf
+// si un album, une playlist ou un mix gardés le réclament encore (dropUnreferenced). Rien ne se
+// demande et rien ne s’affiche : la file de transfert habituelle fait venir les nouveaux, et repart
+// d’elle-même à la réouverture de l’app.
+let syncing = null;
+let syncAgain = false;
+let syncTimer = null;
+
+function syncSoon() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncLibrary, 1500);
+}
+
+export function syncLibrary() {
+  if (!supported() || !connection.reachable || !collectionByKey('library')) return Promise.resolve();
+  if (syncing) { syncAgain = true; return syncing; }
+  syncing = (async () => {
+    try {
+      do { syncAgain = false; await syncOnce(); } while (syncAgain);
+    } finally { syncing = null; }
+  })();
+  return syncing;
+}
+
+async function syncOnce() {
+  await initOffline();
+  if (!collectionByKey('library')) return;
+  let res;
+  try { res = await api.get('/api/offline/library'); } catch { return; }   // le Mac se tait : au prochain retour
+  const coll = collectionByKey('library');
+  if (!coll) return;   // effacée pendant la requête
+  const items = (res.items || []).filter((t) => t && t.id);
+  const ids = items.map((t) => t.id);
+  // Une réponse vide ne vide pas l’appareil d’un coup : la musique gardée vaut plus qu’une liste
+  // qui a pu mal répondre. « Tout effacer » reste le geste pour ça.
+  if (!ids.length) return;
+  const before = new Set(coll.trackIds);
+  const after = new Set(ids);
+  const added = ids.filter((id) => !before.has(id));
+  const removed = coll.trackIds.filter((id) => !after.has(id));
+  // Un titre de la liste qui n’est ni gardé ni en file (un transfert effacé, un fichier revenu sur le
+  // Mac) repart aussi ; un titre en échec attend « Reprendre », sinon il échouerait à chaque cœur.
+  const todo = items.filter((t) => t.size && !isKept(t.id) && !isQueued(t.id) && !st().failed[t.id]);
+  if (!added.length && !removed.length && !todo.length) return;
+  const next = { ...coll, trackIds: ids, payload: { tracks: items.map(slim) }, savedAt: Date.now() };
+  await putOne('collections', next);
+  set({ collections: sorted([...st().collections.filter((c) => c.key !== 'library'), next]) });
+  if (removed.length) await dropUnreferenced();
+  await enqueue(todo.map((t) => ({ id: t.id, track: slim(t), size: t.size })));
+  publishSoon();
+  pump();
 }
 
 // ------------------------------------------------------------------ lecture sans réseau (I3)
