@@ -434,4 +434,25 @@ describe('Melos Cloud Worker', () => {
     expect(Number(remaining?.n ?? 0)).toBe(0);
     expect(Number(remainingAttempts?.n ?? 0)).toBe(0);
   });
+
+  it('persists mix_art_style setting and rejects invalid styles', async () => {
+    const cookie = await login();
+    const bad = await req('/api/settings', {
+      method: 'PATCH',
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mix_art_style: 'neon' }),
+    });
+    expect(bad.status).toBe(422);
+
+    const ok = await req('/api/settings', {
+      method: 'PATCH',
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mix_art_style: 'ink' }),
+    });
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { mix_art_style: string }).mix_art_style).toBe('ink');
+
+    const read = (await (await req('/api/settings', { headers: { Cookie: cookie } })).json()) as { mix_art_style: string };
+    expect(read.mix_art_style).toBe('ink');
+  });
 });

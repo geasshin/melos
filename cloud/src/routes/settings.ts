@@ -11,10 +11,13 @@ function parseSettingValue<T>(raw: string | undefined, fallback: T): T {
   }
 }
 
+const VALID_MIX_ART_STYLES = ['glass', 'ink', 'classic'] as const;
+type MixArtStyle = (typeof VALID_MIX_ART_STYLES)[number];
+
 export async function buildSettings(db: D1Database, quota: number) {
   const [settingsRes, storage] = await Promise.all([
     db
-      .prepare("SELECT key, value FROM settings WHERE key IN ('radar_days', 'normalize_volume', 'agent_last_seen_at')")
+      .prepare("SELECT key, value FROM settings WHERE key IN ('radar_days', 'normalize_volume', 'agent_last_seen_at', 'mix_art_style')")
       .all<{ key: string; value: string }>(),
     usedMediaBytes(db),
   ]);
@@ -23,6 +26,8 @@ export async function buildSettings(db: D1Database, quota: number) {
   const radarDays = Number(parseSettingValue(map.get('radar_days'), 30)) || 30;
   const normalizeVolume = String(parseSettingValue(map.get('normalize_volume'), '1')) !== '0';
   const agentLastSeen = parseSettingValue<string | null>(map.get('agent_last_seen_at'), null);
+  const rawArt = String(parseSettingValue(map.get('mix_art_style'), 'glass'));
+  const mixArtStyle: MixArtStyle = (VALID_MIX_ART_STYLES as readonly string[]).includes(rawArt) ? (rawArt as MixArtStyle) : 'glass';
   const freeBytes = Math.max(0, quota - storage.used);
   return {
     mode: 'cloud',
@@ -46,6 +51,7 @@ export async function buildSettings(db: D1Database, quota: number) {
     auto_update_check: false,
     auto_backup: false,
     normalize_volume: normalizeVolume,
+    mix_art_style: mixArtStyle,
     agent_last_seen_at: agentLastSeen,
     addresses: [],
   };
@@ -69,6 +75,13 @@ export function registerSettingsRoutes(app: App) {
     if ('normalize_volume' in body) {
       const on = body.normalize_volume === true || body.normalize_volume === 1 || body.normalize_volume === '1' || body.normalize_volume === 'true';
       await setSetting(c.env.DB, 'normalize_volume', on ? '1' : '0');
+    }
+    if ('mix_art_style' in body) {
+      const style = String(body.mix_art_style || '');
+      if (!(VALID_MIX_ART_STYLES as readonly string[]).includes(style)) {
+        throw new HttpError(422, 'Style de pochettes inconnu.', 'invalid_mix_art_style');
+      }
+      await setSetting(c.env.DB, 'mix_art_style', style);
     }
     return c.json(await buildSettings(c.env.DB, quotaBytes(c.env)));
   });

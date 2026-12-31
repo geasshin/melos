@@ -1,7 +1,7 @@
 // Le lecteur : un seul élément <audio> (index.html), jamais recréé par une vue.
 // iOS : l’élément audio HTML + l’API Media Session jouent écran verrouillé (mesuré le 4 décembre 2026) ;
 // l’API Web Audio ne le fait pas, elle n’est donc jamais utilisée ici.
-import { createStore, toast, toastError, ui } from './store.js';
+import { createStore, toast, toastError, ui, setMixArtStyle } from './store.js';
 import { api, connection, getServerMode } from './api.js';
 import { absoluteUrl } from './fmt.js';
 import { initOffline, isKept, localBlobUrl, offlineStore } from './offline.js';
@@ -83,6 +83,7 @@ async function readSettings() {
   try {
     const s = await api.get('/api/settings');
     normalize = !s || s.normalize_volume !== false;
+    if (s && s.mix_art_style) setMixArtStyle(s.mix_art_style);
   } catch { /* serveur muet : on garde la dernière valeur connue */ }
   applyVolume();
 }

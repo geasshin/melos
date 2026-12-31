@@ -5,9 +5,9 @@ import { html, useState, useEffect } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
 import { passkeySupported, registerPasskey, listPasskeys, deletePasskey, logout } from '../auth.js';
-import { toast, openSheet, closeSheet, useStore } from '../store.js';
+import { toast, openSheet, closeSheet, useStore, ui, setMixArtStyle } from '../store.js';
 import { offlineStore, supported as offlineSupported, device, keptBytes } from '../offline.js';
-import { useApi, Loader, ErrorNotice, BusyLabel } from '../ui.js';
+import { useApi, Loader, ErrorNotice, BusyLabel, MIX_ART_PACKS } from '../ui.js';
 import { link } from '../router.js';
 import { openImport } from './library.js';
 import { setNormalize } from '../player.js';
@@ -17,6 +17,7 @@ import { fmtBytes, plural, relDays, pathParts } from '../fmt.js';
 const SECTIONS = [
   { key: 'musique', title: 'Musique' },
   { key: 'lecture', title: 'Lecture' },
+  { key: 'apparence', title: 'Apparence' },
   { key: 'securite', title: 'Sécurité', cloudOnly: true },
   { key: 'reseau', title: 'Réseau et appareils', localOnly: true },
   { key: 'application', title: 'Application', localOnly: true },
@@ -447,9 +448,51 @@ function AdvancedPage({ s, reload }) {
   </${Group}>`;
 }
 
+function AppearancePage({ s, reload }) {
+  const active = useStore(ui, (st) => st.mixArtStyle);
+  const isCloud = s.mode === 'cloud';
+  const act = useAction();
+  const choose = async (id) => {
+    if (id === active) return;
+    setMixArtStyle(id);
+    if (isCloud) {
+      const r = await act.run(() => api.patch('/api/settings', { mix_art_style: id }));
+      if (r) { reload(); toast('Pochettes mises à jour'); }
+    } else {
+      toast('Pochettes mises à jour');
+    }
+  };
+  return html`<${Group} title="Pochettes des mix" note=${isCloud ? 'Le choix s’applique sur ton iPhone et ton Mac.' : undefined}>
+    <div class="art-packs" role="radiogroup" aria-label="Pochettes des mix">
+      ${MIX_ART_PACKS.map((p) => {
+        const on = active === p.id;
+        return html`<button key=${p.id} type="button" role="radio" aria-checked=${on ? 'true' : 'false'}
+          class=${'art-pack' + (on ? ' active' : '')} onClick=${() => choose(p.id)}>
+          <div class=${'art-pack-thumb' + (p.preview ? '' : ' classic')}>
+            ${p.preview
+              ? html`<img src=${p.preview} alt="" loading="eager" decoding="async" />`
+              : html`<svg viewBox="0 0 100 116" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <rect width="100" height="116" fill="#ff5b3a" />
+                  <circle cx="74" cy="100" r="32" fill="#3e63ff" />
+                  <circle cx="52" cy="76" r="10" fill="none" stroke="#ff4dae" stroke-width="5" />
+                  <circle cx="80" cy="18" r="5" fill="#ffc83d" />
+                </svg>`}
+            ${on && html`<span class="art-pack-check" aria-hidden="true"><${Icon} name="check" /></span>`}
+          </div>
+          <span class="art-pack-name">${p.name}</span>
+          <span class="art-pack-desc">${p.desc}</span>
+        </button>`;
+      })}
+    </div>
+    <${Err} text=${act.error} />
+  </${Group}>`;
+}
+
 // ------------------------------------------------------------------ page d’entrée
 function Index({ s }) {
   const isCloud = s.mode === 'cloud';
+  const artStyle = useStore(ui, (st) => st.mixArtStyle);
+  const packName = (MIX_ART_PACKS.find((p) => p.id === artStyle) || MIX_ART_PACKS[0]).name;
   const [upd, setUpd] = useState(null);
   useEffect(() => { if (!isCloud) api.get('/api/update').then(setUpd).catch(() => {}); }, [isCloud]);
   const disk = s.disk || {};
@@ -457,6 +500,7 @@ function Index({ s }) {
   const summary = {
     musique: `${fmtBytes(disk.library_bytes || 0)} · ${plural(disk.track_count || 0, 'titre', 'titres')}`,
     lecture: `Écoutes de passage gardées ${s.radar_days} jours`,
+    apparence: `Pochettes : ${packName}`,
     securite: 'Face ID, Touch ID et session',
     reseau: s.lan_access ? 'Wi-Fi local ouvert' : 'Wi-Fi local fermé',
     application: html`Melos ${s.version}${upd && upd.available ? html` · <span class="set-new">${upd.latest} disponible</span>` : ''}`,
@@ -476,7 +520,7 @@ function DeviceLink() {
     sub=${kept.n ? `${plural(kept.n, 'titre', 'titres')} · ${fmtBytes(kept.bytes)}` : 'Rien pour l’instant'} />`;
 }
 
-const PAGES = { musique: MusicPage, lecture: PlaybackPage, securite: SecurityPage, reseau: NetworkPage, application: ApplicationPage, avance: AdvancedPage };
+const PAGES = { musique: MusicPage, lecture: PlaybackPage, apparence: AppearancePage, securite: SecurityPage, reseau: NetworkPage, application: ApplicationPage, avance: AdvancedPage };
 
 export function SettingsView({ query }) {
   const { data, error, loading, reload } = useApi('/api/settings', { watchLibrary: false });

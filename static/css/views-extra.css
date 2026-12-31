@@ -396,3 +396,23 @@ button.cover-action:active { transform: scale(.92); }
 .auth-form { display: grid; gap: var(--s-5); }
 .auth-pk, .auth-submit { width: 100%; justify-content: center; min-height: 48px; }
 .auth-err { text-align: center; }
+
+/* ------------------------------------------------------------------ apparence : pochettes des mix */
+.art-packs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-5); padding: var(--s-6) var(--s-7); }
+.art-pack { display: grid; gap: var(--s-3); text-align: left; padding: var(--s-3); border-radius: var(--r-md);
+  background: var(--raised); border: 2px solid transparent; transition: border-color var(--d-fast) var(--ease), transform var(--d-fast) var(--ease); }
+.art-pack:active { transform: scale(.98); }
+.art-pack.active { border-color: var(--active); }
+.art-pack-thumb { position: relative; aspect-ratio: 1 / 1.16; border-radius: var(--r-sm); overflow: hidden; background: var(--bg-2); }
+.art-pack-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center bottom; display: block; }
+.art-pack-thumb.classic { background: #ff5b3a; }
+.art-pack-thumb.classic svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.art-pack-check { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 999px;
+  display: grid; place-items: center; background: var(--active); color: var(--ink-inv); }
+.art-pack-check svg { width: 13px; height: 13px; }
+.art-pack-name { font: 600 var(--t-md)/1.2 var(--ui); color: var(--ink); }
+.art-pack-desc { font-size: var(--t-xs); color: var(--ink-2); line-height: 1.3; }
+@media (max-width: 520px) {
+  .art-packs { gap: var(--s-4); padding: var(--s-5); }
+  .art-pack-desc { display: none; }
+}

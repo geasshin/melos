@@ -46,6 +46,15 @@ export function useStore(store, selector = (s) => s) {
   return value;
 }
 
+const MIX_ART_KEY = 'melos-mix-art';
+const MIX_ART_STYLES = new Set(['glass', 'ink', 'classic']);
+function initialMixArtStyle() {
+  try {
+    const v = localStorage.getItem(MIX_ART_KEY);
+    return MIX_ART_STYLES.has(v) ? v : 'glass';
+  } catch { return 'glass'; }
+}
+
 // L’état global de l’interface.
 export const ui = createStore({
   route: { name: 'home', params: {}, path: '/' },
@@ -56,7 +65,14 @@ export const ui = createStore({
   libraryVersion: 0,    // incrémenté quand la bibliothèque change (téléchargement fini, import, suppression)
   playlists: [],        // pour la barre latérale et « Ajouter à une playlist »
   serverDown: false,
+  mixArtStyle: initialMixArtStyle(),
 });
+
+export function setMixArtStyle(style) {
+  const next = MIX_ART_STYLES.has(style) ? style : 'glass';
+  try { localStorage.setItem(MIX_ART_KEY, next); } catch { /* stockage indisponible */ }
+  if (ui.get().mixArtStyle !== next) ui.set({ mixArtStyle: next });
+}
 
 let toastSeq = 0;
 // `sticky` : le toast reste jusqu’à un geste (son action, ou la croix quand `onClose` est donné).
