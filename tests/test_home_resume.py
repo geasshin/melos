@@ -6,11 +6,12 @@ Le journal d’écoute retient dans quoi on écoutait (`plays.context_kind`, `pl
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from melos import db, models, recent
 
-T0 = "2026-12-01T10:00:"
+T0 = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT10:00:")
 
 
 def _resume(app, **kw):
