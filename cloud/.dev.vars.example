@@ -1,0 +1,5 @@
+# Copier en `.dev.vars` (gitignoré) pour le développement local avec `wrangler dev`.
+# Générer les valeurs avec : node scripts/hash-password.mjs "<ton-mot-de-passe>"
+AUTH_PASSWORD_HASH=pbkdf2_sha256$100000$<salt_b64>$<hash_b64>
+SESSION_SECRET=<hex_64_chars>
+SYNC_TOKEN=<hex_64_chars>

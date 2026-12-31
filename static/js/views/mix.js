@@ -4,8 +4,8 @@
 import { html, useState } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
-import { useApi, TrackList, TrackRow, Cover, Ring, Loader, ErrorNotice, PlayButton, bandStyle, KeptMark, MixArt } from '../ui.js';
-import { openSheet, toast, toastError } from '../store.js';
+import { useApi, TrackList, TrackRow, Cover, Ring, Loader, ErrorNotice, PlayButton, bandStyle, KeptMark, MixArt, mixArtUrl } from '../ui.js';
+import { openSheet, toast, toastError, ui } from '../store.js';
 import { keepMenuItem, localMix, supported as offlineSupported } from '../offline.js';
 import * as player from '../player.js';
 import { playerStore } from '../player.js';
@@ -250,13 +250,15 @@ export function MixView({ params }) {
     keepMenuItem({ kind: 'mix', id: mix.id, name: mix.name, cover: (mix.covers || [])[0] || null, tracks, payload: data, offline: data.offline }),
   ].filter(Boolean) });
   const b = bandFor(mix.hue);
+  const artStyle = useStore(ui, (s) => s.mixArtStyle);
+  const hasImg = !!mixArtUrl(mix.kind, artStyle);
   const daily = /quotidien/i.test(mix.name);
   return html`
     <div class="hero mixhero" style=${bandStyle(b)}>
       <div class="hero-tint"></div>
-      <div class=${'jcard' + (b.light ? ' light' : '')}>
+      <div class=${'jcard' + (b.light ? ' light' : '') + (hasImg ? ' has-img' : '')}>
         ${daily ? html`<div class="num"><div class="n">${String(mix.slot).padStart(2, '0')}</div><div class="k">Mix</div></div>` : html`<div class="k big">${mix.name}</div>`}
-        <${MixArt} seed=${mix.id} named=${!daily} />
+        <${MixArt} seed=${mix.id} named=${!daily} kind=${mix.kind} eager=${true} />
       </div>
       <div class="info">
         <h1>${mix.name}</h1>

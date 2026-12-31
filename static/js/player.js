@@ -1,8 +1,8 @@
 // Le lecteur : un seul élément <audio> (index.html), jamais recréé par une vue.
 // iOS : l’élément audio HTML + l’API Media Session jouent écran verrouillé (mesuré le 4 décembre 2026) ;
 // l’API Web Audio ne le fait pas, elle n’est donc jamais utilisée ici.
-import { createStore, toast, toastError, ui } from './store.js';
-import { api, connection } from './api.js';
+import { createStore, toast, toastError, ui, setMixArtStyle } from './store.js';
+import { api, connection, getServerMode } from './api.js';
 import { absoluteUrl } from './fmt.js';
 import { initOffline, isKept, localBlobUrl, offlineStore } from './offline.js';
 import { recordPlay } from './plays.js';
@@ -75,16 +75,18 @@ function applyVolume() {
   const g = normalize && t && Number.isFinite(t.gain) ? t.gain : 1;
   try { audio.volume = Math.max(0, Math.min(1, userVolume * g)); } catch { /* iOS : sans effet */ }
 }
+let settingsReady = false;
 async function readSettings() {
-  // Aucun magasin ne porte les réglages côté client : le lecteur lit le sien, une fois au
-  // démarrage puis à chaque retour au premier plan (le réglage peut changer sur le Mac).
+  // Aucun magasin ne porte les réglages côté client : le lecteur lit le sien, une fois après
+  // authentification puis à chaque retour au premier plan (le réglage peut changer sur le Mac).
+  if (!settingsReady) return;
   try {
     const s = await api.get('/api/settings');
     normalize = !s || s.normalize_volume !== false;
+    if (s && s.mix_art_style) setMixArtStyle(s.mix_art_style);
   } catch { /* serveur muet : on garde la dernière valeur connue */ }
   applyVolume();
 }
-readSettings();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') readSettings();
 });
@@ -404,8 +406,16 @@ export async function downloadAndPlay(candidate, { onUpdate, context = null } = 
   try {
     let { download } = await api.post('/api/downloads', body);
     onUpdate && onUpdate(download);
+    const isCloud = getServerMode() === 'cloud';
+    const startedAt = Date.now();
     while (download.status !== 'done' && download.status !== 'error' && download.status !== 'cancelled' && download.status !== 'choice') {
-      await new Promise((r) => setTimeout(r, 650));
+      if (isCloud && download.status === 'queued' && Date.now() - startedAt > 6000) {
+        if (token === pendingToken) set({ pending: null });
+        toast('Ajouté à la file : ton Mac le téléchargera dès qu’il sera allumé.', { action: { label: 'Voir', run: () => { window.location.hash = '#/telechargements'; } } });
+        window.dispatchEvent(new Event('melos:downloads'));
+        return download;
+      }
+      await new Promise((r) => setTimeout(r, isCloud ? 1200 : 650));
       ({ download } = await api.get(`/api/downloads/${download.id}`));
       onUpdate && onUpdate(download);
       if (token === pendingToken) set({ pending: { ...st().pending, progress: download.progress, status: download.status } });
@@ -606,6 +616,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('pagehide', persistNow);
 
 export async function restore() {
+  settingsReady = true;
+  readSettings();
   try {
     const { state, tracks } = await api.get('/api/player');
     if (state && state.queue && state.queue.length) {

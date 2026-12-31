@@ -65,6 +65,7 @@ const ICONS = {
   'bell-on': [F, '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'],
   wave: [S, '<path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2"/>'],
   clock: [S, '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'],
+  lock: [S, '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'],
 };
 
 

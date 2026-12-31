@@ -16,25 +16,72 @@ import { useTrackDrag, usePageDrag, pageOfHref } from './panel.js';
 // useApi('/api/albums/3') → { data, error, loading, reload }. Recharge quand la bibliothèque change.
 // `offline` : la même réponse lue sur l’appareil (offline.js), quand le Mac ne répond pas. Elle
 // s’affiche tout de suite si le Mac est déjà connu muet, puis cède la place au Mac s’il répond.
+const API_CACHE = new Map();
+const API_CACHE_MAX = 24;
+let lastCacheVersion = 0;
+
+export function clearApiCache() {
+  API_CACHE.clear();
+}
+
+function readApiCache(key, version) {
+  if (version !== lastCacheVersion) {
+    API_CACHE.clear();
+    lastCacheVersion = version;
+    return undefined;
+  }
+  const hit = API_CACHE.get(key);
+  if (hit !== undefined) {
+    // Move to most recently used
+    API_CACHE.delete(key);
+    API_CACHE.set(key, hit);
+  }
+  return hit;
+}
+
+function writeApiCache(key, value, version) {
+  if (version !== lastCacheVersion) {
+    API_CACHE.clear();
+    lastCacheVersion = version;
+  }
+  if (API_CACHE.has(key)) API_CACHE.delete(key);
+  API_CACHE.set(key, value);
+  while (API_CACHE.size > API_CACHE_MAX) {
+    const oldest = API_CACHE.keys().next().value;
+    API_CACHE.delete(oldest);
+  }
+}
+
 export function useApi(path, { deps = [], watchLibrary = true, offline = null } = {}) {
   const libraryVersion = useStore(ui, (s) => (watchLibrary ? s.libraryVersion : 0));
-  const [state, setState] = useState({ data: null, error: null, loading: !!path });
+  const cacheKey = path ? `${libraryVersion}|${path}` : '';
+  const initialCached = cacheKey ? readApiCache(cacheKey, libraryVersion) : undefined;
+  const [state, setState] = useState({ data: initialCached ?? null, error: null, loading: !!path && initialCached === undefined });
   const [nonce, setNonce] = useState(0);
   useEffect(() => {
     if (!path) { setState({ data: null, error: null, loading: false }); return undefined; }
     const ctrl = new AbortController();
     let settled = false;
+    const cached = readApiCache(cacheKey, libraryVersion);
     const local = async () => {
       if (!offline) return null;
       await initOffline();
       return offline() || null;
     };
-    setState((s) => ({ ...s, loading: true, error: null }));
-    if (offline && !connection.reachable) {
+    if (cached !== undefined) {
+      setState({ data: cached, error: null, loading: false });
+    } else {
+      setState((s) => ({ ...s, loading: true, error: null }));
+    }
+    if (offline && !connection.reachable && cached === undefined) {
       local().then((data) => { if (data && !settled && !ctrl.signal.aborted) setState({ data, error: null, loading: false, offline: true }); });
     }
     api.get(path, { signal: ctrl.signal })
-      .then((data) => { settled = true; setState({ data, error: null, loading: false }); })
+      .then((data) => {
+        settled = true;
+        writeApiCache(cacheKey, data, libraryVersion);
+        setState({ data, error: null, loading: false });
+      })
       .catch(async (error) => {
         if (error.name === 'AbortError') return;
         settled = true;
@@ -67,7 +114,25 @@ function seeded(seed) {
   let a = hashString(String(seed)) || 1;
   return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-export function MixArt({ seed, named = false }) {
+export const MIX_ART_PACKS = [
+  { id: 'glass', name: 'Verre 3D', desc: 'Reliefs translucides sur fond graphite', preview: '/img/mixes/daily.jpg' },
+  { id: 'ink', name: 'Encre 2D', desc: 'Lavis et grain papier style vinyle', preview: '/img/mixes/ink/daily.jpg' },
+  { id: 'classic', name: 'Originales', desc: 'Aplats géométriques vifs d’origine', preview: null },
+];
+const MIX_ART_PATHS = {
+  glass: { daily: '/img/mixes/daily.jpg', recent: '/img/mixes/recent.jpg', loop: '/img/mixes/loop.jpg', discovery: '/img/mixes/discovery.jpg', radar: '/img/mixes/radar.jpg' },
+  ink: { daily: '/img/mixes/ink/daily.jpg', recent: '/img/mixes/ink/recent.jpg', loop: '/img/mixes/ink/loop.jpg', discovery: '/img/mixes/ink/discovery.jpg', radar: '/img/mixes/ink/radar.jpg' },
+};
+export function mixArtUrl(kind, style) {
+  const pack = MIX_ART_PATHS[style];
+  return pack && kind ? (pack[kind] || null) : null;
+}
+export function MixArt({ seed, named = false, kind = null, eager = false }) {
+  const style = useStore(ui, (s) => s.mixArtStyle);
+  const src = mixArtUrl(kind, style);
+  if (src) {
+    return html`<img class="mixart mixart-img" src=${src} alt="" loading=${eager ? 'eager' : 'lazy'} decoding="async" /><span class="mixart-scrim" aria-hidden="true"></span>`;
+  }
   const r = seeded(seed);
   const between = (lo, hi) => lo + (hi - lo) * r();
   const left = r() < 0.5;
@@ -195,8 +260,9 @@ export function RowArt({ track, playing = false }) {
 }
 
 export function TrackRow({ track, list, index, context, numbered = false, showCover = true, showAlbum = true, menu = {}, onPlay, trailing, note, handle, rowStyle = null, rowClass = '', noDrag = false }) {
-  const now = useStore(playerStore, (s) => ({ id: (s.queue[s.index] || {}).id, playing: s.playing }));
-  const isCurrent = now.id === track.id;
+  const playState = useStore(playerStore, (s) => ((s.queue[s.index] || {}).id !== track.id ? 0 : s.playing ? 2 : 1));
+  const isCurrent = playState > 0;
+  const isPlaying = playState === 2;
   // Une playlist ouverte dans le panneau du Mac reçoit la ligne qu’on y glisse (panel.js) ; sinon rien.
   // Une ligne du panneau, elle, ne se glisse pas (elle n’a pas de destination qui ne soit elle-même).
   const drag = useTrackDrag(track, !noDrag);
@@ -231,10 +297,10 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
   // qu’un titre se lance d’un clic.
   const lead = numbered
     ? html`<span class="idx">
-        ${isCurrent ? html`<${Eq} paused=${!now.playing} />` : html`<span class="n">${track.track_no || index + 1}</span>`}
-        <span class="hover-play" aria-hidden="true"><${Icon} name=${isCurrent && now.playing ? 'pause' : 'play'} /></span>
+        ${isCurrent ? html`<${Eq} paused=${!isPlaying} />` : html`<span class="n">${track.track_no || index + 1}</span>`}
+        <span class="hover-play" aria-hidden="true"><${Icon} name=${isPlaying ? 'pause' : 'play'} /></span>
       </span>`
-    : html`<${RowArt} track=${track} playing=${isCurrent && now.playing} />`;
+    : html`<${RowArt} track=${track} playing=${isPlaying} />`;
   return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''} ${isCurrent ? 'playing' : ''} ${track.muted ? 'is-muted' : ''} ${rowClass}`} role="button" tabindex="0" data-track=${track.id} style=${rowStyle} ...${drag}
       onClick=${(e) => { dropMouseFocus(e); play(); }} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }}
       onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context, ...menu }); }}
@@ -415,25 +481,29 @@ export function Artwork({ image, pictures, covers, name, eager = false }) {
 // pochettes de mix, un fond vert franc, la cible au trait, et les pochettes de ses sorties en pastilles
 // dans le coin. Aucune lettre, aucune initiale : à zéro sortie elle reste la même image.
 export function RadarArtwork({ covers = [], name = 'Radar de sorties', eager = false }) {
+  const style = useStore(ui, (s) => s.mixArtStyle);
+  const src = mixArtUrl('radar', style);
   const c = covers.filter(Boolean).slice(0, 3);
   const dots = [];
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) dots.push([16 + i * 6.2, 19 + j * 6.2]);
-  return html`<div class="radar-art" role="img" aria-label=${name}>
-    <svg class="radar-svg" viewBox="0 0 100 116" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <rect width="100" height="116" fill="var(--radar-lo)" />
-      <circle cx="74" cy="34" r="64" fill="var(--radar-mid)" />
-      <circle cx="16" cy="112" r="54" fill="var(--radar-hi)" opacity=".13" />
-      <g fill="none" stroke="var(--radar-ink)" stroke-linecap="round">
-        <circle cx="64" cy="66" r="31" stroke-width="3.4" opacity=".45" />
-        <circle cx="64" cy="66" r="19.5" stroke-width="3.8" opacity=".68" />
-        <circle cx="64" cy="66" r="8.5" stroke-width="4.4" opacity=".9" />
-      </g>
-      <path d="M64 66 L95 66 A31 31 0 0 0 89.4 48.9 Z" fill="var(--radar-ink)" opacity=".22" />
-      <circle cx="64" cy="66" r="3.4" fill="var(--radar-ink)" opacity=".95" />
-      <g fill="var(--radar-ink)" opacity=".3">${dots.map(([x, y]) => html`<circle cx=${x} cy=${y} r="1.7" />`)}</g>
-    </svg>
+  if (!src) for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) dots.push([16 + i * 6.2, 19 + j * 6.2]);
+  return html`<div class=${'radar-art' + (src ? ' has-img' : '')} role="img" aria-label=${name}>
+    ${src
+      ? html`<img class="radar-svg mixart-img" src=${src} alt="" loading=${eager ? 'eager' : 'lazy'} decoding="async" /><span class="mixart-scrim" aria-hidden="true"></span>`
+      : html`<svg class="radar-svg" viewBox="0 0 100 116" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="100" height="116" fill="var(--radar-lo)" />
+          <circle cx="74" cy="34" r="64" fill="var(--radar-mid)" />
+          <circle cx="16" cy="112" r="54" fill="var(--radar-hi)" opacity=".13" />
+          <g fill="none" stroke="var(--radar-ink)" stroke-linecap="round">
+            <circle cx="64" cy="66" r="31" stroke-width="3.4" opacity=".45" />
+            <circle cx="64" cy="66" r="19.5" stroke-width="3.8" opacity=".68" />
+            <circle cx="64" cy="66" r="8.5" stroke-width="4.4" opacity=".9" />
+          </g>
+          <path d="M64 66 L95 66 A31 31 0 0 0 89.4 48.9 Z" fill="var(--radar-ink)" opacity=".22" />
+          <circle cx="64" cy="66" r="3.4" fill="var(--radar-ink)" opacity=".95" />
+          <g fill="var(--radar-ink)" opacity=".3">${dots.map(([x, y]) => html`<circle cx=${x} cy=${y} r="1.7" />`)}</g>
+        </svg>`}
     <div class="k big">Radar</div>
-    ${c.length > 0 && html`<div class="covers">${c.map((src) => html`<${Cover} src=${src} eager=${eager} />`)}</div>`}
+    ${c.length > 0 && html`<div class="covers">${c.map((u) => html`<${Cover} src=${u} eager=${eager} />`)}</div>`}
   </div>`;
 }
 
@@ -450,14 +520,16 @@ export function Tile({ href, cover, art, title, subtitle, round = false, seed, e
 }
 
 export function MixCard({ mix }) {
+  const style = useStore(ui, (s) => s.mixArtStyle);
   const pageDrag = usePageDrag('mix', mix.id);
   const b = bandFor(mix.hue);
+  const hasImg = !!mixArtUrl(mix.kind, style);
   const n = mix.kind === 'daily' || mix.kind === 'affinity' || /quotidien/i.test(mix.name) ? String(mix.slot).padStart(2, '0') : null;
   const label = n ? 'Mix' : mix.name;
   return html`<a class="mixcard" href=${link('/mix/' + mix.id)} style=${bandStyle(b)} ...${pageDrag}>
-    <div class=${'jcard' + (b.light ? ' light' : '')}>
+    <div class=${'jcard' + (b.light ? ' light' : '') + (hasImg ? ' has-img' : '')}>
       ${n ? html`<div class="num"><div class="n">${n}</div><div class="k">${label}</div></div>` : html`<div class="k big">${mix.name}</div>`}
-      <${MixArt} seed=${mix.id} named=${!n} />
+      <${MixArt} seed=${mix.id} named=${!n} kind=${mix.kind} />
       <div class="covers">${(mix.covers || []).slice(0, 3).map((c) => html`<${Cover} src=${c} />`)}</div>
     </div>
     <div><div class="t">${mix.name}</div><div class="s">${mix.subtitle || ''}</div></div>

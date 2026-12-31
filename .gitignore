@@ -9,3 +9,8 @@ desktop/build/
 /data/
 .playwright-cli/
 *.log
+cloud/node_modules/
+cloud/.wrangler/
+cloud/.dev.vars
+cloud/dist/
+cloud/wrangler.local.jsonc

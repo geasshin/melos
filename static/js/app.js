@@ -2,7 +2,8 @@
 import { html, render, useState, useEffect } from './h.js';
 import { Icon } from './icons.js';
 import { HistoryArrows, NavBar, useApi } from './ui.js';
-import { api, connection, OFFLINE_MESSAGE } from './api.js';
+import { api, connection, getServerMode, OFFLINE_MESSAGE } from './api.js';
+import { authStore, checkAuth, LoginScreen } from './auth.js';
 import { ui, useStore, bumpLibrary, toast, dismissToast } from './store.js';
 import { isJobNotice, showJobNotice } from './jobs.js';
 import { startRouter, link, forward as forwardHistory } from './router.js';
@@ -74,7 +75,8 @@ function NavItem({ path, icon, iconOn, label, current, count }) {
 // Sur le Mac, le bouton installe ; sur le téléphone, la mise à jour est celle du Mac, alors l'avis
 // informe seulement. « Plus tard » le range pour cette version, sans le faire revenir à chaque écran.
 function UpdateNotice() {
-  const upd = useApi('/api/update');
+  const isCloud = getServerMode() === 'cloud';
+  const upd = useApi(isCloud ? null : '/api/update');
   const [seen, setSeen] = useState(() => { try { return localStorage.getItem('updateSeen') || ''; } catch { return ''; } });
   const [busy, setBusy] = useState(false);
   // L'avis ne doit pas attendre un rechargement : au retour sur l'app et toutes les trente
@@ -82,6 +84,7 @@ function UpdateNotice() {
   // donc rien ne clignote.
   const reload = upd.reload;
   useEffect(() => {
+    if (isCloud) return undefined;
     const refresh = () => reload();
     const timer = setInterval(refresh, 30 * 60 * 1000);
     const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
@@ -92,7 +95,7 @@ function UpdateNotice() {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', refresh);
     };
-  }, [reload]);
+  }, [reload, isCloud]);
   const data = upd.data || {};
   const latest = data.latest || '';
   if (!data.available || !latest || seen === latest) return null;
@@ -223,9 +226,16 @@ function PlaybackHalt() {
 }
 
 function App() {
+  const auth = useStore(authStore);
   const route = useStore(ui, (s) => s.route);
   const hasPlayer = useStore(playerStore, (s) => s.queue.length > 0 || !!s.pending);
   const panel = useStore(panelStore, (s) => s.kind);
+  if (!auth.checked) {
+    return html`<div class="auth-gate" aria-busy="true"></div>`;
+  }
+  if (auth.mode === 'cloud' && !auth.authenticated) {
+    return html`<${LoginScreen} hasPasskeys=${auth.hasPasskeys} onAuthenticated=${() => bootAuthenticated()} />`;
+  }
   const View = VIEWS[route.name] || HomeView;
   return html`<div class=${'app' + (panel ? ' panel-open' : '')}>
     <${Sidebar} route=${route} />
@@ -250,7 +260,9 @@ let lastActiveIds = new Set();
 let dlTimer = null;
 async function pollDownloads() {
   clearTimeout(dlTimer);
-  let wait = 20000;
+  if (authStore.get().mode === 'cloud' && !authStore.get().authenticated) return;
+  const isCloud = getServerMode() === 'cloud';
+  let wait = isCloud ? 60000 : 20000;
   try {
     const data = await api.get('/api/downloads?scope=active');
     const ids = new Set(data.items.filter((d) => d.status !== 'choice').map((d) => d.id));
@@ -258,10 +270,15 @@ async function pollDownloads() {
     lastActiveIds = ids;
     ui.set({ downloads: { items: data.items, active: data.active, choice: data.choice, errors: data.errors } });
     if (finished) { bumpLibrary(); refreshPlaylists(); }
-    wait = data.active > 0 ? 2500 : (ui.get().route.name === 'downloads' ? 4000 : 20000);
+    if (isCloud && data.active === 0 && ui.get().route.name !== 'downloads') {
+      dlTimer = null;
+      return;
+    }
+    wait = data.active > 0 ? (isCloud ? 5000 : 2500) : (ui.get().route.name === 'downloads' ? 4000 : 20000);
   } catch (err) {
     // Le lien est tenu par api.js : ici, on ne fait que réessayer un peu plus tôt.
     if (err && err.code === 'offline') wait = 5000;
+    else if (err && err.status === 401) return;
   }
   dlTimer = setTimeout(pollDownloads, wait);
 }
@@ -371,6 +388,14 @@ async function showNotices() {
 if (window.melosNative && window.melosNative.platform === 'macos') document.documentElement.classList.add('in-mac-app');
 // C2 : un dossier ou des fichiers lâchés sur la fenêtre de l’app Mac s’importent (la coque passe les chemins).
 if (window.melosNative) window.melosNative.onDrop = importDropped;
+if (window.melosNative) {
+  window.melosNative._onCloudPush = (state, msg) => {
+    if (!msg) return;
+    if (state === 'error') { toast(msg, { kind: 'error' }); return; }
+    toast(msg);
+    if (state === 'done') bumpLibrary();
+  };
+}
 
 // ⌘[ et ⌘] : reculer et avancer, comme dans Safari et le Finder.
 document.addEventListener('keydown', (e) => {
@@ -381,12 +406,23 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === ']') { e.preventDefault(); forwardHistory(); }
 });
 
+let booted = false;
+function bootAuthenticated() {
+  if (!booted) booted = true;
+  initOffline();
+  reloadOnceAfterUpdate();
+  refreshPlaylists();
+  player.restore();
+  pollDownloads();
+  if (getServerMode() !== 'cloud') showNotices();
+  bumpLibrary();
+}
+
 startRouter();
-initOffline();
 render(html`<${App} />`, document.getElementById('app'));
-reloadOnceAfterUpdate();
-refreshPlaylists();
-player.restore();
-pollDownloads();
 registerServiceWorker();
-showNotices();
+checkAuth().then((auth) => {
+  if (auth.mode !== 'cloud' || auth.authenticated) {
+    bootAuthenticated();
+  }
+});

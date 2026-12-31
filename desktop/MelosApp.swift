@@ -142,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var activityToken: NSObjectProtocol?
     private var watchdog: Timer?
     private var loginItemMenu: NSMenuItem?
+    private var cloudAgentMenu: NSMenuItem?
     private var systemShuttingDown = false
 
     // SIGTERM, SIGINT et SIGHUP ne passent pas par `applicationShouldTerminate` : AppKit meurt
@@ -187,8 +188,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         return 8642
     }
 
+    private var cloudURL: URL? {
+        if let raw = ProcessInfo.processInfo.environment["MELOS_CLOUD_URL"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty, let url = URL(string: raw), url.scheme == "https" || url.scheme == "http" {
+            return url
+        }
+        if let raw = UserDefaults.standard.string(forKey: "cloudURL")?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty, let url = URL(string: raw), url.scheme == "https" || url.scheme == "http" {
+            return url
+        }
+        return nil
+    }
+
+    private var hasCloudConfig: Bool {
+        if let tok = ProcessInfo.processInfo.environment["MELOS_SYNC_TOKEN"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !tok.isEmpty {
+            return true
+        }
+        let cfg = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/melos/cloud.json")
+        return FileManager.default.fileExists(atPath: cfg.path)
+    }
+
+    private func updateCloudAgentStatus(active: Bool) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.cloudURL != nil else { return }
+            self.cloudAgentMenu?.title = active ? "Mode Cloud · Agent actif" : "Mode Cloud · Agent inactif"
+        }
+    }
+
     private var baseURL: URL {
-        URL(string: "http://127.0.0.1:\(port)")!
+        cloudURL ?? URL(string: "http://127.0.0.1:\(port)")!
     }
 
     private var resourcesURL: URL {
@@ -254,8 +284,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             isQuitting = true
             return .terminateNow
         }
-        // Une mise à jour demande la fermeture : ne pas bloquer avec une confirmation.
-        if !systemShuttingDown && !updateInProgress() && !UserDefaults.standard.bool(forKey: "quietQuit") {
+        // En mode Cloud, l’iPhone reste en ligne sur Cloudflare : quitter coupe seulement l’agent Mac, sans alerte.
+        if cloudURL == nil && !systemShuttingDown && !updateInProgress() && !UserDefaults.standard.bool(forKey: "quietQuit") {
             let alert = NSAlert()
             alert.messageText = "Quitter Melos coupe l’accès depuis l’iPhone"
             alert.informativeText = "Le Mac sert la musique : sans Melos ouvert, l’application de l’iPhone ne répond plus. "
@@ -415,6 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
           setLoginItem(on) { return new Promise((resolve) => { const id = ++this._n; this._cb[id] = resolve; window.webkit.messageHandlers.melos.postMessage({ type: 'setLoginItem', id, value: !!on }); }); },
           _resolve(id, value) { const cb = this._cb[id]; delete this._cb[id]; if (cb) cb(value); },
           onDrop: null,
+          _onCloudPush: null,
           _drop(paths) { return typeof this.onDrop === 'function' ? this.onDrop(paths) : 'unready'; },
           openExternal(url) { window.webkit.messageHandlers.melos.postMessage({ type: 'openExternal', url }); } };
         (() => {
@@ -556,10 +587,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     /// Les chemins lâchés sur la fenêtre passent à la page (`melosNative._drop`), qui mène à la
     /// bibliothèque et lance l’import. `callAsyncJavaScript` attend sa réponse : `started`, `refused`,
     /// ou `unready` si la page n’a pas encore posé son `onDrop`.
+    private func notifyCloudPush(state: String, message: String) {
+        let payload: [String: String] = ["state": state, "message": message]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8) else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(
+                "if (window.melosNative && typeof window.melosNative._onCloudPush === 'function') { const p = \(json); window.melosNative._onCloudPush(p.state, p.message); }",
+                completionHandler: nil
+            )
+        }
+    }
+
     private func deliverDrop(_ paths: [String]) -> Bool {
         guard screen == .web else {
             appendLog("dépôt ignoré : la page n’est pas affichée")
             return false
+        }
+        if let remote = cloudURL {
+            guard FileManager.default.isExecutableFile(atPath: pythonURL.path) else {
+                notifyCloudPush(state: "error", message: "Moteur Python introuvable pour l’envoi cloud.")
+                return false
+            }
+            guard hasCloudConfig else {
+                notifyCloudPush(state: "error", message: "Configuration cloud absente (~/.config/melos/cloud.json).")
+                return false
+            }
+            notifyCloudPush(state: "start", message: "Envoi vers le cloud (\(paths.count) élément(s))…")
+            let py = pythonURL
+            let cwd = serverURL
+            let sp = sitePackagesURL
+            let handle = serverLogHandle()
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self else { return }
+                let proc = Process()
+                proc.executableURL = py
+                proc.arguments = ["-m", "melos.cloud_sync", "push"] + paths
+                proc.currentDirectoryURL = cwd
+                var env = ProcessInfo.processInfo.environment
+                env["PYTHONPATH"] = cwd.path + ":" + sp.path
+                env["PYTHONNOUSERSITE"] = "1"
+                env["PYTHONDONTWRITEBYTECODE"] = "1"
+                env["PYTHONUNBUFFERED"] = "1"
+                env["MELOS_CLOUD_URL"] = remote.absoluteString
+                env.removeValue(forKey: "PYTHONHOME")
+                let home = FileManager.default.homeDirectoryForCurrentUser.path
+                let extra = "/opt/homebrew/bin:/usr/local/bin:\(home)/.local/bin"
+                env["PATH"] = (env["PATH"].map { !$0.isEmpty ? extra + ":" + $0 : extra + ":/usr/bin:/bin:/usr/sbin:/sbin" }) ?? extra + ":/usr/bin:/bin:/usr/sbin:/sbin"
+                proc.environment = env
+                proc.standardOutput = handle
+                proc.standardError = handle
+                do {
+                    try proc.run()
+                    proc.waitUntilExit()
+                    if proc.terminationStatus == 0 {
+                        self.appendLog("envoi cloud terminé (\(paths.count) élément(s))")
+                        self.notifyCloudPush(state: "done", message: "Envoyé vers Melos Cloud.")
+                    } else {
+                        self.appendLog("envoi cloud échoué (code \(proc.terminationStatus))")
+                        self.notifyCloudPush(state: "error", message: "Envoi cloud échoué (voir le journal).")
+                    }
+                } catch {
+                    self.appendLog("envoi cloud impossible : \(error.localizedDescription)")
+                    self.notifyCloudPush(state: "error", message: "Envoi cloud impossible.")
+                }
+            }
+            return true
         }
         webView.callAsyncJavaScript("return await window.melosNative._drop(paths);",
                                     arguments: ["paths": paths], in: nil, in: .page) { [weak self] result in
@@ -644,13 +737,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             return
         }
         if navigationAction.targetFrame == nil {
-            if Self.isExternal(url) {
+            if isExternalURL(url) {
                 NSWorkspace.shared.open(url)
             }
             decisionHandler(.cancel)
             return
         }
-        if Self.isExternal(url) {
+        if isExternalURL(url) {
             NSWorkspace.shared.open(url)
             decisionHandler(.cancel)
             return
@@ -662,7 +755,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                  createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let url = navigationAction.request.url, Self.isExternal(url) {
+        if let url = navigationAction.request.url, isExternalURL(url) {
             NSWorkspace.shared.open(url)
         }
         return nil
@@ -678,14 +771,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
-    private static func isExternal(_ url: URL) -> Bool {
+    private func isAllowedHost(_ host: String) -> Bool {
+        if host == "127.0.0.1" || host == "localhost" || host == "::1" { return true }
+        if let cloudHost = cloudURL?.host?.lowercased(), host == cloudHost { return true }
+        return false
+    }
+
+    private func isExternalURL(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased() else { return false }
         switch scheme {
         case "about", "blob", "data":
             return false
         case "http", "https":
             let host = (url.host ?? "").lowercased()
-            return !(host == "127.0.0.1" || host == "localhost" || host == "::1")
+            return !isAllowedHost(host)
         default:
             return true
         }
@@ -808,7 +907,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     // MARK: - Serveur
 
+    private func launchCloudAgent(remote: URL) {
+        guard !isQuitting else { return }
+        if let existing = child, existing.isRunning {
+            updateCloudAgentStatus(active: true)
+            return
+        }
+        guard hasCloudConfig, FileManager.default.isExecutableFile(atPath: pythonURL.path) else {
+            updateCloudAgentStatus(active: false)
+            appendLog("Mode cloud : agent non lancé (config ou Python absent).")
+            return
+        }
+        let proc = Process()
+        proc.executableURL = pythonURL
+        proc.arguments = ["-m", "melos.cloud_sync", "agent", "--interval", "30"]
+        proc.currentDirectoryURL = serverURL
+        var env = ProcessInfo.processInfo.environment
+        env["PYTHONPATH"] = serverURL.path + ":" + sitePackagesURL.path
+        env["PYTHONNOUSERSITE"] = "1"
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        env["PYTHONUNBUFFERED"] = "1"
+        env["MELOS_CLOUD_URL"] = remote.absoluteString
+        env["MELOS_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
+        env.removeValue(forKey: "PYTHONHOME")
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let extra = "/opt/homebrew/bin:/usr/local/bin:\(home)/.local/bin"
+        if let current = env["PATH"], !current.isEmpty {
+            env["PATH"] = extra + ":" + current
+        } else {
+            env["PATH"] = extra + ":/usr/bin:/bin:/usr/sbin:/sbin"
+        }
+        proc.environment = env
+        let handle = serverLogHandle()
+        proc.standardOutput = handle
+        proc.standardError = handle
+        proc.terminationHandler = { [weak self] exited in
+            DispatchQueue.main.async { self?.handleChildExit(exited) }
+        }
+        do {
+            try proc.run()
+            rememberChild(proc)
+            ownedChild = true
+            updateCloudAgentStatus(active: true)
+            startWatchdog()
+            appendLog("Agent Cloud lancé (pid \(proc.processIdentifier), intervalle 30s)")
+        } catch {
+            updateCloudAgentStatus(active: false)
+            appendLog("Agent Cloud impossible à lancer : \(error.localizedDescription)")
+        }
+    }
+
     private func startServerFlow(restarting: Bool) {
+        if let remote = cloudURL {
+            startupInFlight = false
+            appendLog("Mode cloud actif : \(remote.absoluteString)")
+            showWebView()
+            launchCloudAgent(remote: remote)
+            return
+        }
         guard !startupInFlight else { return }
         startupInFlight = true
         screen = .starting
@@ -1016,7 +1172,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private func handleChildExit(_ proc: Process) {
         guard child === proc else { return }
         rememberChild(nil)
+        updateCloudAgentStatus(active: false)
         guard !isQuitting, !isTerminating(), ownedChild else { return }
+        if let remote = cloudURL {
+            if didRestart {
+                appendLog("Agent Cloud arrêté de nouveau ; plus de relance automatique.")
+            } else {
+                didRestart = true
+                appendLog("Agent Cloud arrêté (code \(proc.terminationStatus)) ; relance automatique.")
+                launchCloudAgent(remote: remote)
+            }
+            return
+        }
         switch screen {
         case .starting, .error:
             return
@@ -1443,6 +1610,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let about = NSMenuItem(title: "À propos de Melos", action: #selector(showAbout), keyEquivalent: "")
         about.target = self
         appMenu.addItem(about)
+
+        if cloudURL != nil {
+            let status = NSMenuItem(title: "Mode Cloud · Agent inactif", action: nil, keyEquivalent: "")
+            status.isEnabled = false
+            cloudAgentMenu = status
+            appMenu.addItem(status)
+            appMenu.addItem(.separator())
+        }
 
         let browser = NSMenuItem(title: "Ouvrir dans le navigateur", action: #selector(openInBrowser), keyEquivalent: "")
         browser.target = self

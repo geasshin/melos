@@ -4,9 +4,10 @@
 import { html, useState, useEffect } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
-import { toast, openSheet, closeSheet, useStore } from '../store.js';
+import { passkeySupported, registerPasskey, listPasskeys, deletePasskey, logout } from '../auth.js';
+import { toast, openSheet, closeSheet, useStore, ui, setMixArtStyle } from '../store.js';
 import { offlineStore, supported as offlineSupported, device, keptBytes } from '../offline.js';
-import { useApi, Loader, ErrorNotice, BusyLabel } from '../ui.js';
+import { useApi, Loader, ErrorNotice, BusyLabel, MIX_ART_PACKS } from '../ui.js';
 import { link } from '../router.js';
 import { openImport } from './library.js';
 import { setNormalize } from '../player.js';
@@ -16,9 +17,11 @@ import { fmtBytes, plural, relDays, pathParts } from '../fmt.js';
 const SECTIONS = [
   { key: 'musique', title: 'Musique' },
   { key: 'lecture', title: 'Lecture' },
-  { key: 'reseau', title: 'Réseau et appareils' },
-  { key: 'application', title: 'Application' },
-  { key: 'avance', title: 'Avancé' },
+  { key: 'apparence', title: 'Apparence' },
+  { key: 'securite', title: 'Sécurité', cloudOnly: true },
+  { key: 'reseau', title: 'Réseau et appareils', localOnly: true },
+  { key: 'application', title: 'Application', localOnly: true },
+  { key: 'avance', title: 'Avancé', localOnly: true },
 ];
 
 // ------------------------------------------------------------------ briques locales
@@ -136,7 +139,58 @@ function Disk({ disk }) {
   </div>`;
 }
 
+function SecurityPage() {
+  const [items, setItems] = useState(null);
+  const [name, setName] = useState('');
+  const act = useAction();
+  const load = () => listPasskeys().then(setItems).catch(() => setItems([]));
+  useEffect(() => { load(); }, []);
+  const add = async (e) => {
+    e.preventDefault();
+    const label = name.trim() || (APPLE_TOUCH ? 'iPhone' : 'Mac');
+    const created = await act.run(() => registerPasskey(label));
+    if (created) {
+      setName('');
+      toast('Clé Face ID / Touch ID ajoutée');
+      load();
+    }
+  };
+  const remove = async (id) => {
+    await act.run(() => deletePasskey(id));
+    toast('Clé retirée');
+    load();
+  };
+  return html`
+    <${Group} title="Face ID et Touch ID">
+      ${passkeySupported() ? html`<div class="li col">
+        <form class="set-line" onSubmit=${add}>
+          <input class="input grow" value=${name} onInput=${(e) => setName(e.target.value)} placeholder="Nom de l’appareil (ex. iPhone)" aria-label="Nom de l’appareil" />
+          <button class="btn btn-sm btn-primary" type="submit" disabled=${act.busy}>Ajouter</button>
+        </form>
+        <${Err} text=${act.error} />
+      </div>` : html`<div class="li"><div class="s">Face ID / Touch ID n’est pas disponible dans ce navigateur.</div></div>`}
+      ${(items || []).map((pk) => html`<${Row} key=${pk.id} title=${pk.device_name} sub=${pk.last_used_at ? `Utilisée ${relDays(pk.last_used_at)}` : `Ajoutée ${relDays(pk.created_at)}`}>
+        <button class="btn btn-sm btn-secondary" disabled=${act.busy} onClick=${() => remove(pk.id)}>Retirer</button>
+      </${Row}>`)}
+      ${items && items.length === 0 && html`<div class="li"><div class="s">Aucune clé enregistrée pour l’instant.</div></div>`}
+    </${Group}>
+    <${Group} title="Session">
+      <${Row} title="Déconnexion" sub="Ferme la session sur cet appareil.">
+        <button class="btn btn-sm btn-secondary" onClick=${logout}>Se déconnecter</button>
+      </${Row}>
+    </${Group}>`;
+}
+
 function MusicPage({ s, reload }) {
+  if (s.mode === 'cloud') {
+    const d = s.disk || {};
+    const seen = s.agent_last_seen_at ? `Dernier contact ${relDays(s.agent_last_seen_at)}` : 'Pas encore connecté';
+    return html`
+      <${Group} title="Stockage">
+        <${Disk} disk=${d} />
+        <${Row} title="Agent du Mac" sub=${seen} />
+      </${Group}>`;
+  }
   return html`
     <${Group}>
       <${Row} title="Dossier musique" sub=${html`<${Path} value=${s.music_dir} />`}>
@@ -394,21 +448,67 @@ function AdvancedPage({ s, reload }) {
   </${Group}>`;
 }
 
+function AppearancePage({ s, reload }) {
+  const active = useStore(ui, (st) => st.mixArtStyle);
+  const isCloud = s.mode === 'cloud';
+  const act = useAction();
+  const choose = async (id) => {
+    if (id === active) return;
+    setMixArtStyle(id);
+    if (isCloud) {
+      const r = await act.run(() => api.patch('/api/settings', { mix_art_style: id }));
+      if (r) { reload(); toast('Pochettes mises à jour'); }
+    } else {
+      toast('Pochettes mises à jour');
+    }
+  };
+  return html`<${Group} title="Pochettes des mix" note=${isCloud ? 'Le choix s’applique sur ton iPhone et ton Mac.' : undefined}>
+    <div class="art-packs" role="radiogroup" aria-label="Pochettes des mix">
+      ${MIX_ART_PACKS.map((p) => {
+        const on = active === p.id;
+        return html`<button key=${p.id} type="button" role="radio" aria-checked=${on ? 'true' : 'false'}
+          class=${'art-pack' + (on ? ' active' : '')} onClick=${() => choose(p.id)}>
+          <div class=${'art-pack-thumb' + (p.preview ? '' : ' classic')}>
+            ${p.preview
+              ? html`<img src=${p.preview} alt="" loading="eager" decoding="async" />`
+              : html`<svg viewBox="0 0 100 116" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <rect width="100" height="116" fill="#ff5b3a" />
+                  <circle cx="74" cy="100" r="32" fill="#3e63ff" />
+                  <circle cx="52" cy="76" r="10" fill="none" stroke="#ff4dae" stroke-width="5" />
+                  <circle cx="80" cy="18" r="5" fill="#ffc83d" />
+                </svg>`}
+            ${on && html`<span class="art-pack-check" aria-hidden="true"><${Icon} name="check" /></span>`}
+          </div>
+          <span class="art-pack-name">${p.name}</span>
+          <span class="art-pack-desc">${p.desc}</span>
+        </button>`;
+      })}
+    </div>
+    <${Err} text=${act.error} />
+  </${Group}>`;
+}
+
 // ------------------------------------------------------------------ page d’entrée
 function Index({ s }) {
+  const isCloud = s.mode === 'cloud';
+  const artStyle = useStore(ui, (st) => st.mixArtStyle);
+  const packName = (MIX_ART_PACKS.find((p) => p.id === artStyle) || MIX_ART_PACKS[0]).name;
   const [upd, setUpd] = useState(null);
-  useEffect(() => { api.get('/api/update').then(setUpd).catch(() => {}); }, []);
+  useEffect(() => { if (!isCloud) api.get('/api/update').then(setUpd).catch(() => {}); }, [isCloud]);
   const disk = s.disk || {};
   const y = s.ytdlp || {};
   const summary = {
     musique: `${fmtBytes(disk.library_bytes || 0)} · ${plural(disk.track_count || 0, 'titre', 'titres')}`,
     lecture: `Écoutes de passage gardées ${s.radar_days} jours`,
+    apparence: `Pochettes : ${packName}`,
+    securite: 'Face ID, Touch ID et session',
     reseau: s.lan_access ? 'Wi-Fi local ouvert' : 'Wi-Fi local fermé',
     application: html`Melos ${s.version}${upd && upd.available ? html` · <span class="set-new">${upd.latest} disponible</span>` : ''}`,
     avance: y.restart_required ? 'Mise à jour installée, relance nécessaire' : 'Moteur de téléchargement',
   };
+  const shown = SECTIONS.filter((sec) => (isCloud ? !sec.localOnly : !sec.cloudOnly));
   return html`<${Group}>
-    ${SECTIONS.map((sec) => html`<${LinkRow} key=${sec.key} href=${link('/reglages?s=' + sec.key)} title=${sec.title} sub=${summary[sec.key]} />`)}
+    ${shown.map((sec) => html`<${LinkRow} key=${sec.key} href=${link('/reglages?s=' + sec.key)} title=${sec.title} sub=${summary[sec.key]} />`)}
     ${offlineSupported() && html`<${DeviceLink} />`}
   </${Group}>`;
 }
@@ -420,7 +520,7 @@ function DeviceLink() {
     sub=${kept.n ? `${plural(kept.n, 'titre', 'titres')} · ${fmtBytes(kept.bytes)}` : 'Rien pour l’instant'} />`;
 }
 
-const PAGES = { musique: MusicPage, lecture: PlaybackPage, reseau: NetworkPage, application: ApplicationPage, avance: AdvancedPage };
+const PAGES = { musique: MusicPage, lecture: PlaybackPage, apparence: AppearancePage, securite: SecurityPage, reseau: NetworkPage, application: ApplicationPage, avance: AdvancedPage };
 
 export function SettingsView({ query }) {
   const { data, error, loading, reload } = useApi('/api/settings', { watchLibrary: false });
