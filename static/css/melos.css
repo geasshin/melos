@@ -370,23 +370,25 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .mixes::-webkit-scrollbar { display: none; }
 .mixes > * { scroll-snap-align: start; }
 .mixcard { display: grid; gap: var(--s-4); min-width: 0; }
-.mixcard .jcard { container-type: inline-size; aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 9px 10px; color: var(--ink); background: var(--jacket, var(--lead)); transition: transform var(--d-fast) var(--ease); }
+.mixcard .jcard { container-type: inline-size; aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 9px 10px; color: var(--ink); background: #111318; transition: transform var(--d-fast) var(--ease); }
 .mixcard .jcard.light { color: var(--ink); }
 /* Le texte d’une jaquette se mesure à sa largeur (`cqw`), donc il garde ses proportions de la carte de
    l’accueil à l’en-tête du mix. Numéro : « 01 » en grand, « MIX » centré dessous, à la même largeur que le
    numéro (« MIX » mesure 1,51 fois « 01 » à taille égale dans la police condensée, d’où 44 / 1,51 = 29,1).
    Nom : la taille où le plus long des noms, « NOUVEAUTÉS », prend toute la largeur (4,19 fois sa taille). */
-.jcard .num { display: inline-grid; justify-items: center; row-gap: 2cqw; }
+.jcard .num { display: inline-grid; justify-items: center; row-gap: 2cqw; text-shadow: 0 2px 12px rgba(0, 0, 0, .55); }
 .jcard .n { font: 900 44cqw/.8 var(--cond); letter-spacing: -.01em; }
 .jcard .num .k { font: 900 29.1cqw/.8 var(--cond); letter-spacing: 0; text-transform: uppercase; }
-.jcard .k.big, .radar-art .k.big { font: 800 23.4cqw/.92 var(--cond); letter-spacing: 0; text-transform: uppercase; overflow-wrap: anywhere; text-align: center; }
+.jcard .k.big, .radar-art .k.big { font: 800 23.4cqw/.92 var(--cond); letter-spacing: 0; text-transform: uppercase; overflow-wrap: anywhere; text-align: center; text-shadow: 0 2px 12px rgba(0, 0, 0, .55); }
 /* Le dessin de la jaquette (`MixArt`, G7) couvre l’aplat ; le numéro et le nom passent devant, toujours en
    blanc, sur le fond de jaquette (`--jacket`, l’encre foncée juste assez pour le grand texte). */
 .jcard .mixart { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.mixart-img { object-fit: cover; object-position: center bottom; }
+.mixart-scrim { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(155deg, rgba(15, 16, 18, .72) 0%, rgba(15, 16, 18, .18) 48%, rgba(15, 16, 18, .32) 100%); }
 .jcard > .num, .jcard > .k { position: relative; z-index: 1; }
 .radar-art > .k { position: relative; z-index: 1; }
-.mixcard .covers { position: absolute; right: 8px; bottom: 6px; display: flex; }
-.mixcard .covers .cover { width: 22px; border-radius: 3px; box-shadow: 0 0 0 2px var(--jacket, var(--lead)); }
+.mixcard .covers { position: absolute; right: 8px; bottom: 6px; display: flex; z-index: 1; }
+.mixcard .covers .cover { width: 22px; border-radius: 3px; box-shadow: 0 0 0 2px rgba(15, 16, 18, .85); }
 .mixcard .covers .cover + .cover { margin-left: -6px; }
 .mixcard .t { font: 600 var(--t-md)/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mixcard .s { font-size: var(--t-sm); color: var(--ink-2); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -408,15 +410,15 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .radar-art {
   --radar-ink: #04170C; --radar-hi: #6BFFB2; --radar-mid: #0FE86B; --radar-lo: #04713A;
   position: relative; display: block; width: 100%; aspect-ratio: 1 / 1.16;
-  border-radius: var(--r-md); overflow: hidden; background: var(--radar-lo); container-type: inline-size;
+  border-radius: var(--r-md); overflow: hidden; background: #0c1410; container-type: inline-size;
   padding: 9px 10px; color: var(--ink);
 }
 .radar-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 /* Le nom du Radar suit exactement la règle des noms de mix (23,4 cqw, même police, centré), il est
    seulement plus court : « RADAR » tient en cinq lettres là où « NOUVEAUTÉS » remplit la largeur. */
 /* Les pochettes en bas à droite, à la taille et à l’écart de celles des mix. */
-.radar-art .covers { position: absolute; right: 8px; bottom: 6px; display: flex; }
-.radar-art .covers .cover { width: 22px; border-radius: 3px; box-shadow: 0 0 0 2px var(--radar-lo); }
+.radar-art .covers { position: absolute; right: 8px; bottom: 6px; display: flex; z-index: 1; }
+.radar-art .covers .cover { width: 22px; border-radius: 3px; box-shadow: 0 0 0 2px rgba(15, 16, 18, .85); }
 .radar-art .covers .cover + .cover { margin-left: -6px; }
 /* Dans l’en-tête d’une page, elle prend la place d’une pochette carrée, jamais la largeur de la grille. */
 .hero .radar-art { width: min(62vw, 260px); aspect-ratio: 1; justify-self: center; }
@@ -432,7 +434,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 /* Toutes les commandes d’en-tête offrent 44 px et partagent le même axe. */
 .hero .actions .icon-btn { width: 44px; height: 44px; }
 .hero .actions .btn { height: 44px; }
-.hero.mixhero .jcard { container-type: inline-size; width: min(62vw, 260px); justify-self: center; aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 14px 16px; background: var(--jacket, var(--lead)); color: var(--ink); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
+.hero.mixhero .jcard { container-type: inline-size; width: min(62vw, 260px); justify-self: center; aspect-ratio: 1 / 1.16; border-radius: var(--r-md); position: relative; overflow: hidden; padding: 14px 16px; background: #111318; color: var(--ink); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
 .hero.mixhero .jcard.light { color: var(--ink); }
 .hero-tint { position: absolute; inset: 0 0 auto; height: 420px; z-index: -1; opacity: .3; background: linear-gradient(to bottom, var(--lead, var(--raised)), transparent); pointer-events: none; }
 

@@ -8,7 +8,7 @@
 // - melos-now   : le morceau en cours, récupéré en entier au démarrage de la lecture (les trois
 //                 derniers seulement), pour qu’une coupure de réseau ne s’entende pas.
 // Le flux d’un titre garde une seule adresse, /api/stream/<id> : la copie locale passe avant le Mac.
-const VERSION = 'melos-shell-1.0.103';
+const VERSION = 'melos-shell-1.0.104';
 const AUDIO = 'melos-audio-v1';
 const ART = 'melos-art-v1';
 const NOW = 'melos-now-v1';
@@ -26,6 +26,7 @@ const SHELL = [
   '/js/views/trash.js',
   '/js/vendor/preact.mjs', '/js/vendor/hooks.mjs', '/js/vendor/htm.mjs', '/js/vendor/qrcode.mjs',
   '/fonts/melos-cond-latin.woff2', '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png',
+  '/img/mixes/daily.jpg', '/img/mixes/recent.jpg', '/img/mixes/loop.jpg', '/img/mixes/discovery.jpg', '/img/mixes/radar.jpg',
 ];
 
 self.addEventListener('install', (event) => {
