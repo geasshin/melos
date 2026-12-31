@@ -1,0 +1,25 @@
+{
+  "name": "melos-cloud",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "migrate:local": "wrangler d1 migrations apply melos-db --local",
+    "migrate:remote": "wrangler d1 migrations apply melos-db --remote $(test -f wrangler.local.jsonc && echo '-c wrangler.local.jsonc')",
+    "deploy": "wrangler deploy $(test -f wrangler.local.jsonc && echo '-c wrangler.local.jsonc')",
+    "hash-password": "node scripts/hash-password.mjs"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "^13.1.1",
+    "hono": "^4.7.11"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250401.0",
+    "better-sqlite3": "^11.10.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.1",
+    "wrangler": "^4.152.0"
+  }
+}

@@ -4,6 +4,7 @@
 import { html, useState, useEffect } from '../h.js';
 import { Icon } from '../icons.js';
 import { api } from '../api.js';
+import { passkeySupported, registerPasskey, listPasskeys, deletePasskey, logout } from '../auth.js';
 import { toast, openSheet, closeSheet, useStore } from '../store.js';
 import { offlineStore, supported as offlineSupported, device, keptBytes } from '../offline.js';
 import { useApi, Loader, ErrorNotice, BusyLabel } from '../ui.js';
@@ -16,9 +17,10 @@ import { fmtBytes, plural, relDays, pathParts } from '../fmt.js';
 const SECTIONS = [
   { key: 'musique', title: 'Musique' },
   { key: 'lecture', title: 'Lecture' },
-  { key: 'reseau', title: 'Réseau et appareils' },
-  { key: 'application', title: 'Application' },
-  { key: 'avance', title: 'Avancé' },
+  { key: 'securite', title: 'Sécurité', cloudOnly: true },
+  { key: 'reseau', title: 'Réseau et appareils', localOnly: true },
+  { key: 'application', title: 'Application', localOnly: true },
+  { key: 'avance', title: 'Avancé', localOnly: true },
 ];
 
 // ------------------------------------------------------------------ briques locales
@@ -136,7 +138,58 @@ function Disk({ disk }) {
   </div>`;
 }
 
+function SecurityPage() {
+  const [items, setItems] = useState(null);
+  const [name, setName] = useState('');
+  const act = useAction();
+  const load = () => listPasskeys().then(setItems).catch(() => setItems([]));
+  useEffect(() => { load(); }, []);
+  const add = async (e) => {
+    e.preventDefault();
+    const label = name.trim() || (APPLE_TOUCH ? 'iPhone' : 'Mac');
+    const created = await act.run(() => registerPasskey(label));
+    if (created) {
+      setName('');
+      toast('Clé Face ID / Touch ID ajoutée');
+      load();
+    }
+  };
+  const remove = async (id) => {
+    await act.run(() => deletePasskey(id));
+    toast('Clé retirée');
+    load();
+  };
+  return html`
+    <${Group} title="Face ID et Touch ID">
+      ${passkeySupported() ? html`<div class="li col">
+        <form class="set-line" onSubmit=${add}>
+          <input class="input grow" value=${name} onInput=${(e) => setName(e.target.value)} placeholder="Nom de l’appareil (ex. iPhone)" aria-label="Nom de l’appareil" />
+          <button class="btn btn-sm btn-primary" type="submit" disabled=${act.busy}>Ajouter</button>
+        </form>
+        <${Err} text=${act.error} />
+      </div>` : html`<div class="li"><div class="s">Face ID / Touch ID n’est pas disponible dans ce navigateur.</div></div>`}
+      ${(items || []).map((pk) => html`<${Row} key=${pk.id} title=${pk.device_name} sub=${pk.last_used_at ? `Utilisée ${relDays(pk.last_used_at)}` : `Ajoutée ${relDays(pk.created_at)}`}>
+        <button class="btn btn-sm btn-secondary" disabled=${act.busy} onClick=${() => remove(pk.id)}>Retirer</button>
+      </${Row}>`)}
+      ${items && items.length === 0 && html`<div class="li"><div class="s">Aucune clé enregistrée pour l’instant.</div></div>`}
+    </${Group}>
+    <${Group} title="Session">
+      <${Row} title="Déconnexion" sub="Ferme la session sur cet appareil.">
+        <button class="btn btn-sm btn-secondary" onClick=${logout}>Se déconnecter</button>
+      </${Row}>
+    </${Group}>`;
+}
+
 function MusicPage({ s, reload }) {
+  if (s.mode === 'cloud') {
+    const d = s.disk || {};
+    const seen = s.agent_last_seen_at ? `Dernier contact ${relDays(s.agent_last_seen_at)}` : 'Pas encore connecté';
+    return html`
+      <${Group} title="Stockage">
+        <${Disk} disk=${d} />
+        <${Row} title="Agent du Mac" sub=${seen} />
+      </${Group}>`;
+  }
   return html`
     <${Group}>
       <${Row} title="Dossier musique" sub=${html`<${Path} value=${s.music_dir} />`}>
@@ -396,19 +449,22 @@ function AdvancedPage({ s, reload }) {
 
 // ------------------------------------------------------------------ page d’entrée
 function Index({ s }) {
+  const isCloud = s.mode === 'cloud';
   const [upd, setUpd] = useState(null);
-  useEffect(() => { api.get('/api/update').then(setUpd).catch(() => {}); }, []);
+  useEffect(() => { if (!isCloud) api.get('/api/update').then(setUpd).catch(() => {}); }, [isCloud]);
   const disk = s.disk || {};
   const y = s.ytdlp || {};
   const summary = {
     musique: `${fmtBytes(disk.library_bytes || 0)} · ${plural(disk.track_count || 0, 'titre', 'titres')}`,
     lecture: `Écoutes de passage gardées ${s.radar_days} jours`,
+    securite: 'Face ID, Touch ID et session',
     reseau: s.lan_access ? 'Wi-Fi local ouvert' : 'Wi-Fi local fermé',
     application: html`Melos ${s.version}${upd && upd.available ? html` · <span class="set-new">${upd.latest} disponible</span>` : ''}`,
     avance: y.restart_required ? 'Mise à jour installée, relance nécessaire' : 'Moteur de téléchargement',
   };
+  const shown = SECTIONS.filter((sec) => (isCloud ? !sec.localOnly : !sec.cloudOnly));
   return html`<${Group}>
-    ${SECTIONS.map((sec) => html`<${LinkRow} key=${sec.key} href=${link('/reglages?s=' + sec.key)} title=${sec.title} sub=${summary[sec.key]} />`)}
+    ${shown.map((sec) => html`<${LinkRow} key=${sec.key} href=${link('/reglages?s=' + sec.key)} title=${sec.title} sub=${summary[sec.key]} />`)}
     ${offlineSupported() && html`<${DeviceLink} />`}
   </${Group}>`;
 }
@@ -420,7 +476,7 @@ function DeviceLink() {
     sub=${kept.n ? `${plural(kept.n, 'titre', 'titres')} · ${fmtBytes(kept.bytes)}` : 'Rien pour l’instant'} />`;
 }
 
-const PAGES = { musique: MusicPage, lecture: PlaybackPage, reseau: NetworkPage, application: ApplicationPage, avance: AdvancedPage };
+const PAGES = { musique: MusicPage, lecture: PlaybackPage, securite: SecurityPage, reseau: NetworkPage, application: ApplicationPage, avance: AdvancedPage };
 
 export function SettingsView({ query }) {
   const { data, error, loading, reload } = useApi('/api/settings', { watchLibrary: false });

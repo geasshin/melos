@@ -958,6 +958,17 @@ besoins, un seul geste : on choisit un dossier ou un fichier, et Melos décide.
 
 ## 15. Décisions prises, et ce qui reste à trancher
 
+**Décision du 31 décembre 2026 (branche `feat/cloud`) : variante 100 % Cloudflare pour un usage H24 à 0 €.**
+Aurélien a validé l’option 2 : un Cloudflare Worker unique (Workers Static Assets + API) branché sur
+D1 (SQLite avec `fts5`) et R2 privé (streaming `Range` 206/416, garde-fou à 9,5 Go sous le plafond
+gratuit de 10 Go), sans nom de domaine payant (`*.workers.dev`). Authentification mono-utilisateur
+embarquée dans le Worker (mot de passe PBKDF2-SHA256 + Passkeys Face ID / Touch ID via WebAuthn,
+cookie `HttpOnly; SameSite=Lax; Secure` de 90 jours) + `Bearer` token séparé pour le CLI Mac
+(`melos/cloud_sync.py`). Le Mac reste le poste d’ingestion (`yt-dlp` sur IP domestique, push vers
+R2/D1) et la coque `Melos.app` accepte désormais `cloudURL` pour afficher directement l’instance
+cloud tout en gardant le mode local inchangé. Détail de déploiement dans `docs/CLOUD.md`.
+*Complément du 31 décembre 2026* : agent Mac allégé (imports paresseux, `SIGTERM`/`MELOS_PARENT_PID`) intégré en processus enfant de `Melos.app` en mode Cloud (point du Dock visible, arrêt immédiat à `⌘Q`, glisser-déposer audio vers R2), Cron quotidien Cloudflare (`0 4 * * *` : Mix du jour, Radar, rétention 30 j, ménage WebAuthn), sauvegarde locale D1 (`melos.cloud_sync backup`, `/api/sync/export-db`) et `database_id` sorti dans `cloud/wrangler.local.jsonc` (ignoré par Git).
+
 **Audit du 9 décembre 2026 au soir : trois agents Opus 5.5, en lecture seule, sur la 0.4.11.** Ils ont
 couvert la logique du serveur, la logique de l’interface et le design (42 routes capturées à trois
 tailles, WebKit). Leurs rapports vivent hors du dépôt, dans

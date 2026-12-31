@@ -23,6 +23,7 @@ function Tags({ c }) {
   </div>`;
 }
 
+const candKey = (c) => c.video_id || (c.isrc ? `isrc:${c.isrc}` : null) || (c.deezer_id ? `dz:${c.deezer_id}` : `q:${c.title}|${c.artist}`);
 function useDebounced(value, ms) {
   const [v, setV] = useState(value);
   useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t); }, [value, ms]);
@@ -228,31 +229,37 @@ export function SearchView({ query }) {
       } catch (err) { toastError(err); }
       return;
     }
-    if (states[c.video_id] && !['done', 'error'].includes(states[c.video_id].status)) return;
-    setStates((s) => ({ ...s, [c.video_id]: { status: 'queued', progress: 0 } }));
+    const key = candKey(c);
+    if (states[key] && !['done', 'error'].includes(states[key].status)) return;
+    setStates((s) => ({ ...s, [key]: { status: 'queued', progress: 0 } }));
     try {
-      const d = await player.downloadAndPlay(c, { onUpdate: update(c.video_id) });
-      setCat((s) => s.data ? { ...s, data: { ...s.data, candidates: s.data.candidates.map((x) => x.video_id === c.video_id ? { ...x, in_library: d.track_id } : x),
-        best: s.data.best && s.data.best.video_id === c.video_id ? { ...s.data.best, in_library: d.track_id } : s.data.best } } : s);
-    } catch { setStates((s) => ({ ...s, [c.video_id]: { status: 'error' } })); }
+      const d = await player.downloadAndPlay(c, { onUpdate: update(key) });
+      if (d && d.track_id) {
+        setCat((s) => s.data ? { ...s, data: { ...s.data, candidates: s.data.candidates.map((x) => candKey(x) === key ? { ...x, in_library: d.track_id } : x),
+          best: s.data.best && candKey(s.data.best) === key ? { ...s.data.best, in_library: d.track_id } : s.data.best } } : s);
+      }
+    } catch { setStates((s) => ({ ...s, [key]: { status: 'error' } })); }
   };
 
   const [likedIds, setLikedIds] = useState(() => new Set());
   const like = async (c) => {
-    setLikedIds((prev) => new Set(prev).add(c.video_id));
+    const key = candKey(c);
+    setLikedIds((prev) => new Set(prev).add(key));
     try {
       if (c.in_library) {
         await api.post(`/api/tracks/${c.in_library}/like`, { liked: true });
         bumpLibrary();
       } else {
-        const { download } = await api.post('/api/downloads', { video_id: c.video_id, title: c.title, artist: c.artist, album: c.album,
-          duration: c.duration, thumbnail: c.thumbnail_raw || null, like: true });
-        setStates((s) => ({ ...s, [c.video_id]: { status: download.status, progress: download.progress } }));
+        const body = c.video_id
+          ? { video_id: c.video_id, title: c.title, artist: c.artist, album: c.album, duration: c.duration, thumbnail: c.thumbnail_raw || null, like: true }
+          : { query: `${c.title} ${c.artist}`, title: c.title, artist: c.artist, album: c.album, duration: c.duration, isrc: c.isrc || null, thumbnail: c.thumbnail_raw || null, like: true };
+        const { download } = await api.post('/api/downloads', body);
+        setStates((s) => ({ ...s, [key]: { status: download.status, progress: download.progress } }));
         window.dispatchEvent(new Event('melos:downloads'));
       }
       toast(`« ${c.title} » rejoint ta bibliothèque`);
     } catch (err) {
-      setLikedIds((prev) => { const next = new Set(prev); next.delete(c.video_id); return next; });
+      setLikedIds((prev) => { const next = new Set(prev); next.delete(key); return next; });
       toastError(err);
     }
   };
@@ -276,7 +283,7 @@ export function SearchView({ query }) {
   // requête précédente restent affichées, mais ni l’avertissement ni l’état vide ne parlent pour elle.
   const settled = !!data && data.query === remote;
   const best = data && data.best && !data.needs_choice ? data.best : null;
-  const others = data ? data.candidates.filter((c) => !best || c.video_id !== best.video_id) : [];
+  const others = data ? data.candidates.filter((c) => !best || candKey(c) !== candKey(best)) : [];
 
   return html`<div class="search-col" onClickCapture=${onResultClick}>
     <header class="topbar"><h1 class="page-title">Recherche</h1></header>
@@ -314,8 +321,8 @@ export function SearchView({ query }) {
       ${!data && cat.loading && html`<${Loader} text="Le Mac interroge le catalogue…" />`}
       ${settled && data.needs_choice && data.candidates.length > 1 && html`<div class="notice warn"><${Icon} name="info" /><div>Plusieurs versions se ressemblent. Choisis la bonne : un appui la joue.</div><span></span></div>`}
       ${data && html`<${ArtistRail} artists=${data.artists} onOpen=${openArtist} />`}
-      ${best && html`<div class="best-row"><${BestCard} c=${best} state=${states[best.video_id]} liked=${likedIds.has(best.video_id)} onPick=${pick} onLike=${like} reference=${data.reference} /></div>`}
-      ${others.map((c) => html`<${CatalogRow} key=${c.video_id} c=${c} state=${states[c.video_id]} liked=${likedIds.has(c.video_id)} onPick=${pick} onLike=${like} />`)}
+      ${best && html`<div class="best-row"><${BestCard} c=${best} state=${states[candKey(best)]} liked=${likedIds.has(candKey(best))} onPick=${pick} onLike=${like} reference=${data.reference} /></div>`}
+      ${others.map((c) => html`<${CatalogRow} key=${candKey(c)} c=${c} state=${states[candKey(c)]} liked=${likedIds.has(candKey(c))} onPick=${pick} onLike=${like} />`)}
       ${settled && !data.candidates.length && html`<p class="muted pad">Aucun résultat dans le catalogue pour « ${remote} ».</p>`}
     </section>`}
   </div>`;

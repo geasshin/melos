@@ -384,3 +384,15 @@ button.cover-action:active { transform: scale(.92); }
 /* Le titre de la barre de navigation loge ses accents : 19 px de boîte pour 21 px de contenu
    rognaient le haut des É. L’interligne suit la hauteur de la police condensée. */
 .navbar .nav-title { line-height: 1.2; }
+
+/* ------------------------------------------------------------------ connexion cloud (auth.js) */
+.auth-gate { min-height: 100dvh; display: grid; place-items: center; padding: var(--s-9) var(--gutter); background: var(--bg); }
+.auth-card { width: 100%; max-width: 380px; display: grid; gap: var(--s-7); padding: var(--s-10) var(--s-8);
+  border-radius: var(--r-xl); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-pop); }
+.auth-brand { display: flex; align-items: center; justify-content: center; gap: var(--s-4);
+  font: 800 var(--t-2xl)/1 var(--cond); text-transform: uppercase; letter-spacing: .04em; color: var(--ink); }
+.auth-brand .logo { width: 32px; height: 32px; }
+.auth-title { text-align: center; font: 800 var(--t-xl)/1.1 var(--cond); text-transform: uppercase; letter-spacing: .03em; color: var(--ink-2); }
+.auth-form { display: grid; gap: var(--s-5); }
+.auth-pk, .auth-submit { width: 100%; justify-content: center; min-height: 48px; }
+.auth-err { text-align: center; }

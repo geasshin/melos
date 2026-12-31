@@ -34,6 +34,18 @@ let downSince = 0;
 let pingTimer = null;
 let probing = false;
 let lastPing = 0;
+let serverMode = 'local'; // 'local' | 'cloud'
+let authHandler = null;
+
+export function setServerMode(mode) {
+  serverMode = mode === 'cloud' ? 'cloud' : 'local';
+  if (serverMode === 'cloud' && pingTimer) {
+    clearTimeout(pingTimer);
+    pingTimer = null;
+  }
+}
+export function getServerMode() { return serverMode; }
+export function setAuthHandler(fn) { authHandler = fn; }
 
 const snapshot = () => ({ reachable, downFor: reachable ? 0 : Date.now() - downSince });
 
@@ -44,7 +56,12 @@ function notify() {
   }
 }
 
-function schedulePing(ms) { clearTimeout(pingTimer); pingTimer = setTimeout(ping, ms); }
+function schedulePing(ms) {
+  clearTimeout(pingTimer);
+  // En mode cloud, pas de ping périodique toutes les 10 s (économie de quota Workers).
+  if (serverMode === 'cloud' && reachable) { pingTimer = null; return; }
+  pingTimer = setTimeout(ping, ms);
+}
 
 function markUp() {
   if (!reachable) { reachable = true; downSince = 0; notify(); }
@@ -149,6 +166,9 @@ async function request(method, path, body, opts = {}) {
     try { data = await res.json(); } catch { data = null; }
     if (!res.ok) {
       const e = (data && data.error) || {};
+      if (res.status === 401 && e.code === 'auth_required' && authHandler) {
+        authHandler();
+      }
       throw new ApiError(res.status, e.code || `http_${res.status}`, e.message || `Erreur ${res.status}.`, e);
     }
     return data;
