@@ -443,9 +443,10 @@ abonnement.
 ## 9. Ce qui reste
 
 **État au 16 décembre 2026 : la 0.5.0 est publiée**, version qu’Aurélien laisse tourner un moment.
-Relevé sur tout le document le même jour : hors décisions, aucun chantier ni correction n’est ouvert.
-Les tableaux qui suivent (§K, §17, A à H) gardent l’histoire du 7 au 16 décembre ; ce n’est pas une
-liste de tâches.
+Relevé sur tout le document le même jour : hors décisions, aucun chantier ni correction n’était
+ouvert. Le 17 décembre, un défaut relevé à l’usage a rouvert le carnet : **C-54**, le bouton lecture
+d’un casque qui lance Apple Music au lieu de Melos (§10). Les tableaux qui suivent (§K, §17, A à H)
+gardent l’histoire du 7 au 16 décembre ; ce n’est pas une liste de tâches.
 
 Ce qui reste, et rien ne presse :
 
@@ -453,6 +454,9 @@ Ce qui reste, et rien ne presse :
   faire tant qu’il ne le redemande pas.
 - **P6, la consommation pendant une lecture (§11)** : facultatif, demande le mot de passe
   administrateur pour `powermetrics`.
+- **C-54, le bouton lecture d’un casque après une pause sur l’iPhone (§10)** : à essayer sur
+  l’appareil d’Aurélien, taille S. Ça peut se solder par une limite d’iOS inscrite dans `docs/ETAT.md`
+  plutôt que par une correction.
 
 Fait le 16 décembre, preuves dans `docs/ETAT.md` (une section chacun) : C-49 (un album garde tous ses
 artistes), C-50 (un titre d’invité ne coupe plus un disque en deux) et C-51 (le mix quotidien puise dans
@@ -767,6 +771,21 @@ Décidée le 7 décembre en même temps que ces corrections, elle s’applique p
 | C-36 | Fiche artiste | **Fait le 7 décembre, publié** : la carte compte les titres et n’apparaît pas quand il n’y en a aucun ; les autres compteurs de la fiche ouvrent déjà leur album. Les titres aimés de l’artiste existent dans une section, mais aucun renvoi ne mène à la bibliothèque réduite à lui | Une carte en haut de la fiche (« N titres dans ta bibliothèque »), qui ouvre la bibliothèque filtrée : un renvoi interne, pas un texte | S, avec C5 |
 | C-39 | Application macOS, fermeture (`desktop/MelosApp.swift`, `melos/service.py`) | **Fait le 7 décembre, publié** : la coque dispatche SIGTERM, SIGINT et SIGHUP vers l’arrêt de l’enfant (SIGTERM puis SIGKILL après 3 s, hors du fil principal), pose `MELOS_PARENT_PID` au lancement, et le serveur relit ce pid toutes les 2 s pour sortir seul quand la coque a disparu ; sans la variable (launchd, ligne de commande) rien n’est surveillé. Cinq tests dans `tests/test_parent_watch.py`, dont un vrai serveur sous-processus qui sort en moins de 10 s et le même serveur qui reste vivant sans la variable ; mutation vérifiée par moi sur `parent_alive` (2 tests rouges, fichier restauré à l’octet). Le Swift compile avec la commande de `desktop/build.sh`, mais le chemin de signal n’est pas exercé à l’exécution. **Constaté le 7 décembre** : un `SIGTERM` sur la coque laisse le serveur Python enfant vivant, il écoutait encore 4 s après (relève du lot `installation`, 0.4.0) | Fermer l’application ferme son serveur : plus de processus orphelin qui garde le port 8642 sans fenêtre | S |
 | C-25 | Application macOS | **Fait le 7 décembre, publié** : la coque lit `GET /api/update` (contrôle forcé seulement si le dernier a plus de six heures), annonce une version nouvelle une seule fois et renvoie à Réglages › Version, l’installation restant un clic ; annonce vue au journal avec un `update.json` de QA à 9.9.9. Une notification discrète quand une mise à jour est prête, jamais installée seule | Une notification discrète quand une mise à jour est prête, jamais installée seule | S |
+| C-54 | Écran verrouillé, iPhone, AirPods | **Constaté par Aurélien le 17 décembre 2026** : en pause après le retrait des AirPods, le bouton lecture des AirPods (ou une commande de casque du même genre) lance **Apple Music**, un morceau au hasard ou une radio, jamais Melos. Le bouton lecture de l’écran verrouillé, touché à la main, reprend Melos ; le lecteur ouvert dans l’app aussi. Le geste qui échoue ne passe pas par l’écran de l’app | Que le bouton lecture d’un casque reprenne le morceau en pause. Aucune API web ne déclare une PWA comme lecteur média par défaut d’iOS : deux leviers restent à essayer sur l’appareil (paragraphe ci-dessous), et si aucun ne marche, la limite s’inscrit dans `docs/ETAT.md` | S |
+
+**C-54, la piste avant d’écrire du code.** Retirer un casque est une interruption système : iOS met
+l’audio en pause, et la session « lecture en cours » que tenait la PWA peut repartir au système. Le
+bouton d’un casque ne parle pas à une application, il parle au système, qui reprend l’app média par
+défaut quand plus personne ne tient la session. Deux choses que Melos ne fait pas encore peuvent
+peser sur ce choix. Poser `navigator.audioSession` sur le type `playback` (Safari 16.4 et suivants) dit à iOS
+que la page est un lecteur de musique ; des développeurs rapportent une reprise depuis l’écran
+verrouillé d’une PWA redevenue fiable après l’avoir posé. Ré-enregistrer les actions de la Media
+Session dans l’événement `playing` : iOS ignore, dit-on, celles posées avant que l’élément audio ne
+devienne le lecteur courant, et Melos les pose une fois, au chargement du module (`player.js`). Le
+premier tri est un relevé sur l’appareil d’Aurélien : noter côté serveur chaque action `play` reçue
+de la session, puis refaire le geste avec les AirPods. Si l’action n’arrive jamais, la page n’a plus
+la main et seule la session se défend ; si elle arrive et que `audio.play()` est refusé, c’est un
+autre correctif.
 
 Ordre proposé : **C-12 avec C-11 et C-13** (un seul chantier, la règle des deux effets), puis les
 corrections d’une ligne (C-04, C-05, C-16, C-17, C-09, C-01, C-02), puis C-06 et C-07, puis C-03,
