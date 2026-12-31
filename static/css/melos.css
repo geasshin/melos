@@ -295,7 +295,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .trow .more { opacity: .45; }
   .trow:hover .more, .trow .more:focus-visible, .trow.menu-open .more { opacity: 1; }
 }
-.trow { -webkit-touch-callout: none; }
+.trow { -webkit-touch-callout: none; contain: layout style; }
 .trow.dragging { background: var(--raised); box-shadow: var(--shadow-float); z-index: 2; }
 .trow .handle { color: var(--ink-3); cursor: grab; touch-action: none; }
 .trow.unavailable { opacity: .45; }
@@ -340,7 +340,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
 .rail > * { scroll-snap-align: start; }
 /* Colonne bornée : une colonne `auto` prend la largeur du titre entier (il ne passe pas à la ligne), et un
    nom long poussait la carte hors de la grille sans jamais montrer l’ellipse. */
-.tile { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; position: relative; }
+.tile { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; position: relative; contain: layout style; }
 .tile .cover { width: 100%; border-radius: var(--r-md); }
 
 /* WebKit n’amorce le glisser que pour un lien ou une image. Une carte de titre est un bouton, pas un

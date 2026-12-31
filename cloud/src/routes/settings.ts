@@ -1,12 +1,28 @@
 import type { App } from '../env';
 import { APP_VERSION, HttpError, quotaBytes } from '../env';
-import { getSetting, setSetting, usedMediaBytes } from '../db';
+import { setSetting, usedMediaBytes } from '../db';
+
+function parseSettingValue<T>(raw: string | undefined, fallback: T): T {
+  if (raw === undefined) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return raw as unknown as T;
+  }
+}
 
 export async function buildSettings(db: D1Database, quota: number) {
-  const radarDays = Number(await getSetting(db, 'radar_days', 30)) || 30;
-  const normalizeVolume = String(await getSetting(db, 'normalize_volume', '1')) !== '0';
-  const agentLastSeen = await getSetting<string | null>(db, 'agent_last_seen_at', null);
-  const storage = await usedMediaBytes(db);
+  const [settingsRes, storage] = await Promise.all([
+    db
+      .prepare("SELECT key, value FROM settings WHERE key IN ('radar_days', 'normalize_volume', 'agent_last_seen_at')")
+      .all<{ key: string; value: string }>(),
+    usedMediaBytes(db),
+  ]);
+  const map = new Map<string, string>();
+  for (const row of settingsRes.results ?? []) map.set(row.key, row.value);
+  const radarDays = Number(parseSettingValue(map.get('radar_days'), 30)) || 30;
+  const normalizeVolume = String(parseSettingValue(map.get('normalize_volume'), '1')) !== '0';
+  const agentLastSeen = parseSettingValue<string | null>(map.get('agent_last_seen_at'), null);
   const freeBytes = Math.max(0, quota - storage.used);
   return {
     mode: 'cloud',

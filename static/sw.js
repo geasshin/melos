@@ -8,10 +8,12 @@
 // - melos-now   : le morceau en cours, récupéré en entier au démarrage de la lecture (les trois
 //                 derniers seulement), pour qu’une coupure de réseau ne s’entende pas.
 // Le flux d’un titre garde une seule adresse, /api/stream/<id> : la copie locale passe avant le Mac.
-const VERSION = 'melos-shell-1.0.102';
+const VERSION = 'melos-shell-1.0.103';
 const AUDIO = 'melos-audio-v1';
 const ART = 'melos-art-v1';
 const NOW = 'melos-now-v1';
+const COVERS = 'melos-covers-v1';
+const COVERS_MAX = 250;
 const NOW_KEEP = 3;
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/css/melos.css', '/css/views-extra.css', '/css/panel.css',
@@ -168,10 +170,30 @@ async function stream(event, url) {
 }
 
 // ------------------------------------------------------------------ pochettes
+async function cacheCover(request, res) {
+  if (!res || !res.ok) return;
+  const cache = await caches.open(COVERS);
+  await cache.put(request, res);
+  const keys = await cache.keys();
+  if (keys.length > COVERS_MAX) {
+    await Promise.all(keys.slice(0, keys.length - COVERS_MAX).map((k) => cache.delete(k)));
+  }
+}
+
 async function artwork(event) {
-  const cache = await caches.open(ART);
-  const hit = await cache.match(event.request.url);
-  if (hit) return hit;
+  const url = event.request.url;
+  const artCache = await caches.open(ART);
+  const artHit = await artCache.match(url);
+  if (artHit) return artHit;
+  const isLocalCover = new URL(url).pathname.startsWith('/media/covers/');
+  if (isLocalCover) {
+    const covCache = await caches.open(COVERS);
+    const covHit = await covCache.match(url);
+    if (covHit) return covHit;
+    const net = await fetch(event.request);
+    if (net.ok) event.waitUntil(cacheCover(event.request, net.clone()).catch(() => {}));
+    return net;
+  }
   return fetch(event.request);
 }
 
@@ -192,15 +214,8 @@ self.addEventListener('fetch', (event) => {
 });
 
 // ------------------------------------------------------------------ la coque
-// Réseau d’abord : le Mac sert toujours la dernière version, la copie gardée est le secours. Un Mac
-// endormi ne refuse pas, il se tait, et l’app ne s’ouvrirait qu’à son réveil : au-delà de SHELL_WAIT
-// la copie gardée répond, et pendant SILENT_FOR les autres fichiers de la coque ne l’attendent plus.
-// Une réponse ne lève pas ce silence avant son terme : le cache HTTP du navigateur en donne aussi
-// (polices, bibliothèques), alors que le Mac dort toujours. La réponse du Mac, si elle finit par
-// venir, remplace la copie pour la fois suivante.
-const SHELL_WAIT = 3000;
-const SILENT_FOR = 15000;
-let silentUntil = 0;
+// Stale-While-Revalidate : la copie gardée répond instantanément (fluidité mobile et cold start PWA),
+// pendant que le réseau rafraîchit silencieusement le cache pour la visite suivante.
 function shell(event) {
   const request = event.request;
   const net = fetch(request).then((res) => {
@@ -208,18 +223,8 @@ function shell(event) {
     return res;
   });
   event.waitUntil(net.catch(() => {}));
-  const kept = () => caches.match(request);
-  return new Promise((resolve) => {
-    let done = false;
-    const answer = (res) => { if (!done && res) { done = true; resolve(res); } };
-    const last = (res) => { if (!done) { done = true; resolve(res || Response.error()); } };
-    const wait = Date.now() < silentUntil ? 0 : SHELL_WAIT;
-    const timer = setTimeout(() => {
-      if (done) return;
-      silentUntil = Date.now() + SILENT_FOR;
-      kept().then(answer);   // rien de gardé pour cette adresse : on attend le Mac
-    }, wait);
-    net.then((res) => { clearTimeout(timer); last(res); },
-      () => { clearTimeout(timer); kept().then((hit) => (hit ? last(hit) : caches.match('/index.html').then(last))); });
+  return caches.match(request).then((hit) => {
+    if (hit) return hit;
+    return net.catch(() => caches.match('/index.html').then((idx) => idx || Response.error()));
   });
 }

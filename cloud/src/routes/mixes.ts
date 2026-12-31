@@ -117,13 +117,14 @@ export async function ensureTodayMixes(db: D1Database, force = false, day = loca
       .all<Record<string, unknown>>();
     if (results && results.length > 0) {
       const used = new Set<number>();
-      const items = [];
+      const planned: { row: Record<string, unknown>; hue: number }[] = [];
       for (const row of results) {
         let hue = await baseHue(String(row.kind), Number(row.slot));
         for (let i = 0; i < 6 && used.has(Math.floor(hue / 60)); i++) hue = (hue + 60) % 360;
         used.add(Math.floor(hue / 60));
-        items.push((await summarizeMixRow(db, row, hue)).mix);
+        planned.push({ row, hue });
       }
+      const items = (await Promise.all(planned.map((p) => summarizeMixRow(db, p.row, p.hue)))).map((s) => s.mix);
       return { day, items };
     }
   }
@@ -290,13 +291,14 @@ export async function ensureTodayMixes(db: D1Database, force = false, day = loca
     .bind(day)
     .all<Record<string, unknown>>();
   const used = new Set<number>();
-  const items = [];
+  const planned: { row: Record<string, unknown>; hue: number }[] = [];
   for (const row of saved ?? []) {
     let hue = await baseHue(String(row.kind), Number(row.slot));
     for (let i = 0; i < 6 && used.has(Math.floor(hue / 60)); i++) hue = (hue + 60) % 360;
     used.add(Math.floor(hue / 60));
-    items.push((await summarizeMixRow(db, row, hue)).mix);
+    planned.push({ row, hue });
   }
+  const items = (await Promise.all(planned.map((p) => summarizeMixRow(db, p.row, p.hue)))).map((s) => s.mix);
   return { day, items };
 }
 

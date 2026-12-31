@@ -281,37 +281,41 @@ export async function playlistJson(db: D1Database, r: Record<string, unknown>) {
   let trackCount = 0;
   let duration = 0;
   if (kind === 'imports') {
-    const cRows = await db
-      .prepare(
-        `SELECT ${TRACK_COVER_SQL} AS cover FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
-         WHERE t.source = 'import' AND t.removed_at IS NULL AND ${TRACK_COVER_SQL} IS NOT NULL
-         GROUP BY ${TRACK_COVER_SQL} ORDER BY MAX(t.added_at) DESC LIMIT 4`
-      )
-      .all<{ cover: string }>();
+    const [cRows, stats] = await Promise.all([
+      db
+        .prepare(
+          `SELECT ${TRACK_COVER_SQL} AS cover FROM tracks t LEFT JOIN albums al ON al.id = t.album_id
+           WHERE t.source = 'import' AND t.removed_at IS NULL AND ${TRACK_COVER_SQL} IS NOT NULL
+           GROUP BY ${TRACK_COVER_SQL} ORDER BY MAX(t.added_at) DESC LIMIT 4`
+        )
+        .all<{ cover: string }>(),
+      db
+        .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(duration), 0) AS d FROM tracks WHERE source = 'import' AND removed_at IS NULL")
+        .first<{ n: number; d: number }>(),
+    ]);
     covers = (cRows.results ?? []).map((c) => coverUrl(c.cover));
-    const stats = await db
-      .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(duration), 0) AS d FROM tracks WHERE source = 'import' AND removed_at IS NULL")
-      .first<{ n: number; d: number }>();
     trackCount = Number(stats?.n ?? 0);
     duration = Number(stats?.d ?? 0);
   } else {
-    const cRows = await db
-      .prepare(
-        `SELECT ${TRACK_COVER_SQL} AS cover FROM playlist_tracks pt
-         JOIN tracks t ON t.id = pt.track_id LEFT JOIN albums al ON al.id = t.album_id
-         WHERE pt.playlist_id = ? AND t.removed_at IS NULL AND ${TRACK_COVER_SQL} IS NOT NULL
-         GROUP BY ${TRACK_COVER_SQL} ORDER BY MIN(pt.added_at), MIN(pt.position) LIMIT 4`
-      )
-      .bind(r.id)
-      .all<{ cover: string }>();
+    const [cRows, stats] = await Promise.all([
+      db
+        .prepare(
+          `SELECT ${TRACK_COVER_SQL} AS cover FROM playlist_tracks pt
+           JOIN tracks t ON t.id = pt.track_id LEFT JOIN albums al ON al.id = t.album_id
+           WHERE pt.playlist_id = ? AND t.removed_at IS NULL AND ${TRACK_COVER_SQL} IS NOT NULL
+           GROUP BY ${TRACK_COVER_SQL} ORDER BY MIN(pt.added_at), MIN(pt.position) LIMIT 4`
+        )
+        .bind(r.id)
+        .all<{ cover: string }>(),
+      db
+        .prepare(
+          `SELECT COUNT(*) AS n, COALESCE(SUM(t.duration), 0) AS d FROM playlist_tracks pt
+           JOIN tracks t ON t.id = pt.track_id WHERE pt.playlist_id = ? AND t.removed_at IS NULL`
+        )
+        .bind(r.id)
+        .first<{ n: number; d: number }>(),
+    ]);
     covers = (cRows.results ?? []).map((c) => coverUrl(c.cover));
-    const stats = await db
-      .prepare(
-        `SELECT COUNT(*) AS n, COALESCE(SUM(t.duration), 0) AS d FROM playlist_tracks pt
-         JOIN tracks t ON t.id = pt.track_id WHERE pt.playlist_id = ? AND t.removed_at IS NULL`
-      )
-      .bind(r.id)
-      .first<{ n: number; d: number }>();
     trackCount = Number(stats?.n ?? 0);
     duration = Number(stats?.d ?? 0);
   }
@@ -352,12 +356,10 @@ export async function listPlaylists(db: D1Database, includeRadar = true) {
     ? "SELECT * FROM playlists ORDER BY CASE kind WHEN 'imports' THEN 0 WHEN 'radar' THEN 2 ELSE 1 END, updated_at DESC"
     : "SELECT * FROM playlists WHERE kind IN ('user', 'imports') ORDER BY CASE kind WHEN 'imports' THEN 0 ELSE 1 END, updated_at DESC";
   const { results } = await db.prepare(sql).all();
-  const out = [];
-  for (const r of results ?? []) {
-    const p = await playlistJson(db, r as Record<string, unknown>);
-    if (p.kind !== 'imports' || p.track_count > 0) out.push(p);
-  }
-  return out;
+  const summaries = await Promise.all(
+    (results ?? []).map((r) => playlistJson(db, r as Record<string, unknown>))
+  );
+  return summaries.filter((p) => p.kind !== 'imports' || p.track_count > 0);
 }
 
 export async function usedMediaBytes(db: D1Database): Promise<{ used: number; managed: number; count: number }> {

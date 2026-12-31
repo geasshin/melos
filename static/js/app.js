@@ -75,7 +75,8 @@ function NavItem({ path, icon, iconOn, label, current, count }) {
 // Sur le Mac, le bouton installe ; sur le téléphone, la mise à jour est celle du Mac, alors l'avis
 // informe seulement. « Plus tard » le range pour cette version, sans le faire revenir à chaque écran.
 function UpdateNotice() {
-  const upd = useApi('/api/update');
+  const isCloud = getServerMode() === 'cloud';
+  const upd = useApi(isCloud ? null : '/api/update');
   const [seen, setSeen] = useState(() => { try { return localStorage.getItem('updateSeen') || ''; } catch { return ''; } });
   const [busy, setBusy] = useState(false);
   // L'avis ne doit pas attendre un rechargement : au retour sur l'app et toutes les trente
@@ -83,6 +84,7 @@ function UpdateNotice() {
   // donc rien ne clignote.
   const reload = upd.reload;
   useEffect(() => {
+    if (isCloud) return undefined;
     const refresh = () => reload();
     const timer = setInterval(refresh, 30 * 60 * 1000);
     const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
@@ -93,7 +95,7 @@ function UpdateNotice() {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', refresh);
     };
-  }, [reload]);
+  }, [reload, isCloud]);
   const data = upd.data || {};
   const latest = data.latest || '';
   if (!data.available || !latest || seen === latest) return null;
@@ -407,16 +409,16 @@ document.addEventListener('keydown', (e) => {
 let booted = false;
 function bootAuthenticated() {
   if (!booted) booted = true;
+  initOffline();
   reloadOnceAfterUpdate();
   refreshPlaylists();
   player.restore();
   pollDownloads();
-  showNotices();
+  if (getServerMode() !== 'cloud') showNotices();
   bumpLibrary();
 }
 
 startRouter();
-initOffline();
 render(html`<${App} />`, document.getElementById('app'));
 registerServiceWorker();
 checkAuth().then((auth) => {

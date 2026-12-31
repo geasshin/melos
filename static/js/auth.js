@@ -3,7 +3,7 @@
 // sans aucun écran de connexion et sans rien casser de l’existant.
 import { html, useState } from './h.js';
 import { createStore, toast } from './store.js';
-import { Logo, BusyLabel } from './ui.js';
+import { Logo, BusyLabel, clearApiCache } from './ui.js';
 import { Icon } from './icons.js';
 import { setServerMode, setAuthHandler } from './api.js';
 
@@ -192,6 +192,7 @@ export async function deletePasskey(id) {
 
 export async function logout() {
   await authFetch('/api/auth/logout', 'POST', {}).catch(() => {});
+  clearApiCache();
   authStore.set({ authenticated: false });
   toast('Déconnecté');
 }

@@ -6,24 +6,64 @@ import { coverUrl } from '../util';
 
 const ACTIVE_STATUSES = ['queued', 'searching', 'downloading', 'processing'];
 
-async function resumeEntries(db: D1Database, limit = 12) {
+async function resumeEntries(
+  db: D1Database,
+  allPlaylists: Awaited<ReturnType<typeof listPlaylists>>,
+  limit = 12
+) {
   const { results: plays } = await db
     .prepare(
       'SELECT track_id, played_at, context_kind, context_id FROM plays WHERE context_kind IS NOT NULL AND context_id IS NOT NULL ORDER BY played_at DESC, id DESC LIMIT 400'
     )
     .all<{ track_id: number | null; played_at: string; context_kind: string; context_id: number }>();
 
-  const out = [];
+  const picked: { kind: string; id: number; at: string }[] = [];
   const seen = new Set<string>();
   for (const r of plays ?? []) {
     const key = `${r.context_kind}:${r.context_id}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    if (r.context_kind === 'album') {
-      const al = await db
-        .prepare('SELECT al.id, al.title, al.cover, ar.name AS artist FROM albums al JOIN artists ar ON ar.id = al.artist_id WHERE al.id = ?')
-        .bind(r.context_id)
-        .first<{ id: number; title: string; cover: string | null; artist: string }>();
+    picked.push({ kind: r.context_kind, id: r.context_id, at: r.played_at });
+    if (picked.length >= limit * 2) break;
+  }
+  if (!picked.length) return [];
+
+  const albumIds = [...new Set(picked.filter((p) => p.kind === 'album').map((p) => p.id))];
+  const mixIds = [...new Set(picked.filter((p) => p.kind === 'custom-mix').map((p) => p.id))];
+  const playlistById = new Map(allPlaylists.filter((p) => p.kind === 'user').map((p) => [Number(p.id), p]));
+
+  const [albumMap, mixMap] = await Promise.all([
+    (async () => {
+      const map = new Map<number, { id: number; title: string; cover: string | null; artist: string }>();
+      if (!albumIds.length) return map;
+      const marks = albumIds.map(() => '?').join(',');
+      const { results } = await db
+        .prepare(
+          `SELECT al.id, al.title, al.cover, ar.name AS artist FROM albums al JOIN artists ar ON ar.id = al.artist_id WHERE al.id IN (${marks})`
+        )
+        .bind(...albumIds)
+        .all<{ id: number; title: string; cover: string | null; artist: string }>();
+      for (const al of results ?? []) map.set(al.id, al);
+      return map;
+    })(),
+    (async () => {
+      const map = new Map<number, Awaited<ReturnType<typeof customMixSummary>>['mix']>();
+      if (!mixIds.length) return map;
+      const marks = mixIds.map(() => '?').join(',');
+      const { results } = await db
+        .prepare(`SELECT * FROM custom_mixes WHERE id IN (${marks})`)
+        .bind(...mixIds)
+        .all<Record<string, unknown>>();
+      const summaries = await Promise.all((results ?? []).map((cm) => customMixSummary(db, cm)));
+      for (const s of summaries) map.set(Number(s.mix.id), s.mix);
+      return map;
+    })(),
+  ]);
+
+  const out = [];
+  for (const item of picked) {
+    if (item.kind === 'album') {
+      const al = albumMap.get(item.id);
       if (al) {
         out.push({
           kind: 'album',
@@ -33,37 +73,26 @@ async function resumeEntries(db: D1Database, limit = 12) {
           cover: coverUrl(al.cover),
           covers: [],
           href: `/album/${al.id}`,
-          at: r.played_at,
+          at: item.at,
         });
       }
-    } else if (r.context_kind === 'playlist') {
-      const pl = await db
-        .prepare("SELECT * FROM playlists WHERE id = ? AND kind = 'user'")
-        .bind(r.context_id)
-        .first<Record<string, unknown>>();
-      if (pl) {
-        const list = await listPlaylists(db, false);
-        const found = list.find((p) => p.id === pl.id);
-        if (found) {
-          out.push({
-            kind: 'playlist',
-            id: found.id,
-            name: found.name,
-            subtitle: `${found.track_count} titre${found.track_count > 1 ? 's' : ''}`,
-            cover: found.image,
-            covers: found.covers,
-            href: `/playlist/${found.id}`,
-            at: r.played_at,
-          });
-        }
+    } else if (item.kind === 'playlist') {
+      const found = playlistById.get(item.id);
+      if (found) {
+        out.push({
+          kind: 'playlist',
+          id: found.id,
+          name: found.name,
+          subtitle: `${found.track_count} titre${found.track_count > 1 ? 's' : ''}`,
+          cover: found.image,
+          covers: found.covers,
+          href: `/playlist/${found.id}`,
+          at: item.at,
+        });
       }
-    } else if (r.context_kind === 'custom-mix') {
-      const cm = await db
-        .prepare('SELECT * FROM custom_mixes WHERE id = ?')
-        .bind(r.context_id)
-        .first<Record<string, unknown>>();
-      if (cm) {
-        const { mix } = await customMixSummary(db, cm);
+    } else if (item.kind === 'custom-mix') {
+      const mix = mixMap.get(item.id);
+      if (mix) {
         out.push({
           kind: 'mix',
           id: mix.id,
@@ -73,7 +102,7 @@ async function resumeEntries(db: D1Database, limit = 12) {
           covers: mix.covers,
           pictures: mix.pictures,
           href: `/mes-mix/${mix.id}`,
-          at: r.played_at,
+          at: item.at,
         });
       }
     }
@@ -107,30 +136,31 @@ async function recentAlbums(db: D1Database, limit = 8) {
 export function registerHomeRoutes(app: App) {
   app.get('/api/home', async (c) => {
     const db = c.env.DB;
-    const mixes = await ensureTodayMixes(db, false).catch(() => ({ items: [] }));
-    const countRow = await db.prepare('SELECT COUNT(*) AS n FROM tracks WHERE removed_at IS NULL').first<{ n: number }>();
-    const recent = await resumeEntries(db);
-    const albums = await recentAlbums(db);
-    const { results: addedRows } = await db
-      .prepare(`${TRACK_SELECT} WHERE t.liked = 1 AND t.removed_at IS NULL ORDER BY t.added_at DESC, t.id DESC LIMIT 12`)
-      .all();
-    const userPlaylists = (await listPlaylists(db, false)).filter((p) => p.kind === 'user').slice(0, 12);
-    const radarId = await radarPlaylistId(db);
-    const radarIds = await playlistTrackIds(db, radarId);
-    const radarTracks = await getTracks(db, [...radarIds].reverse().slice(0, 10));
     const marks = ACTIVE_STATUSES.map(() => '?').join(',');
-    const activeRow = await db
-      .prepare(`SELECT COUNT(*) AS n FROM downloads WHERE status IN (${marks})`)
-      .bind(...ACTIVE_STATUSES)
-      .first<{ n: number }>();
-    const choiceRow = await db.prepare("SELECT COUNT(*) AS n FROM downloads WHERE status = 'choice'").first<{ n: number }>();
+    const [mixes, countRow, albums, addedRes, allPlaylists, radarId, activeRow, choiceRow] = await Promise.all([
+      ensureTodayMixes(db, false).catch(() => ({ items: [] })),
+      db.prepare('SELECT COUNT(*) AS n FROM tracks WHERE removed_at IS NULL').first<{ n: number }>(),
+      recentAlbums(db),
+      db.prepare(`${TRACK_SELECT} WHERE t.liked = 1 AND t.removed_at IS NULL ORDER BY t.added_at DESC, t.id DESC LIMIT 12`).all(),
+      listPlaylists(db, false),
+      radarPlaylistId(db),
+      db.prepare(`SELECT COUNT(*) AS n FROM downloads WHERE status IN (${marks})`).bind(...ACTIVE_STATUSES).first<{ n: number }>(),
+      db.prepare("SELECT COUNT(*) AS n FROM downloads WHERE status = 'choice'").first<{ n: number }>(),
+    ]);
+
+    const [recent, radarIds] = await Promise.all([
+      resumeEntries(db, allPlaylists),
+      playlistTrackIds(db, radarId),
+    ]);
+    const radarTracks = radarIds.length ? await getTracks(db, [...radarIds].reverse().slice(0, 10)) : [];
+    const userPlaylists = allPlaylists.filter((p) => p.kind === 'user').slice(0, 12);
 
     return c.json({
       track_count: Number(countRow?.n ?? 0),
       mixes: mixes.items,
       recent,
       albums,
-      added: (addedRows ?? []).map((r) => trackJson(r as Record<string, unknown>)),
+      added: (addedRes.results ?? []).map((r) => trackJson(r as Record<string, unknown>)),
       playlists: userPlaylists,
       radar: { playlist_id: radarId, count: radarIds.length, tracks: radarTracks },
       downloads: {

@@ -16,25 +16,72 @@ import { useTrackDrag, usePageDrag, pageOfHref } from './panel.js';
 // useApi('/api/albums/3') → { data, error, loading, reload }. Recharge quand la bibliothèque change.
 // `offline` : la même réponse lue sur l’appareil (offline.js), quand le Mac ne répond pas. Elle
 // s’affiche tout de suite si le Mac est déjà connu muet, puis cède la place au Mac s’il répond.
+const API_CACHE = new Map();
+const API_CACHE_MAX = 24;
+let lastCacheVersion = 0;
+
+export function clearApiCache() {
+  API_CACHE.clear();
+}
+
+function readApiCache(key, version) {
+  if (version !== lastCacheVersion) {
+    API_CACHE.clear();
+    lastCacheVersion = version;
+    return undefined;
+  }
+  const hit = API_CACHE.get(key);
+  if (hit !== undefined) {
+    // Move to most recently used
+    API_CACHE.delete(key);
+    API_CACHE.set(key, hit);
+  }
+  return hit;
+}
+
+function writeApiCache(key, value, version) {
+  if (version !== lastCacheVersion) {
+    API_CACHE.clear();
+    lastCacheVersion = version;
+  }
+  if (API_CACHE.has(key)) API_CACHE.delete(key);
+  API_CACHE.set(key, value);
+  while (API_CACHE.size > API_CACHE_MAX) {
+    const oldest = API_CACHE.keys().next().value;
+    API_CACHE.delete(oldest);
+  }
+}
+
 export function useApi(path, { deps = [], watchLibrary = true, offline = null } = {}) {
   const libraryVersion = useStore(ui, (s) => (watchLibrary ? s.libraryVersion : 0));
-  const [state, setState] = useState({ data: null, error: null, loading: !!path });
+  const cacheKey = path ? `${libraryVersion}|${path}` : '';
+  const initialCached = cacheKey ? readApiCache(cacheKey, libraryVersion) : undefined;
+  const [state, setState] = useState({ data: initialCached ?? null, error: null, loading: !!path && initialCached === undefined });
   const [nonce, setNonce] = useState(0);
   useEffect(() => {
     if (!path) { setState({ data: null, error: null, loading: false }); return undefined; }
     const ctrl = new AbortController();
     let settled = false;
+    const cached = readApiCache(cacheKey, libraryVersion);
     const local = async () => {
       if (!offline) return null;
       await initOffline();
       return offline() || null;
     };
-    setState((s) => ({ ...s, loading: true, error: null }));
-    if (offline && !connection.reachable) {
+    if (cached !== undefined) {
+      setState({ data: cached, error: null, loading: false });
+    } else {
+      setState((s) => ({ ...s, loading: true, error: null }));
+    }
+    if (offline && !connection.reachable && cached === undefined) {
       local().then((data) => { if (data && !settled && !ctrl.signal.aborted) setState({ data, error: null, loading: false, offline: true }); });
     }
     api.get(path, { signal: ctrl.signal })
-      .then((data) => { settled = true; setState({ data, error: null, loading: false }); })
+      .then((data) => {
+        settled = true;
+        writeApiCache(cacheKey, data, libraryVersion);
+        setState({ data, error: null, loading: false });
+      })
       .catch(async (error) => {
         if (error.name === 'AbortError') return;
         settled = true;
@@ -195,8 +242,9 @@ export function RowArt({ track, playing = false }) {
 }
 
 export function TrackRow({ track, list, index, context, numbered = false, showCover = true, showAlbum = true, menu = {}, onPlay, trailing, note, handle, rowStyle = null, rowClass = '', noDrag = false }) {
-  const now = useStore(playerStore, (s) => ({ id: (s.queue[s.index] || {}).id, playing: s.playing }));
-  const isCurrent = now.id === track.id;
+  const playState = useStore(playerStore, (s) => ((s.queue[s.index] || {}).id !== track.id ? 0 : s.playing ? 2 : 1));
+  const isCurrent = playState > 0;
+  const isPlaying = playState === 2;
   // Une playlist ouverte dans le panneau du Mac reçoit la ligne qu’on y glisse (panel.js) ; sinon rien.
   // Une ligne du panneau, elle, ne se glisse pas (elle n’a pas de destination qui ne soit elle-même).
   const drag = useTrackDrag(track, !noDrag);
@@ -231,10 +279,10 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
   // qu’un titre se lance d’un clic.
   const lead = numbered
     ? html`<span class="idx">
-        ${isCurrent ? html`<${Eq} paused=${!now.playing} />` : html`<span class="n">${track.track_no || index + 1}</span>`}
-        <span class="hover-play" aria-hidden="true"><${Icon} name=${isCurrent && now.playing ? 'pause' : 'play'} /></span>
+        ${isCurrent ? html`<${Eq} paused=${!isPlaying} />` : html`<span class="n">${track.track_no || index + 1}</span>`}
+        <span class="hover-play" aria-hidden="true"><${Icon} name=${isPlaying ? 'pause' : 'play'} /></span>
       </span>`
-    : html`<${RowArt} track=${track} playing=${isCurrent && now.playing} />`;
+    : html`<${RowArt} track=${track} playing=${isPlaying} />`;
   return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''} ${isCurrent ? 'playing' : ''} ${track.muted ? 'is-muted' : ''} ${rowClass}`} role="button" tabindex="0" data-track=${track.id} style=${rowStyle} ...${drag}
       onClick=${(e) => { dropMouseFocus(e); play(); }} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }}
       onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context, ...menu }); }}

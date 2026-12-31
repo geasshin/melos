@@ -99,27 +99,25 @@ export async function runRadarRetention(db: D1Database, media: R2Bucket) {
 export function registerRadarRoutes(app: App) {
   app.get('/api/radar', async (c) => {
     const db = c.env.DB;
-    const radarDays = Number(await getSetting(db, 'radar_days', 30)) || 30;
-    const radarId = await radarPlaylistId(db);
+    const artistSelectWithRadar = ARTIST_SELECT_WITHOUT_TRACKS.replace(
+      'FROM artists ar',
+      ', ar.radar_release_date\nFROM artists ar'
+    );
+    const [rawRadarDays, radarId, arResult] = await Promise.all([
+      getSetting(db, 'radar_days', 30),
+      radarPlaylistId(db),
+      db
+        .prepare(`${artistSelectWithRadar} WHERE ar.liked = 1 GROUP BY ar.id ORDER BY ar.name COLLATE NOCASE`)
+        .all<Record<string, unknown>>(),
+    ]);
+    const radarDays = Number(rawRadarDays) || 30;
     const ids = await playlistTrackIds(db, radarId);
     const tracks = await getTracks(db, [...ids].reverse());
 
-    const { results: arRows } = await db
-      .prepare(
-        `${ARTIST_SELECT_WITHOUT_TRACKS} WHERE ar.liked = 1 GROUP BY ar.id ORDER BY ar.name COLLATE NOCASE`
-      )
-      .all<Record<string, unknown>>();
-    const artists = [];
-    for (const r of arRows ?? []) {
-      const releaseRow = await db
-        .prepare('SELECT radar_release_date FROM artists WHERE id = ?')
-        .bind(r.id)
-        .first<{ radar_release_date: string | null }>();
-      artists.push({
-        ...artistJson(r),
-        last_release_date: releaseRow?.radar_release_date ?? null,
-      });
-    }
+    const artists = (arResult.results ?? []).map((r) => ({
+      ...artistJson(r),
+      last_release_date: (r.radar_release_date as string | null) ?? null,
+    }));
 
     const now = Date.now();
     const likedAtById = new Map<number, string>();

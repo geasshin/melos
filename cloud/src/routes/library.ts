@@ -105,22 +105,23 @@ export function registerLibraryRoutes(app: App) {
     }
 
     const whereSql = `WHERE ${where.join(' AND ')}`;
-    const countRow = await c.env.DB.prepare(
-      `SELECT COUNT(*) AS n FROM tracks t JOIN artists ar ON ar.id = t.artist_id LEFT JOIN albums al ON al.id = t.album_id ${fromExtra} ${whereSql}`
-    )
-      .bind(...params)
-      .first<{ n: number }>();
-    const total = Number(countRow?.n ?? 0);
-
     let sql = `${TRACK_SELECT.replace('LEFT JOIN albums al ON al.id = t.album_id', `LEFT JOIN albums al ON al.id = t.album_id ${fromExtra}`)} ${whereSql} ORDER BY ${order}`;
     const qParams = [...params];
     if (limit !== null) {
       sql += ' LIMIT ? OFFSET ?';
       qParams.push(limit, offset);
     }
-    const { results } = await c.env.DB.prepare(sql).bind(...qParams).all();
+    const [countRow, listRes] = await Promise.all([
+      c.env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM tracks t JOIN artists ar ON ar.id = t.artist_id LEFT JOIN albums al ON al.id = t.album_id ${fromExtra} ${whereSql}`
+      )
+        .bind(...params)
+        .first<{ n: number }>(),
+      c.env.DB.prepare(sql).bind(...qParams).all(),
+    ]);
+    const total = Number(countRow?.n ?? 0);
     return c.json({
-      items: (results ?? []).map((r) => trackJson(r as Record<string, unknown>)),
+      items: (listRes.results ?? []).map((r) => trackJson(r as Record<string, unknown>)),
       total,
     });
   });
