@@ -465,4 +465,40 @@ describe('Melos Cloud Worker', () => {
     const read = (await (await req('/api/settings', { headers: { Cookie: cookie } })).json()) as { mix_art_style: string };
     expect(read.mix_art_style).toBe('paint');
   });
+
+  it('recovers stale in-progress downloads on heartbeat and unwraps proxied thumbnails', async () => {
+    const cookie = await login();
+    const rawThumb = 'https://cdn-images.dzcdn.net/images/cover/abc123/1000x1000.jpg';
+    const proxied = `/api/image?u=${encodeURIComponent(rawThumb)}`;
+    const dl = await req('/api/downloads', {
+      method: 'POST',
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Stuck Track', artist: 'Artist', thumbnail: proxied }),
+    });
+    expect(dl.status).toBe(200);
+    const created = ((await dl.json()) as { download: { id: number; thumbnail: string } }).download;
+    expect(created.thumbnail).toBe(rawThumb);
+
+    // Simulate a job stuck in 'downloading' for 15 minutes
+    const staleTs = new Date(Date.now() - 15 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    await env.DB.prepare("UPDATE downloads SET status = 'downloading', progress = 0.4, updated_at = ? WHERE id = ?")
+      .bind(staleTs, created.id)
+      .run();
+
+    // Add a fresh in-progress job that must NOT be reset
+    const freshTs = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    await env.DB.prepare(
+      "INSERT INTO downloads (status, source, title, artist, progress, attempts, created_at, updated_at) VALUES ('downloading', 'search', 'Fresh', 'Artist', 0.5, 0, ?, ?)"
+    )
+      .bind(freshTs, freshTs)
+      .run();
+
+    const hb = await req('/api/sync/heartbeat', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${SYNC_TOKEN}` },
+    });
+    expect(hb.status).toBe(200);
+    const hbJson = (await hb.json()) as { queued: { id: number; title: string }[] };
+    expect(hbJson.queued.map((j) => j.title)).toEqual(['Stuck Track']);
+  });
 });

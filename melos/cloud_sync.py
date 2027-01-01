@@ -358,14 +358,24 @@ def migrate_library(
     return summary
 
 
+def _prepend_pylib() -> None:
+    """Place data_dir/pylib ahead of bundled site-packages so updated yt-dlp wheels take effect."""
+    pylib = DEFAULT_DATA_DIR / "pylib"
+    if pylib.is_dir():
+        path_str = str(pylib)
+        if path_str not in sys.path:
+            sys.path.insert(0, path_str)
+
+
 def push_files(client: CloudClient, paths: list[Path], covers_dir: Path | None = None) -> dict[str, Any]:
     """Lit les tags/pochette/loudness d'un ou plusieurs fichiers locaux et les envoie vers R2 + D1."""
-    from . import audio, covers, tags
+    from . import audio, config, covers, loudness, tags
 
     status = client.status()
     quota = int(status.get("quota_bytes") or DEFAULT_QUOTA_BYTES)
     used = int(status.get("used_bytes") or 0)
     existing_keys = client.media_keys()
+    ffmpeg = config.find_ffmpeg()
     pushed = 0
     errors: list[str] = []
 
@@ -394,13 +404,22 @@ def push_files(client: CloudClient, paths: list[Path], covers_dir: Path | None =
         meta = tags.read_tags(fp)
         cover_name = None
         embedded = tags.extract_cover(fp)
-        if embedded and covers_dir is not None:
-            cover_name = covers.save_cover(covers_dir, embedded[0], embedded[1])
+        if covers_dir is not None:
+            if embedded:
+                cover_name = covers.save_cover(covers_dir, embedded[0], embedded[1])
+            else:
+                folder_cover = covers.find_folder_cover(fp.parent)
+                if folder_cover and folder_cover.is_file():
+                    try:
+                        cover_name = covers.save_cover(covers_dir, folder_cover.read_bytes())
+                    except OSError:
+                        cover_name = None
             if cover_name and f"covers/{cover_name}" not in existing_keys:
                 cpath = covers_dir / cover_name
                 if cpath.is_file():
                     client.upload_cover(cover_name, cpath)
                     existing_keys.add(f"covers/{cover_name}")
+        lufs = loudness.measure(fp, ffmpeg) if ffmpeg else None
         if r2_key not in existing_keys:
             mime = audio.PLAYABLE_EXTS.get(fp.suffix.lower(), "audio/mp4")
             client.upload_track(r2_key, fp, mime)
@@ -423,6 +442,7 @@ def push_files(client: CloudClient, paths: list[Path], covers_dir: Path | None =
             "cover": cover_name,
             "source": "import",
             "liked": True,
+            "loudness": lufs,
         })
         pushed += 1
     return {"pushed": pushed, "errors": errors}
@@ -689,6 +709,7 @@ def _parent_alive(parent_pid: int | None) -> bool:
 
 def run_agent(client: CloudClient, interval: float = 15.0, work_dir: Path | None = None,
               covers_dir: Path | None = None) -> None:
+    _prepend_pylib()
     ctx = AgentContext(work_dir or (DEFAULT_DATA_DIR / "cloud-agent"), covers_dir or (DEFAULT_DATA_DIR / "covers"))
     stop = False
 
@@ -729,6 +750,7 @@ def run_agent(client: CloudClient, interval: float = 15.0, work_dir: Path | None
 
 
 def main(argv: list[str] | None = None) -> int:
+    _prepend_pylib()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(prog="melos.cloud_sync", description="Synchro Mac -> Melos Cloud (R2 + D1)")
     parser.add_argument("--url", help="URL du Worker (sinon MELOS_CLOUD_URL)")

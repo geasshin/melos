@@ -21,15 +21,14 @@ function Section({ title, aside, children }) {
   </section>`;
 }
 
-// Une version proposée : on l'écoute avant de la garder. Le fichier est préparé par le Mac au
-// premier appui, puis servi tel quel ; le choix relance le téléchargement normal.
+// Une version proposée : si un extrait direct (`c.preview`) est fourni, on peut l’écouter avant de la garder.
 function Candidate({ d, c, reload }) {
   const [phase, setPhase] = useState('idle');
   const [busy, setBusy] = useState(false);
   const audio = useRef(null);
   useEffect(() => () => { if (audio.current) { audio.current.pause(); audio.current = null; } }, []);
   const listen = async () => {
-    if (phase === 'loading') return;
+    if (!c.preview || phase === 'loading') return;
     if (audio.current) {
       if (audio.current.paused) await audio.current.play().then(() => setPhase('playing')).catch(() => setPhase('idle'));
       else { audio.current.pause(); setPhase('paused'); }
@@ -37,8 +36,7 @@ function Candidate({ d, c, reload }) {
     }
     setPhase('loading');
     try {
-      const { url } = await api.post(`/api/downloads/${d.id}/preview`, { video_id: c.video_id });
-      const el = new Audio(url);
+      const el = new Audio(c.preview);
       el.addEventListener('ended', () => setPhase('idle'));
       el.addEventListener('error', () => { setPhase('idle'); toastError(new Error('L’écoute n’a pas pu être jouée.')); });
       audio.current = el;
@@ -57,10 +55,12 @@ function Candidate({ d, c, reload }) {
     setBusy(false);
   };
   return html`<div class="choice">
-    <button type="button" class=${'choice-play ' + phase} aria-label=${`Écouter ${c.title}`} onClick=${listen} disabled=${phase === 'loading'}>
-      <${Cover} src=${c.thumbnail} title=${c.album || c.title} />
-      <span class="state">${phase === 'loading' ? html`<${Ring} size=${18} indeterminate />` : html`<${Icon} name=${phase === 'playing' ? 'pause' : 'play'} />`}</span>
-    </button>
+    ${c.preview
+      ? html`<button type="button" class=${'choice-play ' + phase} aria-label=${`Écouter ${c.title}`} onClick=${listen} disabled=${phase === 'loading'}>
+          <${Cover} src=${c.thumbnail} title=${c.album || c.title} />
+          <span class="state">${phase === 'loading' ? html`<${Ring} size=${18} indeterminate />` : html`<${Icon} name=${phase === 'playing' ? 'pause' : 'play'} />`}</span>
+        </button>`
+      : html`<${Cover} src=${c.thumbnail} title=${c.album || c.title} />`}
     <div class="txt"><div class="t">${c.title}</div>
       <div class="s ellipsis muted">${(c.artists || []).join(', ') || c.artist}${c.album ? ' · ' + c.album : ''}</div></div>
     <div class="end">

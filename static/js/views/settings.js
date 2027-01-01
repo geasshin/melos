@@ -5,18 +5,21 @@ import { api } from '../api.js';
 import { passkeySupported, registerPasskey, listPasskeys, deletePasskey, logout } from '../auth.js';
 import { toast, useStore, ui, setMixArtStyle } from '../store.js';
 import { offlineStore, supported as offlineSupported, device, keptBytes } from '../offline.js';
-import { useApi, Loader, ErrorNotice, MIX_ART_PACKS } from '../ui.js';
+import { useApi, Loader, ErrorNotice, BusyLabel, MIX_ART_PACKS } from '../ui.js';
 import { link } from '../router.js';
 import { canNativeImport, openImport } from './library.js';
 import { setNormalize } from '../player.js';
 import { APPLE_TOUCH } from '../playerui.js';
 import { fmtBytes, plural, relDays } from '../fmt.js';
 
+const isMacApp = () => !!(window.melosNative && window.melosNative.platform === 'macos');
+
 const SECTIONS = [
   { key: 'musique', title: 'Musique' },
   { key: 'lecture', title: 'Lecture' },
   { key: 'apparence', title: 'Apparence' },
   { key: 'securite', title: 'Sécurité' },
+  { key: 'application', title: 'Application', macOnly: true },
 ];
 
 // ------------------------------------------------------------------ briques locales
@@ -91,6 +94,95 @@ function Disk({ disk }) {
   </div>`;
 }
 
+function MusicPage({ s }) {
+  const d = s.disk || {};
+  const seen = s.agent_last_seen_at ? `Dernier contact ${relDays(s.agent_last_seen_at)}` : 'Pas encore connecté';
+  return html`
+    <${Group} title="Stockage">
+      <${Disk} disk=${d} />
+      <${Row} title="Agent du Mac" sub=${seen} />
+      ${canNativeImport() && html`<${Row} title="Importer de la musique" sub="Envoie des fichiers audio ou un dossier vers ta bibliothèque.">
+        <button class="btn btn-sm btn-secondary" onClick=${openImport}>Importer</button>
+      </${Row}>`}
+    </${Group}>`;
+}
+
+// ------------------------------------------------------------------ Application (Mac uniquement)
+function NativeAppUpdate() {
+  const [state, setState] = useState(null);
+  const chk = useAction();
+  const inst = useAction();
+  const native = window.melosNative;
+  const hasUpdater = !!(native && native.checkAppUpdate);
+  useEffect(() => {
+    if (!hasUpdater) return;
+    native.checkAppUpdate(false).then(setState).catch(() => {});
+  }, [hasUpdater]);
+  const check = () => chk.run(async () => {
+    const res = await native.checkAppUpdate(true);
+    if (res && res.ok === false) throw new Error(res.error || 'Vérification impossible.');
+    setState(res);
+  });
+  const install = () => inst.run(async () => {
+    const res = await native.installAppUpdate();
+    if (!res || res.ok === false) throw new Error((res && res.error) || 'Installation impossible.');
+    toast(res.message || 'Installation en cours…');
+  });
+  const version = (state && state.current) || (native && native.version) || '';
+  const available = !!(state && state.available);
+  const line = available ? ''
+    : state && state.error ? state.error
+    : state && state.checked_at ? `À jour, vérifié ${relDays(state.checked_at)}.`
+    : '';
+  return html`<div class="li col">
+    <div class="set-line">
+      <div class="li-main"><div class="t">Melos ${version}</div>${line && html`<div class="s">${line}</div>`}<${Err} text=${chk.error} /></div>
+      ${hasUpdater && html`<button class="btn btn-sm btn-secondary" aria-label="Vérifier les mises à jour" disabled=${chk.busy || inst.busy} onClick=${check}>
+        <${BusyLabel} busy=${chk.busy} idle="Vérifier" active="Vérification…" />
+      </button>`}
+    </div>
+    ${available && html`<div class="update-box">
+      <div class="t">La version ${state.latest} est disponible</div>
+      ${state.published_at && html`<div class="s">Publiée le ${new Date(state.published_at).toLocaleDateString('fr-FR')}
+        ${state.url && html` · <a href=${state.url} target="_blank" rel="noreferrer">notes de version</a>`}</div>`}
+      ${state.bundled
+        ? html`<button class="btn btn-primary set-install" disabled=${inst.busy} onClick=${install}>
+            <${BusyLabel} busy=${inst.busy} idle="Installer et relancer Melos" active="Téléchargement…" /></button>`
+        : html`<p class="hint">Elle s’installe depuis l’application Mac.</p>`}
+      <${Err} text=${inst.error} />
+    </div>`}
+  </div>`;
+}
+
+function NativeYtDlp() {
+  const [st, setSt] = useState(null);
+  const act = useAction();
+  const native = window.melosNative;
+  const hasTool = !!(native && native.ytdlpStatus && native.updateYtdlp);
+  useEffect(() => {
+    if (!hasTool) return;
+    native.ytdlpStatus().then(setSt).catch(() => {});
+  }, [hasTool]);
+  if (!hasTool) return null;
+  const update = () => act.run(async () => {
+    const res = await native.updateYtdlp();
+    if (!res || res.ok === false) throw new Error((res && res.error) || 'Mise à jour impossible.');
+    if (res.status) setSt(res.status);
+    toast(res.message || 'Moteur de téléchargement à jour.');
+  });
+  const checked = st && st.checked_at ? relDays(st.checked_at) : '';
+  const updated = st && st.updated_at ? relDays(st.updated_at) : '';
+  const when = (rel) => (/^\d/.test(rel) ? `le ${rel}` : rel);
+  const sub = checked ? `À jour, vérifié ${when(checked)}.`
+    : updated ? `Mis à jour ${when(updated)}.`
+    : '';
+  return html`<${Row} stack title="Moteur de téléchargement" sub=${sub} error=${act.error}>
+    <button class="btn btn-sm btn-secondary" disabled=${act.busy} onClick=${update}>
+      <${BusyLabel} busy=${act.busy} idle="Mettre à jour" active="En cours…" />
+    </button>
+  </${Row}>`;
+}
+
 function LoginItem() {
   const native = window.melosNative && window.melosNative.loginItem;
   const [on, setOn] = useState(null);
@@ -100,20 +192,25 @@ function LoginItem() {
     onToggle=${async () => { setOn(await window.melosNative.setLoginItem(!on)); }} />`;
 }
 
-function MusicPage({ s }) {
-  const d = s.disk || {};
-  const seen = s.agent_last_seen_at ? `Dernier contact ${relDays(s.agent_last_seen_at)}` : 'Pas encore connecté';
+function ApplicationPage() {
+  const native = window.melosNative || {};
   return html`
-    <${Group} title="Stockage">
-      <${Disk} disk=${d} />
-      <${Row} title="Agent du Mac" sub=${seen} />
+    <${Group} title="Mises à jour">
+      <${NativeAppUpdate} />
+      <${NativeYtDlp} />
     </${Group}>
-    ${window.melosNative && html`<${Group} title="Sur ce Mac">
+    <${Group} title="Sur ce Mac">
       <${LoginItem} />
-      ${canNativeImport() && html`<${Row} title="Importer de la musique" sub="Envoie des fichiers audio ou un dossier vers ta bibliothèque.">
-        <button class="btn btn-sm btn-secondary" onClick=${openImport}>Importer</button>
+      ${native.restartAgent && html`<${Row} title="Agent de téléchargement" sub="Relance la synchronisation avec la file d’attente.">
+        <button class="btn btn-sm btn-secondary" onClick=${() => { native.restartAgent(); toast('Agent relancé'); }}>Relancer</button>
       </${Row}>`}
-    </${Group}>`}`;
+      ${native.runBackup && html`<${Row} title="Sauvegarde locale" sub="Enregistre une copie JSON de tes playlists et favoris.">
+        <button class="btn btn-sm btn-secondary" onClick=${() => native.runBackup()}>Sauvegarder</button>
+      </${Row}>`}
+      ${native.configureCloud && html`<${Row} title="Connexion Melos Cloud" sub="Modifie l’adresse du serveur ou le jeton.">
+        <button class="btn btn-sm btn-secondary" onClick=${() => native.configureCloud()}>Configurer</button>
+      </${Row}>`}
+    </${Group}>`;
 }
 
 // ------------------------------------------------------------------ Sécurité
@@ -228,17 +325,27 @@ function AppearancePage({ reload }) {
 
 // ------------------------------------------------------------------ page d’entrée
 function Index({ s }) {
+  const mac = isMacApp();
   const artStyle = useStore(ui, (st) => st.mixArtStyle);
   const packName = (MIX_ART_PACKS.find((p) => p.id === artStyle) || MIX_ART_PACKS[0]).name;
+  const [upd, setUpd] = useState(null);
+  useEffect(() => {
+    if (mac && window.melosNative.checkAppUpdate) {
+      window.melosNative.checkAppUpdate(false).then(setUpd).catch(() => {});
+    }
+  }, [mac]);
   const disk = s.disk || {};
+  const macVer = (window.melosNative && window.melosNative.version) || s.version;
   const summary = {
     musique: `${fmtBytes(disk.library_bytes || 0)} · ${plural(disk.track_count || 0, 'titre', 'titres')}`,
     lecture: `Écoutes de passage gardées ${s.radar_days} jours`,
     apparence: `Pochettes : ${packName}`,
     securite: 'Face ID, Touch ID et session',
+    application: html`Melos ${macVer}${upd && upd.available ? html` · <span class="set-new">${upd.latest} disponible</span>` : ''}`,
   };
+  const shown = SECTIONS.filter((sec) => !sec.macOnly || mac);
   return html`<${Group}>
-    ${SECTIONS.map((sec) => html`<${LinkRow} key=${sec.key} href=${link('/reglages?s=' + sec.key)} title=${sec.title} sub=${summary[sec.key]} />`)}
+    ${shown.map((sec) => html`<${LinkRow} key=${sec.key} href=${link('/reglages?s=' + sec.key)} title=${sec.title} sub=${summary[sec.key]} />`)}
     ${offlineSupported() && html`<${DeviceLink} />`}
   </${Group}>`;
 }
@@ -249,12 +356,12 @@ function DeviceLink() {
     sub=${kept.n ? `${plural(kept.n, 'titre', 'titres')} · ${fmtBytes(kept.bytes)}` : 'Rien pour l’instant'} />`;
 }
 
-const PAGES = { musique: MusicPage, lecture: PlaybackPage, apparence: AppearancePage, securite: SecurityPage };
+const PAGES = { musique: MusicPage, lecture: PlaybackPage, apparence: AppearancePage, securite: SecurityPage, application: ApplicationPage };
 
 export function SettingsView({ query }) {
   const { data, error, loading, reload } = useApi('/api/settings', { watchLibrary: false });
   const key = query && query.get('s');
-  const section = key && PAGES[key] ? SECTIONS.find((sec) => sec.key === key) : null;
+  const section = key && PAGES[key] && (key !== 'application' || isMacApp()) ? SECTIONS.find((sec) => sec.key === key) : null;
   const Page = section ? PAGES[section.key] : null;
   return html`
     <header class="topbar"><h1 class="page-title grow">${section ? section.title : 'Réglages'}</h1></header>

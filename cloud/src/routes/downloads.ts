@@ -5,6 +5,21 @@ import { getAlbum } from '../deezer';
 import { nameKey, nowIso } from '../util';
 import { addTracksToPlaylist } from './playlists';
 
+function unwrapImageUrl(raw: unknown): string | null {
+  const value = String(raw ?? '').trim();
+  if (!value) return null;
+  try {
+    const parsed = value.startsWith('/') ? new URL(value, 'https://local.invalid') : new URL(value);
+    if (parsed.pathname === '/api/image') {
+      const inner = parsed.searchParams.get('u');
+      if (inner && inner.trim()) return inner.trim();
+    }
+  } catch {
+    return value;
+  }
+  return value;
+}
+
 const ACTIVE = ['queued', 'searching', 'downloading', 'processing'];
 const FINISHED = new Set(['done', 'error', 'cancelled']);
 const CANCELLABLE = new Set(['queued', 'choice', 'searching']);
@@ -174,7 +189,7 @@ export function registerDownloadRoutes(app: App) {
     const album = data?.album ? String(data.album).trim() : null;
     const duration = typeof data?.duration === 'number' ? data.duration : null;
     const isrc = data?.isrc ? String(data.isrc).trim().toUpperCase() : null;
-    const thumbnail = data?.thumbnail ? String(data.thumbnail).trim() : null;
+    const thumbnail = unwrapImageUrl(data?.thumbnail);
     const playlistId = data?.playlist_id !== undefined && data?.playlist_id !== null ? Number(data.playlist_id) : null;
     const like = typeof data?.like === 'boolean' ? data.like : null;
 

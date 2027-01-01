@@ -223,6 +223,27 @@ def test_push_files_skips_unsupported_and_uploads_playable(audio_dir: Path, tmp_
     assert res["pushed"] == 3  # m4a + mp3 + flac (.opus ignored)
     assert len(client.upserted) == 3
     assert len(client.uploaded_tracks) == 3
+    assert all("loudness" in item for item in client.upserted)
+
+
+def test_push_files_falls_back_to_folder_cover(tmp_path: Path, monkeypatch):
+    from melos import loudness, tags
+
+    album_dir = tmp_path / "album"
+    album_dir.mkdir()
+    audio_file = album_dir / "01.m4a"
+    audio_file.write_bytes(b"\x00\x00\x00\x18ftypM4A " + b"x" * 100)
+    (album_dir / "cover.jpg").write_bytes(b"\xff\xd8\xff\xe0" + b"0" * 64)
+
+    monkeypatch.setattr(tags, "read_tags", lambda _p: {"title": "Track", "artist": "Artiste", "duration": 120.0})
+    monkeypatch.setattr(tags, "extract_cover", lambda _p: None)
+    monkeypatch.setattr(loudness, "measure", lambda _p, _f: -14.5)
+
+    client = FakeCloudClient()
+    res = cloud_sync.push_files(client, [album_dir], covers_dir=tmp_path / "covers")
+    assert res["pushed"] == 1
+    assert len(client.uploaded_covers) == 1
+    assert client.upserted[0]["cover"] == client.uploaded_covers[0]
 
 
 def test_resolve_job_candidates_direct_and_choice(tmp_path: Path):

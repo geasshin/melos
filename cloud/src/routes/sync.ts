@@ -22,6 +22,12 @@ export function registerSyncRoutes(app: App) {
 
   app.post('/api/sync/heartbeat', async (c) => {
     const ts = nowIso();
+    const staleCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "UPDATE downloads SET status = 'queued', progress = 0, updated_at = ? WHERE status IN ('searching', 'downloading', 'processing') AND updated_at < ?"
+      ).bind(ts, staleCutoff),
+    ]);
     await setSetting(c.env.DB, 'agent_last_seen_at', ts);
     const { results: queued } = await c.env.DB.prepare(
       "SELECT * FROM downloads WHERE status = 'queued' ORDER BY CASE source WHEN 'search' THEN 0 WHEN 'album' THEN 1 WHEN 'spotify' THEN 2 ELSE 3 END, id LIMIT 20"

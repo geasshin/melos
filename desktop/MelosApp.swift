@@ -416,9 +416,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private static func bridgeScript(version: String) -> String {
         let template = """
         window.melosNative = { platform: 'macos', version: '__MELOS_VERSION__', _n: 0, _cb: {},
+          _call(type, payload = {}) { return new Promise((resolve) => { const id = ++this._n; this._cb[id] = resolve; window.webkit.messageHandlers.melos.postMessage({ type, id, ...payload }); }); },
           pickAndPush() { window.webkit.messageHandlers.melos.postMessage({ type: 'pickAndPush' }); },
-          loginItem() { return new Promise((resolve) => { const id = ++this._n; this._cb[id] = resolve; window.webkit.messageHandlers.melos.postMessage({ type: 'loginItem', id }); }); },
-          setLoginItem(on) { return new Promise((resolve) => { const id = ++this._n; this._cb[id] = resolve; window.webkit.messageHandlers.melos.postMessage({ type: 'setLoginItem', id, value: !!on }); }); },
+          restartAgent() { window.webkit.messageHandlers.melos.postMessage({ type: 'restartAgent' }); },
+          runBackup() { window.webkit.messageHandlers.melos.postMessage({ type: 'runBackup' }); },
+          configureCloud() { window.webkit.messageHandlers.melos.postMessage({ type: 'configureCloud' }); },
+          loginItem() { return this._call('loginItem'); },
+          setLoginItem(on) { return this._call('setLoginItem', { value: !!on }); },
+          checkAppUpdate(force = false) { return this._call('checkAppUpdate', { force: !!force }); },
+          installAppUpdate() { return this._call('installAppUpdate'); },
+          ytdlpStatus() { return this._call('ytdlpStatus'); },
+          updateYtdlp() { return this._call('updateYtdlp'); },
           _resolve(id, value) { const cb = this._cb[id]; delete this._cb[id]; if (cb) cb(value); },
           _onCloudPush: null,
           openExternal(url) { window.webkit.messageHandlers.melos.postMessage({ type: 'openExternal', url }); } };
@@ -443,6 +451,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         switch type {
         case "pickAndPush":
             presentPushPanel()
+        case "restartAgent":
+            restartCloudAgent()
+        case "runBackup":
+            runCloudBackup()
+        case "configureCloud":
+            configureCloud()
         case "loginItem":
             let id = (body["id"] as? NSNumber)?.intValue ?? 0
             resolve(id: id, value: loginItemEnabled)
@@ -458,6 +472,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             }
             refreshLoginItemMenu()
             resolve(id: id, value: loginItemEnabled)
+        case "checkAppUpdate":
+            let id = (body["id"] as? NSNumber)?.intValue ?? 0
+            let force = (body["force"] as? Bool) ?? false
+            runUpdater(args: force ? ["check", "--force"] : ["check"]) { [weak self] json in
+                self?.resolveJSON(id: id, json: json)
+            }
+        case "installAppUpdate":
+            let id = (body["id"] as? NSNumber)?.intValue ?? 0
+            runUpdater(args: ["install"]) { [weak self] json in
+                guard let self else { return }
+                self.resolveJSON(id: id, json: json)
+                if let data = json.data(using: .utf8),
+                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   (obj["ok"] as? Bool) == true {
+                    self.appendLog("Mise à jour Melos prête : fermeture pour remplacement.")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        NSApp.terminate(nil)
+                    }
+                }
+            }
+        case "ytdlpStatus":
+            let id = (body["id"] as? NSNumber)?.intValue ?? 0
+            runUpdater(args: ["ytdlp-status"]) { [weak self] json in
+                self?.resolveJSON(id: id, json: json)
+            }
+        case "updateYtdlp":
+            let id = (body["id"] as? NSNumber)?.intValue ?? 0
+            runUpdater(args: ["ytdlp-update"]) { [weak self] json in
+                guard let self else { return }
+                if let data = json.data(using: .utf8),
+                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   (obj["updated"] as? Bool) == true {
+                    self.appendLog("yt-dlp mis à jour : relance de l’agent Cloud.")
+                    self.restartCloudAgent()
+                }
+                self.resolveJSON(id: id, json: json)
+            }
         case "openExternal":
             if let raw = body["url"] as? String, let url = URL(string: raw) {
                 NSWorkspace.shared.open(url)
@@ -473,6 +524,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private func resolve(id: Int, value: Bool) {
         webView.evaluateJavaScript("window.melosNative._resolve(\(id), \(value ? "true" : "false"))",
                                    completionHandler: nil)
+    }
+
+    private func resolveJSON(id: Int, json: String) {
+        let trimmed = json.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safe = trimmed.isEmpty ? "{\"ok\":false,\"error\":\"Réponse vide.\"}" : trimmed
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript("window.melosNative._resolve(\(id), \(safe))", completionHandler: nil)
+        }
+    }
+
+    private func runUpdater(args: [String], completion: @escaping (String) -> Void) {
+        guard FileManager.default.isExecutableFile(atPath: pythonURL.path) else {
+            completion("{\"ok\":false,\"error\":\"Moteur Python introuvable.\"}")
+            return
+        }
+        let py = pythonURL
+        let cwd = serverURL
+        let env = pythonEnvironment(for: activeConfig)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let proc = Process()
+            proc.executableURL = py
+            proc.arguments = ["-m", "melos.updater"] + args
+            proc.currentDirectoryURL = cwd
+            proc.environment = env
+            let outPipe = Pipe()
+            let errPipe = Pipe()
+            proc.standardOutput = outPipe
+            proc.standardError = errPipe
+            do {
+                try proc.run()
+                let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+                let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                proc.waitUntilExit()
+                if let text = String(data: data, encoding: .utf8),
+                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    completion(text)
+                } else {
+                    let errText = String(data: errData, encoding: .utf8) ?? ""
+                    self?.appendLog("updater (\(args.joined(separator: " "))) échec : \(errText.prefix(200))")
+                    completion("{\"ok\":false,\"error\":\"Opération impossible.\"}")
+                }
+            } catch {
+                self?.appendLog("updater impossible : \(error.localizedDescription)")
+                completion("{\"ok\":false,\"error\":\"Moteur de mise à jour indisponible.\"}")
+            }
+        }
     }
 
     // MARK: - Ouverture à la connexion
@@ -538,17 +635,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
-    private func pythonEnvironment(for config: CloudConfig) -> [String: String] {
+    private func pythonEnvironment(for config: CloudConfig?) -> [String: String] {
         var env = ProcessInfo.processInfo.environment
-        env["PYTHONPATH"] = serverURL.path + ":" + sitePackagesURL.path
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let pylib = home + "/Library/Application Support/Melos/pylib"
+        env["PYTHONPATH"] = pylib + ":" + serverURL.path + ":" + sitePackagesURL.path
         env["PYTHONNOUSERSITE"] = "1"
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env["PYTHONUNBUFFERED"] = "1"
-        env["MELOS_CLOUD_URL"] = config.url.absoluteString
-        env["MELOS_SYNC_TOKEN"] = config.token
+        env["MELOS_BUNDLE"] = "1"
+        env["MELOS_APP_PATH"] = Bundle.main.bundlePath
+        if let config {
+            env["MELOS_CLOUD_URL"] = config.url.absoluteString
+            env["MELOS_SYNC_TOKEN"] = config.token
+        }
         env["MELOS_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
         env.removeValue(forKey: "PYTHONHOME")
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
         let extra = "/opt/homebrew/bin:/usr/local/bin:\(home)/.local/bin"
         if let current = env["PATH"], !current.isEmpty {
             env["PATH"] = extra + ":" + current
@@ -974,6 +1076,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
+    @objc private func openUpdates() {
+        open(route: "#/reglages?s=application")
+    }
+
     @objc private func configureCloud() {
         showMainWindow()
         showSetupScreen(cancellable: activeConfig != nil)
@@ -1171,6 +1277,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let about = NSMenuItem(title: "À propos de Melos", action: #selector(showAbout), keyEquivalent: "")
         about.target = self
         appMenu.addItem(about)
+
+        let checkUpdates = NSMenuItem(title: "Vérifier les mises à jour…", action: #selector(openUpdates), keyEquivalent: "")
+        checkUpdates.target = self
+        appMenu.addItem(checkUpdates)
+
+        appMenu.addItem(.separator())
 
         let status = NSMenuItem(title: "Mode Cloud · Agent inactif", action: nil, keyEquivalent: "")
         status.isEnabled = false

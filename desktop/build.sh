@@ -159,7 +159,7 @@ find "$SERVER" -name '__pycache__' -type d -prune -exec rm -rf {} +
 find "$SERVER" -name '*.pyc' -delete
 
 PYTHONPATH="$SERVER:$SP" "$PY_DST/bin/python3" -c \
-  'import melos, melos.cloud_sync, yt_dlp, ytmusicapi, mutagen; print("  melos", melos.__version__, "· yt-dlp", yt_dlp.version.__version__)'
+  'import melos, melos.cloud_sync, melos.updater, yt_dlp, ytmusicapi, mutagen; print("  melos", melos.__version__, "· yt-dlp", yt_dlp.version.__version__)'
 
 # Les vérifications ci-dessus ont importé des modules : retirer les __pycache__
 # créés avant de sceller le bundle.

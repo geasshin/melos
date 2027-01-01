@@ -68,6 +68,53 @@ function NavItem({ path, icon, iconOn, label, current, count }) {
     <${Icon} name=${current && iconOn ? iconOn : icon} /><span>${label}</span>${count ? html`<span class="count">${count}</span>` : html`<span></span>`}</a>`;
 }
 
+// Avis discret de mise à jour de l’application Mac (le web se met à jour tout seul via Cloudflare).
+function UpdateNotice() {
+  const native = window.melosNative;
+  const hasUpdater = !!(native && native.checkAppUpdate);
+  const [data, setData] = useState(null);
+  const [seen, setSeen] = useState(() => { try { return localStorage.getItem('updateSeen') || ''; } catch { return ''; } });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!hasUpdater) return undefined;
+    const refresh = () => native.checkAppUpdate(false).then(setData).catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, 30 * 60 * 1000);
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [hasUpdater]);
+  const latest = (data && data.latest) || '';
+  if (!hasUpdater || !data || !data.available || !latest || seen === latest) return null;
+  const later = () => { setSeen(latest); try { localStorage.setItem('updateSeen', latest); } catch { /* stockage plein */ } };
+  const install = async () => {
+    setBusy(true);
+    try {
+      const res = await native.installAppUpdate();
+      if (!res || res.ok === false) throw new Error((res && res.error) || 'Mise à jour impossible');
+      toast(res.message || 'Mise à jour lancée…');
+      later();
+    } catch (err) {
+      toast(err && err.message ? err.message : 'Mise à jour impossible', { kind: 'error' });
+    } finally { setBusy(false); }
+  };
+  return html`<div class="side-update">
+    <div class="side-update-text">
+      <span class="side-update-version">${latest}</span>
+      <span class="side-update-what">disponible</span>
+    </div>
+    <div class="side-update-acts">
+      ${data.bundled && html`<button class="side-update-go" disabled=${busy} onClick=${install}>${busy ? 'Téléchargement…' : 'Installer'}</button>`}
+      <button class="side-update-later" onClick=${later}>Plus tard</button>
+    </div>
+  </div>`;
+}
+
 function Sidebar({ route }) {
   // Le compte de la Corbeille : une requête légère, relue quand la bibliothèque change.
   const trash = useApi('/api/trash');
@@ -128,6 +175,7 @@ function Sidebar({ route }) {
       ${!playlists.some((p) => p.kind === 'user' || p.kind === 'imports') && html`<p class="muted side-empty">Aucune playlist pour l’instant.</p>`}
     </div>
     <div class="foot">
+      <${UpdateNotice} />
       <${NavItem} path="/telechargements" icon="inbox" label="Téléchargements" current=${is('downloads')} count=${(dl.active || 0) + (dl.choice || 0)} />
       <${NavItem} path="/corbeille" icon="trash" label="Corbeille" current=${is('trash')} count=${(trash.data && trash.data.count) || 0} />
       <${NavItem} path="/reglages" icon="settings" label="Réglages" current=${is('settings')} />
