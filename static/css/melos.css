@@ -378,7 +378,7 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
    numéro (« MIX » mesure 1,51 fois « 01 » à taille égale dans la police condensée, d’où 44 / 1,51 = 29,1).
    Nom : la taille où le plus long des noms, « NOUVEAUTÉS », prend toute la largeur (4,19 fois sa taille). */
 .jcard .num { display: inline-grid; justify-items: center; row-gap: 2cqw; }
-.jcard.has-img .num, .jcard.has-img .k.big, .radar-art.has-img .k.big { text-shadow: 0 2px 12px rgba(0, 0, 0, .55); }
+.jcard.has-img .num, .jcard.has-img .k.big, .radar-art.has-img .k.big { text-shadow: 0 2px 14px rgba(0, 0, 0, .75), 0 1px 3px rgba(0, 0, 0, .55); }
 .jcard .n { font: 900 44cqw/.8 var(--cond); letter-spacing: -.01em; }
 .jcard .num .k { font: 900 29.1cqw/.8 var(--cond); letter-spacing: 0; text-transform: uppercase; }
 .jcard .k.big, .radar-art .k.big { font: 800 23.4cqw/.92 var(--cond); letter-spacing: 0; text-transform: uppercase; overflow-wrap: anywhere; text-align: center; }
@@ -386,7 +386,6 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
    blanc, sur le fond de jaquette (`--jacket`, l’encre foncée juste assez pour le grand texte). */
 .jcard .mixart { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
 .mixart-img { object-fit: cover; object-position: center bottom; }
-.mixart-scrim { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(155deg, rgba(15, 16, 18, .72) 0%, rgba(15, 16, 18, .18) 48%, rgba(15, 16, 18, .32) 100%); }
 .jcard > .num, .jcard > .k { position: relative; z-index: 1; }
 .radar-art > .k { position: relative; z-index: 1; }
 .mixcard .covers { position: absolute; right: 8px; bottom: 6px; display: flex; z-index: 1; }

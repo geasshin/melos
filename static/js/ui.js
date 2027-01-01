@@ -137,7 +137,7 @@ export function MixArt({ seed, named = false, kind = null, eager = false }) {
   const style = useStore(ui, (s) => s.mixArtStyle);
   const src = mixArtUrl(kind, style);
   if (src) {
-    return html`<img class="mixart mixart-img" src=${src} alt="" loading=${eager ? 'eager' : 'lazy'} decoding="async" /><span class="mixart-scrim" aria-hidden="true"></span>`;
+    return html`<img class="mixart mixart-img" src=${src} alt="" loading=${eager ? 'eager' : 'lazy'} decoding="async" />`;
   }
   const r = seeded(seed);
   const between = (lo, hi) => lo + (hi - lo) * r();
@@ -494,7 +494,7 @@ export function RadarArtwork({ covers = [], name = 'Radar de sorties', eager = f
   if (!src) for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) dots.push([16 + i * 6.2, 19 + j * 6.2]);
   return html`<div class=${'radar-art' + (src ? ' has-img' : '')} role="img" aria-label=${name}>
     ${src
-      ? html`<img class="radar-svg mixart-img" src=${src} alt="" loading=${eager ? 'eager' : 'lazy'} decoding="async" /><span class="mixart-scrim" aria-hidden="true"></span>`
+      ? html`<img class="radar-svg mixart-img" src=${src} alt="" loading=${eager ? 'eager' : 'lazy'} decoding="async" />`
       : html`<svg class="radar-svg" viewBox="0 0 100 116" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
           <rect width="100" height="116" fill="var(--radar-lo)" />
           <circle cx="74" cy="34" r="64" fill="var(--radar-mid)" />

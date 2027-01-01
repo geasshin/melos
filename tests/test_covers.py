@@ -48,3 +48,30 @@ def test_a_stored_cover_is_judged_by_its_file(tmp_path):
     assert covers.cover_is_square(tmp_path, "large.png") is False
     assert covers.cover_is_square(tmp_path, "absente.png") is False
     assert covers.cover_is_square(tmp_path, None) is False
+
+
+def test_unwrap_proxy_url_decodes_relative_and_absolute_proxy_urls():
+    direct = "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg"
+    proxied_rel = "/api/image?u=https%3A%2F%2Fcdn-images.dzcdn.net%2Fimages%2Fcover%2Fabc%2F1000x1000.jpg"
+    proxied_abs = "https://melos-cloud.example.workers.dev" + proxied_rel
+
+    assert covers.unwrap_proxy_url(proxied_rel) == direct
+    assert covers.unwrap_proxy_url(proxied_abs) == direct
+    assert covers.unwrap_proxy_url(direct) == direct
+    assert covers.unwrap_proxy_url(None) is None
+    assert covers.unwrap_proxy_url("") is None
+
+
+def test_host_allowed_checks_unwrapped_host_against_allowlist():
+    dz = "/api/image?u=https%3A%2F%2Fcdn-images.dzcdn.net%2Fimages%2Fcover%2Fabc%2F1000x1000.jpg"
+    yt = "/api/image?u=https%3A%2F%2Flh3.googleusercontent.com%2Fx%3Dw120-h120-l90-rj"
+    evil = "/api/image?u=https%3A%2F%2Fevil.example%2Fa.jpg"
+
+    assert covers.host_allowed(dz) is True
+    assert covers.host_allowed(yt) is True
+    assert covers.host_allowed(evil) is False
+
+
+def test_bigger_thumbnail_resizes_proxied_google_thumbnail():
+    proxied = "/api/image?u=https%3A%2F%2Flh3.googleusercontent.com%2Fimg%3Dw120-h120-l90-rj"
+    assert covers.bigger_thumbnail(proxied) == "https://lh3.googleusercontent.com/img=w544-h544-l90-rj"

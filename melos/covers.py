@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import urllib.request
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from .tags import sniff_image_mime
 
@@ -58,9 +58,29 @@ COVER_CACHE_LIMIT_BYTES = 500 * 1024 * 1024
 COVERS_LIMIT_SETTING = "covers_limit_bytes"
 
 
-def host_allowed(url: str) -> bool:
+def unwrap_proxy_url(url: str | None) -> str | None:
+    """Extract the target URL from a proxied `/api/image?u=...` URL (relative or absolute)."""
+    value = str(url or "").strip()
+    if not value:
+        return None
     try:
-        parsed = urlparse(url)
+        parsed = urlparse(value)
+    except ValueError:
+        return value
+    if parsed.path == "/api/image":
+        raw = (parse_qs(parsed.query).get("u") or [""])[0]
+        inner = unquote(raw).strip()
+        if inner:
+            return inner
+    return value
+
+
+def host_allowed(url: str) -> bool:
+    unwrapped = unwrap_proxy_url(url)
+    if not unwrapped:
+        return False
+    try:
+        parsed = urlparse(unwrapped)
     except ValueError:
         return False
     if parsed.scheme not in ("https", "http"):
@@ -71,9 +91,10 @@ def host_allowed(url: str) -> bool:
 
 def fetch_image(url: str, timeout: float = 8.0) -> tuple[bytes, str]:
     """Download an image from an allowed host. Raises ValueError or OSError."""
-    if not host_allowed(url):
+    unwrapped = unwrap_proxy_url(url)
+    if not unwrapped or not host_allowed(unwrapped):
         raise ValueError(f"host not allowed: {url}")
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "image/*"})
+    req = urllib.request.Request(unwrapped, headers={"User-Agent": USER_AGENT, "Accept": "image/*"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = resp.read(MAX_IMAGE_BYTES + 1)
     if len(data) > MAX_IMAGE_BYTES:
@@ -86,14 +107,15 @@ def fetch_image(url: str, timeout: float = 8.0) -> tuple[bytes, str]:
 
 def bigger_thumbnail(url: str | None, size: int = 544) -> str | None:
     """YouTube Music thumbnails carry their size in the URL (=w120-h120-l90-rj): ask for a big one."""
-    if not url:
+    unwrapped = unwrap_proxy_url(url)
+    if not unwrapped:
         return None
-    if "googleusercontent.com" in url or "ggpht.com" in url:
-        if re.search(r"=w\d+-h\d+", url):
-            return re.sub(r"=w\d+-h\d+", f"=w{size}-h{size}", url)
-        if re.search(r"=s\d+", url):
-            return re.sub(r"=s\d+", f"=s{size}", url)
-    return url
+    if "googleusercontent.com" in unwrapped or "ggpht.com" in unwrapped:
+        if re.search(r"=w\d+-h\d+", unwrapped):
+            return re.sub(r"=w\d+-h\d+", f"=w{size}-h{size}", unwrapped)
+        if re.search(r"=s\d+", unwrapped):
+            return re.sub(r"=s\d+", f"=s{size}", unwrapped)
+    return unwrapped
 
 
 def _downscale(data: bytes, mime: str) -> tuple[bytes, str]:
@@ -214,12 +236,13 @@ def save_upload(covers_dir: str | Path, data: bytes | None) -> str:
 
 def save_remote_cover(covers_dir: str | Path, url: str | None) -> tuple[str | None, bytes | None]:
     """Fetch and store a remote cover. Returns (name, bytes) or (None, None) on any failure."""
-    if not url:
+    unwrapped = unwrap_proxy_url(url)
+    if not unwrapped:
         return None, None
     try:
-        data, mime = fetch_image(url)
+        data, mime = fetch_image(unwrapped)
     except Exception as exc:
-        log.info("cover fetch failed for %s: %s", url, exc)
+        log.info("cover fetch failed for %s: %s", unwrapped, exc)
         return None, None
     name = save_cover(covers_dir, data, mime)
     if not name:
