@@ -117,11 +117,17 @@ function seeded(seed) {
 export const MIX_ART_PACKS = [
   { id: 'glass', name: 'Verre 3D', desc: 'Reliefs translucides sur fond graphite', preview: '/img/mixes/daily.jpg' },
   { id: 'ink', name: 'Encre 2D', desc: 'Lavis et grain papier style vinyle', preview: '/img/mixes/ink/daily.jpg' },
+  { id: 'chrome', name: 'Chrome liquide', desc: 'Métal fondu et reflets chromatiques', preview: '/img/mixes/chrome/daily.jpg' },
+  { id: 'pixel', name: 'Pixel art', desc: 'Trames rétro et dégradés pixelisés', preview: '/img/mixes/pixel/daily.jpg' },
+  { id: 'paint', name: 'Peinture abstraite', desc: 'Empâtements acryliques au couteau', preview: '/img/mixes/paint/daily.jpg' },
   { id: 'classic', name: 'Originales', desc: 'Aplats géométriques vifs d’origine', preview: null },
 ];
 const MIX_ART_PATHS = {
   glass: { daily: '/img/mixes/daily.jpg', recent: '/img/mixes/recent.jpg', loop: '/img/mixes/loop.jpg', discovery: '/img/mixes/discovery.jpg', radar: '/img/mixes/radar.jpg' },
   ink: { daily: '/img/mixes/ink/daily.jpg', recent: '/img/mixes/ink/recent.jpg', loop: '/img/mixes/ink/loop.jpg', discovery: '/img/mixes/ink/discovery.jpg', radar: '/img/mixes/ink/radar.jpg' },
+  chrome: { daily: '/img/mixes/chrome/daily.jpg', recent: '/img/mixes/chrome/recent.jpg', loop: '/img/mixes/chrome/loop.jpg', discovery: '/img/mixes/chrome/discovery.jpg', radar: '/img/mixes/chrome/radar.jpg' },
+  pixel: { daily: '/img/mixes/pixel/daily.jpg', recent: '/img/mixes/pixel/recent.jpg', loop: '/img/mixes/pixel/loop.jpg', discovery: '/img/mixes/pixel/discovery.jpg', radar: '/img/mixes/pixel/radar.jpg' },
+  paint: { daily: '/img/mixes/paint/daily.jpg', recent: '/img/mixes/paint/recent.jpg', loop: '/img/mixes/paint/loop.jpg', discovery: '/img/mixes/paint/discovery.jpg', radar: '/img/mixes/paint/radar.jpg' },
 };
 export function mixArtUrl(kind, style) {
   const pack = MIX_ART_PATHS[style];

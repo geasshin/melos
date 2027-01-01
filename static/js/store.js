@@ -47,7 +47,7 @@ export function useStore(store, selector = (s) => s) {
 }
 
 const MIX_ART_KEY = 'melos-mix-art';
-const MIX_ART_STYLES = new Set(['glass', 'ink', 'classic']);
+const MIX_ART_STYLES = new Set(['glass', 'ink', 'chrome', 'pixel', 'paint', 'classic']);
 function initialMixArtStyle() {
   try {
     const v = localStorage.getItem(MIX_ART_KEY);

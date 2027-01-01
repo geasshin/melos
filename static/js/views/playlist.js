@@ -12,7 +12,7 @@ import * as actions from '../actions.js';
 import { link, navigate } from '../router.js';
 import { fmtTime, fmtTotal, plural } from '../fmt.js';
 import { panelMenuItem, clamp, scroller, useWide } from '../panel.js';
-import { openImport } from './library.js';
+import { canNativeImport, openImport } from './library.js';
 
 function Reorder({ playlist, tracks, done }) {
   const [order, setOrder] = useState(tracks);
@@ -180,7 +180,7 @@ export function PlaylistView({ params }) {
   };
   // Vide, rien ne s’écoute, ne se mélange ni ne s’exporte : le menu ne garde que ce qui sert.
   const menu = () => openSheet('menu', { title: playlist.name, items: [
-    ...(empty ? [imports
+    ...(empty ? [imports && canNativeImport()
       ? { group: 'go', icon: 'folder', label: 'Importer de la musique', onClick: openImport }
       : { group: 'go', icon: 'search', label: 'Chercher des titres', onClick: () => navigate('/recherche') }] : [
       ...(onPhone() ? [{ group: 'play', icon: 'shuffle', label: 'Lecture aléatoire', onClick: () => player.playShuffled(tracks, context) }] : []),
@@ -224,7 +224,7 @@ export function PlaylistView({ params }) {
     </div>
     ${empty && html`<${Empty} title=${radar ? 'Rien de neuf pour l’instant' : imports ? 'Aucun titre importé' : 'Playlist vide'}
       text=${radar ? 'Aime un artiste depuis sa page.' : imports ? null : 'Pioche dans ta bibliothèque, ou cherche de nouveaux titres.'}>
-      ${imports && html`<button class="btn btn-primary" onClick=${openImport}><${Icon} name="folder" />Importer de la musique</button>`}
+      ${imports && canNativeImport() && html`<button class="btn btn-primary" onClick=${openImport}><${Icon} name="folder" />Importer de la musique</button>`}
       ${canAdd && html`<a class="btn btn-primary hide-desktop" href=${link('/bibliotheque?ajouter=' + playlist.id)}><${Icon} name="plus" />Ajouter des titres</a>`}
       ${canAdd && html`<button aria-haspopup="menu" class="icon-btn hide-desktop" aria-label="Plus d’options" onClick=${menu}><${Icon} name="more" /></button>`}
       ${!imports && html`<a class=${'btn btn-secondary' + (canAdd ? ' hide-mobile' : '')} href=${link('/recherche')}><${Icon} name="search" />Chercher</a>`}</${Empty}>`}

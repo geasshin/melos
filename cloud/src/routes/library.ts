@@ -635,16 +635,4 @@ export function registerLibraryRoutes(app: App) {
       missing: tracks.filter((t) => !t.in_library).length,
     });
   });
-
-  // Cloud stubs for Mac-only filesystem routes
-  app.get('/api/library/import', (c) => c.json({ job: null }));
-  app.post('/api/library/import', () => {
-    throw new HttpError(409, 'L’import de dossiers se fait depuis ton Mac avec Melos.', 'mac_only');
-  });
-  app.post('/api/library/adopt', () => {
-    throw new HttpError(409, 'L’adoption de fichiers se fait depuis ton Mac.', 'mac_only');
-  });
-  app.get('/api/fs', () => {
-    throw new HttpError(409, 'La navigation dans les fichiers est disponible sur le Mac uniquement.', 'mac_only');
-  });
 }

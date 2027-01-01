@@ -2,10 +2,9 @@
 import { html, render, useState, useEffect } from './h.js';
 import { Icon } from './icons.js';
 import { HistoryArrows, NavBar, useApi } from './ui.js';
-import { api, connection, getServerMode, OFFLINE_MESSAGE } from './api.js';
+import { api, connection, OFFLINE_MESSAGE } from './api.js';
 import { authStore, checkAuth, LoginScreen } from './auth.js';
 import { ui, useStore, bumpLibrary, toast, dismissToast } from './store.js';
-import { isJobNotice, showJobNotice } from './jobs.js';
 import { startRouter, link, forward as forwardHistory } from './router.js';
 import * as player from './player.js';
 import { playerStore, audio } from './player.js';
@@ -18,7 +17,7 @@ import { initOffline, isLocal, offlineStore, device } from './offline.js';
 
 import { HomeView } from './views/home.js';
 import { SearchView } from './views/search.js';
-import { LibraryView, importDropped } from './views/library.js';
+import { LibraryView } from './views/library.js';
 import { AlbumView } from './views/album.js';
 import { ArtistView } from './views/artist.js';
 import { DeezerAlbumView } from './views/deezer-album.js';
@@ -31,8 +30,6 @@ import { SettingsView } from './views/settings.js';
 import { SpotifyView } from './views/spotify.js';
 import { QueueView } from './views/queue.js';
 import { HistoryView } from './views/history.js';
-import { BackupView } from './views/backup.js';
-import { FilesView } from './views/files.js';
 import { DeviceView } from './views/device.js';
 import { TrashView } from './views/trash.js';
 
@@ -48,11 +45,11 @@ const VIEWS = {
   home: HomeView, search: SearchView, library: LibraryView, album: AlbumView, deezerAlbum: DeezerAlbumView, artist: ArtistView,
   playlist: PlaylistView, mix: MixView, customMix: CustomMixView, radar: RadarView, downloads: DownloadsView,
   settings: SettingsView, spotify: SpotifyView, queue: QueueView,
-  history: HistoryView, backup: BackupView, files: FilesView, device: DeviceView, trash: TrashView,
+  history: HistoryView, device: DeviceView, trash: TrashView,
 };
 
 const TABS = [
-  { name: 'home', path: '/', label: 'Accueil', icon: 'home-line', active: ['home', 'mix', 'customMix', 'radar', 'downloads', 'settings', 'queue', 'history', 'backup', 'files'] },
+  { name: 'home', path: '/', label: 'Accueil', icon: 'home-line', active: ['home', 'mix', 'customMix', 'radar', 'downloads', 'settings', 'queue', 'history'] },
   { name: 'search', path: '/recherche', label: 'Recherche', icon: 'search', active: ['search'] },
   { name: 'library', path: '/bibliotheque', label: 'Bibliothèque', icon: 'heart', iconOn: 'heart-fill', active: ['library', 'album', 'deezerAlbum', 'artist', 'playlist', 'spotify', 'device'] },
 ];
@@ -69,58 +66,6 @@ function TabBar({ route }) {
 function NavItem({ path, icon, iconOn, label, current, count }) {
   return html`<a class="nav-item" href=${link(path)} aria-current=${current ? 'page' : undefined}>
     <${Icon} name=${current && iconOn ? iconOn : icon} /><span>${label}</span>${count ? html`<span class="count">${count}</span>` : html`<span></span>`}</a>`;
-}
-
-// Une version plus récente est publiée : on le dit une fois, discrètement, dans la barre latérale.
-// Sur le Mac, le bouton installe ; sur le téléphone, la mise à jour est celle du Mac, alors l'avis
-// informe seulement. « Plus tard » le range pour cette version, sans le faire revenir à chaque écran.
-function UpdateNotice() {
-  const isCloud = getServerMode() === 'cloud';
-  const upd = useApi(isCloud ? null : '/api/update');
-  const [seen, setSeen] = useState(() => { try { return localStorage.getItem('updateSeen') || ''; } catch { return ''; } });
-  const [busy, setBusy] = useState(false);
-  // L'avis ne doit pas attendre un rechargement : au retour sur l'app et toutes les trente
-  // minutes, il redemande l'état. `useApi` garde les données précédentes pendant la requête,
-  // donc rien ne clignote.
-  const reload = upd.reload;
-  useEffect(() => {
-    if (isCloud) return undefined;
-    const refresh = () => reload();
-    const timer = setInterval(refresh, 30 * 60 * 1000);
-    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
-    document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', refresh);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', refresh);
-    };
-  }, [reload, isCloud]);
-  const data = upd.data || {};
-  const latest = data.latest || '';
-  if (!data.available || !latest || seen === latest) return null;
-  const installable = !!window.melosNative;
-  const later = () => { setSeen(latest); try { localStorage.setItem('updateSeen', latest); } catch { /* stockage plein */ } };
-  const install = async () => {
-    setBusy(true);
-    try {
-      await api.post('/api/update/install');
-      toast('Mise à jour installée, relance Melos');
-      later();
-    } catch (err) {
-      toast(err && err.message ? err.message : 'Mise à jour impossible', { kind: 'error' });
-    } finally { setBusy(false); }
-  };
-  return html`<div class="side-update">
-    <div class="side-update-text">
-      <span class="side-update-version">${latest}</span>
-      <span class="side-update-what">${installable ? 'disponible' : 't’attend sur le Mac'}</span>
-    </div>
-    <div class="side-update-acts">
-      ${installable && html`<button class="side-update-go" disabled=${busy} onClick=${install}>${busy ? 'Installation…' : 'Installer'}</button>`}
-      <button class="side-update-later" onClick=${later}>Plus tard</button>
-    </div>
-  </div>`;
 }
 
 function Sidebar({ route }) {
@@ -183,10 +128,9 @@ function Sidebar({ route }) {
       ${!playlists.some((p) => p.kind === 'user' || p.kind === 'imports') && html`<p class="muted side-empty">Aucune playlist pour l’instant.</p>`}
     </div>
     <div class="foot">
-      <${UpdateNotice} />
       <${NavItem} path="/telechargements" icon="inbox" label="Téléchargements" current=${is('downloads')} count=${(dl.active || 0) + (dl.choice || 0)} />
       <${NavItem} path="/corbeille" icon="trash" label="Corbeille" current=${is('trash')} count=${(trash.data && trash.data.count) || 0} />
-      <${NavItem} path="/reglages" icon="settings" label="Réglages" current=${is('settings', 'backup', 'files')} />
+      <${NavItem} path="/reglages" icon="settings" label="Réglages" current=${is('settings')} />
     </div>
   </aside>`;
 }
@@ -207,7 +151,7 @@ function ServerBanner() {
   if (kept) {
     const d = device();
     return html`<div class="notice mt-4" role="status"><${Icon} name="phone" />
-      <div>Le Mac ne répond pas. La musique ${d.to} se joue quand même.</div>
+      <div>Hors ligne. La musique ${d.to} se joue quand même.</div>
       ${route !== 'device' ? html`<a class="btn btn-sm btn-ghost" href=${link('/appareil')}>Voir</a>` : html`<span></span>`}</div>`;
   }
   return html`<div class="notice error mt-4" role="alert"><${Icon} name="warning" />
@@ -233,7 +177,7 @@ function App() {
   if (!auth.checked) {
     return html`<div class="auth-gate" aria-busy="true"></div>`;
   }
-  if (auth.mode === 'cloud' && !auth.authenticated) {
+  if (!auth.authenticated) {
     return html`<${LoginScreen} hasPasskeys=${auth.hasPasskeys} onAuthenticated=${() => bootAuthenticated()} />`;
   }
   const View = VIEWS[route.name] || HomeView;
@@ -260,9 +204,8 @@ let lastActiveIds = new Set();
 let dlTimer = null;
 async function pollDownloads() {
   clearTimeout(dlTimer);
-  if (authStore.get().mode === 'cloud' && !authStore.get().authenticated) return;
-  const isCloud = getServerMode() === 'cloud';
-  let wait = isCloud ? 60000 : 20000;
+  if (!authStore.get().authenticated) return;
+  let wait = 4000;
   try {
     const data = await api.get('/api/downloads?scope=active');
     const ids = new Set(data.items.filter((d) => d.status !== 'choice').map((d) => d.id));
@@ -270,13 +213,12 @@ async function pollDownloads() {
     lastActiveIds = ids;
     ui.set({ downloads: { items: data.items, active: data.active, choice: data.choice, errors: data.errors } });
     if (finished) { bumpLibrary(); refreshPlaylists(); }
-    if (isCloud && data.active === 0 && ui.get().route.name !== 'downloads') {
+    if (data.active === 0 && ui.get().route.name !== 'downloads') {
       dlTimer = null;
       return;
     }
-    wait = data.active > 0 ? (isCloud ? 5000 : 2500) : (ui.get().route.name === 'downloads' ? 4000 : 20000);
+    wait = data.active > 0 ? 3000 : 4000;
   } catch (err) {
-    // Le lien est tenu par api.js : ici, on ne fait que réessayer un peu plus tôt.
     if (err && err.code === 'offline') wait = 5000;
     else if (err && err.status === 401) return;
   }
@@ -284,7 +226,7 @@ async function pollDownloads() {
 }
 export function kickDownloads() { clearTimeout(dlTimer); dlTimer = setTimeout(pollDownloads, 400); }
 window.addEventListener('melos:downloads', kickDownloads);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { kickDownloads(); showNotices(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') kickDownloads(); });
 
 // ------------------------------------------------------------------ le Mac qui se tait
 // Rien à recharger, rien à réessayer à la main : le bandeau se pose quand le Mac ne répond plus,
@@ -335,8 +277,7 @@ connection.subscribe(({ reachable }) => {
   bumpLibrary();          // les vues restées sur une erreur relisent leurs données
   refreshPlaylists();
   kickDownloads();
-  showNotices();          // un Mac qui a redémarré a peut-être coupé un import
-  toast('Le Mac répond de nouveau.', { duration: 2600 });
+  toast('Connexion rétablie.', { duration: 2600 });
 });
 
 // Un flux qui cale est le premier signe d’une coupure : on demande tout de suite si le Mac est là.
@@ -365,29 +306,7 @@ async function reloadOnceAfterUpdate() {
   } catch { /* serveur muet : rien à comparer */ }
 }
 
-// Les notices du serveur (une migration qui retire quelque chose, par exemple) se disent une fois :
-// chaque message s’affiche avec la durée des messages longs, puis s’efface côté serveur. Un travail
-// interrompu par un redémarrage attend un geste, « Relancer » ou la croix (jobs.js).
-let noticesTimer = null;
-const shownNotices = new Set();   // deux lectures rapprochées (démarrage, retour au premier plan)
-async function showNotices() {
-  clearTimeout(noticesTimer);
-  try {
-    const notices = (await api.get('/api/notices')).notices || [];
-    const jobs = notices.some(isJobNotice) ? (await api.get('/api/jobs')).jobs || {} : {};
-    for (const notice of notices) {
-      if (isJobNotice(notice)) { showJobNotice(notice, jobs); continue; }
-      if (shownNotices.has(notice.id)) continue;
-      shownNotices.add(notice.id);
-      toast(notice.message, { duration: notice.message.length > 80 ? 9000 : 5000 });
-      await api.del('/api/notices/' + encodeURIComponent(notice.id));
-    }
-  } catch { /* serveur muet au démarrage : la notice reste due, on réessaie */ noticesTimer = setTimeout(showNotices, 15000); }
-}
-
 if (window.melosNative && window.melosNative.platform === 'macos') document.documentElement.classList.add('in-mac-app');
-// C2 : un dossier ou des fichiers lâchés sur la fenêtre de l’app Mac s’importent (la coque passe les chemins).
-if (window.melosNative) window.melosNative.onDrop = importDropped;
 if (window.melosNative) {
   window.melosNative._onCloudPush = (state, msg) => {
     if (!msg) return;
@@ -414,7 +333,6 @@ function bootAuthenticated() {
   refreshPlaylists();
   player.restore();
   pollDownloads();
-  if (getServerMode() !== 'cloud') showNotices();
   bumpLibrary();
 }
 
@@ -422,7 +340,7 @@ startRouter();
 render(html`<${App} />`, document.getElementById('app'));
 registerServiceWorker();
 checkAuth().then((auth) => {
-  if (auth.mode !== 'cloud' || auth.authenticated) {
+  if (auth.authenticated) {
     bootAuthenticated();
   }
 });

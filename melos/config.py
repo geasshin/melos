@@ -1,12 +1,8 @@
-"""Runtime configuration: paths, port, external tools.
+"""Runtime configuration for the Melos Cloud ingestion agent: paths and external tools.
 
-One process serves the Mac app and the iPhone PWA. The CLI (`./melos`) and the
-macOS app resolve the same defaults, so both see the same library:
-
-- data (SQLite, covers, caches, logs): ~/Library/Application Support/Melos
-- music folder (downloads):            ~/Music/Melos  (changeable in Settings)
-
-Tests and QA always pass an explicit throwaway data dir.
+The Mac no longer runs a local HTTP server or SQLite library. This module resolves
+default cache/backup directories and locates optional local tools (`ffmpeg`,
+`avconvert`, JS runtime for yt-dlp).
 """
 from __future__ import annotations
 
@@ -52,6 +48,15 @@ def _first_existing(candidates: list[str]) -> str | None:
     return None
 
 
+def detect_tools() -> dict[str, str | tuple[str, str] | None]:
+    """Locate local audio/runtime tools once per agent session."""
+    return {
+        "ffmpeg": find_ffmpeg(),
+        "avconvert": find_avconvert(),
+        "js_runtime": find_js_runtime(),
+    }
+
+
 def find_ffmpeg() -> str | None:
     """ffmpeg is optional on macOS: avconvert can remux. Prefer it when present (faster)."""
     env = os.environ.get("MELOS_FFMPEG")
@@ -86,6 +91,15 @@ def find_js_runtime() -> tuple[str, str] | None:
     if node:
         return ("node", node)
     return None
+
+
+def detect_tools() -> dict[str, str | tuple[str, str] | None]:
+    """Locate local audio/runtime tools once per agent session."""
+    return {
+        "ffmpeg": find_ffmpeg(),
+        "avconvert": find_avconvert(),
+        "js_runtime": find_js_runtime(),
+    }
 
 
 @dataclass

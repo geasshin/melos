@@ -8,8 +8,13 @@ import { useApi, TrackRow, Tile, Cover, Loader, ErrorNotice, PlayButton, Empty, 
 import * as actions from '../actions.js';
 import * as player from '../player.js';
 import { link } from '../router.js';
-import { relDays } from '../fmt.js';
-import { radarResult } from '../jobs.js';
+import { plural, relDays } from '../fmt.js';
+
+function radarResult(job) {
+  if (job.status === 'error') return { kind: 'error', text: job.error ? `La vérification a échoué : ${job.error}` : 'La vérification a échoué.' };
+  const n = job.queued || 0;
+  return { kind: 'info', text: n ? `${plural(n, 'titre', 'titres')} en téléchargement` : 'Vérification terminée : rien de neuf' };
+}
 
 function Days({ track }) {
   if (track.liked) return html`<span class="days kept">Gardé</span>`;

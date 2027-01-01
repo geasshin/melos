@@ -53,6 +53,26 @@ def top_level_boxes(path: str | Path, limit: int = 64) -> list[str]:
     return names
 
 
+def is_ios_playable(path: str | Path) -> bool:
+    """True when the file is in a format/codec iOS Safari plays (AAC in MP4/M4A, MP3, FLAC, etc.)."""
+    p = Path(path)
+    ext = p.suffix.lower()
+    if ext not in PLAYABLE_EXTS:
+        return False
+    if ext in (".m4a", ".mp4"):
+        import mutagen
+
+        try:
+            media = mutagen.File(str(p))
+        except Exception:
+            return False
+        if media is None:
+            return False
+        codec = str(getattr(media.info, "codec", "") or "").lower()
+        return codec.startswith("mp4a") if codec else type(media).__name__ in ("MP4", "M4A")
+    return True
+
+
 def is_fragmented_mp4(path: str | Path) -> bool:
     try:
         return "moof" in top_level_boxes(path)

@@ -5,7 +5,7 @@
 import { html } from '../h.js';
 import { Icon } from '../icons.js';
 import { ui, useStore, openSheet } from '../store.js';
-import { api, getServerMode } from '../api.js';
+import { api } from '../api.js';
 import { toast, toastError } from '../store.js';
 import { useApi, Section, MixCard, Tile, Artwork, RadarArtwork, Loader, ErrorNotice, Empty, Logo } from '../ui.js';
 import * as player from '../player.js';
@@ -36,13 +36,11 @@ async function playCustomMix(m) {
 
 function Header() {
   const dl = useStore(ui, (s) => s.downloads);
-  const upd = useApi(getServerMode() === 'cloud' ? null : '/api/update');
   const pending = (dl.active || 0) + (dl.choice || 0);
   return html`<header class="topbar">
     <a class="wordmark" href=${link('/')}><${Logo} />Melos</a>
     <span class="hide-mobile grow"></span>
     <div class="hide-desktop topbar-acts">
-      ${upd.data && upd.data.available && html`<a class="icon-btn icon-update" href=${link('/reglages')} aria-label="Mise à jour de Melos disponible"><${Icon} name="refresh" /></a>`}
       <a class="icon-btn solid" href=${link('/telechargements')} aria-label=${pending ? `Téléchargements, ${pending} en cours` : 'Téléchargements'}>
         <${Icon} name="inbox" />${pending ? html`<span class="dot">${pending}</span>` : ''}</a>
       <a class="icon-btn solid" href=${link('/reglages')} aria-label="Réglages"><${Icon} name="settings" /></a>

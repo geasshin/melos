@@ -428,53 +428,181 @@ def push_files(client: CloudClient, paths: list[Path], covers_dir: Path | None =
     return {"pushed": pushed, "errors": errors}
 
 
-def _run_agent_job(client: CloudClient, job: dict[str, Any], work_dir: Path, covers_dir: Path) -> None:
-    """Exécute un téléchargement en attente sur D1 depuis l'IP domestique du Mac."""
-    from .config import Config
-    from . import audio, covers, downloader, loudness, search, tags
-    from .server import MelosApp
+def _candidate_payload(c: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "video_id": c.get("video_id"),
+        "title": c.get("title"),
+        "artist": c.get("artist"),
+        "artists": list(c.get("artists") or ([c["artist"]] if c.get("artist") else [])),
+        "album": c.get("album"),
+        "duration": c.get("duration"),
+        "thumbnail": c.get("thumbnail"),
+        "year": c.get("year"),
+        "video_type": c.get("video_type"),
+        "unverified": bool(c.get("unsure")),
+    }
+
+
+class AgentContext:
+    """Contexte léger sans SQLite pour l’agent Melos Cloud (clients initialisés à la demande)."""
+
+    def __init__(self, work_dir: Path, covers_dir: Path):
+        self.work_dir = Path(work_dir)
+        self.cache_dir = self.work_dir / "cache"
+        self.music_dir = self.work_dir / "music"
+        self.covers_dir = Path(covers_dir)
+        self._tools: dict[str, Any] | None = None
+        self._ytm: Any = None
+        self._deezer: Any = None
+
+    @property
+    def tools(self) -> dict[str, Any]:
+        if self._tools is None:
+            from .config import detect_tools
+            self._tools = detect_tools()
+        return self._tools
+
+    @property
+    def ytm(self) -> Any:
+        if self._ytm is None:
+            from .ytmusic import YTMusicClient
+            self._ytm = YTMusicClient(enabled=True)
+        return self._ytm
+
+    @property
+    def deezer(self) -> Any:
+        if self._deezer is None:
+            from .deezer import DeezerClient
+            self._deezer = DeezerClient(cache_dir=self.cache_dir / "deezer", enabled=True)
+        return self._deezer
+
+
+def resolve_job_candidates(ctx: AgentContext, job: dict[str, Any]) -> dict[str, Any]:
+    """Résout un téléchargement sans video_id via Deezer (réf. durée) + YouTube Music + scoring."""
+    from . import scoring
+
+    title = (job.get("title") or "").strip()
+    artist = (job.get("artist") or "").strip() or None
+    album = (job.get("album") or "").strip() or None
+    isrc = (job.get("isrc") or "").strip() or None
+    query = (job.get("query") or " ".join(part for part in (artist, title) if part)).strip()
+    if not query:
+        return {"best": None, "needs_choice": False, "candidates": []}
+
+    ref_duration = job.get("duration") or job.get("ref_duration")
+    if ref_duration is None and (title or query):
+        try:
+            if title:
+                ref_duration = ctx.deezer.reference_duration(title, artist, isrc)
+            else:
+                hits = ctx.deezer.search_track(query, limit=3) or []
+                if hits:
+                    first = hits[0]
+                    ref_duration = first.get("duration")
+                    if not album:
+                        album = first.get("album")
+        except Exception as exc:
+            log.info("deezer reference failed for %r: %s", query, exc)
+            ref_duration = None
+
+    raw = ctx.ytm.search_songs(query, limit=15)
+    ranked = scoring.rank(raw, query, title or None, artist, ref_duration, ref_album=album)
+    candidates = ranked[:5]
+    needs = scoring.needs_choice(candidates, title or None, artist, ref_duration)
+    if candidates and not needs and not scoring.verified(candidates[:1], title or None, artist, ref_duration):
+        for cand in candidates[1:]:
+            if scoring.verified([cand], title or None, artist, ref_duration):
+                candidates = [cand] + [c for c in candidates if c is not cand]
+                break
+    if candidates and title and not scoring.looks_like(candidates[0], title, artist, ref_duration):
+        needs = True
+        candidates[0] = {**candidates[0], "unsure": True}
+    best = candidates[0] if candidates else None
+    return {
+        "best": best,
+        "needs_choice": bool(needs and candidates),
+        "candidates": candidates[:3],
+    }
+
+
+def _run_agent_job(client: CloudClient, job: dict[str, Any], ctx: AgentContext) -> bool:
+    """Exécute un téléchargement en attente sur D1 depuis l'IP domestique du Mac.
+
+    Retourne False si la plateforme bloque l'adresse (« not a bot ») afin de stopper
+    immédiatement les jobs restants du cycle.
+    """
+    from . import audio, covers, downloader, loudness, tags
 
     did = int(job["id"])
-    client.update_download(did, {"status": "searching", "progress": 0.1})
-    cfg = Config(data_dir=work_dir / "data", music_dir=work_dir / "music", port=0, background=False, network=True)
-    app = MelosApp(cfg)
+    received: Path | None = None
     try:
         video_id = job.get("video_id")
         query = (job.get("query") or f"{job.get('title') or ''} {job.get('artist') or ''}").strip()
         if not video_id:
-            res = search.search_catalog(app, query, limit=5)
-            best = res.get("best")
-            if not best or res.get("needs_choice"):
-                cands = (res.get("candidates") or [])[:3]
-                if not cands:
-                    client.update_download(did, {"status": "error", "error": "Aucun résultat trouvé."})
-                    return
-                if res.get("needs_choice"):
-                    client.update_download(did, {"status": "choice", "candidates": cands, "progress": 0.0})
-                    return
-                best = cands[0]
+            client.update_download(did, {"status": "searching", "progress": 0.1})
+            res = resolve_job_candidates(ctx, job)
+            candidates = res.get("candidates") or []
+            if not candidates:
+                client.update_download(did, {"status": "error", "error": "Aucun résultat trouvé."})
+                return True
+            if res.get("needs_choice"):
+                client.update_download(did, {
+                    "status": "choice",
+                    "candidates": [_candidate_payload(c) for c in candidates],
+                    "progress": 0.0,
+                })
+                return True
+            best = res.get("best") or candidates[0]
             video_id = best.get("video_id")
         if not video_id:
             client.update_download(did, {"status": "error", "error": "Vidéo introuvable."})
-            return
+            return True
 
         client.update_download(did, {"status": "downloading", "video_id": video_id, "progress": 0.25})
-        stem = work_dir / "music" / f"job-{did}"
-        stem.parent.mkdir(parents=True, exist_ok=True)
-        received = Path(downloader.download_audio(app, str(video_id), str(stem), lambda _f: None))
+        ctx.music_dir.mkdir(parents=True, exist_ok=True)
+        downloader.ensure_free_space(ctx.music_dir)
+        stem = ctx.music_dir / f"job-{did}"
+
+        last_push = 0.0
+
+        def on_progress(fraction: float) -> None:
+            nonlocal last_push
+            now = time.monotonic()
+            if now - last_push < 1.5:
+                return
+            last_push = now
+            pct = round(0.25 + max(0.0, min(1.0, float(fraction))) * 0.47, 3)
+            try:
+                client.update_download(did, {"status": "downloading", "progress": pct})
+            except Exception:
+                pass
+
+        received = Path(downloader.download_audio(ctx, str(video_id), str(stem), on_progress))
         client.update_download(did, {"status": "processing", "progress": 0.75})
-        audio.ensure_standard_m4a(received, ffmpeg=app.tools.get("ffmpeg"), avconvert=app.tools.get("avconvert"))
-        lufs = None
-        if app.tools.get("ffmpeg"):
-            lufs = loudness.measure(received, app.tools["ffmpeg"])
+        ffmpeg = ctx.tools.get("ffmpeg")
+        avconvert = ctx.tools.get("avconvert")
+        if not audio.is_ios_playable(received):
+            if not ffmpeg:
+                raise downloader.ProcessError(downloader.USER_ERRORS["no_aac"])
+            converted = received.with_suffix(".aac.m4a")
+            audio.transcode_to_aac(received, converted, ffmpeg)
+            received.unlink(missing_ok=True)
+            received = converted
+        audio.ensure_standard_m4a(received, ffmpeg=ffmpeg, avconvert=avconvert)
+        meta = tags.read_tags(received)
+        duration = job.get("duration") or meta.get("duration")
+        if not duration or float(duration) < downloader.MIN_AUDIO_SECONDS:
+            raise downloader.ProcessError(downloader.USER_ERRORS["unreadable"])
+        lufs = loudness.measure(received, ffmpeg) if ffmpeg else None
         size = received.stat().st_size
         digest = sha256_file(received)
         r2_key = f"tracks/{digest[:2]}/{digest[:16]}.m4a"
         cover_name = None
         if job.get("thumbnail"):
-            cover_name, _ = covers.save_remote_cover(covers_dir, job["thumbnail"])
+            thumb = covers.bigger_thumbnail(job["thumbnail"])
+            cover_name, _ = covers.save_remote_cover(ctx.covers_dir, thumb)
             if cover_name:
-                cpath = covers_dir / cover_name
+                cpath = ctx.covers_dir / cover_name
                 if cpath.is_file():
                     client.upload_cover(cover_name, cpath)
         client.upload_track(r2_key, received, "audio/mp4")
@@ -486,7 +614,7 @@ def _run_agent_job(client: CloudClient, job: dict[str, Any], work_dir: Path, cov
             "title": job.get("title") or query,
             "artist": job.get("artist") or "Artiste inconnu",
             "album": job.get("album"),
-            "duration": job.get("duration") or tags.read_tags(received).get("duration"),
+            "duration": duration,
             "track_no": job.get("track_no"),
             "disc_no": job.get("disc_no"),
             "year": job.get("year"),
@@ -499,10 +627,24 @@ def _run_agent_job(client: CloudClient, job: dict[str, Any], work_dir: Path, cov
             "download_id": did,
             "loudness": lufs,
         })
-        received.unlink(missing_ok=True)
+        return True
     except Exception as exc:
         log.warning("agent job %s failed: %s", did, exc)
-        client.update_download(did, {"status": "error", "error": str(exc)[:300]})
+        if downloader.is_no_space(exc):
+            msg = downloader.disk_full_message(ctx.music_dir)
+        else:
+            msg = downloader.user_message(exc)
+        try:
+            client.update_download(did, {"status": "error", "error": msg[:300]})
+        except Exception:
+            pass
+        if downloader.is_bot_block(exc):
+            log.warning("Plateforme : blocage d’adresse détecté, pause de la boucle courante.")
+            return False
+        return True
+    finally:
+        if received is not None:
+            received.unlink(missing_ok=True)
 
 
 def backup_cloud(client: CloudClient, out_dir: Path | None = None, keep: int = 10) -> dict[str, Any]:
@@ -545,10 +687,9 @@ def _parent_alive(parent_pid: int | None) -> bool:
         return True
 
 
-def run_agent(client: CloudClient, interval: float = 30.0, work_dir: Path | None = None,
+def run_agent(client: CloudClient, interval: float = 15.0, work_dir: Path | None = None,
               covers_dir: Path | None = None) -> None:
-    base_work = work_dir or (DEFAULT_DATA_DIR / "cloud-agent")
-    cdir = covers_dir or (DEFAULT_DATA_DIR / "covers")
+    ctx = AgentContext(work_dir or (DEFAULT_DATA_DIR / "cloud-agent"), covers_dir or (DEFAULT_DATA_DIR / "covers"))
     stop = False
 
     def _handle_stop(_signum: int, _frame: Any) -> None:
@@ -572,7 +713,8 @@ def run_agent(client: CloudClient, interval: float = 30.0, work_dir: Path | None
             for job in hb.get("queued") or []:
                 if stop or not _parent_alive(parent_pid):
                     break
-                _run_agent_job(client, job, base_work, cdir)
+                if not _run_agent_job(client, job, ctx):
+                    break
         except Exception as exc:
             log.warning("heartbeat échoué : %s", exc)
         remaining = sleep_total
@@ -604,7 +746,7 @@ def main(argv: list[str] | None = None) -> int:
     p_push.add_argument("--covers-dir", type=Path, default=DEFAULT_DATA_DIR / "covers")
 
     p_agent = sub.add_parser("agent", help="Dépile la file de téléchargements D1 depuis le Mac")
-    p_agent.add_argument("--interval", type=float, default=30.0)
+    p_agent.add_argument("--interval", type=float, default=15.0)
 
     p_bak = sub.add_parser("backup", help="Sauvegarde locale JSON des métadonnées D1")
     p_bak.add_argument("--out", type=Path, default=DEFAULT_BACKUP_DIR)

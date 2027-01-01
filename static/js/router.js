@@ -19,8 +19,6 @@ const ROUTES = [
   ['/import-spotify', 'spotify'],
   ['/file', 'queue'],
   ['/historique', 'history'],
-  ['/sauvegarde', 'backup'],
-  ['/fichiers', 'files'],
   ['/corbeille', 'trash'],
   ['/appareil', 'device'],
 ];

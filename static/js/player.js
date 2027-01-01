@@ -2,7 +2,7 @@
 // iOS : l’élément audio HTML + l’API Media Session jouent écran verrouillé (mesuré le 4 décembre 2026) ;
 // l’API Web Audio ne le fait pas, elle n’est donc jamais utilisée ici.
 import { createStore, toast, toastError, ui, setMixArtStyle } from './store.js';
-import { api, connection, getServerMode } from './api.js';
+import { api, connection } from './api.js';
 import { absoluteUrl } from './fmt.js';
 import { initOffline, isKept, localBlobUrl, offlineStore } from './offline.js';
 import { recordPlay } from './plays.js';
@@ -406,16 +406,15 @@ export async function downloadAndPlay(candidate, { onUpdate, context = null } = 
   try {
     let { download } = await api.post('/api/downloads', body);
     onUpdate && onUpdate(download);
-    const isCloud = getServerMode() === 'cloud';
     const startedAt = Date.now();
     while (download.status !== 'done' && download.status !== 'error' && download.status !== 'cancelled' && download.status !== 'choice') {
-      if (isCloud && download.status === 'queued' && Date.now() - startedAt > 6000) {
+      if (download.status === 'queued' && Date.now() - startedAt > 8000) {
         if (token === pendingToken) set({ pending: null });
         toast('Ajouté à la file : ton Mac le téléchargera dès qu’il sera allumé.', { action: { label: 'Voir', run: () => { window.location.hash = '#/telechargements'; } } });
         window.dispatchEvent(new Event('melos:downloads'));
         return download;
       }
-      await new Promise((r) => setTimeout(r, isCloud ? 1200 : 650));
+      await new Promise((r) => setTimeout(r, 1200));
       ({ download } = await api.get(`/api/downloads/${download.id}`));
       onUpdate && onUpdate(download);
       if (token === pendingToken) set({ pending: { ...st().pending, progress: download.progress, status: download.status } });

@@ -37,7 +37,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from .models import name_key
+from .text import name_key
 
 CHOICE_THRESHOLD = 55
 BASE = 15

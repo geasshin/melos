@@ -1,16 +1,14 @@
-// Authentification cloud (Passkey Face ID / Touch ID + mot de passe).
-// Sur le serveur Python local, /api/auth/status renvoie 404 : on passe alors en mode « local »
-// sans aucun écran de connexion et sans rien casser de l’existant.
+// Authentification Melos Cloud (Passkey Face ID / Touch ID + mot de passe).
 import { html, useState } from './h.js';
 import { createStore, toast } from './store.js';
 import { Logo, BusyLabel, clearApiCache } from './ui.js';
 import { Icon } from './icons.js';
-import { setServerMode, setAuthHandler } from './api.js';
+import { setAuthHandler } from './api.js';
 
 export const authStore = createStore({
   checked: false,
-  mode: 'local',          // 'local' | 'cloud'
-  authenticated: true,
+  mode: 'cloud',
+  authenticated: false,
   hasPasskeys: false,
   passkeysCount: 0,
 });
@@ -37,22 +35,15 @@ export function passkeySupported() {
 export async function checkAuth() {
   try {
     const res = await fetch('/api/auth/status', { cache: 'no-store' });
-    if (res.status === 404) {
-      setServerMode('local');
-      authStore.set({ checked: true, mode: 'local', authenticated: true, hasPasskeys: false, passkeysCount: 0 });
-      return authStore.get();
-    }
     if (!res.ok) {
       // Hors ligne au démarrage : on laisse la coque ouvrir le hors-ligne si dispo
       authStore.set({ checked: true });
       return authStore.get();
     }
     const data = await res.json();
-    const mode = data && data.mode === 'cloud' ? 'cloud' : 'local';
-    setServerMode(mode);
     const next = {
       checked: true,
-      mode,
+      mode: 'cloud',
       authenticated: Boolean(data && data.authenticated),
       hasPasskeys: Boolean(data && data.has_passkeys),
       passkeysCount: Number((data && data.passkeys_count) || 0),
@@ -66,9 +57,7 @@ export async function checkAuth() {
 }
 
 setAuthHandler(() => {
-  if (authStore.get().mode === 'cloud') {
-    authStore.set({ authenticated: false });
-  }
+  authStore.set({ authenticated: false });
 });
 
 async function authFetch(path, method = 'GET', body = undefined) {

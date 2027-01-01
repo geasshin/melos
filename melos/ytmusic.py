@@ -30,7 +30,7 @@ import re
 import threading
 
 from .covers import bigger_thumbnail
-from .models import name_key
+from .text import name_key
 
 log = logging.getLogger("melos.ytmusic")
 

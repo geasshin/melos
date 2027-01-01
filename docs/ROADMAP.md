@@ -977,6 +977,13 @@ besoins, un seul geste : on choisit un dossier ou un fichier, et Melos décide.
 
 ## 15. Décisions prises, et ce qui reste à trancher
 
+**Décision du 1er janvier 2027 : Melos devient 100 % Cloud (un seul fonctionnement, suppression du serveur local).**
+Après un défaut concret où `Melos.app` redémarrait en mode local (ignorant `~/.config/melos/cloud.json` faute de `defaults write`) et laissait les téléchargements du téléphone bloqués en file D1, Aurélien a validé la suppression complète de l’ancien serveur Python/SQLite (conservé dans l’historique Git sous le tag `v0.5.6`).
+- **Backend unique** : `cloud/` (Cloudflare Worker + D1 + R2 + Passkeys + Cron).
+- **PWA unique** : `static/` débarrassée des embranchements local/cloud et des vues locales mortes (`backup.js`, `files.js`, `jobs.js`, `qrcode.mjs`). Ajout des 3 nouveaux packs de pochettes de mix (*Chrome liquide*, *Pixel art*, *Peinture abstraite*).
+- **Coque macOS unique** : `desktop/MelosApp.swift` 100 % Cloud, lecture directe de `~/.config/melos/cloud.json`, écran natif de configuration, lancement automatique de l’agent (`melos.cloud_sync agent --interval 15`), relances progressives (5/15/30 s), sauvegarde D1 et import natif vers R2 (glisser-déposer + `pickAndPush`).
+- **Moteur Python réduit** : `melos/` ne garde que le pipeline d’ingestion domestique sans serveur HTTP ni SQLite applicatif (`cloud_sync`, `downloader`, `scoring`, `ytmusic`, `deezer`, `audio`, `loudness`, `covers`, `tags`, `config`, `text`).
+
 **Décision du 31 décembre 2026 (branche `feat/cloud`) : variante 100 % Cloudflare pour un usage H24 à 0 €.**
 Aurélien a validé l’option 2 : un Cloudflare Worker unique (Workers Static Assets + API) branché sur
 D1 (SQLite avec `fts5`) et R2 privé (streaming `Range` 206/416, garde-fou à 9,5 Go sous le plafond

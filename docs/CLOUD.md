@@ -69,15 +69,15 @@ La base locale est lue **strictement en lecture seule**, et tes fichiers dans `~
 
 ## 6. Ajouter de nouveaux morceaux depuis le Mac
 
-- **Via l’app macOS (`Melos.app`) en mode Cloud** :
-  Configurée avec `cloudURL` (`defaults write fr.aurelientrouble.melos cloudURL "https://melos-cloud.<sous-domaine>.workers.dev"`), l’app lance automatiquement l’agent léger en processus enfant (visible par le point sous l’icône du Dock, coupé immédiatement à `⌘Q`) et accepte le glisser-déposer de fichiers audio directement vers R2.
+- **Via l’app macOS (`Melos.app`)** :
+  `Melos.app` lit directement `~/.config/melos/cloud.json` (et propose un écran natif de connexion **Melos › Configurer Melos Cloud…** si le fichier manque — plus besoin de `defaults write`). L’app lance automatiquement l’agent léger en processus enfant (`--interval 15`, premier contrôle immédiat au lancement, relances progressives en cas de panne, coupé immédiatement à `⌘Q`), accepte le glisser-déposer et la sélection de fichiers/dossiers audio vers R2, et expose **Melos › Sauvegarder la base (D1)** et **Relancer l’agent**.
 - **Push direct de fichiers locaux** :
   ```bash
   .venv/bin/python -m melos.cloud_sync push "/chemin/vers/album"
   ```
 - **Agent seul en terminal** :
   ```bash
-  .venv/bin/python -m melos.cloud_sync agent --interval 30
+  .venv/bin/python -m melos.cloud_sync agent --interval 15
   ```
 - **Sauvegarde locale des métadonnées D1** :
   ```bash

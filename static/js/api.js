@@ -12,21 +12,19 @@ export class ApiError extends Error {
 }
 
 // Une seule phrase, pour le bandeau comme pour les vues : ce qui se passe, et quoi faire.
-export const OFFLINE_MESSAGE = 'Le Mac ne répond pas. Vérifie qu’il est allumé et sur le même réseau.';
+export const OFFLINE_MESSAGE = 'Connexion impossible. Vérifie ton accès réseau.';
 // Une écriture qui n’est pas partie ne s’annonce jamais réussie : elle le dit.
-const LOST_MESSAGE = 'Le Mac ne répond pas : rien n’a été enregistré.';
+const LOST_MESSAGE = 'Hors ligne : rien n’a été enregistré.';
 // Ni réussie ni perdue : la demande est partie, la réponse n’est pas venue.
-const UNCONFIRMED_MESSAGE = 'Le Mac n’a pas répondu à temps : ton changement n’est pas confirmé.';
+const UNCONFIRMED_MESSAGE = 'Le serveur n’a pas répondu à temps : ton changement n’est pas confirmé.';
 
-// Le Mac répond : on s’assure de loin en loin qu’il est encore là. Il se tait : on réessaie toutes
-// les 5 s, c’est ce qui fait revenir le bandeau et la lecture sans rien toucher.
-const PING_WHEN_UP = 10000;
+// Sonde uniquement quand la connexion est coupée, ou sur demande (online/offline/visibility/stalled).
 const PING_WHEN_DOWN = 5000;
 const PING_TIMEOUT = 6000;
 const REQUEST_TIMEOUT = 15000;
-// Recherche du catalogue, sauvegarde, mise à jour : là, le Mac travaille, la réponse peut être longue.
+// Recherche du catalogue et import Spotify : la réponse externe peut être longue.
 const SLOW_REQUEST_TIMEOUT = 60000;
-const SLOW_PATHS = /^\/api\/(search|backup|update|spotify)/;
+const SLOW_PATHS = /^\/api\/(search|spotify)/;
 
 const listeners = new Set();
 let reachable = true;
@@ -34,17 +32,8 @@ let downSince = 0;
 let pingTimer = null;
 let probing = false;
 let lastPing = 0;
-let serverMode = 'local'; // 'local' | 'cloud'
 let authHandler = null;
 
-export function setServerMode(mode) {
-  serverMode = mode === 'cloud' ? 'cloud' : 'local';
-  if (serverMode === 'cloud' && pingTimer) {
-    clearTimeout(pingTimer);
-    pingTimer = null;
-  }
-}
-export function getServerMode() { return serverMode; }
 export function setAuthHandler(fn) { authHandler = fn; }
 
 const snapshot = () => ({ reachable, downFor: reachable ? 0 : Date.now() - downSince });
@@ -58,14 +47,14 @@ function notify() {
 
 function schedulePing(ms) {
   clearTimeout(pingTimer);
-  // En mode cloud, pas de ping périodique toutes les 10 s (économie de quota Workers).
-  if (serverMode === 'cloud' && reachable) { pingTimer = null; return; }
+  if (reachable) { pingTimer = null; return; }
   pingTimer = setTimeout(ping, ms);
 }
 
 function markUp() {
   if (!reachable) { reachable = true; downSince = 0; notify(); }
-  schedulePing(PING_WHEN_UP);
+  clearTimeout(pingTimer);
+  pingTimer = null;
 }
 
 function markDown() {
@@ -78,13 +67,12 @@ async function ping() {
   clearTimeout(pingTimer);
   pingTimer = null;
   if (probing) return;
-  if (Date.now() - lastPing < 1500) { schedulePing(reachable ? PING_WHEN_UP : PING_WHEN_DOWN); return; }
+  if (Date.now() - lastPing < 1500) { schedulePing(PING_WHEN_DOWN); return; }
   probing = true;
   lastPing = Date.now();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), PING_TIMEOUT);
   try {
-    // Un refus (403 d’une autre adresse, par exemple) prouve que le Mac répond : on reste joignable.
     await fetch('/api/health', { cache: 'no-store', signal: ctrl.signal });
     markUp();
   } catch {
@@ -99,18 +87,15 @@ export const connection = {
   get reachable() { return reachable; },
   get downFor() { return reachable ? 0 : Date.now() - downSince; },
   subscribe(fn) { listeners.add(fn); fn(snapshot()); return () => listeners.delete(fn); },
-  // Vérifie tout de suite, sans attendre la prochaine échéance (un flux qui cale, par exemple).
   check() { if (!probing) ping(); },
 };
 
 if (typeof window !== 'undefined') {
-  // Le système sait que le réseau est tombé avant nous : autant le croire tout de suite.
   window.addEventListener('online', () => connection.check());
   window.addEventListener('offline', () => markDown());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') connection.check();
   });
-  schedulePing(PING_WHEN_UP);
 }
 
 async function request(method, path, body, opts = {}) {

@@ -16,11 +16,13 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import db, models
-from .http import HttpError
 from .tags import sniff_image_mime
 
 log = logging.getLogger("melos.covers")
+
+
+class CoverError(RuntimeError):
+    """Explicit image validation or storage failure."""
 
 ALLOWED_IMAGE_HOSTS = (
     "lh3.googleusercontent.com",
@@ -198,48 +200,16 @@ def save_upload(covers_dir: str | Path, data: bytes | None) -> str:
     par une erreur française, avant que quoi que ce soit n’atteigne le dossier des pochettes.
     """
     if not data:
-        raise HttpError(422, "Aucune image reçue.", "image_missing")
+        raise CoverError("Aucune image reçue.")
     if len(data) > MAX_UPLOAD_BYTES:
         limit = MAX_UPLOAD_BYTES // (1024 * 1024)
-        raise HttpError(413, f"L’image est trop lourde ({limit} Mo au maximum).", "image_too_large")
+        raise CoverError(f"L’image est trop lourde ({limit} Mo au maximum).")
     if not sniff_image_mime(data):
-        raise HttpError(422, "Ce fichier n’est pas une image (JPEG, PNG ou WebP).", "image_invalid")
+        raise CoverError("Ce fichier n’est pas une image (JPEG, PNG ou WebP).")
     name = save_cover(covers_dir, data)
     if not name:  # save_cover ne rend rien pour un format qu’il ne sait pas écrire
-        raise HttpError(422, "Ce fichier n’est pas une image (JPEG, PNG ou WebP).", "image_invalid")
+        raise CoverError("Ce fichier n’est pas une image (JPEG, PNG ou WebP).")
     return name
-
-
-def set_album_cover(app, album_id: int, data: bytes | None = None, url: str | None = None) -> dict:
-    """Pochette choisie pour un album : un fichier téléversé ou une image d’un hôte autorisé.
-
-    La pochette est ramenée sur le Mac sous un nom d’empreinte (`albums.cover`), les titres de
-    l’album suivent, et `albums.cover_locked` passe à 1 pour que la réparation automatique
-    (`library._remember_album`) ne la remplace plus. Aucun fichier audio n’est ouvert.
-    """
-    album_id = int(album_id)
-    with app.db() as conn:
-        if conn.execute("SELECT 1 FROM albums WHERE id = ?", (album_id,)).fetchone() is None:
-            raise HttpError(404, "Album introuvable.", "album_not_found")
-    if url:
-        if not isinstance(url, str) or not host_allowed(url):
-            raise HttpError(422, "Cette image ne vient pas d’un site autorisé.", "image_host_refused")
-        name, _stored = save_remote_cover(app.config.covers_dir, url)
-        if not name:
-            raise HttpError(422, "Cette image est indisponible.", "image_unavailable")
-    else:
-        name = save_upload(app.config.covers_dir, data)
-    with app.db() as conn:
-        conn.execute("UPDATE albums SET cover = ?, cover_locked = 1 WHERE id = ?", (name, album_id))
-        # Une pochette propre à un titre l’emporterait au rendu (COALESCE(t.cover, al.cover)) :
-        # les titres de l’album suivent donc la pochette choisie pour l’album.
-        conn.execute("UPDATE tracks SET cover = NULL WHERE album_id = ?", (album_id,))
-        row = conn.execute(models.ALBUM_SELECT + " WHERE al.id = ? GROUP BY al.id",
-                           (album_id,)).fetchone()
-    if row is None:  # un album sans aucun titre ne se rend pas ; la pochette est écrite quand même
-        raise HttpError(404, "Album introuvable.", "album_not_found")
-    log.info("pochette choisie pour l’album %s : %s", album_id, name)
-    return models.album_json(row)
 
 
 def save_remote_cover(covers_dir: str | Path, url: str | None) -> tuple[str | None, bytes | None]:
@@ -272,24 +242,6 @@ def find_folder_cover(directory: str | Path) -> Path | None:
             if base + ext in lower:
                 return Path(directory) / lower[base + ext]
     return None
-
-
-def referenced_cover_names(conn) -> set[str]:
-    """Cover file names still attached to a track, an album, a playlist or a mix."""
-    names: set[str] = set()
-    for table, column in (("tracks", "cover"), ("albums", "cover"),
-                          ("playlists", "image"), ("custom_mixes", "image")):
-        rows = conn.execute(
-            f"SELECT DISTINCT {column} FROM {table} WHERE {column} IS NOT NULL AND {column} <> ''"
-        ).fetchall()
-        for row in rows:
-            value = row[0]
-            if not isinstance(value, str):
-                continue
-            name = value.rsplit("/", 1)[-1]
-            if COVER_NAME_RE.match(name):
-                names.add(name)
-    return names
 
 
 def _cover_entries(covers_dir: Path) -> list[tuple[float, int, str]]:
@@ -348,11 +300,3 @@ def prune_covers(covers_dir: str | Path, referenced=(), limit_bytes: int = COVER
         log.warning("pochettes : plafond de %.1f Mo dépassé (%.1f Mo), aucun autre fichier évincable",
                     limit_bytes / (1024 * 1024), total / (1024 * 1024))
     return deleted
-
-
-def prune_library_covers(app) -> list[str]:
-    """Scheduler entry point: read the cap and the references, then prune the covers folder."""
-    with app.db() as conn:
-        limit = db.get_setting(conn, COVERS_LIMIT_SETTING, COVER_CACHE_LIMIT_BYTES)
-        referenced = referenced_cover_names(conn)
-    return prune_covers(app.config.covers_dir, referenced, limit)

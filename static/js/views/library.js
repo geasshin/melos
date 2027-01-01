@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useCallback } from '../h.js';
 import { Icon } from '../icons.js';
 import { api, qs } from '../api.js';
-import { ui, useStore, openSheet, closeSheet, toast, toastError, bumpLibrary } from '../store.js';
+import { ui, useStore, openSheet, toastError } from '../store.js';
 import { useApi, Cover, Artwork, TrackList, TrackRow, Tile, Loader, ErrorNotice, Empty, useInfinite } from '../ui.js';
 import * as actions from '../actions.js';
 import * as player from '../player.js';
@@ -153,108 +153,13 @@ function Playlists({ sort }) {
       art=${html`<${Artwork} image=${p.image} covers=${p.covers} name=${p.name} />`} subtitle=${plural(p.track_count, 'titre', 'titres')} />`)}</div></div>`;
 }
 
-// ------------------------------------------------------------------ import d’un dossier
-function ImportJob({ job }) {
-  if (!job) return null;
-  const running = job.status === 'running';
-  return html`<div class="list flush"><div class="li col">
-    <div class="t">${running ? 'Import en cours…' : job.status === 'done' ? 'Import terminé' : 'Import interrompu'}</div>
-    <div class="path">${job.path}</div>
-    <dl class="kv mt-4">
-      <dt>Fichiers lus</dt><dd>${job.scanned || 0}</dd>
-      <dt>Ajoutés</dt><dd>${job.imported || 0}</dd>
-      <dt>Mis à jour</dt><dd>${job.updated || 0}</dd>
-      <dt>Inchangés</dt><dd>${job.unchanged || 0}</dd>
-      ${job.matched ? html`<dt>Albums reconnus</dt><dd>${job.matched}</dd>` : ''}
-      <dt>Formats non lus par l’iPhone</dt><dd>${job.skipped_unsupported || 0}</dd>
-      ${job.errors && job.errors.length ? html`<dt>Erreurs</dt><dd>${job.errors.length}</dd>` : ''}
-    </dl>
-    ${running && job.current && html`<div class="hint ellipsis mt-3">${job.current}</div>`}
-  </div></div>`;
+// J1 : import natif depuis l’application Mac vers Melos Cloud (sélecteur natif ou glisser-déposer).
+export function canNativeImport() {
+  return !!(window.melosNative && typeof window.melosNative.pickAndPush === 'function');
 }
 
-// J1 : un seul geste pour faire entrer de la musique. On parcourt le Mac ; sans sélection, le bouton
-// importe le dossier ouvert (sous-dossiers compris) ; des fichiers touchés, il importe ceux-là, d’où
-// qu’ils viennent. Dans les deux cas un seul travail côté serveur, et les mêmes règles. `drop` porte
-// les chemins lâchés sur la fenêtre de l’app Mac (C2) : l’import part dès l’ouverture.
-function ImportSheet({ drop = null }) {
-  const [path, setPath] = useState('');
-  const [dir, setDir] = useState(null);
-  const [picked, setPicked] = useState([]);
-  const [job, setJob] = useState(null);
-  const [error, setError] = useState(null);
-  const browse = async (p) => {
-    try { const d = await api.get('/api/fs' + qs({ path: p })); setDir(d); setPath(d.path); setError(null); }
-    catch (err) { setError(err); }
-  };
-  useEffect(() => {
-    api.get('/api/library/import').then((r) => { if (r.job && r.job.status === 'running') setJob(r.job); }).catch(() => {});
-    if (!drop) browse('');
-  }, []);
-  useEffect(() => {
-    if (!job || job.status !== 'running') return undefined;
-    const t = setInterval(async () => {
-      try {
-        const r = await api.get('/api/library/import');
-        setJob(r.job);
-        if (r.job && r.job.status !== 'running') { bumpLibrary(); toast(`Import terminé : ${plural(r.job.imported || 0, 'titre ajouté', 'titres ajoutés')}`); }
-      } catch { /* retry */ }
-    }, 1000);
-    return () => clearInterval(t);
-  }, [job && job.status]);
-  const start = async (body) => {
-    try { const r = await api.post('/api/library/import', body); setPicked([]); setJob(r.job); }
-    catch (err) { toastError(err); }
-  };
-  // Un nouveau dépôt sur une feuille déjà ouverte relance l’import : la liste change d’identité.
-  useEffect(() => { if (drop) start(drop.length === 1 ? { path: drop[0] } : { paths: drop }); }, [drop]);
-  const toggle = (file) => setPicked((p) => (p.includes(file) ? p.filter((x) => x !== file) : [...p, file]));
-  const native = window.melosNative && window.melosNative.pickFolder;
-  const files = picked.length;
-  return html`<h2>Importer</h2>
-    <div class="body">
-      ${job ? html`<${ImportJob} job=${job} />
-        ${job.status !== 'running' && html`<div class="actions-row"><button class="btn btn-secondary" onClick=${() => { setJob(null); browse(path); }}>Importer autre chose</button>
-          <button class="btn btn-primary" onClick=${() => { closeSheet(); navigate('/bibliotheque'); }}>Voir la bibliothèque</button></div>`}`
-      : html`
-        <p>Les fichiers restent où ils sont : Melos ne les déplace ni ne les modifie.</p>
-        ${native && html`<button class="btn btn-secondary" onClick=${async () => { const p = await window.melosNative.pickFolder(); if (p) start({ path: p }); }}><${Icon} name="folder" />Choisir un dossier sur le Mac…</button>`}
-        <form class="form-row" onSubmit=${(e) => { e.preventDefault(); browse(path); }}>
-          <input class="input" value=${path} onInput=${(e) => setPath(e.target.value)} placeholder="/Users/…/Musique" aria-label="Dossier ou fichier" autocapitalize="none" autocorrect="off" spellcheck=${false} />
-          <button class="btn btn-ghost" type="submit">Ouvrir</button>
-        </form>
-        ${error && html`<p class="hint err">${error.message}</p>`}
-        ${dir && html`<div class="folder-list">
-          ${dir.parent && html`<button onClick=${() => browse(dir.parent)}><${Icon} name="chevron-left" /><span>Dossier parent</span><span></span></button>`}
-          ${dir.entries.map((e) => (e.kind === 'file'
-            ? html`<button key=${e.path} aria-pressed=${picked.includes(e.path) ? 'true' : 'false'} onClick=${() => toggle(e.path)}>
-                <${Icon} name=${picked.includes(e.path) ? 'check-circle' : 'note'} /><span class="ellipsis">${e.name}</span><span></span></button>`
-            : html`<button key=${e.path} onClick=${() => browse(e.path)}><${Icon} name="folder" /><span class="ellipsis">${e.name}</span>
-                <span class="muted count">${e.audio_files ? plural(e.audio_files, 'fichier', 'fichiers') : ''}</span></button>`))}
-          ${!dir.entries.length && html`<p class="hint empty-line">Aucun fichier audio ni sous-dossier.</p>`}
-        </div>`}
-        <div class="actions-row">
-          ${files ? html`<button class="btn btn-secondary" onClick=${() => setPicked([])}>Désélectionner</button>`
-            : html`<button class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>`}
-          <button class="btn btn-primary" disabled=${!path && !files} onClick=${() => (files ? start({ paths: picked }) : start({ path }))}>
-            ${files ? (files > 1 ? `Importer ${files} fichiers` : 'Importer ce fichier') : 'Importer ce dossier'}</button>
-        </div>`}
-    </div>`;
-}
-
-export function openImport() { openSheet('custom', { label: 'Importer', render: () => html`<${ImportSheet} />` }); }
-
-// C2 : des chemins lâchés sur la fenêtre de l’app Mac (`melosNative.onDrop`, desktop/MelosApp.swift).
-// Le dépôt est la commande : la bibliothèque s’affiche, d’où qu’on soit, et la feuille d’import s’ouvre
-// sur l’import déjà parti, suivi comme depuis la feuille. Rendu à la coque : 'started' ou 'refused'.
-export function importDropped(paths) {
-  const list = [...new Set((Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string' && p.startsWith('/')))];
-  if (!list.length) return 'refused';
-  const route = ui.get().route;
-  if (!route || route.name !== 'library' || route.query.has('ajouter')) navigate('/bibliotheque');
-  else ui.set({ playerOpen: false });
-  openSheet('custom', { label: 'Importer', render: () => html`<${ImportSheet} drop=${list} />` });
-  return 'started';
+export function openImport() {
+  if (canNativeImport()) window.melosNative.pickAndPush();
 }
 
 // Le filtre par artiste : une puce dans la barre, qu’un clic retire.
@@ -286,7 +191,7 @@ export function LibraryView({ params, query }) {
     <header class="topbar">
       <h1 class="page-title grow">Bibliothèque</h1>
       ${offlineSupported() && html`<a class="icon-btn solid" href=${link('/appareil')} aria-label=${device().here} title=${device().here}><${Icon} name="phone" /></a>`}
-      <button class="icon-btn solid" aria-label="Importer de la musique" onClick=${openImport}><${Icon} name="folder" /></button>
+      ${canNativeImport() && html`<button class="icon-btn solid" aria-label="Importer de la musique" onClick=${openImport}><${Icon} name="folder" /></button>`}
       <a class="icon-btn solid hide-desktop" href=${link('/reglages')} aria-label="Réglages"><${Icon} name="settings" /></a>
     </header>
     ${total === 0 ? html`<${Empty} title="Rien ici pour l’instant">

@@ -468,7 +468,7 @@ function DeleteTrack({ track }) {
   return html`<${Shell} label="Supprimer le morceau">
     <${Head} track=${track} />
     <div class="body"><p>${canDelete
-      ? 'Le morceau quitte la bibliothèque, ses playlists et la file d’attente. Son fichier part dans la corbeille du Mac.'
+      ? 'Le morceau quitte la bibliothèque, ses playlists et la file d’attente. Tu pourras le récupérer dans la Corbeille.'
       : 'Le morceau quitte la bibliothèque. Son fichier a été importé depuis un autre dossier : il reste sur le disque.'}</p></div>
     <div class="actions-row">
       <button class="btn btn-secondary" onClick=${closeSheet}>Annuler</button>

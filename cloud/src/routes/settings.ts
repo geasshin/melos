@@ -11,7 +11,7 @@ function parseSettingValue<T>(raw: string | undefined, fallback: T): T {
   }
 }
 
-const VALID_MIX_ART_STYLES = ['glass', 'ink', 'classic'] as const;
+const VALID_MIX_ART_STYLES = ['glass', 'ink', 'chrome', 'pixel', 'paint', 'classic'] as const;
 type MixArtStyle = (typeof VALID_MIX_ART_STYLES)[number];
 
 export async function buildSettings(db: D1Database, quota: number) {
@@ -32,8 +32,6 @@ export async function buildSettings(db: D1Database, quota: number) {
   return {
     mode: 'cloud',
     version: APP_VERSION,
-    music_dir: 'Cloudflare R2 (privé)',
-    data_dir: 'Cloudflare D1',
     radar_days: radarDays,
     disk: {
       library_bytes: storage.used,
@@ -44,16 +42,9 @@ export async function buildSettings(db: D1Database, quota: number) {
       quota_bytes: quota,
       low_space: freeBytes < 500_000_000,
     },
-    ytdlp: { version: null, installed: null, restart_required: false, job: null, last_update_at: null },
-    tools: { ffmpeg: null, avconvert: null, js_runtime: null },
-    spotify: { configured: false, client_id: null },
-    lan_access: false,
-    auto_update_check: false,
-    auto_backup: false,
     normalize_volume: normalizeVolume,
     mix_art_style: mixArtStyle,
     agent_last_seen_at: agentLastSeen,
-    addresses: [],
   };
 }
 
@@ -85,15 +76,4 @@ export function registerSettingsRoutes(app: App) {
     }
     return c.json(await buildSettings(c.env.DB, quotaBytes(c.env)));
   });
-
-  app.get('/api/notices', (c) => c.json({ notices: [] }));
-  app.delete('/api/notices/:id', (c) => c.json({ ok: true }));
-  app.get('/api/jobs', (c) => c.json({ jobs: {} }));
-  app.get('/api/update', (c) => c.json({ available: false, bundled: false, current: APP_VERSION, latest: APP_VERSION }));
-  app.post('/api/update/check', (c) => c.json({ available: false, bundled: false, current: APP_VERSION, latest: APP_VERSION }));
-  app.post('/api/update/install', () => {
-    throw new HttpError(409, 'La mise à jour cloud se fait via déploiement Worker.', 'not_bundle');
-  });
-  app.get('/api/service', (c) => c.json({ available: false, enabled: false, running: false }));
-  app.get('/api/backup', (c) => c.json({ items: [] }));
 }

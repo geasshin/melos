@@ -452,7 +452,17 @@ describe('Melos Cloud Worker', () => {
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as { mix_art_style: string }).mix_art_style).toBe('ink');
 
+    for (const style of ['chrome', 'pixel', 'paint'] as const) {
+      const res = await req('/api/settings', {
+        method: 'PATCH',
+        headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mix_art_style: style }),
+      });
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { mix_art_style: string }).mix_art_style).toBe(style);
+    }
+
     const read = (await (await req('/api/settings', { headers: { Cookie: cookie } })).json()) as { mix_art_style: string };
-    expect(read.mix_art_style).toBe('ink');
+    expect(read.mix_art_style).toBe('paint');
   });
 });

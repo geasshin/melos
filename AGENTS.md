@@ -1,8 +1,13 @@
 # AGENTS.md · Melos
 
-Application musicale personnelle d’Aurélien : un seul processus Python sert une bibliothèque SQLite, un dossier de m4a et une interface web (PWA) au Mac et à l’iPhone, avec une coque macOS native autour du même serveur. Le nom Melos est figé.
+Application musicale personnelle d’Aurélien : une seule architecture **100 % Melos Cloud** depuis le 1er janvier 2027 (l’ancien serveur local Python/SQLite est archivé sous le tag Git `v0.5.6`).
 
-À lire avant d’agir : `docs/00-cadrage.md` (décisions, mesures, pièges), `docs/ETAT.md` (ce qui marche et ce qui ne marche pas), `docs/contrat.md` (formes JSON partagées), `DESIGN.md` (système visuel). L’ordre de mission d’origine est `PROMPT.md`.
+- **Backend unique** : Cloudflare Worker (`cloud/`) + D1 (SQLite/`fts5`) + R2 privé + Passkeys + Cron quotidien (`0 4 * * *`).
+- **PWA unique** : `static/` (Preact + htm vendorisés, sans build, servie par Workers Static Assets).
+- **Coque macOS native** : `desktop/MelosApp.swift` (AppKit/WKWebView), lit `~/.config/melos/cloud.json`, propose un écran natif de configuration, gère le glisser-déposer et la sélection de fichiers vers R2, et embarque l’agent Python d’ingestion (`melos.cloud_sync agent --interval 15`).
+- **Moteur Python d’ingestion** : `melos/` ne conserve que ce qui doit tourner depuis l’IP domestique du Mac (recherche/scoring, `yt-dlp`, remux/loudness/pochettes, push et backup D1). Zéro serveur HTTP local, zéro SQLite applicatif.
+
+À lire avant d’agir : `docs/CLOUD.md` (configuration et déploiement Cloudflare), `docs/ROADMAP.md` §15 (décisions), `DESIGN.md` (système visuel).
 
 ## État
 
@@ -31,14 +36,15 @@ code le lit d’abord et le met à jour ensuite, sans qu’on ait à le demander
 
 | But | Commande |
 |---|---|
-| Lancer (port 8642, toutes interfaces) | `./run.sh` |
-| Tests (sans réseau) | `.venv/bin/python -m pytest` |
-| Serveur de QA isolé | `.venv/bin/python -m melos --port 8766 --data-dir <scratch>/data --music-dir <scratch>/music` |
-| Bibliothèque fictive de QA | `.venv/bin/python scripts/qa_library.py <scratch>/import` puis `POST /api/library/import` |
-| Captures des 13 routes, iPhone et Mac | `playwright-cli -s=<s> run-code --filename=scripts/qa_capture.js` (réglages en tête du fichier) |
-| Parcours réels scriptés | `scripts/qa_flow_play.js`, `qa_flow_library.js`, `qa_flow_follow.js` |
-| Icônes (logo) | `python3 scripts/make_icons.py`, puis `playwright-cli -s=<s> run-code --filename=scripts/render_icons.js` (`ROOT` en tête du fichier) |
+| Agent d’ingestion Mac | `./run.sh` (ou `.venv/bin/python -m melos.cloud_sync agent --interval 15`) |
+| Push de fichiers audio vers R2/D1 | `.venv/bin/python -m melos.cloud_sync push "/chemin"` |
+| Sauvegarde JSON de D1 | `.venv/bin/python -m melos.cloud_sync backup` |
+| Tests Python (ingestion + garde-fous UI) | `.venv/bin/python -m pytest` |
+| Tests & typecheck Cloud Worker | `cd cloud && npm run typecheck && npm test` |
+| Dev local Cloudflare Worker | `cd cloud && npm run dev` (port 8787) |
+| Vérification Swift | `swiftc -typecheck desktop/MelosApp.swift -framework AppKit -framework WebKit -framework UserNotifications` |
 | App macOS, DMG, zip | `bash desktop/build.sh` (sortie dans `dist/`) |
+| Icônes (logo) | `python3 scripts/make_icons.py`, puis `playwright-cli -s=<s> run-code --filename=scripts/render_icons.js` (`ROOT` en tête du fichier) |
 | Publier une version | `./scripts/release.sh 0.2.0` (ou `patch`/`minor`/`major`) : version, tests, commit, tag, push, release par GitHub Actions |
 | Suivre une release | `gh run watch`, `gh release view vX.Y.Z` |
 
@@ -47,29 +53,21 @@ Ports : 8642 pour le vrai Melos (jamais pour un essai), 8766 pour la QA navigate
 ## Architecture
 
 ```
-melos/                 serveur (Python 3.13, bibliothèque standard + yt-dlp, ytmusicapi, mutagen)
+cloud/                 Cloudflare Worker (Hono, D1, R2, WebAuthn Passkeys, Cron quotidien)
+  src/                 index.ts, auth.ts, db.ts, deezer.ts, env.ts, passkey.ts, util.ts, routes/
+  migrations/          schéma D1
+  tests/               worker.test.ts (Vitest + SQLite/R2 en mémoire)
+melos/                 agent d’ingestion Mac (zéro serveur HTTP, zéro SQLite applicatif)
   __main__.py          CLI ; data_dir/pylib passe devant les paquets embarqués (mises à jour de yt-dlp)
-  server.py            MelosApp, gestionnaire HTTP, relance par os.execv
-  http.py              routeur, réponses JSON, fichiers avec Range (206/416)
-  db.py, models.py     schéma SQLite (WAL), formes JSON Track/Album/Artist, garde de suppression
-  dlqueue.py           file de téléchargements (données) ; downloader.py exécute (un fil, un job à la fois,
-                       pause de la file au premier refus « not a bot », autre version si la vidéo est restreinte)
-  search.py, scoring.py, ytmusic.py, deezer.py   recherche YouTube Music, score déterministe, Deezer
-  updates.py           mise à jour depuis les releases GitHub (contrôle, zip, somme, remplacement)
-  service.py           serveur permanent (LaunchAgent launchd) : tourne sans l’application
-  library.py           import de dossier, requêtes de bibliothèque, likes
-  credits.py           artistes principaux d’un album (album_credits, vue track_artists) : un album compte pour chacun
-  album_merge.py       rattache le titre d’un invité à l’album de l’artiste du disque, d’après la tracklist du catalogue
-  cache_prune.py       ménage quotidien : images distantes, réponses expirées du catalogue, dossiers de mise à jour
-  offline.py           tailles avant transfert et témoin de ce que chaque appareil garde ; la musique gardée vit sur le téléphone (static/js/offline.js, static/sw.js)
-  playlists.py, mixes.py, follows.py, spotify.py, settings.py
-  scheduler.py         tâches de fond, une par minute au plus, chacune isolée (mix, radar, crédits, ménage…)
-  routes/              une route par fonction, enregistrée par décorateur
-static/                PWA : index.html, sw.js, manifest, css/melos.css, js/ (Preact + htm vendorisés, sans build)
-desktop/               coque AppKit/WKWebView, Info.plist, build.sh (Python embarqué)
-docs/                  cadrage, état, contrat, design/ (trois directions)
-scripts/               QA : bibliothèque fictive, captures, parcours
-tests/                 pytest ; fixtures audio et Spotify
+  cloud_sync.py        AgentContext, heartbeat, résolution, upload R2/D1, push_files, backup, migrate (ro)
+  downloader.py        téléchargement yt-dlp pur + classification des refus plateforme
+  scoring.py, ytmusic.py, deezer.py, text.py   recherche catalogue et score déterministe
+  audio.py, loudness.py, covers.py, tags.py    remux m4a/AAC, EBU R128, pochettes, métadonnées
+  config.py            chemins par défaut et détection ffmpeg/avconvert/JS runtime
+static/                PWA : index.html, sw.js, manifest, css/, img/mixes/, js/ (Preact + htm, sans build)
+desktop/               coque AppKit/WKWebView 100 % Cloud, Info.plist, build.sh (Python embarqué)
+docs/                  CLOUD.md, ROADMAP.md, ETAT.md, DESIGN.md
+tests/                 pytest (ingestion sans réseau + garde-fous statiques sur static/)
 ```
 
 Données : `~/Library/Application Support/Melos` (base, pochettes, caches, journaux, `pylib`), musique `~/Music/Melos`. La CLI et l’app macOS lisent les mêmes : une seule bibliothèque.

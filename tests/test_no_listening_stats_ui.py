@@ -1,24 +1,16 @@
-"""Décision H6 (9 décembre 2026) : aucune statistique d’écoute pour l’utilisateur.
+"""Décision H6 (9 décembre 2026) : aucune statistique d’écoute dans l’interface servie.
 
-« Ton mois » et « Ton année » quittent l’interface : ni route, ni vue chargée, ni lien. Le calcul reste
-côté serveur (`melos/stats.py`, `/api/stats`), dormant pour le récap de décembre (D12), et la vue
-d’origine attend dans `docs/wrapped/`. L’Historique d’écoute reste joignable depuis les Réglages.
-
-Ces tests lisent les fichiers servis, sans navigateur : le parcours réel est `scripts/qa_flow_no_stats.js`.
+« Ton mois » et « Ton année » ont quitté l’interface : ni route, ni vue chargée, ni lien.
+L’Historique d’écoute reste joignable depuis les Réglages.
 """
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
-import melos.routes  # noqa: F401  (importer enregistre toutes les routes sur le routeur)
-from melos.http import router
-
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
 
-# Ce qu’aucun fichier servi ne doit plus contenir : les adresses des pages, leurs libellés, l’appel
-# au calcul. La casse est ignorée (« TON ANNÉE » était le titre de l’affiche partagée).
 FORBIDDEN = [r"/bilan", r"/mois\b", r"ton mois", r"ton année", r"/api/stats", r"views/recap", r"views/month"]
 
 
@@ -54,10 +46,3 @@ def test_no_served_file_links_to_the_stats():
                 if re.search(pattern, line, re.I):
                     hits.append(f"{path.relative_to(ROOT)}:{n}: {line.strip()[:100]}")
     assert not hits, "l’interface montre encore les statistiques :\n" + "\n".join(hits)
-
-
-def test_the_server_keeps_its_stats_routes():
-    served = {(m, r.pattern) for r in router.routes for m in r.methods}
-    assert ("GET", "/api/stats") in served
-    assert ("POST", "/api/stats/playlist") in served
-    assert (ROOT / "docs" / "wrapped" / "recap.js").is_file()

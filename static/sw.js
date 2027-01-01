@@ -8,7 +8,7 @@
 // - melos-now   : le morceau en cours, récupéré en entier au démarrage de la lecture (les trois
 //                 derniers seulement), pour qu’une coupure de réseau ne s’entende pas.
 // Le flux d’un titre garde une seule adresse, /api/stream/<id> : la copie locale passe avant le Mac.
-const VERSION = 'melos-shell-1.0.105';
+const VERSION = 'melos-shell-1.0.107';
 const AUDIO = 'melos-audio-v1';
 const ART = 'melos-art-v1';
 const NOW = 'melos-now-v1';
@@ -18,16 +18,19 @@ const NOW_KEEP = 3;
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/css/melos.css', '/css/views-extra.css', '/css/panel.css',
   '/js/app.js', '/js/h.js', '/js/api.js', '/js/auth.js', '/js/store.js', '/js/router.js', '/js/fmt.js', '/js/icons.js', '/js/player.js',
-  '/js/actions.js', '/js/jobs.js', '/js/ui.js', '/js/sheets.js', '/js/menu-order.js', '/js/muted.js', '/js/playerui.js', '/js/panel.js', '/js/offline.js', '/js/plays.js',
+  '/js/actions.js', '/js/ui.js', '/js/sheets.js', '/js/menu-order.js', '/js/muted.js', '/js/playerui.js', '/js/panel.js', '/js/offline.js', '/js/plays.js',
   '/js/views/home.js', '/js/views/search.js', '/js/views/library.js', '/js/views/album.js', '/js/views/deezer-album.js', '/js/views/artist.js',
   '/js/views/playlist.js', '/js/views/mix.js', '/js/views/custom-mix.js', '/js/views/radar.js', '/js/views/downloads.js',
   '/js/views/settings.js', '/js/views/spotify.js', '/js/views/queue.js',
-  '/js/views/history.js', '/js/views/backup.js', '/js/views/files.js', '/js/views/device.js',
+  '/js/views/history.js', '/js/views/device.js',
   '/js/views/trash.js',
-  '/js/vendor/preact.mjs', '/js/vendor/hooks.mjs', '/js/vendor/htm.mjs', '/js/vendor/qrcode.mjs',
+  '/js/vendor/preact.mjs', '/js/vendor/hooks.mjs', '/js/vendor/htm.mjs',
   '/fonts/melos-cond-latin.woff2', '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png',
   '/img/mixes/daily.jpg', '/img/mixes/recent.jpg', '/img/mixes/loop.jpg', '/img/mixes/discovery.jpg', '/img/mixes/radar.jpg',
   '/img/mixes/ink/daily.jpg', '/img/mixes/ink/recent.jpg', '/img/mixes/ink/loop.jpg', '/img/mixes/ink/discovery.jpg', '/img/mixes/ink/radar.jpg',
+  '/img/mixes/chrome/daily.jpg', '/img/mixes/chrome/recent.jpg', '/img/mixes/chrome/loop.jpg', '/img/mixes/chrome/discovery.jpg', '/img/mixes/chrome/radar.jpg',
+  '/img/mixes/pixel/daily.jpg', '/img/mixes/pixel/recent.jpg', '/img/mixes/pixel/loop.jpg', '/img/mixes/pixel/discovery.jpg', '/img/mixes/pixel/radar.jpg',
+  '/img/mixes/paint/daily.jpg', '/img/mixes/paint/recent.jpg', '/img/mixes/paint/loop.jpg', '/img/mixes/paint/discovery.jpg', '/img/mixes/paint/radar.jpg',
 ];
 
 self.addEventListener('install', (event) => {

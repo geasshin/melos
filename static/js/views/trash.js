@@ -65,7 +65,7 @@ export function TrashView() {
 
   const askEmpty = () => openSheet('confirm', {
     title: 'Vider la corbeille ?',
-    text: 'Ces titres partent pour de bon, avec leurs écoutes. Ceux que Melos a téléchargés vont dans la corbeille du Mac, les fichiers importés ne bougent pas.',
+    text: 'Ces titres partent pour de bon, avec leurs écoutes et leurs fichiers stockés dans le cloud.',
     confirmLabel: 'Vider',
     onConfirm: empty,
   });

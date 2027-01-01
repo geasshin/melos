@@ -105,7 +105,7 @@ export function AlbumView({ params }) {
     { group: 'export', icon: 'file', label: 'Exporter en M3U', href: `/api/albums/${album.id}/export.m3u` },
     { group: 'danger', icon: 'trash', label: 'Supprimer l’album…', danger: true, onClick: () => setTimeout(() => openSheet('confirm', {
       title: 'Supprimer l’album ?',
-      text: `${album.title} et ses ${present.length} morceau${present.length > 1 ? 'x' : ''} quittent la bibliothèque. Les fichiers téléchargés par Melos partent dans la corbeille du Mac ; un fichier importé ailleurs reste sur le disque.`,
+      text: `${album.title} et ses ${present.length} morceau${present.length > 1 ? 'x' : ''} quittent la bibliothèque. Tu pourras les récupérer dans la Corbeille.`,
       confirmLabel: 'Supprimer',
       onConfirm: async () => {
         try {

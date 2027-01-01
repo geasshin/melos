@@ -11,7 +11,6 @@ pas écran verrouillé (mesuré le 4 décembre 2026).
 
     measure(path, ffmpeg) -> float | None      niveau intégré en LUFS, None si incertain
     gain(loudness, target=TARGET_LUFS) -> float    0.25..1.0, jamais d’amplification
-    measure_pending(app, limit=10) -> int      mesure un lot de titres jamais mesurés
 """
 from __future__ import annotations
 
@@ -21,7 +20,6 @@ import os
 import re
 import subprocess
 
-from . import db
 from .config import find_ffmpeg
 
 log = logging.getLogger("melos.loudness")
@@ -99,48 +97,3 @@ def gain(loudness: float | None, target: float = TARGET_LUFS) -> float:
     if not math.isfinite(value) or value <= SILENCE_LUFS:
         return 1.0
     return max(MIN_GAIN, min(1.0, 10 ** ((target - value) / 20)))
-
-
-def pending(app, limit: int = BATCH) -> list[tuple[int, str]]:
-    """Titres jamais mesurés dont le fichier est là. Une connexion courte, aucune mesure ici.
-
-    Un fichier absent n’est pas marqué : il peut revenir (disque externe rebranché) et sera
-    mesuré à ce moment-là. On lit quelques candidats de plus que le lot pour qu’une série de
-    fichiers absents ne bloque pas la file.
-    """
-    with app.db() as conn:
-        rows = conn.execute(
-            "SELECT id, path FROM tracks WHERE loudness_at IS NULL ORDER BY id LIMIT ?",
-            (int(limit) * 4,)).fetchall()
-    found: list[tuple[int, str]] = []
-    for row in rows:
-        path = str(row["path"] or "")
-        if path and os.path.isfile(path):
-            found.append((int(row["id"]), path))
-        if len(found) >= limit:
-            break
-    return found
-
-
-def measure_pending(app, limit: int = BATCH, ffmpeg: str | None = None) -> int:
-    """Mesure un lot de titres et l’écrit en base ; rend le nombre de titres traités.
-
-    Aucune connexion SQLite n’est tenue pendant ffmpeg : on lit le lot, on ferme, on mesure,
-    on rouvre pour écrire. Une mesure ratée pose quand même `loudness_at` (niveau NULL) : un
-    fichier illisible ne repasse pas à chaque réveil.
-    """
-    tool = ffmpeg or (app.tools.get("ffmpeg") if getattr(app, "tools", None) else None)
-    if not tool:
-        return 0
-    batch = pending(app, limit=limit)
-    if not batch:
-        return 0
-    measured = [(track_id, measure(path, tool)) for track_id, path in batch]
-    stamp = db.now_iso()
-    with app.db() as conn:
-        for track_id, loudness in measured:
-            conn.execute("UPDATE tracks SET loudness = ?, loudness_at = ? WHERE id = ?",
-                         (loudness, stamp, track_id))
-    done = sum(1 for _id, loudness in measured if loudness is not None)
-    log.info("niveau mesuré pour %d titres (%d sans mesure)", len(measured), len(measured) - done)
-    return len(measured)

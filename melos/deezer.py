@@ -34,7 +34,7 @@ import urllib.request
 from collections import deque
 from pathlib import Path
 
-from .models import name_key
+from .text import name_key
 
 log = logging.getLogger("melos.deezer")
 

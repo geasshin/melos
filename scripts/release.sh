@@ -43,10 +43,13 @@ fi
 echo "Melos $CURRENT → $NEXT"
 sed -i '' "s/^__version__ = \"$CURRENT\"/__version__ = \"$NEXT\"/" melos/__init__.py
 grep -q "__version__ = \"$NEXT\"" melos/__init__.py || die "la version n’a pas été écrite"
+sed -i '' "s/APP_VERSION = '${CURRENT}-cloud'/APP_VERSION = '${NEXT}-cloud'/" cloud/src/env.ts
+grep -q "APP_VERSION = '${NEXT}-cloud'" cloud/src/env.ts || die "la version cloud n’a pas été écrite"
 
 .venv/bin/python -m pytest -q || die "tests en échec ; rien n’est publié"
+(cd cloud && npm run typecheck && npm test) || die "tests cloud en échec ; rien n’est publié"
 
-git add melos/__init__.py
+git add melos/__init__.py cloud/src/env.ts
 git commit -qm "Melos $NEXT"
 git tag -a "v$NEXT" -m "Melos $NEXT"
 git push origin main

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Lance Melos depuis le dossier du projet : ./run.sh [--port 8642] [--data-dir DIR]
-# Crée l'environnement Python au premier lancement (Python 3.11 ou plus récent).
+# Lance la CLI d’ingestion Melos Cloud : ./run.sh [agent|push|backup|migrate] ...
+# Sans argument, démarre l’agent (./run.sh agent).
 set -euo pipefail
 cd "$(dirname "$0")"
 
 if [ ! -x .venv/bin/python ]; then
-  echo "Melos : préparation de l'environnement Python…"
+  echo "Melos : préparation de l’environnement Python…"
   if command -v uv >/dev/null 2>&1; then
     uv venv --python 3.13 .venv >/dev/null 2>&1 || uv venv .venv
     uv pip install --python .venv/bin/python -r requirements.txt
@@ -26,4 +26,7 @@ if [ ! -x .venv/bin/python ]; then
   fi
 fi
 
+if [ $# -eq 0 ]; then
+  exec .venv/bin/python -m melos agent
+fi
 exec .venv/bin/python -m melos "$@"
