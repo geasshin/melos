@@ -200,6 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var restartAttempts = 0
     private var pendingRestart: DispatchWorkItem?
     private var pendingReload: DispatchWorkItem?
+    private var pendingSessionRetry: DispatchWorkItem?
     private let childLock = NSLock()
     private var childMirror: Process?
     private var terminating = false
@@ -289,6 +290,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         pendingRestart = nil
         pendingReload?.cancel()
         pendingReload = nil
+        pendingSessionRetry?.cancel()
+        pendingSessionRetry = nil
         guard let proc = child, proc.isRunning else {
             logQueue.sync {
                 try? self.logHandle?.close()
@@ -315,6 +318,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         pendingRestart = nil
         pendingReload?.cancel()
         pendingReload = nil
+        pendingSessionRetry?.cancel()
+        pendingSessionRetry = nil
         if let token = activityToken {
             ProcessInfo.processInfo.endActivity(token)
             activityToken = nil
@@ -807,6 +812,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private func showSetupScreen(cancellable: Bool) {
         pendingReload?.cancel()
         pendingReload = nil
+        pendingSessionRetry?.cancel()
+        pendingSessionRetry = nil
         screen = .setup
         let view = BackdropView(frame: container.bounds)
         view.autoresizingMask = [.width, .height]
@@ -924,12 +931,89 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private func connect(to config: CloudConfig, forceAgentRestart: Bool = false) {
         activeConfig = config
         appendLog("Connexion à Melos Cloud : \(config.url.absoluteString)")
-        showWebView(url: config.url)
+        ensureCloudSession(for: config, retryAttempt: 0) { [weak self] in
+            guard let self, !self.isQuitting, self.activeConfig?.url == config.url else { return }
+            self.showWebView(url: config.url)
+        }
         if forceAgentRestart {
             restartCloudAgent()
         } else {
             launchCloudAgent(config: config)
         }
+    }
+
+    /// Ouvre ou prolonge automatiquement la session WebKit depuis le jeton local (`cloud.json`)
+    /// pour éviter toute saisie du code d’accès dans l’app macOS.
+    private func ensureCloudSession(for config: CloudConfig, retryAttempt: Int, completion: (() -> Void)? = nil) {
+        pendingSessionRetry?.cancel()
+        pendingSessionRetry = nil
+        let endpoint = config.url.appendingPathComponent("api/auth/sync-session")
+        var req = URLRequest(url: endpoint)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 3.0
+        req.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
+
+        let finish: () -> Void = {
+            if let completion {
+                DispatchQueue.main.async { completion() }
+            }
+        }
+
+        let task = URLSession.shared.dataTask(with: req) { [weak self] _, response, error in
+            guard let self else { finish(); return }
+            guard error == nil,
+                  let http = response as? HTTPURLResponse,
+                  http.statusCode == 200 else {
+                let detail = error?.localizedDescription ?? "HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)"
+                self.appendLog("session auto indisponible (\(detail))")
+                finish()
+                // Si le réseau n’est pas encore prêt au démarrage, on retente en arrière-plan.
+                if retryAttempt < 6 {
+                    let delay = TimeInterval(retryAttempt < 3 ? 5 : 15)
+                    let item = DispatchWorkItem { [weak self] in
+                        guard let self, !self.isQuitting, self.activeConfig?.url == config.url else { return }
+                        self.ensureCloudSession(for: config, retryAttempt: retryAttempt + 1)
+                    }
+                    DispatchQueue.main.async {
+                        self.pendingSessionRetry = item
+                        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+                    }
+                }
+                return
+            }
+
+            var headers: [String: String] = [:]
+            for (k, v) in http.allHeaderFields {
+                if let ks = k as? String, let vs = v as? String {
+                    headers[ks] = vs
+                }
+            }
+            let cookies = HTTPCookie.cookies(withResponseHeaderFields: headers, for: config.url)
+            guard !cookies.isEmpty else {
+                finish()
+                return
+            }
+            DispatchQueue.main.async {
+                let store = self.webView.configuration.websiteDataStore.httpCookieStore
+                let group = DispatchGroup()
+                for cookie in cookies {
+                    group.enter()
+                    store.setCookie(cookie) { group.leave() }
+                }
+                group.notify(queue: .main) {
+                    self.appendLog("session Melos Cloud synchronisée automatiquement.")
+                    if let completion {
+                        completion()
+                    } else if self.screen == .web {
+                        self.webView.evaluateJavaScript(
+                            "window.dispatchEvent(new Event('melos:session-refreshed'));",
+                            completionHandler: nil
+                        )
+                    }
+                }
+            }
+        }
+        task.resume()
     }
 
     private func updateCloudAgentStatus(active: Bool) {

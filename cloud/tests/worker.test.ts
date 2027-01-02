@@ -501,4 +501,27 @@ describe('Melos Cloud Worker', () => {
     const hbJson = (await hb.json()) as { queued: { id: number; title: string }[] };
     expect(hbJson.queued.map((j) => j.title)).toEqual(['Stuck Track']);
   });
+
+  it('mints a session cookie from Bearer sync token for the native macOS app', async () => {
+    // Rejected without token or with regular session cookie only
+    expect((await req('/api/auth/sync-session', { method: 'POST' })).status).toBe(401);
+    const regularCookie = await login();
+    expect(
+      (await req('/api/auth/sync-session', { method: 'POST', headers: { Cookie: regularCookie } })).status
+    ).toBe(401);
+
+    // Accepted with valid Bearer SYNC_TOKEN
+    const res = await req('/api/auth/sync-session', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${SYNC_TOKEN}` },
+    });
+    expect(res.status).toBe(200);
+    const setCookie = res.headers.get('Set-Cookie') || '';
+    expect(setCookie).toContain('melos_session=');
+    const mintedCookie = setCookie.split(';')[0];
+
+    const status = await req('/api/auth/status', { headers: { Cookie: mintedCookie } });
+    expect(status.status).toBe(200);
+    expect(((await status.json()) as { authenticated: boolean }).authenticated).toBe(true);
+  });
 });

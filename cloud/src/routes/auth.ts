@@ -61,6 +61,15 @@ export function registerAuthRoutes(app: App) {
     return c.json({ ok: true, authenticated: false });
   });
 
+  app.post('/api/auth/sync-session', async (c) => {
+    if (c.get('authMode') !== 'sync') {
+      throw new HttpError(401, 'Jeton de synchronisation requis.', 'sync_auth_required');
+    }
+    const { token, exp } = await createSessionToken(c.env.SESSION_SECRET);
+    setSessionCookie(c, token);
+    return c.json({ ok: true, authenticated: true, exp });
+  });
+
   app.post('/api/auth/passkey/login/options', async (c) => {
     const ip = getClientIp(c);
     await checkRateLimit(c.env.DB, ip);

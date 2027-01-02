@@ -52,6 +52,9 @@ if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && authStore.get().offline) checkAuth();
   });
+  window.addEventListener('melos:session-refreshed', () => {
+    if (!authStore.get().authenticated || authStore.get().offline) checkAuth();
+  });
 }
 
 function b64uToBytes(str) {
