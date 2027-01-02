@@ -943,3 +943,14 @@ après un clic sur la mise à jour, `swap.sh` attendait la fin du processus jusq
   - `NSApp.reply(toApplicationShouldTerminate: true)`, `resolveJSON` et `restartCloudAgent` (après mise à jour de `yt-dlp`) passent par `CFRunLoopPerformBlock(CFRunLoopGetMain(), commonModes)` + `CFRunLoopWakeUp`.
   - Garde anti-double lancement sur `installAppUpdate`, lecture concurrente de `stdout`/`stderr` dans `runUpdater`, validation JSON dans `resolveJSON`.
 - **Preuves** : reproduction réelle dans un binaire AppKit (`bug`: blocage > 2 s, `fixed`: sortie code 0 en 0,233 s, `fixed_even_from_gcd`: sortie code 0 en 0,241 s) ; `swiftc -typecheck desktop/MelosApp.swift` ; `tests/test_updater.py::test_macos_shell_never_deadlocks_terminate_on_dispatch_main` (116 tests `pytest` verts, 10 tests Vitest + `tsc --noEmit` verts).
+
+## Bouton cœur cliquable sur chaque ligne de titre (2 janvier 2027, publié en 0.5.13)
+
+- **Constat** : le cœur d’une ligne d’album (`AlbumRow`) permettait déjà de retirer ou remettre un like en un clic à droite avant la durée, mais dans la bibliothèque (et les autres listes utilisant `TrackRow`), le cœur n’était qu’une icône statique sous le titre.
+- **Correction** :
+  - `static/js/ui.js` : `TrackRow` et `TrackList` acceptent `showLike = true`. Quand il est actif, le bouton cœur (ou l’œil barré si le titre est masqué) est affiché dans `.end` avant la durée, avec les mêmes appels `setLike` / `setMuted` que `AlbumRow`, et le badge statique sous le titre est retiré. `AwayRow` réserve la même case `.heart-slot`. Le `onKeyDown` de `.trow` ne déclenche la lecture que lorsque `e.target === e.currentTarget`.
+  - `static/js/views/library.js` : le mode d’ajout à une playlist (`addTo`) passe `showLike=${false}` pour ne pas cumuler cœur et bouton `+` / `✓`.
+  - `static/js/views/mix.js` : `MixEntries` n’ajoute plus de case `.heart-slot` manuelle sur `TrackRow`, les durées restant alignées avec `CatalogRow`.
+  - `static/sw.js` : version de coque incrémentée à `melos-shell-1.0.112`.
+  - `tests/test_row_grammar.py` : garde `test_track_row_has_interactive_like_button_in_end()`.
+- **Preuves** : `pytest` vert (117 tests), `cloud` `tsc --noEmit` et Vitest verts (10/10), release `v0.5.13` et déploiement Melos Cloud.

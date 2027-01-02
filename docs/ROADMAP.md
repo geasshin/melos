@@ -1475,6 +1475,8 @@ des trois compte un jour, il devient un chantier à part entière.
   proportions restent ; la marque de l’interface suit l’icône. Les options B (tuile noire) et C (liseré)
   sont écartées. Fait dans la même passe (ligne G7).
 
+**Décision du 2 janvier 2027 : bouton cœur cliquable sur chaque ligne de morceau.** À la demande d’Aurélien, `TrackRow` affiche le bouton cœur (ou l’œil barré si le titre est masqué) directement dans `.end`, avant la durée et le bouton `⋯`, sur le même modèle que `AlbumRow`. Le badge statique sous le titre disparaît quand ce bouton est affiché (`showLike = true` par défaut) ; le mode d’ajout de titres à une playlist garde `showLike = false` pour laisser la place au bouton `+` / `✓`.
+
 ## 16. L’accueil : la structure arrêtée le 10 décembre
 
 **Ce lot ne passe plus par Opus.** Le 10 décembre à 19 h 24, le fournisseur a répondu par une limite

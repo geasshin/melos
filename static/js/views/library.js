@@ -86,7 +86,7 @@ function Tracks({ sort, addTo = null, artist = null }) {
         <p class="muted">Vers <strong>${addTo.name}</strong>${added.size ? html` · <span class="count">${plural(added.size, 'titre', 'titres')}</span>` : ''}</p>
         <a class="btn btn-sm btn-primary" href=${link('/playlist/' + addTo.id)}>Terminé</a>
       </div>
-      <div class="tracks">${items.map((t, i) => html`<${TrackRow} key=${t.id} track=${t} list=${items} index=${i} context=${context}
+      <div class="tracks">${items.map((t, i) => html`<${TrackRow} key=${t.id} track=${t} list=${items} index=${i} context=${context} showLike=${false}
         trailing=${html`<button class=${'icon-btn add-one' + (added.has(t.id) ? ' done' : '')} aria-pressed=${added.has(t.id) ? 'true' : 'false'}
           aria-label=${added.has(t.id) ? `Retirer ${t.title} de ${addTo.name}` : `Ajouter ${t.title} à ${addTo.name}`}
           onClick=${(e) => { e.stopPropagation(); toggle(t); }}><${Icon} name=${added.has(t.id) ? 'check' : 'plus'} /></button>`} />`)}</div>

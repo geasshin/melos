@@ -265,7 +265,7 @@ export function RowArt({ track, playing = false }) {
   </span>`;
 }
 
-export function TrackRow({ track, list, index, context, numbered = false, showCover = true, showAlbum = true, menu = {}, onPlay, trailing, note, handle, rowStyle = null, rowClass = '', noDrag = false }) {
+export function TrackRow({ track, list, index, context, numbered = false, showCover = true, showAlbum = true, showLike = true, menu = {}, onPlay, trailing, note, handle, rowStyle = null, rowClass = '', noDrag = false }) {
   const playState = useStore(playerStore, (s) => ((s.queue[s.index] || {}).id !== track.id ? 0 : s.playing ? 2 : 1));
   const isCurrent = playState > 0;
   const isPlaying = playState === 2;
@@ -277,7 +277,7 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
   const press = useRef(null);
   const pressed = useRef(false);
   // Sans le Mac, un titre qui n’est pas sur l’appareil se grise et ne propose rien.
-  if (track.away) return html`<${AwayRow} track=${track} numbered=${numbered} index=${index} showCover=${showCover} showAlbum=${showAlbum} />`;
+  if (track.away) return html`<${AwayRow} track=${track} numbered=${numbered} index=${index} showCover=${showCover} showAlbum=${showAlbum} showLike=${showLike} />`;
   const startPress = (e) => {
     if (e.pointerType === 'mouse') return;
     pressed.current = false;
@@ -308,15 +308,15 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
       </span>`
     : html`<${RowArt} track=${track} playing=${isPlaying} />`;
   return html`<div class=${`trow ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''} ${isCurrent ? 'playing' : ''} ${track.muted ? 'is-muted' : ''} ${rowClass}`} role="button" tabindex="0" data-track=${track.id} style=${rowStyle} ...${drag}
-      onClick=${(e) => { dropMouseFocus(e); play(); }} onKeyDown=${(e) => { if (e.key === 'Enter') play(); }}
+      onClick=${(e) => { dropMouseFocus(e); play(); }} onKeyDown=${(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) play(); }}
       onContextMenu=${(e) => { e.preventDefault(); trackMenu(track, { context, ...menu }); }}
       onPointerDown=${startPress} onPointerUp=${endPress} onPointerCancel=${endPress} onPointerMove=${endPress}>
     ${lead}
     <div class="txt">
       <div class="t">${track.title}</div>
       <div class="s">
-        ${track.muted ? html`<span class="eye is-muted" title="Masqué"><${Icon} name="eye-off" /></span>`
-          : track.liked && html`<span class="heart" title="Liké"><${Icon} name="heart-fill" /></span>`}
+        ${!showLike && (track.muted ? html`<span class="eye is-muted" title="Masqué"><${Icon} name="eye-off" /></span>`
+          : track.liked && html`<span class="heart" title="Liké"><${Icon} name="heart-fill" /></span>`)}
         <span class="ellipsis">${track.artist_credit || track.artist}${!showAlbum || !track.album ? '' : html`<span class="hide-desktop"> · ${track.album}</span>`}</span>
       </div>
       ${note && html`<div class="note">${note}</div>`}
@@ -325,6 +325,18 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
     <div class="end">
       ${handle}
       ${trailing}
+      ${showLike && (track.muted
+        ? html`<button class="icon-btn eye is-muted" aria-pressed="true"
+            aria-label=${'Ne plus masquer ' + track.title}
+            onClick=${(e) => { e.stopPropagation(); setMuted(track, false); }}>
+            <${Icon} name="eye-off" />
+          </button>`
+        : html`<button class=${'icon-btn heart' + (track.liked ? ' liked' : '')}
+            aria-label=${track.liked ? 'Retirer de la bibliothèque' : 'Garder dans la bibliothèque'}
+            aria-pressed=${track.liked ? 'true' : 'false'}
+            onClick=${(e) => { e.stopPropagation(); setLike(track, !track.liked); }}>
+            <${Icon} name=${track.liked ? 'heart-fill' : 'heart'} />
+          </button>`)}
       <span class="dur">${fmtTime(track.duration)}</span>
       <button aria-haspopup="menu" class="icon-btn more" aria-label=${`Options pour ${track.title}`} onClick=${(e) => { e.stopPropagation(); trackMenu(track, { context, ...menu }); }}>
         <${Icon} name="more" /></button>
@@ -332,13 +344,13 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
   </div>`;
 }
 
-function AwayRow({ track, numbered, index, showCover, showAlbum }) {
+function AwayRow({ track, numbered, index, showCover, showAlbum, showLike = true }) {
   return html`<div class=${`trow unavailable away ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''}`}>
     ${numbered ? html`<span class="idx"><span class="n">${track.track_no || index + 1}</span></span>`
       : html`<span class="art"><${Cover} src=${track.cover} title=${track.album || track.title} seed=${track.album || track.artist} /></span>`}
     <div class="txt"><div class="t">${track.title}</div><div class="s"><span class="ellipsis">${track.artist_credit || track.artist}</span></div></div>
     ${showAlbum && html`<div class="album hide-mobile">${track.album || ''}</div>`}
-    <div class="end"><span class="dur">${fmtTime(track.duration)}</span><span class="more-slot"></span></div>
+    <div class="end">${showLike && html`<span class="heart-slot"></span>`}<span class="dur">${fmtTime(track.duration)}</span><span class="more-slot"></span></div>
   </div>`;
 }
 
@@ -458,10 +470,10 @@ export function KeptMark({ kind, id }) {
     <${Icon} name=${info.halted ? 'warning' : 'phone'} />${full ? '' : html`<span>${info.done}/${info.total}</span>`}</a>`;
 }
 
-export function TrackList({ tracks, context, numbered = false, showCover = true, showAlbum = true, menu = {} }) {
+export function TrackList({ tracks, context, numbered = false, showCover = true, showAlbum = true, showLike = true, menu = {} }) {
   if (!tracks || !tracks.length) return null;
   return html`<div class="tracks">${tracks.map((t, i) => html`<${TrackRow} key=${t.id + ':' + i} track=${t} list=${tracks} index=${i}
-    context=${context} numbered=${numbered} showCover=${showCover} showAlbum=${showAlbum} menu=${menu} />`)}</div>`;
+    context=${context} numbered=${numbered} showCover=${showCover} showAlbum=${showAlbum} showLike=${showLike} menu=${menu} />`)}</div>`;
 }
 
 // ------------------------------------------------------------------ tuiles

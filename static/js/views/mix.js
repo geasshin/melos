@@ -139,8 +139,8 @@ function albumOf(it) {
 }
 
 // Une découverte prend la forme d’une ligne de la page d’album : la place du cœur, la durée, puis la case
-// du ⋯ (vide : une découverte n’a pas encore de menu). Dans un mix qui mêle les deux, un titre de la
-// bibliothèque garde une case vide à la place du cœur, pour que la durée et le ⋯ restent alignés.
+// du ⋯ (vide : une découverte n’a pas encore de menu). Les titres de la bibliothèque portent désormais
+// leur propre cœur cliquable au même endroit (`TrackRow`), donc la durée et le ⋯ restent alignés.
 function CatalogRow({ item, state, local, kept, onListen, onKeep, showAlbum = true }) {
   const now = useStore(playerStore, (s) => ({ id: (s.queue[s.index] || {}).id, playing: s.playing }));
   const busy = state && ACTIVE.includes(state.status);
@@ -227,7 +227,7 @@ export function useMixPlayer(data) {
 export function MixEntries({ m, showAlbum = true, noDrag = false }) {
   return html`<div class="tracks">${m.entries.map((e, i) => (e.track
     ? html`<${TrackRow} key=${'t' + e.track.id + ':' + i} track=${e.track} list=${m.tracks} index=${Math.max(0, m.tracks.indexOf(e.track))}
-        context=${m.context} showAlbum=${showAlbum && !!albumOf(e.track)} noDrag=${noDrag} trailing=${m.hasCatalog ? html`<span class="heart-slot"></span>` : null}
+        context=${m.context} showAlbum=${showAlbum && !!albumOf(e.track)} noDrag=${noDrag}
         onPlay=${(t) => (nowId() === t.id ? player.toggle() : m.playFrom(i, true))} />`
     : html`<${CatalogRow} key=${'c' + keyOf(e.item)} item=${e.item} state=${m.states[keyOf(e.item)]} showAlbum=${showAlbum}
         local=${m.owned[keyOf(e.item)] || e.item.in_library} kept=${m.isKept(e.item)} onListen=${m.listen} onKeep=${m.keep} />`))}</div>`;

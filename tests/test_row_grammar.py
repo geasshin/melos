@@ -53,3 +53,16 @@ def test_panel_album_uses_the_album_page_row():
     text = (JS / "panel.js").read_text(encoding="utf-8")
     pane = text[text.index("function AlbumPane("):text.index("export function Panel(")]
     assert "AlbumRow" in pane and "TrackRow" not in pane
+
+
+def test_track_row_has_interactive_like_button_in_end():
+    text = (JS / "ui.js").read_text(encoding="utf-8")
+    fn = text[text.index("export function TrackRow("):text.index("function AwayRow(")]
+    end_start = fn.index('class="end"')
+    end_block = fn[end_start:fn.index("</div>", end_start)]
+    dur = end_block.index('class="dur"')
+    for marker in ("icon-btn heart", "setLike", "icon-btn eye is-muted", "setMuted"):
+        assert marker in end_block and end_block.index(marker) < dur, f"{marker} absent ou après la durée dans TrackRow"
+    mix_text = (JS / "views" / "mix.js").read_text(encoding="utf-8")
+    mix_entries = mix_text[mix_text.index("export function MixEntries("):mix_text.index("export function MixView(")]
+    assert "heart-slot" not in mix_entries
