@@ -129,3 +129,24 @@ def test_update_ytdlp_installs_and_records_timestamp(tmp_path: Path, monkeypatch
     assert res["status"]["updated_at"] is not None
     state = json.loads((tmp_path / "update.json").read_text(encoding="utf-8"))
     assert "ytdlp_updated_at" in state
+
+
+def test_macos_shell_never_deadlocks_terminate_on_dispatch_main():
+    """Garde-fou contre le deadlock AppKit/GCD lors de la mise à jour (0.5.9-0.5.11).
+
+    Appeler NSApp.terminate(nil) depuis DispatchQueue.main tandis que
+    applicationShouldTerminate répond .terminateLater bloque la file principale
+    GCD (et donc NSApp.reply(toApplicationShouldTerminate:), resolveJSON, ⌘Q).
+    """
+    import re
+
+    swift = (Path(__file__).resolve().parent.parent / "desktop" / "MelosApp.swift").read_text(encoding="utf-8")
+    assert not re.search(
+        r"DispatchQueue\.main\.[^{]*\{[^}]*NSApp\.terminate\(", swift, re.DOTALL
+    ), "NSApp.terminate ne doit jamais être appelé depuis DispatchQueue.main"
+    assert not re.search(
+        r"DispatchQueue\.main\.[^{]*\{[^}]*reply\(toApplicationShouldTerminate:", swift, re.DOTALL
+    ), "NSApp.reply(toApplicationShouldTerminate:) ne doit pas dépendre de DispatchQueue.main"
+    assert "CFRunLoopPerformBlock" in swift
+    assert "RunLoop.main.add(" in swift
+

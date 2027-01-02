@@ -931,3 +931,15 @@ sauvegarde coupée net, et les tâches de fond qui passent l’une après l’au
 passe longue retarde les autres sans les empêcher). Le contrôle de version part à chaque ouverture de
 Réglages ou retour sur l’app, au plus toutes les 30 minutes (13 par jour mesurés) : une requête à
 GitHub, sans effet visible.
+
+## Blocage à la fermeture lors d’une mise à jour macOS (2 janvier 2027, sur `main`)
+
+Constaté sur Melos 0.5.9 (pid 675, relevé par `sample` et `~/Library/Application Support/Melos/logs/update.log`) :
+après un clic sur la mise à jour, `swap.sh` attendait la fin du processus jusqu’à expiration (`le processus tourne encore, abandon`), l’application ne se fermait plus (⌘Q et Dock › Quitter sans effet), et les boutons « Vérifier » et « Mettre à jour » de Réglages › Application restaient indéfiniment sur « Vérification… » et « En cours… ».
+
+- **Cause** (`desktop/MelosApp.swift`) : `installAppUpdate` appelait `NSApp.terminate(nil)` depuis `DispatchQueue.main.asyncAfter`. Lorsque l’agent Cloud tournait, `applicationShouldTerminate(_:)` renvoyait `.terminateLater` (boucle d’événements imbriquée dans `-[NSApplication _shouldTerminate]`) et attendait `NSApp.reply(toApplicationShouldTerminate: true)` via `DispatchQueue.main.async`. Comme la file principale GCD était déjà engagée dans `_dispatch_main_queue_drain` pour `NSApp.terminate(nil)`, aucun autre bloc `DispatchQueue.main` ne pouvait s’exécuter : `reply(toApplicationShouldTerminate:)` et `resolveJSON` restaient gelés à vie.
+- **Correction** (`desktop/MelosApp.swift`) :
+  - `NSApp.terminate(nil)` est planifié via un `Timer` sur `RunLoop.main` (mode `.common`), hors de `DispatchQueue.main`.
+  - `NSApp.reply(toApplicationShouldTerminate: true)`, `resolveJSON` et `restartCloudAgent` (après mise à jour de `yt-dlp`) passent par `CFRunLoopPerformBlock(CFRunLoopGetMain(), commonModes)` + `CFRunLoopWakeUp`.
+  - Garde anti-double lancement sur `installAppUpdate`, lecture concurrente de `stdout`/`stderr` dans `runUpdater`, validation JSON dans `resolveJSON`.
+- **Preuves** : reproduction réelle dans un binaire AppKit (`bug`: blocage > 2 s, `fixed`: sortie code 0 en 0,233 s, `fixed_even_from_gcd`: sortie code 0 en 0,241 s) ; `swiftc -typecheck desktop/MelosApp.swift` ; `tests/test_updater.py::test_macos_shell_never_deadlocks_terminate_on_dispatch_main` (116 tests `pytest` verts, 10 tests Vitest + `tsc --noEmit` verts).

@@ -205,6 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var childMirror: Process?
     private var terminating = false
     private var isQuitting = false
+    private var isInstallingUpdate = false
 
     private var logHandle: FileHandle?
     private let logQueue = DispatchQueue(label: "fr.aurelientrouble.melos.log")
@@ -300,17 +301,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             return .terminateNow
         }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self else { return }
-            self.stopChild(proc, grace: 3.0)
-            self.logQueue.sync {
-                try? self.logHandle?.close()
-                self.logHandle = nil
+            if let self {
+                self.stopChild(proc, grace: 3.0)
+                self.logQueue.sync {
+                    try? self.logHandle?.close()
+                    self.logHandle = nil
+                }
             }
-            DispatchQueue.main.async {
+            Self.runOnMainRunLoop {
                 NSApp.reply(toApplicationShouldTerminate: true)
             }
         }
         return .terminateLater
+    }
+
+    private static func runOnMainRunLoop(_ block: @escaping () -> Void) {
+        let rl = CFRunLoopGetMain()
+        CFRunLoopPerformBlock(rl, CFRunLoopMode.commonModes.rawValue, block)
+        CFRunLoopWakeUp(rl)
+    }
+
+    private func scheduleTermination(after delay: TimeInterval) {
+        Self.runOnMainRunLoop {
+            let timer = Timer(timeInterval: delay, repeats: false) { _ in
+                NSApp.terminate(nil)
+            }
+            RunLoop.main.add(timer, forMode: .common)
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -490,16 +507,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             }
         case "installAppUpdate":
             let id = (body["id"] as? NSNumber)?.intValue ?? 0
+            if isInstallingUpdate || isQuitting {
+                resolveJSON(id: id, json: "{\"ok\":false,\"error\":\"Une mise à jour est déjà en cours.\"}")
+                return
+            }
+            isInstallingUpdate = true
             runUpdater(args: ["install"]) { [weak self] json in
                 guard let self else { return }
+                let ok = Self.jsonBool(json, key: "ok") == true
                 self.resolveJSON(id: id, json: json)
-                if let data = json.data(using: .utf8),
-                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   (obj["ok"] as? Bool) == true {
+                if ok {
                     self.appendLog("Mise à jour Melos prête : fermeture pour remplacement.")
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                        NSApp.terminate(nil)
-                    }
+                    self.scheduleTermination(after: 0.4)
+                } else {
+                    Self.runOnMainRunLoop { self.isInstallingUpdate = false }
                 }
             }
         case "ytdlpStatus":
@@ -511,11 +532,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             let id = (body["id"] as? NSNumber)?.intValue ?? 0
             runUpdater(args: ["ytdlp-update"]) { [weak self] json in
                 guard let self else { return }
-                if let data = json.data(using: .utf8),
-                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   (obj["updated"] as? Bool) == true {
+                if Self.jsonBool(json, key: "updated") == true {
                     self.appendLog("yt-dlp mis à jour : relance de l’agent Cloud.")
-                    self.restartCloudAgent()
+                    Self.runOnMainRunLoop { [weak self] in
+                        self?.restartCloudAgent()
+                    }
                 }
                 self.resolveJSON(id: id, json: json)
             }
@@ -536,11 +557,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                                    completionHandler: nil)
     }
 
+    private static func jsonBool(_ raw: String, key: String) -> Bool? {
+        let safe = sanitizedJSON(raw)
+        guard let data = safe.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        return obj[key] as? Bool
+    }
+
+    private static func sanitizedJSON(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let candidates: [String] = trimmed.isEmpty
+            ? []
+            : [trimmed] + trimmed.components(separatedBy: .newlines).reversed()
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        for candidate in candidates {
+            if let data = candidate.data(using: .utf8),
+               let obj = try? JSONSerialization.jsonObject(with: data),
+               let cleanData = try? JSONSerialization.data(withJSONObject: obj),
+               var clean = String(data: cleanData, encoding: .utf8) {
+                clean = clean
+                    .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+                    .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
+                return clean
+            }
+        }
+        return "{\"ok\":false,\"error\":\"Réponse invalide du moteur de mise à jour.\"}"
+    }
+
     private func resolveJSON(id: Int, json: String) {
-        let trimmed = json.trimmingCharacters(in: .whitespacesAndNewlines)
-        let safe = trimmed.isEmpty ? "{\"ok\":false,\"error\":\"Réponse vide.\"}" : trimmed
-        DispatchQueue.main.async { [weak self] in
-            self?.webView?.evaluateJavaScript("window.melosNative._resolve(\(id), \(safe))", completionHandler: nil)
+        let safe = Self.sanitizedJSON(json)
+        Self.runOnMainRunLoop { [weak self] in
+            self?.webView?.evaluateJavaScript("window.melosNative._resolve(\(id), \(safe))") { _, error in
+                if let error {
+                    self?.appendLog("pont JS (_resolve \(id)) échoué : \(error.localizedDescription)")
+                }
+            }
         }
     }
 
@@ -564,8 +618,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             proc.standardError = errPipe
             do {
                 try proc.run()
+                var errData = Data()
+                let group = DispatchGroup()
+                group.enter()
+                DispatchQueue.global(qos: .utility).async {
+                    errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                    group.leave()
+                }
                 let data = outPipe.fileHandleForReading.readDataToEndOfFile()
-                let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                group.wait()
                 proc.waitUntilExit()
                 if let text = String(data: data, encoding: .utf8),
                    !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
