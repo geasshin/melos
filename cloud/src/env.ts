@@ -23,7 +23,7 @@ export type AppEnv = {
 
 export type App = Hono<AppEnv>;
 
-export const APP_VERSION = '0.5.11-cloud';
+export const APP_VERSION = '0.5.12-cloud';
 export const DEFAULT_QUOTA_BYTES = 9_500_000_000; // 9.5 GB safety guard under 10 GB R2 free tier
 
 export function quotaBytes(env: Env): number {
