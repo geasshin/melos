@@ -448,21 +448,6 @@ function NameForm({ title, initial = '', submitLabel, onSubmit, placeholder = 'N
   </${Shell}>`;
 }
 
-function Unliked({ track, canDelete }) {
-  return html`<${Shell} label="Retiré de ta bibliothèque">
-    <${Head} track=${track} />
-    <div class="body">
-      <p>${canDelete
-        ? 'Retiré de ta bibliothèque. Le fichier reste sur le Mac quelques semaines, au cas où tu changerais d’avis, puis part dans la corbeille.'
-        : 'Retiré de ta bibliothèque. Ce fichier vient d’un dossier importé : Melos ne le supprime jamais.'}</p>
-    </div>
-    <div class="actions-row">
-      <button class="btn btn-secondary" onClick=${closeSheet}>${canDelete ? 'Laisser faire' : 'Compris'}</button>
-      ${canDelete && html`<button class="btn btn-danger" onClick=${() => { closeSheet(); actions.deleteTrack(track, true); }}>Supprimer maintenant</button>`}
-    </div>
-  </${Shell}>`;
-}
-
 function DeleteTrack({ track }) {
   const canDelete = !!track.deletable;
   return html`<${Shell} label="Supprimer le morceau">
@@ -514,7 +499,6 @@ export function SheetHost() {
       }} />`;
     case 'rename-playlist': return html`<${NameForm} title="Renommer la playlist" initial=${p.name} submitLabel="Renommer"
       onSubmit=${async (name) => !!(await actions.renamePlaylist(p.id, name))} />`;
-    case 'unliked': return html`<${Unliked} ...${p} />`;
     case 'delete-track': return html`<${DeleteTrack} ...${p} />`;
     case 'confirm': return html`<${Confirm} ...${p} />`;
     case 'menu': return html`<${Menu} key=${sheet.id} ...${p} anchor=${sheet.anchor} />`;

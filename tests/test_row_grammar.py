@@ -66,3 +66,10 @@ def test_track_row_has_interactive_like_button_in_end():
     mix_text = (JS / "views" / "mix.js").read_text(encoding="utf-8")
     mix_entries = mix_text[mix_text.index("export function MixEntries("):mix_text.index("export function MixView(")]
     assert "heart-slot" not in mix_entries
+
+
+def test_unlike_does_not_open_confirmation_sheet():
+    actions_text = (JS / "actions.js").read_text(encoding="utf-8")
+    sheets_text = (JS / "sheets.js").read_text(encoding="utf-8")
+    assert "openSheet('unliked'" not in actions_text
+    assert "case 'unliked'" not in sheets_text

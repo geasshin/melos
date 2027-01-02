@@ -954,3 +954,13 @@ après un clic sur la mise à jour, `swap.sh` attendait la fin du processus jusq
   - `static/sw.js` : version de coque incrémentée à `melos-shell-1.0.112`.
   - `tests/test_row_grammar.py` : garde `test_track_row_has_interactive_like_button_in_end()`.
 - **Preuves** : `pytest` vert (117 tests), `cloud` `tsc --noEmit` et Vitest verts (10/10), release `v0.5.13` et déploiement Melos Cloud.
+
+## Retrait d’un like sans fenêtre modale (2 janvier 2027, publié en 0.5.14)
+
+- **Constat** : cliquer sur le cœur pour retirer un titre ouvrait une fenêtre modale (`Unliked` : « Laisser faire » / « Supprimer maintenant ») après que le titre avait déjà été retiré côté serveur et de la liste.
+- **Correction** :
+  - `static/js/actions.js` : `setLike(track, false)` n’ouvre plus `openSheet('unliked', ...)` ; il affiche un toast non bloquant « Retiré de ta bibliothèque » avec le bouton « Annuler » (`setLike(track, true)`).
+  - `static/js/sheets.js` : suppression de la feuille `Unliked` et de son `case 'unliked'`.
+  - `static/sw.js` : version de coque incrémentée à `melos-shell-1.0.113`.
+  - `tests/test_row_grammar.py` : garde `test_unlike_does_not_open_confirmation_sheet()`.
+- **Preuves** : `pytest` vert (118 tests), `cloud` `tsc --noEmit` et Vitest verts (10/10), release `v0.5.14` et déploiement Melos Cloud.

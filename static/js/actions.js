@@ -16,14 +16,14 @@ export async function refreshPlaylists() {
   } catch { return ui.get().playlists; }
 }
 
-// Le like garde le morceau ; son retrait propose la suppression du fichier.
+// Le like garde le morceau ; son retrait le sort aussitôt de la bibliothèque (avec annulation rapide).
 export async function setLike(track, liked) {
   try {
     const res = await api.post(`/api/tracks/${track.id}/like`, { liked });
     player.patchTrack(track.id, { liked });
     bumpLibrary();
     if (liked) toast('Ajouté à ta bibliothèque');
-    else openSheet('unliked', { track: res.track || { ...track, liked: false }, canDelete: res.can_delete_file });
+    else toast('Retiré de ta bibliothèque', { action: { label: 'Annuler', run: () => setLike(track, true) } });
     return res;
   } catch (err) { toastError(err); return null; }
 }
