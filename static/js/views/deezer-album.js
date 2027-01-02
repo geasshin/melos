@@ -260,7 +260,7 @@ function Row({ row, index, numbered, context, onPlay, onFetch, onLike, busy }) {
   const cls = ['trow no-cover', numbered ? '' : 'no-idx', own ? '' : 'missing', isCurrent ? 'playing' : '', own && own.muted ? 'is-muted' : ''];
   return html`<div class=${cls.filter(Boolean).join(' ')} ...${attrs}>
     ${numbered && html`<span class="idx">${lead}<span class="hover-play" aria-hidden="true"><${Icon} name=${isCurrent && now.playing ? 'pause' : 'play'} /></span></span>`}
-    <div class="txt"><div class="t">${t.title}</div><div class="s"><span class="ellipsis">${sub}</span>${t.duration ? html`<span class="dur-inline hide-desktop">${fmtTime(t.duration)}</span>` : null}</div></div>
+    <div class="txt"><div class="t">${t.title}</div><div class="s"><span class="ellipsis">${sub}</span></div></div>
     <div class="end">
       ${heart}
       <span class="dur">${fmtTime(t.duration)}</span>

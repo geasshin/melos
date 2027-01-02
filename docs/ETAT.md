@@ -974,3 +974,14 @@ après un clic sur la mise à jour, `swap.sh` attendait la fin du processus jusq
   - `static/sw.js` : version de coque incrémentée à `melos-shell-1.0.114`.
   - `tests/test_row_grammar.py` : garde `test_mobile_row_puts_duration_inline_and_heart_rightmost()`.
 - **Preuves** : `pytest` vert (119 tests), `cloud` `tsc --noEmit` et Vitest verts (10/10), release `v0.5.15` et déploiement Melos Cloud.
+
+## Ordre mobile des trois colonnes à droite et rechargement SW (2 janvier 2027, publié en 0.5.16)
+
+- **Constat** : sur mobile (`<= 899 px`), Aurélien souhaite garder les trois colonnes à droite dans l’ordre **durée · `⋯` · cœur** (la durée n’est pas déplacée dans le sous-titre). En outre, un nouveau Service Worker demandait parfois deux fermetures/ouvertures de la PWA iPhone pour s’afficher.
+- **Correction** :
+  - `static/js/ui.js`, `static/js/views/mix.js`, `static/js/views/deezer-album.js`, `static/js/views/artist.js` : retrait des `<span class="dur-inline hide-desktop">` ajoutés en `0.5.15`.
+  - `static/css/melos.css` : sous `@media (max-width: 899px)`, `.trow:has(.heart, .eye, .heart-slot) .end` ordonne `.dur` (`order: 1`), `.more`/`.more-slot` (`order: 2`), `.heart`/`.eye`/`.heart-slot` (`order: 3`). Vue bureau inchangée.
+  - `static/js/app.js` : rechargement automatique sur `controllerchange` lorsqu’un nouveau Service Worker prend la main et qu’aucun morceau ne joue.
+  - `static/sw.js` : version de coque incrémentée à `melos-shell-1.0.115`.
+  - `tests/test_row_grammar.py` : garde `test_mobile_row_orders_duration_more_heart()`.
+- **Preuves** : `pytest` vert (119 tests), `cloud` `tsc --noEmit` et Vitest verts (10/10), release `v0.5.16` et déploiement Melos Cloud.

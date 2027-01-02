@@ -75,15 +75,17 @@ def test_unlike_does_not_open_confirmation_sheet():
     assert "case 'unliked'" not in sheets_text
 
 
-def test_mobile_row_puts_duration_inline_and_heart_rightmost():
+def test_mobile_row_orders_duration_more_heart():
     css = (JS.parent / "css" / "melos.css").read_text(encoding="utf-8")
     block = css[css.index("@media (max-width: 899px) {\n  .trow:has(.end)"):]
     block = block[:block.index("\n}")]
     for rule in (
-        ".trow:has(.dur-inline) .end .dur { display: none; }",
-        ".trow .end .more, .trow .end .more-slot { order: 2; }",
-        ".trow .end .heart, .trow .end .eye, .trow .end .heart-slot { order: 3; }",
+        ".trow:has(.heart, .eye, .heart-slot) .end .dur { order: 1; }",
+        ".trow:has(.heart, .eye, .heart-slot) .end .more-slot { order: 2; }",
+        ".trow:has(.heart, .eye, .heart-slot) .end .heart-slot { order: 3; }",
     ):
         assert rule in block, f"règle mobile manquante dans melos.css : {rule}"
-    for rel in ("ui.js", "views/mix.js", "views/deezer-album.js", "views/artist.js"):
-        assert "dur-inline hide-desktop" in (JS / rel).read_text(encoding="utf-8"), f"dur-inline absent de {rel}"
+    for path in JS.rglob("*.js"):
+        if "vendor" in path.parts:
+            continue
+        assert "dur-inline" not in path.read_text(encoding="utf-8"), f"dur-inline encore présent dans {path}"

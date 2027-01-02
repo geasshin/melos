@@ -335,6 +335,13 @@ audio.addEventListener('waiting', () => { if (!playerStore.get().pending) connec
 function registerServiceWorker() {
   const dev = new URLSearchParams(location.search).has('dev');
   if (!('serviceWorker' in navigator) || !window.isSecureContext || dev) return;
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded || playerStore.get().playing) return;
+    reloaded = true;
+    location.reload();
+  });
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 

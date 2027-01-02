@@ -83,7 +83,7 @@ function DeezerTop({ artistId, artistName }) {
           ...${off ? {} : { role: 'button', tabindex: 0, 'aria-label': `Écouter ${t.title}`, onClick: () => play(t), onKeyDown: (e) => { if (e.key === 'Enter') play(t); } }}>
         <span class="idx">${busy === t.title ? html`<${Ring} size=${15} indeterminate />` : html`<span class="n">${i + 1}</span>`}
           ${!off && html`<span class="hover-play" aria-hidden="true"><${Icon} name="play" /></span>`}</span>
-        <div class="txt"><div class="t">${t.title}</div><div class="s"><span class="ellipsis">${off ? 'Indisponible' : (t.album || artistName)}</span>${t.duration ? html`<span class="dur-inline hide-desktop">${fmtTime(t.duration)}</span>` : null}</div></div>
+        <div class="txt"><div class="t">${t.title}</div><div class="s"><span class="ellipsis">${off ? 'Indisponible' : (t.album || artistName)}</span></div></div>
         <div class="end">
           ${off ? html`<span class="heart-slot"></span>` : html`<button class=${'icon-btn heart' + (kept ? ' liked' : '')} aria-pressed=${kept ? 'true' : 'false'}
             aria-label=${kept ? `${t.title} est dans ta bibliothèque` : `Aimer ${t.title} et le garder`}
