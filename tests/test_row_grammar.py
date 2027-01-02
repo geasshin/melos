@@ -73,3 +73,17 @@ def test_unlike_does_not_open_confirmation_sheet():
     sheets_text = (JS / "sheets.js").read_text(encoding="utf-8")
     assert "openSheet('unliked'" not in actions_text
     assert "case 'unliked'" not in sheets_text
+
+
+def test_mobile_row_puts_duration_inline_and_heart_rightmost():
+    css = (JS.parent / "css" / "melos.css").read_text(encoding="utf-8")
+    block = css[css.index("@media (max-width: 899px) {\n  .trow:has(.end)"):]
+    block = block[:block.index("\n}")]
+    for rule in (
+        ".trow:has(.dur-inline) .end .dur { display: none; }",
+        ".trow .end .more, .trow .end .more-slot { order: 2; }",
+        ".trow .end .heart, .trow .end .eye, .trow .end .heart-slot { order: 3; }",
+    ):
+        assert rule in block, f"règle mobile manquante dans melos.css : {rule}"
+    for rel in ("ui.js", "views/mix.js", "views/deezer-album.js", "views/artist.js"):
+        assert "dur-inline hide-desktop" in (JS / rel).read_text(encoding="utf-8"), f"dur-inline absent de {rel}"

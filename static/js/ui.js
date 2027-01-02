@@ -318,6 +318,7 @@ export function TrackRow({ track, list, index, context, numbered = false, showCo
         ${!showLike && (track.muted ? html`<span class="eye is-muted" title="Masqué"><${Icon} name="eye-off" /></span>`
           : track.liked && html`<span class="heart" title="Liké"><${Icon} name="heart-fill" /></span>`)}
         <span class="ellipsis">${track.artist_credit || track.artist}${!showAlbum || !track.album ? '' : html`<span class="hide-desktop"> · ${track.album}</span>`}</span>
+        ${track.duration ? html`<span class="dur-inline hide-desktop">${fmtTime(track.duration)}</span>` : null}
       </div>
       ${note && html`<div class="note">${note}</div>`}
     </div>
@@ -348,7 +349,7 @@ function AwayRow({ track, numbered, index, showCover, showAlbum, showLike = true
   return html`<div class=${`trow unavailable away ${numbered && !showCover ? 'no-cover' : ''} ${showAlbum ? 'has-album' : ''}`}>
     ${numbered ? html`<span class="idx"><span class="n">${track.track_no || index + 1}</span></span>`
       : html`<span class="art"><${Cover} src=${track.cover} title=${track.album || track.title} seed=${track.album || track.artist} /></span>`}
-    <div class="txt"><div class="t">${track.title}</div><div class="s"><span class="ellipsis">${track.artist_credit || track.artist}</span></div></div>
+    <div class="txt"><div class="t">${track.title}</div><div class="s"><span class="ellipsis">${track.artist_credit || track.artist}</span>${track.duration ? html`<span class="dur-inline hide-desktop">${fmtTime(track.duration)}</span>` : null}</div></div>
     ${showAlbum && html`<div class="album hide-mobile">${track.album || ''}</div>`}
     <div class="end">${showLike && html`<span class="heart-slot"></span>`}<span class="dur">${fmtTime(track.duration)}</span><span class="more-slot"></span></div>
   </div>`;
@@ -368,7 +369,7 @@ export function AlbumRow({ row, present, index, context, current, playing, onPla
       <span class="idx">${row.position}</span>
       <div class="txt">
         <div class="t">${row.title}</div>
-        <div class="s"><span class="ellipsis">${row.artist || ''}</span></div>
+        <div class="s"><span class="ellipsis">${row.artist || ''}</span>${row.duration ? html`<span class="dur-inline hide-desktop">${fmtTime(row.duration)}</span>` : null}</div>
       </div>
       <div class="end">
         <span class="heart-slot"></span>
@@ -392,7 +393,7 @@ export function AlbumRow({ row, present, index, context, current, playing, onPla
       </span>
       <div class="txt">
         <div class="t">${row.title}</div>
-        <div class="s"><span class="ellipsis">${row.artist || ''}</span></div>
+        <div class="s"><span class="ellipsis">${row.artist || ''}</span>${(row.duration || track.duration) ? html`<span class="dur-inline hide-desktop">${fmtTime(row.duration || track.duration)}</span>` : null}</div>
       </div>
       <div class="end">
         ${track.muted
@@ -420,7 +421,7 @@ export function AlbumRow({ row, present, index, context, current, playing, onPla
       <span class="idx">${row.position}</span>
       <div class="txt">
         <div class="t">${row.title}</div>
-        <div class="s"><span class="ellipsis">Indisponible</span></div>
+        <div class="s"><span class="ellipsis">Indisponible</span>${row.duration ? html`<span class="dur-inline hide-desktop">${fmtTime(row.duration)}</span>` : null}</div>
       </div>
       <div class="end">
         <span class="heart-slot"></span>
@@ -437,7 +438,7 @@ export function AlbumRow({ row, present, index, context, current, playing, onPla
     </span>
     <div class="txt">
       <div class="t">${row.title}</div>
-      <div class="s"><span class="ellipsis">${busy || kept ? 'En téléchargement' : 'Absent de ta bibliothèque'}</span></div>
+      <div class="s"><span class="ellipsis">${busy || kept ? 'En téléchargement' : 'Absent de ta bibliothèque'}</span>${row.duration ? html`<span class="dur-inline hide-desktop">${fmtTime(row.duration)}</span>` : null}</div>
     </div>
     <div class="end">
       <button class=${'icon-btn heart' + (kept ? ' liked' : '')} aria-pressed=${kept ? 'true' : 'false'}

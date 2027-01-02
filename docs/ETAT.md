@@ -964,3 +964,13 @@ après un clic sur la mise à jour, `swap.sh` attendait la fin du processus jusq
   - `static/sw.js` : version de coque incrémentée à `melos-shell-1.0.113`.
   - `tests/test_row_grammar.py` : garde `test_unlike_does_not_open_confirmation_sheet()`.
 - **Preuves** : `pytest` vert (118 tests), `cloud` `tsc --noEmit` et Vitest verts (10/10), release `v0.5.14` et déploiement Melos Cloud.
+
+## Disposition mobile des lignes de titres (2 janvier 2027, publié en 0.5.15)
+
+- **Constat** : sur mobile (`<= 899 px`), la colonne de droite `.end` accumulait le cœur, la durée et le `⋯`, ce qui serrait le texte et éloignait le cœur du bord droit sous le pouce.
+- **Correction** :
+  - `static/js/ui.js` (`TrackRow`, `AwayRow`, `AlbumRow`), `static/js/views/mix.js` (`CatalogRow`), `static/js/views/deezer-album.js` (`Row`), `static/js/views/artist.js` (`DeezerTop`) : ajout de `<span class="dur-inline hide-desktop">` juste après `<span class="ellipsis">` dans `.s` (uniquement si la durée est connue). L’ordre DOM dans `.end` (`[cœur] [durée] [⋯]`) et la vue bureau restent inchangés.
+  - `static/css/melos.css` : sous `@media (max-width: 899px)`, la durée de `.end` est masquée sur les lignes portant `.dur-inline`, `.more` / `.more-slot` passe en `order: 2` et `.heart` / `.eye` / `.heart-slot` en `order: 3` (tout à droite), avec `padding-right: var(--s-4)` et `gap: var(--s-5)` sur `.trow:has(.end)`.
+  - `static/sw.js` : version de coque incrémentée à `melos-shell-1.0.114`.
+  - `tests/test_row_grammar.py` : garde `test_mobile_row_puts_duration_inline_and_heart_rightmost()`.
+- **Preuves** : `pytest` vert (119 tests), `cloud` `tsc --noEmit` et Vitest verts (10/10), release `v0.5.15` et déploiement Melos Cloud.

@@ -820,7 +820,14 @@ textarea.input { height: auto; min-height: 120px; padding: var(--s-6) var(--s-7)
   .bar .right .volume { display: none; }
 }
 @media (max-width: 899px) {
+  .trow:has(.end) { padding-right: var(--s-4); gap: var(--s-5); }
   .trow .album { display: none; }
+  .trow .s { gap: var(--s-2); }
+  .trow .s .dur-inline { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .trow .s .ellipsis:not(:empty) + .dur-inline::before { content: "·"; margin-right: var(--s-2); }
+  .trow:has(.dur-inline) .end .dur { display: none; }
+  .trow .end .more, .trow .end .more-slot { order: 2; }
+  .trow .end .heart, .trow .end .eye, .trow .end .heart-slot { order: 3; }
   .hide-mobile { display: none !important; }
 }
 @media (min-width: 900px) { .hide-desktop { display: none !important; } }

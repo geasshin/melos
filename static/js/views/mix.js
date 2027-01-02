@@ -155,7 +155,7 @@ function CatalogRow({ item, state, local, kept, onListen, onKeep, showAlbum = tr
     </span>
     <div class="txt">
       <div class="t">${item.title}</div>
-      <div class="s"><span class="ellipsis">${item.artist}${album ? html`<span class="hide-desktop"> · ${album}</span>` : ''}</span></div>
+      <div class="s"><span class="ellipsis">${item.artist}${album ? html`<span class="hide-desktop"> · ${album}</span>` : ''}</span>${item.duration ? html`<span class="dur-inline hide-desktop">${fmtTime(item.duration)}</span>` : null}</div>
     </div>
     ${album && html`<div class="album hide-mobile">${album}</div>`}
     <div class="end">
