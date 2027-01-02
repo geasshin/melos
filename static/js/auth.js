@@ -5,13 +5,54 @@ import { Logo, BusyLabel, clearApiCache } from './ui.js';
 import { Icon } from './icons.js';
 import { setAuthHandler } from './api.js';
 
+const AUTH_KNOWN_KEY = 'melos-auth-known';
+const AUTH_CHECK_TIMEOUT = 6000;
+const AUTH_RETRY_MS = 3000;
+
+function readKnownAuth() {
+  try { return localStorage.getItem(AUTH_KNOWN_KEY) === '1'; } catch { return false; }
+}
+
+function writeKnownAuth(value) {
+  try {
+    if (value) localStorage.setItem(AUTH_KNOWN_KEY, '1');
+    else localStorage.removeItem(AUTH_KNOWN_KEY);
+  } catch { /* stockage indisponible */ }
+}
+
 export const authStore = createStore({
   checked: false,
   mode: 'cloud',
   authenticated: false,
   hasPasskeys: false,
   passkeysCount: 0,
+  offline: false,
 });
+
+let retryTimer = null;
+let checking = null;
+
+function clearAuthRetry() {
+  clearTimeout(retryTimer);
+  retryTimer = null;
+}
+
+function scheduleAuthRetry() {
+  clearAuthRetry();
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    if (authStore.get().offline) checkAuth();
+  }, AUTH_RETRY_MS);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    if (authStore.get().offline) checkAuth();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && authStore.get().offline) checkAuth();
+  });
+}
 
 function b64uToBytes(str) {
   const padded = String(str).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(str).length + 3) % 4);
@@ -33,31 +74,55 @@ export function passkeySupported() {
 }
 
 export async function checkAuth() {
-  try {
-    const res = await fetch('/api/auth/status', { cache: 'no-store' });
-    if (!res.ok) {
-      // Hors ligne au démarrage : on laisse la coque ouvrir le hors-ligne si dispo
-      authStore.set({ checked: true });
+  if (checking) return checking;
+  checking = (async () => {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), AUTH_CHECK_TIMEOUT) : null;
+    try {
+      const res = await fetch('/api/auth/status', {
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined,
+      });
+      if (!res.ok) {
+        // Hors ligne ou erreur transitoire au démarrage : ne pas déconnecter une session connue
+        const keep = authStore.get().authenticated || readKnownAuth();
+        authStore.set({ checked: true, authenticated: keep, offline: true });
+        scheduleAuthRetry();
+        return authStore.get();
+      }
+      const data = await res.json();
+      const authenticated = Boolean(data && data.authenticated);
+      writeKnownAuth(authenticated);
+      clearAuthRetry();
+      const next = {
+        checked: true,
+        mode: 'cloud',
+        authenticated,
+        hasPasskeys: Boolean(data && data.has_passkeys),
+        passkeysCount: Number((data && data.passkeys_count) || 0),
+        offline: false,
+      };
+      authStore.set(next);
+      return next;
+    } catch {
+      // Réseau indisponible (ex. réveil/redémarrage du Mac avant reconnexion Wi-Fi) :
+      // on conserve la session locale et on revérifie automatiquement dès le retour du réseau.
+      const keep = authStore.get().authenticated || readKnownAuth();
+      authStore.set({ checked: true, authenticated: keep, offline: true });
+      scheduleAuthRetry();
       return authStore.get();
+    } finally {
+      if (timer) clearTimeout(timer);
+      checking = null;
     }
-    const data = await res.json();
-    const next = {
-      checked: true,
-      mode: 'cloud',
-      authenticated: Boolean(data && data.authenticated),
-      hasPasskeys: Boolean(data && data.has_passkeys),
-      passkeysCount: Number((data && data.passkeys_count) || 0),
-    };
-    authStore.set(next);
-    return next;
-  } catch {
-    authStore.set({ checked: true });
-    return authStore.get();
-  }
+  })();
+  return checking;
 }
 
 setAuthHandler(() => {
-  authStore.set({ authenticated: false });
+  clearAuthRetry();
+  writeKnownAuth(false);
+  authStore.set({ authenticated: false, offline: false });
 });
 
 async function authFetch(path, method = 'GET', body = undefined) {
@@ -79,12 +144,15 @@ async function authFetch(path, method = 'GET', body = undefined) {
 
 export async function loginWithPassword(password) {
   const data = await authFetch('/api/auth/login', 'POST', { password });
+  clearAuthRetry();
+  writeKnownAuth(true);
   authStore.set({
     checked: true,
     mode: 'cloud',
     authenticated: true,
     hasPasskeys: Boolean(data && data.has_passkeys),
     passkeysCount: Number((data && data.passkeys_count) || 0),
+    offline: false,
   });
   return data;
 }
@@ -117,12 +185,15 @@ export async function loginWithPasskey() {
     clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
   };
   const data = await authFetch('/api/auth/passkey/login/verify', 'POST', { response });
+  clearAuthRetry();
+  writeKnownAuth(true);
   authStore.set({
     checked: true,
     mode: 'cloud',
     authenticated: true,
     hasPasskeys: Boolean(data && data.has_passkeys),
     passkeysCount: Number((data && data.passkeys_count) || 0),
+    offline: false,
   });
   return data;
 }
@@ -181,8 +252,10 @@ export async function deletePasskey(id) {
 
 export async function logout() {
   await authFetch('/api/auth/logout', 'POST', {}).catch(() => {});
+  clearAuthRetry();
+  writeKnownAuth(false);
   clearApiCache();
-  authStore.set({ authenticated: false });
+  authStore.set({ authenticated: false, offline: false });
   toast('Déconnecté');
 }
 

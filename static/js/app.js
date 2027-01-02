@@ -374,8 +374,10 @@ document.addEventListener('keydown', (e) => {
 });
 
 let booted = false;
+let wasAuthOffline = false;
 function bootAuthenticated() {
-  if (!booted) booted = true;
+  if (booted) return;
+  booted = true;
   initOffline();
   reloadOnceAfterUpdate();
   refreshPlaylists();
@@ -384,11 +386,22 @@ function bootAuthenticated() {
   bumpLibrary();
 }
 
+authStore.subscribe((auth) => {
+  if (auth.authenticated) {
+    if (!booted) {
+      bootAuthenticated();
+    } else if (wasAuthOffline && !auth.offline) {
+      bumpLibrary();
+      refreshPlaylists();
+      kickDownloads();
+    }
+  } else if (auth.checked && !auth.offline) {
+    booted = false;
+  }
+  wasAuthOffline = Boolean(auth.offline);
+});
+
 startRouter();
 render(html`<${App} />`, document.getElementById('app'));
 registerServiceWorker();
-checkAuth().then((auth) => {
-  if (auth.authenticated) {
-    bootAuthenticated();
-  }
-});
+checkAuth();

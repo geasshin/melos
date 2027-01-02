@@ -199,6 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var childStartedAt: Date?
     private var restartAttempts = 0
     private var pendingRestart: DispatchWorkItem?
+    private var pendingReload: DispatchWorkItem?
     private let childLock = NSLock()
     private var childMirror: Process?
     private var terminating = false
@@ -286,6 +287,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         isQuitting = true
         pendingRestart?.cancel()
         pendingRestart = nil
+        pendingReload?.cancel()
+        pendingReload = nil
         guard let proc = child, proc.isRunning else {
             logQueue.sync {
                 try? self.logHandle?.close()
@@ -310,6 +313,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func applicationWillTerminate(_ notification: Notification) {
         pendingRestart?.cancel()
         pendingRestart = nil
+        pendingReload?.cancel()
+        pendingReload = nil
         if let token = activityToken {
             ProcessInfo.processInfo.endActivity(token)
             activityToken = nil
@@ -729,6 +734,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         return nil
     }
 
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        pendingReload?.cancel()
+        pendingReload = nil
+    }
+
+    func webView(_ webView: WKWebView,
+                 didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+            return
+        }
+        guard screen == .web, let url = activeConfig?.url else { return }
+        appendLog("chargement initial impossible (\(nsError.localizedDescription)) ; nouvelle tentative dans 3s.")
+        pendingReload?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, !self.isQuitting, self.screen == .web, self.activeConfig?.url == url else { return }
+            self.webView.load(URLRequest(url: url))
+        }
+        pendingReload = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: item)
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if screen == .web { webView.reload() }
     }
@@ -777,6 +805,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     private func showSetupScreen(cancellable: Bool) {
+        pendingReload?.cancel()
+        pendingReload = nil
         screen = .setup
         let view = BackdropView(frame: container.bounds)
         view.autoresizingMask = [.width, .height]
